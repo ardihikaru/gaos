@@ -175,6 +175,18 @@ func (f *fakeCatalog) createPR(_ context.Context, _, _, title, _, _, _ string) (
 }
 func (f *fakeCatalog) addLabels(context.Context, string, string, int, []string) error { return nil }
 
+// The forge write surface (D-115): the fake's own primitives, through the GitHub write's helper.
+func (f *fakeCatalog) fileEntry(ctx context.Context, owner, repo, sha, path string) (ghTreeEntry, error) {
+	return f.treeEntry(ctx, owner, repo, sha, path)
+}
+func (f *fakeCatalog) ciFiles(ctx context.Context, owner, repo, sha string) (string, map[string]string, []string, error) {
+	files, unreadable, err := f.workflows(ctx, owner, repo, sha)
+	return ciFileKindGitHub, files, unreadable, err
+}
+func (f *fakeCatalog) commitFiles(ctx context.Context, owner, repo string, fw FileWrite) (string, bool, error) {
+	return ghCommitFilesFromPrimitives(ctx, f, owner, repo, fw)
+}
+
 // TC-931: what the planner's reply does, the catalog write's guards, the handoff and the model pin.
 func TestTheAutomationPlannerAfterRun(t *testing.T) {
 	ctx := context.Background()

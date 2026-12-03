@@ -429,7 +429,7 @@ func buildAndStoreDefectContext(ctx context.Context, st Store, src codeSource, p
 	}
 	// A unit defect's context is built by the unit pass from its failing tests
 	// (D-105 §7.5): there is no QA search to run.
-	if d.Context.Built || src == nil || d.Kind == DefectKindUnit {
+	if d.Context.Built || !forgeHas(src, d.Repo) || d.Kind == DefectKindUnit {
 		return nil
 	}
 	af, _ := st.AutoFixOf(ctx, productID)
@@ -610,7 +610,7 @@ func parseTriage(reply string) (TriageVerdict, error) {
 	if len([]rune(v.Reason)) > triageMaxReason {
 		return TriageVerdict{}, &triageError{"triage-bad-value", "the reason is longer than 400 characters"}
 	}
-	if v.Repo != "" && !defectRepo.MatchString(v.Repo) {
+	if v.Repo != "" && !repoOK(v.Repo) {
 		return TriageVerdict{}, &triageError{"triage-bad-repo", "the repo is not owner/repo"}
 	}
 	if v.Difficulty == "easy" && v.Repo == "" {

@@ -229,7 +229,7 @@ func (s *MemStore) PlantUnitWatch(ctx context.Context, productID string, w UnitW
 	}
 	w.Key = strings.ToLower(w.Key)
 	switch {
-	case !defectRepo.MatchString(w.Repo):
+	case !repoOK(w.Repo):
 		return Result{}, reject("a unit watch needs owner/repo")
 	case !unitSHARe.MatchString(w.SHA):
 		return Result{}, reject("a unit watch needs a 40-hex merge commit")

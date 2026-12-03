@@ -488,7 +488,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			return f.onReviewed(ctx, m, ev) // D-112
 		}
 		var pr ghPR
-		if ev.Type == prTypeMerged && f.gh != nil {
+		if ev.Type == prTypeMerged && forgeHas(f.gh, ev.Org+"/"+ev.Repo) {
 			// The event alone never closes a review defect (D-102 §7): GitHub must agree.
 			got, err := f.gh.pullRequest(ctx, ev.Org, ev.Repo, ev.PRNumber)
 			if err == nil && got.Merged {
@@ -504,7 +504,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				f.plantUnitWatch(ctx, m, ev, got, err)
 			}
 		}
-		if ev.Type == prTypeOpened && f.gh != nil && !ev.Draft {
+		if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && !ev.Draft {
 			var err error
 			pr, err = f.gh.pullRequest(ctx, ev.Org, ev.Repo, ev.PRNumber)
 			switch {
@@ -538,10 +538,10 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			f.logf("prflow: skip cap")
 		case len(planned) > 0:
 			f.logf("prflow: planned %d card(s) on %s", len(planned), m.ID)
-			if ev.Type == prTypeOpened && f.gh != nil && f.ctx != nil {
+			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContext(ctx, ev, pr)
 			}
-			if ev.Type == prTypeOpened && f.gh != nil && templateProducts()[m.ID] {
+			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && templateProducts()[m.ID] {
 				key := pullRequestKey(m.ID, ev.Org+"/"+ev.Repo, ev.PRNumber)
 				if _, _, err := f.st.ApplyBundleLinks(ctx, m.ID, key, parsePRTemplate(pr.Body), time.Now().Unix()); err != nil && !errors.Is(err, ErrNotFound) {
 					f.logf("prflow: the template could not be recorded: %v", err)
@@ -924,7 +924,7 @@ var errGitHubOff = errors.New("the GitHub client is off")
 // prepare reads a pull request and applies the flow's gates -- draft, fork, stranger -- for a
 // caller that is not Brain Town (D-099). skip names the gate that refused, "" when none did.
 func (f *prFlow) prepare(ctx context.Context, owner, repo string, n int) (ghPR, string, error) {
-	if f == nil || f.gh == nil {
+	if f == nil || !forgeHas(f.gh, owner+"/"+repo) {
 		return ghPR{}, "", errGitHubOff
 	}
 	pr, err := f.gh.pullRequest(ctx, owner, repo, n)

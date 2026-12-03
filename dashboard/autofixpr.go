@@ -113,7 +113,13 @@ func fixEligible(d Defect, taskID string, gen int, af AutoFix, tokenKind string,
 // defectFixer is the after-run hook of a fixer card and the boot job.
 type defectFixer struct {
 	st Store
-	gh *ghWriter // nil: the write token is not configured
+	// gh is the GitHub write client the revision write uses (D-112, GitHub only);
+	// nil: the write token is not configured.
+	gh *ghWriter
+	// fw and rd are the fix path's write and read surfaces (D-113, D-115): the
+	// per-repo router in production; nil falls back to an adapter over gh.
+	fw forgeWriter
+	rd forgeReader
 	// review posts the "draft fix" line on a reviewed pull request with the
 	// review token (D-102 §6.4); nil: no line.
 	review interface {
@@ -125,6 +131,29 @@ type defectFixer struct {
 
 	mu   sync.Mutex
 	busy map[string]bool
+}
+
+// writer is the fix path's write surface: fw, else the GitHub writer; nil when neither is set.
+func (p *defectFixer) writer() forgeWriter {
+	switch {
+	case p.fw != nil:
+		return p.fw
+	case p.gh != nil:
+		return p.gh
+	}
+	return nil
+}
+
+// reader is the fix path's read surface (the review fix's fresh reads): rd, else
+// the GitHub writer's reads; nil when neither is set.
+func (p *defectFixer) reader() forgeReader {
+	switch {
+	case p.rd != nil:
+		return p.rd
+	case p.gh != nil:
+		return &forges{ghw: p.gh}
+	}
+	return nil
 }
 
 func (p *defectFixer) claim(key string) bool {
@@ -172,7 +201,7 @@ func (p *defectFixer) afterRun(ctx context.Context, t TaskRecord, reply string) 
 		return
 	}
 	uc, eff := p.unitBases(ctx, d, af)
-	if why := fixEligible(d, t.ID, gen, af, p.tokenKind, uc, eff); why != "" || p.gh == nil {
+	if why := fixEligible(d, t.ID, gen, af, p.tokenKind, uc, eff); why != "" || !forgeHasWrite(p.writer(), d.Repo) {
 		p.logf("autofix: %s ends in review without a pull request", t.ID)
 		return
 	}
@@ -238,7 +267,8 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		return
 	}
 	owner, repo, ok := ghOwnerRepo(d.Repo)
-	if !ok || p.gh == nil {
+	w := p.writer()
+	if !ok || !forgeHasWrite(w, d.Repo) {
 		p.block(ctx, t, rec, BlockUnreadable, "no repository")
 		return
 	}
@@ -265,7 +295,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 			guard = fixGuard{Unit: true, Protected: d.UnitFiles}
 		}
 	}
-	base, head, err := p.gh.head(ctx, owner, repo, baseName)
+	base, head, err := w.head(ctx, owner, repo, baseName)
 	if err != nil {
 		p.failed(ctx, t, rec, err)
 		return
@@ -276,7 +306,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		return
 	}
 	plan, err := checkFix(fr, packet, af, func(fp string) (ghTreeEntry, error) {
-		return p.gh.treeEntry(ctx, owner, repo, head, fp)
+		return w.fileEntry(ctx, owner, repo, head, fp)
 	}, guard)
 	if err != nil {
 		p.failed(ctx, t, rec, err)
@@ -293,7 +323,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		return
 	}
 	branch := fixBranch(d)
-	wfs, unreadable, err := p.gh.workflows(ctx, owner, repo, head)
+	_, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
 	if err != nil {
 		p.failed(ctx, t, rec, err)
 		return
@@ -343,7 +373,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		// Check point 2 (D-102 §6.4): fresh reads with the write token's client,
 		// before any branch exists, so a refusal leaves nothing behind.
 		m, _ := configuredProduct(ctx, p.st, d.ProductID)
-		why, err := checkReviewFix(ctx, p.gh, d, m)
+		why, err := checkReviewFix(ctx, p.reader(), d, m)
 		if err != nil {
 			p.failed(ctx, t, rec, err)
 			return
@@ -354,43 +384,25 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		}
 	}
 	if rec.Number == 0 {
-		headCommit, err := p.gh.commit(ctx, owner, repo, head)
-		if err != nil {
-			p.failed(ctx, t, rec, err)
-			return
-		}
-		items := make([]ghTreeItem, 0, len(plan.Files))
+		files := make([]FileChange, 0, len(plan.Files))
 		for _, f := range plan.Files {
-			blob, err := p.gh.createBlob(ctx, owner, repo, f.New)
-			if err != nil {
-				p.failed(ctx, t, rec, err)
-				return
-			}
-			items = append(items, ghTreeItem{Path: f.Path, Mode: f.Mode, Type: "blob", SHA: blob})
+			files = append(files, FileChange{Path: f.Path, Content: f.New, Mode: f.Mode})
 		}
-		tree, err := p.gh.createTree(ctx, owner, repo, headCommit.Tree, items)
-		if err != nil {
-			p.failed(ctx, t, rec, err)
-			return
-		}
-		commit, err := p.gh.createCommit(ctx, owner, repo, fixCommitMessage(subject, d.Key), tree, head)
-		if err != nil {
-			p.failed(ctx, t, rec, err)
-			return
-		}
-		commit, created, err = p.adoptOrCreate(ctx, owner, repo, branch, commit, tree, d.Key)
+		var commit string
+		commit, created, err = w.commitFiles(ctx, owner, repo, FileWrite{Kind: writeKindFix, Branch: branch,
+			ParentSHA: head, Message: fixCommitMessage(subject, d.Key), Trailer: d.Key, Files: files})
 		if err != nil {
 			p.failed(ctx, t, rec, err)
 			return
 		}
 		rec.CommitSHA = commit
-		num, url, found, err := p.gh.findPR(ctx, owner, repo, branch)
+		num, url, found, err := w.findPR(ctx, owner, repo, branch)
 		if err == nil && !found {
-			num, url, err = p.gh.createPR(ctx, owner, repo, subject, branch, base, renderPRBody(af.PRTemplate, in))
+			num, url, err = w.createPR(ctx, owner, repo, subject, branch, base, renderPRBody(af.PRTemplate, in))
 		}
 		if err != nil {
 			if created {
-				if derr := p.gh.deleteRef(ctx, owner, repo, branch); derr != nil {
+				if derr := w.deleteRef(ctx, owner, repo, branch); derr != nil {
 					p.logf("autofix: the branch of %s could not be deleted", t.ID)
 				}
 			}
@@ -402,7 +414,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		_, _ = p.st.UpsertFixPR(ctx, rec)
 		// The pull request exists: a label or comment that fails is logged, and
 		// the branch is kept (deleting it would close the pull request).
-		if err := p.gh.addComment(ctx, owner, repo, num, prCommentBody(in)); err != nil {
+		if err := w.addComment(ctx, owner, repo, num, prCommentBody(in)); err != nil {
 			p.logf("autofix: the comment of %s#%d could not be posted: %s", rec.Repo, num, ghErrorClass(err))
 		}
 		if review && p.review != nil {
@@ -412,7 +424,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		}
 		p.linkRetarget(ctx, owner, repo, d, rec)
 	}
-	if err := p.gh.addLabels(ctx, owner, repo, rec.Number, fixPRLabels); err != nil {
+	if err := w.addLabels(ctx, owner, repo, rec.Number, fixPRLabels); err != nil {
 		p.logf("autofix: the labels of %s#%d could not be set: %s", rec.Repo, rec.Number, ghErrorClass(err))
 	}
 	if _, err := p.st.OpenFixPR(ctx, d.ProductID, t.ID, rec); err != nil {
@@ -431,42 +443,12 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 	}
 }
 
-// adoptOrCreate creates the branch, or adopts one that is already there only
-// when its head commit carries our trailer and its tree equals ours. A ref is
-// never moved or overwritten. created says this run made the ref.
-func (p *defectFixer) adoptOrCreate(ctx context.Context, owner, repo, branch, commit, tree, key string) (string, bool, error) {
-	for attempt := 0; attempt < 2; attempt++ {
-		sha, exists, err := p.gh.refSHA(ctx, owner, repo, branch)
-		if err != nil {
-			return "", false, err
-		}
-		if exists {
-			cm, err := p.gh.commit(ctx, owner, repo, sha)
-			if err != nil {
-				return "", false, err
-			}
-			if !hasTrailer(cm.Message, key) || cm.Tree != tree {
-				return "", false, &fixBlock{BlockBranchExists, "the branch is not ours"}
-			}
-			return sha, false, nil
-		}
-		err = p.gh.createRef(ctx, owner, repo, branch, commit)
-		if err == nil {
-			return commit, true, nil
-		}
-		if !errors.Is(err, errRefExists) {
-			return "", false, err
-		}
-	}
-	return "", false, &fixBlock{BlockBranchExists, "the branch appeared while it was created"}
-}
-
 // resumeFixPRs is the boot job (§8.3): every `preparing` record runs again from
 // its stored reply, and a fixer card in review with no record is read again from
 // its stored reply artifact.
 func (p *defectFixer) resumeFixPRs(ctx context.Context) {
 	f, err := p.st.Snapshot(ctx)
-	if err != nil || f.Stats.Replay || p.gh == nil {
+	if err != nil || f.Stats.Replay || p.writer() == nil {
 		return
 	}
 	for _, desk := range f.Desks {
@@ -510,9 +492,10 @@ func (p *defectFixer) resumeFixPRs(ctx context.Context) {
 // already closed or merged is recorded as it is. Best effort: a failure is logged, the record
 // stays open, the page lists it as superseded and the next boot's sweep tries again.
 func (p *defectFixer) closeSuperseded(ctx context.Context, productID string, rec FixPR) {
-	if rec.RetargetedFrom == "" || p.gh == nil {
+	if rec.RetargetedFrom == "" || !forgeHasWrite(p.writer(), rec.Repo) {
 		return
 	}
+	w := p.writer()
 	recs, err := p.st.FixPRs(ctx, productID)
 	if err != nil {
 		return
@@ -535,17 +518,17 @@ func (p *defectFixer) closeSuperseded(ctx context.Context, productID string, rec
 		return fmt.Sprintf("Superseded by %s#%d (base %s). %s", rec.Repo, rec.Number, baseOrUnknown(rec.Base), tail)
 	}
 	comment := func(body string) {
-		if err := p.gh.addComment(ctx, oo, or, old.Number, body); err != nil {
+		if err := w.addComment(ctx, oo, or, old.Number, body); err != nil {
 			p.logf("autofix: the superseded comment of %s#%d could not be posted: %s", old.Repo, old.Number, ghErrorClass(err))
 		}
 	}
-	state, err := p.gh.prState(ctx, oo, or, old.Number)
+	state, err := w.prState(ctx, oo, or, old.Number)
 	if err == nil && state != "open" {
 		_, _ = p.st.AdvanceFixPR(ctx, productID, FixPR{ID: old.ID, State: state, UpdatedAt: autoFixNow()})
 		return
 	}
 	if err == nil {
-		err = p.gh.closePR(ctx, oo, or, old.Number)
+		err = w.closePR(ctx, oo, or, old.Number)
 	}
 	if err != nil {
 		p.logf("autofix: the superseded pull request %s#%d could not be closed: %s", old.Repo, old.Number, ghErrorClass(err))
@@ -625,7 +608,7 @@ func (p *defectFixer) linkRetarget(ctx context.Context, owner, repo string, d De
 		if _, _, ok := ghOwnerRepo(old.Repo); !ok {
 			return
 		}
-		if err := p.gh.addComment(ctx, owner, repo, rec.Number, fmt.Sprintf("Retargeted from %s#%d (base %s).", old.Repo, old.Number, baseOrUnknown(old.Base))); err != nil {
+		if err := p.writer().addComment(ctx, owner, repo, rec.Number, fmt.Sprintf("Retargeted from %s#%d (base %s).", old.Repo, old.Number, baseOrUnknown(old.Base))); err != nil {
 			p.logf("autofix: the retarget comment of %s#%d could not be posted: %s", rec.Repo, rec.Number, ghErrorClass(err))
 		}
 		return // the old pull request's comment follows its close (closeSuperseded, D-108)
@@ -651,9 +634,9 @@ func (p *defectFixer) unitBases(ctx context.Context, d Defect, af AutoFix) (Unit
 		return UnitChecks{}, ""
 	}
 	eff := af.BaseBranch
-	if eff == "" && p.gh != nil {
+	if w := p.writer(); eff == "" && forgeHasWrite(w, d.Repo) {
 		if owner, repo, ok := ghOwnerRepo(d.Repo); ok {
-			if def, err := p.gh.repoDefault(ctx, owner, repo); err == nil {
+			if def, err := w.repoDefault(ctx, owner, repo); err == nil {
 				eff = def
 			}
 		}

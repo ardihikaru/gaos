@@ -961,7 +961,7 @@ func afRow(fx FixPR, d Defect, product, productID string, now time.Time) AFRow {
 	} else {
 		r.Ref, r.Title = afLine(fx.DefectKey, 40), "(the defect record is gone)"
 	}
-	if defectRepo.MatchString(fx.Repo) && fx.Number > 0 {
+	if repoOK(fx.Repo) && fx.Number > 0 {
 		r.Repo, r.Number = fx.Repo, fx.Number
 		r.URL = afPRURL(fx)
 	}
@@ -989,7 +989,7 @@ func afPRURL(fx FixPR) string {
 	if u, err := url.Parse(fx.URL); err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil {
 		return u.String()
 	}
-	return fmt.Sprintf("https://github.com/%s/pull/%d", fx.Repo, fx.Number)
+	return prPageURL(fx.Repo, fx.Number)
 }
 
 // afParseReply reads the stored reply: the parsed JSON, or the raw block.
