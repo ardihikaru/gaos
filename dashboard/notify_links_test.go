@@ -203,6 +203,9 @@ func TestWhoForFindsThePersonBehindALine(t *testing.T) {
 	if l, _ := n.whoFor(ctx, TaskRecord{DeskID: "p-1", DedupKey: plannerKey("p-1", "pr:loop/laundry-api#9")}, KindAutomationPlanned); l != "dev" {
 		t.Errorf("a planner's line goes to the pull request's author, got %q", l)
 	}
+	if l, pl := n.whoFor(ctx, TaskRecord{DeskID: "p-1", DedupKey: "qa-run/p-1/plat/A-1/x:e2e-run"}, "e2e:failure"); l != "" || !pl {
+		t.Errorf("a QA test run's line has nobody behind it and may reach the default recipient, got %q, %v", l, pl)
+	}
 	if l, pl := (&notifier{st: st}).whoFor(ctx, card, "defect:complex"); l != "" || pl {
 		t.Error("with no GitHub client every line goes to the group")
 	}

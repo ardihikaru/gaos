@@ -106,6 +106,11 @@ func (n *notifier) whoFor(ctx context.Context, t TaskRecord, kind string) (login
 	if kind == "e2e:approval" || n.gh == nil || t.DedupKey == "" {
 		return "", false
 	}
+	// A QA test run started through the API (qa-run/...) has nobody behind it either (v0.74.4): its
+	// failure line goes to the product's default recipient, else the group.
+	if strings.HasPrefix(t.DedupKey, qaRunPrefix) {
+		return "", true
+	}
 	if strings.HasPrefix(t.DedupKey, "defect:") {
 		key, _, _, ok := parseDefectCardKey(t.DedupKey)
 		if !ok {
