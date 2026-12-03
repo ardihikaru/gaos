@@ -69,7 +69,7 @@ A record below the readiness floor is refused with what is missing.
 | `userStory` | `US-<EPIC>-NN`, or empty |
 | `scenario` | one line, at most 600 bytes |
 | `polarity` | `+` or `-` |
-| `level` | `API`, `GQL`, `WEB` or `E2E` |
+| `level` | `API`, `GQL`, `WEB`, `E2E` or `MOB` (a mobile-app case, never planned for a staging create) |
 | `pri` | `P0`…`P3` |
 | `decision` | `planned`, `blocked`, `manual-only` or `wont` |
 | `reason` | `category:detail` for anything but `planned` (`defect`, `not-needed`, `blocked`, `unsafe`, `manual-only`, `deferred`, `other`) |
