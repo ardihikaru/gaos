@@ -20,7 +20,7 @@
 
 ## 2. The project rules
 
-`CLAUDE.md` holds the always-on layer: four invariants and where to read the
+`CLAUDE.md` holds the always-on layer: five invariants and where to read the
 rest. It is small on purpose, and the root `CLAUDE.md` imports
 `.claude/CLAUDE.md` so it loads whichever discovery path the harness uses.
 
