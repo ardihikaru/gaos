@@ -35,7 +35,8 @@ const (
 
 var (
 	qaPolarities = map[string]bool{"+": true, "-": true}
-	qaLevels     = map[string]bool{"API": true, "GQL": true, "WEB": true, "E2E": true}
+	// MOB is a mobile-app case (Appium): listed and counted, never planned for a staging create (createLevels).
+	qaLevels     = map[string]bool{"API": true, "GQL": true, "WEB": true, "E2E": true, "MOB": true}
 	qaPris       = map[string]bool{"P0": true, "P1": true, "P2": true, "P3": true}
 	qaDecisions  = map[string]bool{DecisionPlanned: true, DecisionBlocked: true, DecisionManualOnly: true, DecisionWont: true}
 	qaResults    = map[string]bool{"pass": true, "fail": true, "skipped": true}

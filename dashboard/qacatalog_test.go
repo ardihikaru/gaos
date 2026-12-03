@@ -89,7 +89,9 @@ func TestQaCaseVocabularyIsClosed(t *testing.T) {
 	blocked.Decision, blocked.Reason = DecisionBlocked, "defect:DEF-152"
 	deferred := qaCase("TC-AUTH-005") // a planned case may carry a well-formed note
 	deferred.Reason = "deferred:next phase"
-	if out := importCases(t, s, pid, false, ok, blocked, deferred); out.Created != 3 || len(out.Rejected) != 0 {
+	mobile := qaCase("TC-AUTH-006") // a mobile-app case is listed like any other
+	mobile.Level = "MOB"
+	if out := importCases(t, s, pid, false, ok, blocked, deferred, mobile); out.Created != 4 || len(out.Rejected) != 0 {
 		t.Errorf("valid cases refused: %+v", out)
 	}
 	// A spec must be relative: no leading slash, no "..".

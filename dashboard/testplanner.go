@@ -22,7 +22,7 @@ const (
 
 var (
 	testPlanPolarities = map[string]bool{"+": true, "-": true}
-	testPlanLevels     = map[string]bool{"API": true, "GQL": true, "WEB": true, "E2E": true}
+	testPlanLevels     = map[string]bool{"API": true, "GQL": true, "WEB": true, "E2E": true, "MOB": true}
 	testPlanPriorities = map[string]bool{"P0": true, "P1": true, "P2": true, "P3": true}
 )
 
