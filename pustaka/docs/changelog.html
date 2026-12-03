@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-74-3">v0.74.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The automation planner could never open a catalog pull request</strong> in an automation repository whose e2e workflow runs on <code>pull_request</code> with staging secrets: the write was refused with <code>ci-secrets</code>. The catalog commit now carries <code>[skip ci]</code>, which GitHub honours for <code>push</code> and <code>pull_request</code>, so only a secret-using workflow on another trigger (<code>pull_request_target</code>) refuses it (<a href="product/brd.html#rules-qa-sync">BR-67</a>, <a href="product/decision-log.html#d-111">D-111</a>).</li>
+        <li><span class="chg change">Changed</span> A refused catalog write ends the planner card <strong>FAILED</strong>, not DONE, and says so in its line, so Retry runs it again once the cause is fixed.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-74-2">v0.74.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>The test planner&rsquo;s handoff was refused with <code>cap</code>.</strong> The automation planner&rsquo;s card counted toward, and was refused by, <code>GAOS_PR_MAX_OPEN</code>, the cap on Brain Town&rsquo;s open pull-request cards, which on the live product was already full of blocked e2e cards. A planner card is now outside that cap; <code>GAOS_PLANNER_DAILY</code> bounds it (<a href="product/decision-log.html#d-111">D-111</a>).</li>

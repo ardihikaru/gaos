@@ -122,9 +122,10 @@ func TestTheAutomationPlanIsValidated(t *testing.T) {
 // fakeCatalog records what the catalog write did.
 type fakeCatalog struct {
 	private, exists, risky bool
+	pushOnly               bool // a secret-using workflow on push and pull_request only
 	found                  bool
 	refused                error
-	refs, prs              []string
+	refs, prs, messages    []string
 }
 
 func (f *fakeCatalog) head(context.Context, string, string, string) (string, string, error) {
@@ -141,7 +142,10 @@ func (f *fakeCatalog) treeEntry(context.Context, string, string, string, string)
 }
 func (f *fakeCatalog) workflows(context.Context, string, string, string) (map[string]string, []string, error) {
 	if f.risky {
-		return map[string]string{".github/workflows/ci.yml": "on: [push]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"}, nil, nil
+		return map[string]string{".github/workflows/ci.yml": "on: [pull_request_target]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"}, nil, nil
+	}
+	if f.pushOnly {
+		return map[string]string{".github/workflows/e2e.yml": "on:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.TOKEN }}\n"}, nil, nil
 	}
 	return map[string]string{}, nil, nil
 }
@@ -151,7 +155,8 @@ func (f *fakeCatalog) createBlob(context.Context, string, string, string) (strin
 func (f *fakeCatalog) createTree(context.Context, string, string, string, []ghTreeItem) (string, error) {
 	return "t", nil
 }
-func (f *fakeCatalog) createCommit(context.Context, string, string, string, string, string) (string, error) {
+func (f *fakeCatalog) createCommit(_ context.Context, _, _, message, _, _ string) (string, error) {
+	f.messages = append(f.messages, message)
 	return "c", nil
 }
 func (f *fakeCatalog) createCatalogRef(_ context.Context, _, _, branch, _ string, _ []string) error {
@@ -193,10 +198,15 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 			t.Errorf("%s: a refused write created a branch %v", c.want, c.f.refs)
 		}
 	}
-	f := &fakeCatalog{private: true}
+	// A secret-using workflow on push and pull_request only does not refuse (v0.74.3): the commit
+	// carries "[skip ci]", which GitHub honours for both.
+	f := &fakeCatalog{private: true, pushOnly: true}
 	u, err := openCatalogPR(ctx, f, repos, e, "s", []string{"https://github.com/acme/route-backend/pull/9"})
 	if err != nil || u == "" || len(f.refs) != 1 || f.refs[0] != "gaos/catalog-pkgppo" || len(f.prs) != 1 {
 		t.Fatalf("the catalog write: %q %v refs %v prs %v", u, err, f.refs, f.prs)
+	}
+	if len(f.messages) != 1 || !strings.HasSuffix(f.messages[0], " [skip ci]") {
+		t.Errorf("the catalog commit must carry [skip ci], got %v", f.messages)
 	}
 	if _, err := openCatalogPR(ctx, f, repos, e, "s", nil); err != nil || len(f.refs) != 1 {
 		t.Errorf("a second write for the same epic must reuse the open pull request, refs %v err %v", f.refs, err)
@@ -221,7 +231,7 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 	}{
 		{"```" + AutomationPlanFence + "\n" + `{"decision":"none","summary":"covered"}` + "\n```", "none: nothing to automate", "found nothing to automate", StatusDone},
 		{"```" + AutomationPlanFence + "\n" + `{"decision":"automate","automate":{"caseCode":"TC-OUTREG-004","mode":"create"},"summary":"s"}` + "\n```", "automate: TC-OUTREG-004 create", "qa-planned case:TC-OUTREG-004 mode:create", StatusDone},
-		{"```" + AutomationPlanFence + "\n" + `{"decision":"catalog","epic":{"code":"PKGPPO","title":"P","path":"docs/test-catalog/route-backend/p.md","content":"# P"},"summary":"s"}` + "\n```", "catalog: the catalog pull request could not be opened", "could not be opened", StatusDone},
+		{"```" + AutomationPlanFence + "\n" + `{"decision":"catalog","epic":{"code":"PKGPPO","title":"P","path":"docs/test-catalog/route-backend/p.md","content":"# P"},"summary":"s"}` + "\n```", "catalog: catalog-no-writer", "the automation planner failed (catalog: catalog-no-writer)", StatusFailed},
 		{"no block at all", "automation-plan-unreadable", "the automation planner failed", StatusFailed},
 	} {
 		qa := &fakeQAJobs{statuses: []string{"succeeded"}}
@@ -247,7 +257,7 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 		if card.Status != StatusBlocked || !strings.Contains(card.BlockReason, c.wantE2E) {
 			t.Errorf("reply %.40q: the e2e card is %s %q; want BLOCKED with %q", c.reply, card.Status, card.BlockReason, c.wantE2E)
 		}
-		if c.wantStatus == StatusDone && (len(lines) != 1 || !strings.HasPrefix(lines[0], KindAutomationPlanned)) {
+		if c.reply != "no block at all" && (len(lines) != 1 || !strings.HasPrefix(lines[0], KindAutomationPlanned)) {
 			t.Errorf("reply %.40q: want one automation:planned line, got %v", c.reply, lines)
 		}
 	}
