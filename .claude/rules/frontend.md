@@ -75,7 +75,7 @@ beside it.
 
 ## What else applies
 
-- `.claude/CLAUDE.md` — the four invariants. The first one is yours here: **if
+- `.claude/CLAUDE.md` — the five invariants. The first one is yours here: **if
   you add or change a test or an automation, the QA register changes in the
   same change** (`pustaka/docs/product/qa-test-plan.html`).
 - `.claude/rules/qa-test-plan.md` — the register's mechanics and its counts.
