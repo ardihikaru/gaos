@@ -21,10 +21,18 @@ func TestParsePRReview(t *testing.T) {
 	if err != nil || !strings.Contains(r.Body, "two") {
 		t.Fatalf("multi-line: %+v %v", r, err)
 	}
+	// The block indicator is not text, and the block posts flush left (v0.75.1, found live).
+	for _, ind := range []string{"|", ">", "|-"} {
+		r, err = parsePRReview("```gaos-pr-review\nseverity: low\nbody: " + ind + "\n  1. a.go:1 — x.\n     Reason: y.\n\n  2. b.go:2\n```")
+		if err != nil || r.Body != "1. a.go:1 — x.\n   Reason: y.\n\n2. b.go:2" {
+			t.Errorf("block %q: body %q err %v", ind, r.Body, err)
+		}
+	}
 	for name, reply := range map[string]string{
 		"no block":         "nothing here",
 		"unknown severity": prReplyOf("catastrophic", "x"),
 		"empty body":       "```gaos-pr-review\nseverity: low\nbody:\n```",
+		"indicator only":   "```gaos-pr-review\nseverity: low\nbody: |\n```",
 		"too long":         prReplyOf("low", strings.Repeat("a", prReviewMaxBody+1)),
 		"unclosed":         "```gaos-pr-review\nseverity: low\nbody: x",
 	} {
