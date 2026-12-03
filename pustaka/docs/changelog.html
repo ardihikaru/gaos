@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-75-1">v0.75.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A posted review began with a stray <code>|</code></strong> and was indented, so GitHub showed its list as code. The reviewer&rsquo;s contract example writes <code>body: |</code>, a YAML block indicator, and the parser kept it as text. The indicator is dropped and the block is dedented. Found on the first live run of the revision loop (<a href="product/decision-log.html#d-112">D-112</a>); TC-551 asserts it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-75-0">v0.75.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The revision loop.</strong> A review on an agent&rsquo;s pull request (labelled <code>ai-assisted</code>, or opened by GAOS) now reaches GAOS through Brain Town&rsquo;s <code>pr.reviewed</code>; GAOS plans a revision round, the fixer edits the changed files, GAOS fast-forwards the pull request&rsquo;s own branch with one commit and one comment, and reviews again, up to the product&rsquo;s <code>reviseCap</code> (0 is off, at most 10). Only GAOS&rsquo;s reviewer at low or medium, or a person with write access, can start a round (<a href="integrations/pr-agents.html#revision-loop">Pull-request agents</a>, <a href="product/brd.html#rules-gateway">BR-69</a>, <a href="product/decision-log.html#d-112">D-112</a>).</li>
