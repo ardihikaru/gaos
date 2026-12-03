@@ -1726,6 +1726,13 @@ CREATE PROPERTY UnitWatch.runUrl             IF NOT EXISTS STRING;
 CREATE PROPERTY UnitWatch.postedFrom         IF NOT EXISTS STRING;
 CREATE PROPERTY UnitWatch.postedResult       IF NOT EXISTS STRING (regexp '|passed|failed|build-failed');
 CREATE PROPERTY UnitWatch.conflictNoticeSent IF NOT EXISTS BOOLEAN;
+
+-- 24 - The revision loop (D-112; docs/designs/pr-revision-loop.md §4.1). A revision round is a
+-- review defect whose caseId starts with "revise:r&lt;k&gt;:"; reviseReviews are the review ids it answered
+-- (comma-separated); its FixPR's reviseDone says the push comment and the next review (or the cap
+-- notice) are done. (23 is the QA catalog's MOB level, D-111's release.)
+CREATE PROPERTY Defect.reviseReviews IF NOT EXISTS STRING;
+CREATE PROPERTY FixPR.reviseDone     IF NOT EXISTS BOOLEAN;
 </pre>
   </div>
 </section>
