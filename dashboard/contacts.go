@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -63,12 +64,39 @@ func maskDestination(d string) string {
 	return d[:2] + "…" + d[len(d)-2:]
 }
 
+// notifyKindDoc is one Notify-on choice as the Contacts page shows it (D-110).
+type notifyKindDoc struct{ Kind, Group, Meaning string }
+
+// notifyKindDocs is the vocabulary of NotifyOn, in the page's order. notifyKinds is derived from it,
+// so the two cannot drift.
+var notifyKindDocs = []notifyKindDoc{
+	{"review:medium", "Pull request review", "The reviewer found a medium problem or worse."},
+	{"review:high", "Pull request review", "The reviewer found a high problem or worse."},
+	{KindReviewManual, "Pull request review", "A person asked for a manual review."},
+	{KindReviewNeedsManual, "Pull request review", "The reviewer could not finish and a person must review."},
+	{"pr:" + alertNoTaskCode, "Pull request template", "A pull request names no task-manager code, or does not use the template."},
+	{"pr:" + alertUnknownTask, "Pull request template", "A pull request names a code Tracker does not know."},
+	{"e2e:failure", "Tests", "An end-to-end run or automation failed."},
+	{"e2e:approval", "Tests", "A generated spec waits for approval in the QA tool."},
+	{"unit:failure", "Tests", "Unit tests failed after a merge."},
+	{KindBundlePlanned, "Tests", "A test plan for a task's pull requests is ready."},
+	{"bundle:failure", "Tests", "A test plan failed."},
+	{KindAutomationPlanned, "Tests", "The automation planner decided what a pull request needs tested."},
+	{"defect:complex", "Defects", "A defect needs a person: it is too hard to fix automatically."},
+	{"fix:pr", "Defects", "GAOS opened a draft pull request that fixes a defect."},
+}
+
 // notifyKinds is the closed vocabulary of NotifyOn.
-var notifyKinds = map[string]bool{"review:medium": true, "review:high": true, "e2e:failure": true, "unit:failure": true,
-	// D-101, D-100: a person must review; a pull request names no task-manager code.
-	KindReviewManual: true, KindReviewNeedsManual: true, "pr:" + alertNoTaskCode: true,
-	// D-104: Tracker does not know the code; a bundle's test plan is ready.
-	"pr:" + alertUnknownTask: true, KindBundlePlanned: true}
+var notifyKinds = func() map[string]bool {
+	m := map[string]bool{}
+	for _, d := range notifyKindDocs {
+		m[d.Kind] = true
+	}
+	return m
+}()
+
+// KindAutomationPlanned is the automation planner's notice (D-111).
+const KindAutomationPlanned = "automation:planned"
 
 // KindBundlePlanned is the test-plan-ready notice (D-104 §5.2), sent to the bundle task's QA.
 const KindBundlePlanned = "bundle:planned"
@@ -87,6 +115,9 @@ const (
 func (c Contact) Alias() string {
 	if n := sanitizeIDPart(c.DisplayName); strings.TrimSpace(c.DisplayName) != "" {
 		return n
+	}
+	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient {
+		return "default"
 	}
 	return sanitizeIDPart(c.GitHubLogin)
 }
@@ -107,10 +138,51 @@ func ValidContact(c Contact) error {
 	if strings.TrimSpace(c.Destination) == "" {
 		return fmt.Errorf("a contact needs a destination")
 	}
+	if _, err := normalizeDestination(c.Destination); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTracker {
+		return fmt.Errorf("the default recipient has no Tracker number: give it a number or a group id")
+	}
 	if c.Channel != "" && c.Channel != "whatsapp" {
 		return fmt.Errorf("a contact's channel is whatsapp")
 	}
 	return nil
+}
+
+var (
+	waGroupLocal  = regexp.MustCompile(`^[0-9]+(-[0-9]+)?$`)
+	waNumberLocal = regexp.MustCompile(`^[1-9][0-9]{7,14}$`)
+)
+
+// errDestination is the one refusal of a destination (D-110 §6.3).
+var errDestination = fmt.Errorf("the destination is a WhatsApp number in international form (62812…), a group id (…@g.us), or tracker")
+
+// normalizeDestination checks and normalises a contact's destination: a group id and a full jid are
+// kept as they are; a number loses its spaces, dashes, brackets and leading +, and must then be 8 to
+// 15 digits not starting with 0 (a leading 0 is a local number: refused, never rewritten).
+func normalizeDestination(d string) (string, error) {
+	d = strings.TrimSpace(d)
+	switch {
+	case d == DestTracker:
+		return d, nil
+	case strings.HasSuffix(d, "@g.us"):
+		if waGroupLocal.MatchString(strings.TrimSuffix(d, "@g.us")) {
+			return d, nil
+		}
+		return "", errDestination
+	case strings.HasSuffix(d, "@s.whatsapp.net"):
+		if waNumberLocal.MatchString(strings.TrimSuffix(d, "@s.whatsapp.net")) {
+			return d, nil
+		}
+		return "", errDestination
+	}
+	n := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(d)
+	n = strings.TrimPrefix(n, "+")
+	if !waNumberLocal.MatchString(n) {
+		return "", errDestination
+	}
+	return n, nil
 }
 
 // contactKey is a contact's identity: the product and the account.
@@ -131,6 +203,7 @@ func (b *ContactBook) Add(c Contact) error {
 	c.ProductID = strings.TrimSpace(c.ProductID)
 	c.GitHubLogin = strings.TrimSpace(c.GitHubLogin)
 	c.DisplayName = strings.TrimSpace(c.DisplayName)
+	c.Destination, _ = normalizeDestination(c.Destination)
 	if c.Channel == "" {
 		c.Channel = "whatsapp"
 	}
@@ -236,6 +309,14 @@ func resolveDestination(book ContactBook, productID, login, kind string) (destin
 	}
 	return "", "group"
 }
+
+// DefaultRecipient is the reserved login of a product's default recipient (D-110): it receives the
+// lines that have no person behind them (a QA run's defect), never a person's own line.
+const DefaultRecipient = "*"
+
+// DestTracker is the destination "this person's number in the bound Tracker", resolved at send time
+// and never stored (D-110, BR-63).
+const DestTracker = "tracker"
 
 // ContactOp is one change to the registry, carried on a Result so ArcadeStore
 // writes it in the same transaction (D-088). There is no event: the registry

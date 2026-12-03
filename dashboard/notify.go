@@ -8,7 +8,8 @@ import (
 
 // The notification service (D-088, docs/designs/gaos-pr-agent-flows.md §8.3-8.4).
 //
-// A finding that needs a person is sent as ONE line and the card's id: the
+// A finding that needs a person is sent as ONE line and the card's id, then at
+// most two links (D-109): the pull request on GitHub and the card in GAOS. The
 // findings stay on the card, and no code is pasted into a chat. The destination
 // is the contact of the right account (the pull request's author for a review,
 // the last committer for a failure), else the pinned group.
@@ -31,6 +32,26 @@ type notifier struct {
 	// tm is the Tracker link (D-104 §5.3): a login with no contact reaches the Tracker person with
 	// that checked GitHub login before the group. nil: contacts only.
 	tm *trackerLink
+	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
+	publicURL string
+}
+
+// cardLines are the links a card line ends with (D-109): the pull request's GitHub page when the
+// card's key names one, then the card's own link. Each on its own line, so WhatsApp makes it
+// clickable.
+func (n *notifier) cardLines(t TaskRecord) string {
+	var b strings.Builder
+	key := t.DedupKey
+	if src, ok := plannerSourcePR(key); ok {
+		key = src + ":automation-planner"
+	}
+	if owner, repo, num, ok := prKeyParts(key); ok {
+		b.WriteString("\n" + githubPRURL(owner, repo, num))
+	}
+	if u := cardURL(n.publicURL, t.ID); u != "" {
+		b.WriteString("\n" + u)
+	}
+	return b.String()
 }
 
 // viaTracker is §5.3's second step. It applies only when the registry answered the group AND no
@@ -65,7 +86,7 @@ func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest,
 	if dest == "" {
 		alias = "group"
 	}
-	err := n.wa.Send(ctx, dest, text+" · card "+t.ID)
+	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
 	outcome := "accepted"
 	if err != nil {
 		outcome = "failed"
@@ -76,27 +97,62 @@ func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest,
 	}
 }
 
-// loginFor finds the account a notification is for. Any failure answers "",
-// which sends to the group.
-func (n *notifier) loginFor(ctx context.Context, t TaskRecord, kind string) string {
+// whoFor finds the account a notification is for (D-110 §6.2). personless reports a line that has,
+// by its nature, nobody behind it -- a QA run's defect -- and may reach the product's default
+// recipient. Any failed lookup answers ("", false): the group.
+func (n *notifier) whoFor(ctx context.Context, t TaskRecord, kind string) (login string, personless bool) {
 	// An approval notice is for whoever approves specs in the QA Inbox, not for the
 	// committer: it goes to the group.
-	// A defect card has no author to find: its message goes to the pinned group,
-	// by design (D-091).
-	if kind == "e2e:approval" || n.gh == nil || t.DedupKey == "" || strings.HasPrefix(t.DedupKey, "defect:") {
-		return ""
+	if kind == "e2e:approval" || n.gh == nil || t.DedupKey == "" {
+		return "", false
 	}
-	if owner, repo, num, ok := prKeyParts(t.DedupKey); ok {
-		if strings.HasPrefix(kind, "review:") || strings.HasPrefix(kind, "pr:") {
-			if pr, err := n.gh.pullRequest(ctx, owner, repo, num); err == nil {
-				return pr.User.Login
+	if strings.HasPrefix(t.DedupKey, "defect:") {
+		key, _, _, ok := parseDefectCardKey(t.DedupKey)
+		if !ok {
+			return "", false
+		}
+		d, err := n.st.DefectByKey(ctx, t.DeskID, key)
+		if err != nil {
+			return "", false
+		}
+		switch d.Kind {
+		case DefectKindReview:
+			owner, repo, num, ok := reviewPROf(d)
+			if !ok {
+				return "", false
 			}
-			return ""
+			if pr, err := n.gh.pullRequest(ctx, owner, repo, num); err == nil {
+				return pr.User.Login, false
+			}
+			return "", false
+		case DefectKindUnit:
+			owner, repo, ok := ghOwnerRepo(d.Repo)
+			if !ok || d.UnitSHA == "" {
+				return "", false
+			}
+			if l, err := n.gh.commitAuthor(ctx, owner, repo, d.UnitSHA); err == nil {
+				return l, false
+			}
+			return "", false
+		default:
+			return "", true // a QA run's defect: nobody opened it (D-110)
+		}
+	}
+	key := t.DedupKey
+	if src, ok := plannerSourcePR(key); ok {
+		key = src + ":automation-planner"
+	}
+	if owner, repo, num, ok := prKeyParts(key); ok {
+		if strings.HasPrefix(kind, "review:") || strings.HasPrefix(kind, "pr:") || strings.HasPrefix(kind, "automation:") {
+			if pr, err := n.gh.pullRequest(ctx, owner, repo, num); err == nil {
+				return pr.User.Login, false
+			}
+			return "", false
 		}
 		if as, err := n.gh.pullCommitAuthors(ctx, owner, repo, num); err == nil && len(as) > 0 {
-			return as[0]
+			return as[0], false
 		}
-		return ""
+		return "", false
 	}
 	// A staging key: owner/repo@sha:e2e-run.
 	if at := strings.Index(t.DedupKey, "@"); at > 0 {
@@ -104,12 +160,71 @@ func (n *notifier) loginFor(ctx context.Context, t TaskRecord, kind string) stri
 			rest := t.DedupKey[at+1:]
 			if i := strings.Index(rest, ":"); i > 0 {
 				if l, err := n.gh.commitAuthor(ctx, owner, repo, rest[:i]); err == nil {
-					return l
+					return l, false
 				}
 			}
 		}
 	}
+	return "", false
+}
+
+// contactBook is the registry as the notifier reads it.
+func (n *notifier) contactBook(ctx context.Context) ContactBook {
+	book := ContactBook{}
+	if cs, err := n.st.ListContacts(ctx); err == nil {
+		for _, c := range cs {
+			_ = book.Add(c)
+		}
+	}
+	return book
+}
+
+// destFor turns a contact's destination into a gateway destination. "tracker" is the person's
+// number in the bound Tracker, read at send time and never kept (BR-63, D-110); with no usable
+// person it answers "" -- the group.
+func (n *notifier) destFor(ctx context.Context, productID, login, dest string) string {
+	if dest != DestTracker {
+		return dest
+	}
+	if n.tm == nil || login == "" {
+		return ""
+	}
+	m, err := n.st.Master(ctx, productID)
+	if err != nil {
+		return ""
+	}
+	if _, ok := n.tm.ready(m); !ok {
+		return ""
+	}
+	if p, ok := n.tm.people.login(login); ok && p.usable() {
+		return p.jid()
+	}
 	return ""
+}
+
+// route is §6.2's resolution for one card line.
+func (n *notifier) route(ctx context.Context, t TaskRecord, kind string) (dest, alias string) {
+	book := n.contactBook(ctx)
+	login, personless := n.whoFor(ctx, t, kind)
+	switch {
+	case login != "":
+		dest, alias = resolveDestination(book, t.DeskID, login, kind)
+		dest = n.destFor(ctx, t.DeskID, login, dest)
+		if dest == "" {
+			alias = "group"
+		}
+		dest, alias = n.viaTracker(ctx, book, t.DeskID, login, kind, dest, alias)
+	case personless:
+		if c, ok := book.Find(t.DeskID, DefaultRecipient); ok && notifyOnWants(c, kind) {
+			if dest = c.Destination; dest != "" {
+				alias = c.Alias()
+			}
+		}
+	}
+	if dest == "" {
+		alias = "group"
+	}
+	return dest, alias
 }
 
 // Notify sends one line about a card. kind is "review:<severity>",
@@ -118,16 +233,8 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
 		return // off, or the group is not linked to this product
 	}
-	book := ContactBook{}
-	if cs, err := n.st.ListContacts(ctx); err == nil {
-		for _, c := range cs {
-			_ = book.Add(c)
-		}
-	}
-	login := n.loginFor(ctx, t, kind)
-	dest, alias := resolveDestination(book, t.DeskID, login, kind)
-	dest, alias = n.viaTracker(ctx, book, t.DeskID, login, kind, dest, alias)
-	err := n.wa.Send(ctx, dest, text+" · card "+t.ID)
+	dest, alias := n.route(ctx, t, kind)
+	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
 	outcome := "accepted"
 	if err != nil {
 		outcome = "failed"
@@ -140,8 +247,9 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 
 // NotifyPR sends one line about owner/repo#n on productID, for a fact with no card (D-100): a
 // "pr:" kind goes to the pull request's author's contact, else the group; a "bundle:" kind to the
-// group. It records a ContactNotified like Notify. Like every line (D-088), it names no repository:
-// it ends "· card <cardID>" when the pull request has a card, else "· PR #<n>".
+// group. It records a ContactNotified like Notify. Since D-109 a line about a named pull request ends
+// "· <owner>/<repo>#<n>", then the pull request's GitHub URL and the card's link, each on its own
+// line; a caller with no repository (a unit notice) keeps "· card <cardID>" or "· PR #<n>".
 func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, num int, kind, text, cardID string) {
 	if n == nil || n.wa == nil || !n.wa.covers(productID) {
 		return
@@ -152,18 +260,26 @@ func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, 
 			login = pr.User.Login
 		}
 	}
-	book := ContactBook{}
-	if cs, err := n.st.ListContacts(ctx); err == nil {
-		for _, c := range cs {
-			_ = book.Add(c)
-		}
-	}
+	book := n.contactBook(ctx)
 	dest, alias := resolveDestination(book, productID, login, kind)
+	dest = n.destFor(ctx, productID, login, dest)
+	if dest == "" {
+		alias = "group"
+	}
 	dest, alias = n.viaTracker(ctx, book, productID, login, kind, dest, alias)
 	suffix := ""
 	switch {
+	case owner != "" && repo != "" && num > 0:
+		// D-109: the repository is named and the pull request linked; the card's link follows.
+		suffix = " · " + owner + "/" + repo + "#" + strconv.Itoa(num) + "\n" + githubPRURL(owner, repo, num)
+		if u := cardURL(n.publicURL, cardID); u != "" {
+			suffix += "\n" + u
+		}
 	case cardID != "":
 		suffix = " · card " + cardID
+		if u := cardURL(n.publicURL, cardID); u != "" {
+			suffix += "\n" + u
+		}
 	case num > 0:
 		suffix = " · PR #" + strconv.Itoa(num)
 	}

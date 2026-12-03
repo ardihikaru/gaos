@@ -102,6 +102,67 @@
     });
   });
 
+  /* ---------- the Contacts form (D-110, design §6.4) ----------
+     Client-side only, no request: picking a Tracker person from the GitHub
+     account list fills the Name from the option's label (until the operator
+     types a name of their own); Everything and the kinds exclude each other;
+     the default recipient needs no account; and Save stays off until the
+     form is sendable, with the hint saying why. */
+  function syncContacts(form) {
+    if (!form) return;
+    var def = form.querySelector("#ctDefault"), login = form.querySelector("#ctLogin");
+    var dest = form.querySelector("#ctDest"), hint = form.querySelector("#ctHint");
+    var send = form.querySelector('button[type="submit"]');
+    var isDef = !!(def && def.checked);
+    if (login) login.disabled = isDef;
+    var who = login ? login.value.trim() : "", where = dest ? dest.value.trim() : "";
+    var kinds = form.querySelectorAll("input[data-ct-kind]:checked").length;
+    var all = form.querySelector("input[data-ct-all]");
+    var msg = "", ok = false;
+    if (!isDef && !who) msg = "Save stays off until the contact has a GitHub account, or is the default recipient.";
+    else if (!where) msg = "Save stays off until the contact has a destination.";
+    else if (isDef && where.toLowerCase() === "tracker") msg = "The default recipient has no Tracker number: give it a number or a group id.";
+    else {
+      ok = true;
+      msg = "Saves " + (isDef ? "the default recipient" : who) + ", notified on " +
+        (kinds ? kinds + (kinds === 1 ? " kind." : " kinds.") : "everything.");
+      if (!kinds && all && !all.checked) msg = "Nothing ticked under Notify on: " + msg.charAt(0).toLowerCase() + msg.slice(1);
+    }
+    if (send && !form.hasAttribute("data-busy")) send.disabled = !ok;
+    if (hint) hint.textContent = msg;
+  }
+  document.addEventListener("input", function (e) {
+    var form = e.target.closest && e.target.closest("#contactsForm");
+    if (!form) return;
+    if (e.target.id === "ctName") delete e.target.dataset.auto; // the operator's own name wins
+    if (e.target.id === "ctLogin") {
+      var name = form.querySelector("#ctName"), v = e.target.value.trim();
+      var opt = null;
+      form.querySelectorAll("#ctPeople option").forEach(function (o) { if (o.value === v) opt = o; });
+      if (name && opt && (name.value.trim() === "" || name.dataset.auto)) {
+        name.value = opt.label || opt.textContent;
+        name.dataset.auto = "1";
+      }
+    }
+    syncContacts(form);
+  });
+  document.addEventListener("change", function (e) {
+    var form = e.target.closest && e.target.closest("#contactsForm");
+    if (!form) return;
+    if (e.target.hasAttribute("data-ct-all") && e.target.checked) {
+      form.querySelectorAll("input[data-ct-kind]").forEach(function (k) { k.checked = false; });
+    } else if (e.target.hasAttribute("data-ct-kind")) {
+      var all = form.querySelector("input[data-ct-all]");
+      var any = form.querySelectorAll("input[data-ct-kind]:checked").length > 0;
+      if (all) all.checked = !any; // a kind replaces Everything; the last one unticked brings it back
+    }
+    syncContacts(form);
+  });
+  document.body.addEventListener("htmx:load", function (e) {
+    var t = e.target;
+    syncContacts(t && t.id === "contactsForm" ? t : t && t.querySelector ? t.querySelector("#contactsForm") : null);
+  });
+
   /* ---------- keyboard ---------- */
   document.addEventListener("keydown", function (e) {
     var tag = (e.target.tagName || "").toUpperCase();

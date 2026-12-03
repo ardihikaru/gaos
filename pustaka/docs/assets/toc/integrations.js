@@ -68,15 +68,15 @@ window.DOCS.nav.push({
         { anchor: "staging", title: "The staging callback", text: "HTTP Basic, one credential per product, and every answer." },
         { anchor: "unit-checks", title: "Unit tests come from the repository's CI", text: "A watched repository's merge is read from its own GitHub Actions check; a failure is a defect held for an auto-fix admin (D-105)." },
         { anchor: "qa", title: "The QA tool does the e2e work", text: "A job GAOS starts and polls; the QA-case line; the two routes live in the QA tool." },
-        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and the card id; the pinned group; the contact registry." },
+        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and up to three link lines, the pull request's URL and the card link under GAOS_PUBLIC_URL (D-109); who gets it — the person's contact, then their Tracker number, then the group, and a QA run's defect to the default recipient (D-110); the Contacts page, admin-only writes and the tracker destination; the pinned group." },
         { anchor: "bundles", title: "Bundles from the PR template", text: "The task-manager code and links group pull requests; one test plan when all merged; the missing-code and unknown-code alerts." },
         { anchor: "failure", title: "When something is down", text: "What each failure does to the card." }
       ]
     },
     {
       id: "agents", file: "integrations/agents.html", title: "Agents, severity and review fixes",
-      desc: "Which agents work on a product and what that switches on: assignment per product, the reviewer's severity on the board, requested changes on GitHub, low findings fixed into the reviewed branch, the card-source labels, the runbook, and the second release.",
-      tags: ["agents", "assignment", "severity", "review", "request changes", "review fix", "labels", "release b"],
+      desc: "Which agents work on a product and what that switches on: assignment per product, the reviewer's severity on the board, requested changes on GitHub, low findings fixed into the reviewed branch, the card-source labels, the automation planner, the runbook, and the second release.",
+      tags: ["agents", "assignment", "severity", "review", "request changes", "review fix", "labels", "automation planner", "test catalog", "release b"],
       sections: [
         { anchor: "overview", title: "What it gives you", text: "The filter, the gate, the severity, requested changes, review fixes, the source labels." },
         { anchor: "assignment", title: "Assignment", text: "Three states of a product, the roles it switches, who may change it." },
@@ -84,7 +84,8 @@ window.DOCS.nav.push({
         { anchor: "review-event", title: "Comment or request changes", text: "Request changes for medium and worse on a configured product; never approve; the dismissal line." },
         { anchor: "review-fix", title: "Low findings fixed by an agent", text: "A draft into the reviewed branch: when, the settings, the checks, what happens next." },
         { anchor: "source-labels", title: "Where a card came from", text: "source:api and source:bundle mark the cards assignment does not gate." },
-        { anchor: "runbook", title: "Set it up for a product", text: "Assign the reviewer, unit-test, QA and fixer agents; the branch patterns." },
+        { anchor: "automation-planner", title: "The automation planner", text: "Since v0.73.0 (D-111): Orion decides from a pull request's test scenarios whether to automate a case, update its spec, add an epic to the test catalog as a draft pull request, or do nothing; what it reads, what it may output, the catalog pull request's guards, claude-opus-5-5 and GAOS_MODEL_AUTOMATION_PLANNER, GAOS_PLANNER_DAILY; every outcome waits for a person's release." },
+        { anchor: "runbook", title: "Set it up for a product", text: "Assign the reviewer, unit-test, QA, fixer and automation-planner agents; the branch patterns." },
         { anchor: "data-flow", title: "How it works: the data flow", text: "Three flows step by step: a staging deploy runs and creates automation; a new spec is approved, merged and run; a pull request is reviewed and a low finding fixed." },
         { anchor: "release-b", title: "The second release", text: "Built in v0.65.0: repository kinds, creating missing automation on staging, approved specs the QA tool may auto-merge (off by default everywhere) and GAOS then runs; unit tests from the repository\'s CI result — the GitHub Actions check GAOS reads, or the result Jenkins posts (v0.68.0) — with the workflow template and the Jenkins stage." },
         { anchor: "release-b-unit", title: "Unit tests from the CI result", text: "Turn it on, the two result sources, the watch, the check GAOS reads or the result Jenkins posts, the held defect, the guarded fix, the outcomes and the workflow template." },

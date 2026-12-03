@@ -447,6 +447,14 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	}
 	srv.tm = tm
 	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tm: tm}
+	if raw := os.Getenv("GAOS_PUBLIC_URL"); raw != "" {
+		if u, ok := parsePublicURL(raw); ok {
+			nt.publicURL = u
+			log.Printf("notify: card links on")
+		} else {
+			log.Printf("notify: GAOS_PUBLIC_URL ignored (an https URL with no query, fragment or userinfo)")
+		}
+	}
 	srv.nt = nt
 	srv.wa = wa
 	// Pull requests already open when this release starts get their rows (design §4.3); idempotent.
@@ -505,6 +513,10 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			fx.review = ghc // the "draft fix" line, with the review token
 		}
 		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tm: tm, direct: nt.notifyTo}
+		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
+		if ghw != nil {
+			ap.w = ghw
+		}
 		poller.tm = tm
 		if srv.qaOut.usable() {
 			tp.qa = srv.qaOut
@@ -522,7 +534,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
 		rv.lowFix = rv.planLowFix
 		h.SetPRHooks(
-			func(t TaskRecord) []PacketPart { return append(prPacketParts(flow.ctx, t), testPlannerParts(t)...) },
+			func(t TaskRecord) []PacketPart {
+				return append(append(prPacketParts(flow.ctx, t), testPlannerParts(t)...), automationPlannerParts(t)...)
+			},
 			func(t TaskRecord, reply string) {
 				switch {
 				case t.Role == "pr-reviewer":
@@ -533,6 +547,8 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 					fx.afterRun(context.Background(), t, reply)
 				case t.Role == "test-planner":
 					tp.afterRun(context.Background(), t, reply)
+				case t.Role == jobAutomationPlanner:
+					ap.afterRun(context.Background(), t, reply)
 				case t.Role == "unit-test" && t.DedupKey != "" && t.Status == StatusFailed:
 					nt.Notify(context.Background(), t, "unit:failure", "unit tests failed")
 				}
@@ -591,6 +607,7 @@ func (s *server) routes() http.Handler {
 	for _, v := range pageViews {
 		handle("GET /"+v.ID, s.handlePage(v.ID))
 	}
+	handle("GET /c/{taskId}", s.handleCardLink) // D-110: a notification line's card link
 	handle("GET /p/{ref}", s.handleProductPage)
 	handle("GET /p/{ref}/{section}", s.handleProductPage)
 	handle("GET /healthz", s.handleHealth)

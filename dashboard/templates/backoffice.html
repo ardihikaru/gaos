@@ -103,6 +103,7 @@
         <a{{if eq .BO.View "products"}} aria-current="page"{{end}}  href="./" hx-get="ui/bo/products"  hx-target="#sink" hx-swap="innerHTML">Products <span class="n">{{num .BO.Counts.Products}}</span></a>
         <button type="button" class="bo-grp{{if or (eq .BO.View "stories") (eq .BO.View "diagrams") (eq .BO.View "knowledge") (eq .BO.View "archive")}} is-current{{end}}" popovertarget="boGrpLibrary">Library<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <a{{if eq .BO.View "agents"}} aria-current="page"{{end}}    href="agents" hx-get="ui/bo/agents"    hx-target="#sink" hx-swap="innerHTML">Agents <span class="n">{{num .BO.Counts.Agents}}</span></a>
+        <a{{if eq .BO.View "contacts"}} aria-current="page"{{end}}  href="contacts" hx-get="ui/bo/contacts"  hx-target="#sink" hx-swap="innerHTML">Contacts <span class="n">{{num .BO.Counts.Contacts}}</span></a>
         <button type="button" class="bo-grp{{if or (eq .BO.View "autofix") (eq .BO.View "prs")}} is-current{{end}}" popovertarget="boGrpAutomation">Automation<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <button type="button" class="bo-grp{{if or (eq .BO.View "integrations") (eq .BO.View "traffic")}} is-current{{end}}" popovertarget="boGrpSystem">System<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
       </nav>
@@ -155,6 +156,7 @@
     {{else if eq .View "autofix"}}{{template "bo-autofix" .}}
     {{else if eq .View "prs"}}{{template "bo-prs" .}}
     {{else if eq .View "traffic"}}{{template "bo-traffic" .}}
+    {{else if eq .View "contacts"}}{{template "bo-contacts" .}}
     {{else if .Detail}}{{template "bo-product-detail" .}}
     {{else if eq .View "products"}}{{template "bo-product-list" .}}
     {{else}}{{template "bo-rollup" .}}{{end}}
@@ -1107,7 +1109,7 @@
       <tr><th scope="row">Last staging callback</th><td>{{range .PR.StagingLast}}<span class="mono">{{.Product}}</span> {{.At}} &middot; {{else}}none yet{{end}}</td></tr>
       <tr><th scope="row">WhatsApp</th><td><span class="chip st-{{.PR.WAChip.Tone}}">{{.PR.WAChip.Label}}</span> <span class="mono">{{.PR.WA.State}}{{if .PR.WA.Host}} &middot; {{.PR.WA.Host}}{{end}}</span></td></tr>
       <tr><th scope="row">Accepted &middot; failed</th><td class="mono">{{.PR.WA.Sent}} &middot; {{.PR.WA.Fail}}{{if .PR.WA.Last}} &middot; {{.PR.WA.Last}}{{end}}</td></tr>
-      <tr><th scope="row">Contacts</th><td class="mono">{{len .PR.Contacts}}</td></tr>
+      <tr><th scope="row">Contacts</th><td class="mono">{{.PR.ContactCount}}</td></tr>
     </tbody>
   </table></div>
   <p class="tm-line">Set up: <code>GAOS_GITHUB_TOKEN_FILE</code>; <code>GAOS_GITHUB_WRITE_TOKEN_FILE</code> (auto-fix only; the view shows its kind, never the token); <code>GAOS_STAGING_BASIC_AUTH_FILE</code> (lines <code>productId:user:password</code>); <code>GAOS_UNIT_RESULTS_BASIC_AUTH_FILE</code> (Jenkins&#39; unit results, its own lines); <code>GAOS_WA_URL</code> (https), <code>GAOS_WA_BASIC_AUTH_FILE</code> and <code>GAOS_WA_GROUP_FILE</code>. <a href="../docs/integrations/pr-agents.html" target="_blank" rel="noopener">Pull-request agents</a></p>
@@ -1158,29 +1160,7 @@
 </div>
 <div class="block">
   <h4>Contacts</h4>
-  {{if .PR.Contacts}}
-  <div class="tm-scroll"><table class="tm-runs cv-table">
-    <thead><tr><th>Account</th><th>Name</th><th>Product</th><th>Destination</th><th>Notify on</th><th></th></tr></thead>
-    <tbody>
-    {{range .PR.Contacts}}
-      <tr><td class="mono">{{.Login}}</td><td>{{.Name}}</td><td class="mono">{{if .ProductID}}{{.ProductID}}{{else}}all{{end}}</td><td class="mono">{{.Destination}}</td><td class="mono">{{if .NotifyOn}}{{.NotifyOn}}{{else}}everything{{end}}</td>
-        <td><form hx-post="contacts/delete" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="productId" value="{{.ProductID}}"><input type="hidden" name="githubLogin" value="{{.Login}}"><button class="btn" type="submit">Remove</button></form></td></tr>
-    {{end}}
-    </tbody>
-  </table></div>
-  {{else}}<p class="tm-line">None. A finding with no contact goes to the pinned group.</p>{{end}}
-  <form hx-post="contacts" hx-target="#sink" hx-swap="innerHTML">
-    <div class="field row">
-      <div><label for="ctLogin">GitHub account</label><input id="ctLogin" name="githubLogin" required></div>
-      <div><label for="ctName">Name</label><input id="ctName" name="displayName"></div>
-      <div><label for="ctProduct">Product (empty: all)</label><input id="ctProduct" name="productId" placeholder="p-1"></div>
-    </div>
-    <div class="field row">
-      <div><label for="ctDest">Destination (a group id or a number)</label><input id="ctDest" name="destination" required autocomplete="off"></div>
-      <div><label for="ctOn">Notify on</label><input id="ctOn" name="notifyOn" placeholder="review:medium, review:manual, review:needs-manual, pr:no-task-code, e2e:failure, unit:failure"></div>
-    </div>
-    <button class="btn btn-primary" type="submit">Save contact</button>
-  </form>
+  <p class="tm-line">{{.PR.ContactCount}} contact{{if ne .PR.ContactCount 1}}s{{end}}. Manage them on <a href="contacts" hx-get="ui/bo/contacts" hx-target="#sink" hx-swap="innerHTML">Contacts</a>.</p>
 </div>
 <div class="block">
   <div class="integ-h">
@@ -1849,4 +1829,81 @@
     {{end}}
   </div>
 </aside>
+{{end}}
+
+{{/* The Contacts page (D-110, docs/designs/notify-links-contacts-automation-planner.md §6.4).
+     Every destination arrives masked from buildContacts; a Tracker destination is words, never a
+     number. The form, the Remove buttons and the datalist of Tracker people are an auto-fix
+     admin's only (BR-63). Only the page's own ids carry new layout (#contactsForm, #ctKinds). */}}
+{{define "bo-contacts"}}
+<section id="boContacts">
+{{with .Contacts}}
+<header><div><span class="eyebrow">notifications</span><h2>{{$.Title}}</h2><p>{{$.Sub}}</p></div></header>
+<div class="block">
+  <h4>Contacts</h4>
+  {{if .Rows}}
+  <div class="tm-scroll"><table class="tm-runs cv-table">
+    <thead><tr><th>Account</th><th>Name</th><th>Product</th><th>Destination</th><th>Notify on</th>{{if .CanEdit}}<th><span class="sr-only">Remove</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr><td>{{if .Default}}Default recipient{{else}}<span class="mono">{{.Login}}</span>{{end}}</td>
+        <td>{{if .Name}}{{.Name}}{{else}}&mdash;{{end}}</td>
+        <td>{{if .ProductID}}{{if .ProductName}}{{.ProductName}} {{end}}<span class="mono">{{.ProductID}}</span>{{else}}All products{{end}}</td>
+        <td>{{if .FromTracker}}From Tracker{{else}}<span class="mono">{{.Destination}}</span>{{end}}</td>
+        <td>{{if .NotifyOn}}{{range .NotifyOn}}<span class="chip">{{.}}</span> {{end}}{{else}}Everything{{end}}</td>
+        {{if $.Contacts.CanEdit}}<td><form hx-post="contacts/delete" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="productId" value="{{.ProductID}}"><input type="hidden" name="githubLogin" value="{{.Login}}"><button class="btn" type="submit" aria-label="Remove {{if .Default}}the default recipient{{else}}{{.Login}}{{end}}{{if .ProductID}} for {{.ProductID}}{{end}}">Remove</button></form></td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="tm-line">No contacts yet. Every line goes to the pinned group until one is added.</p>{{end}}
+</div>
+<div class="block">
+  <h4>Add or change a contact</h4>
+  {{if .CanEdit}}
+  <p class="tm-line">Saving a contact with the same product and account replaces it.</p>
+  <form id="contactsForm" hx-post="contacts" hx-target="#sink" hx-swap="innerHTML">
+    <div class="field">
+      <label for="ctProduct">Product</label>
+      <select id="ctProduct" name="productId" aria-describedby="ctProductHelp">
+        <option value=""{{if not .Product}} selected{{end}}>All products</option>
+        {{range .Products}}<option value="{{.ID}}"{{if eq .ID $.Contacts.Product}} selected{{end}}>{{.Name}} ({{.ID}})</option>{{end}}
+      </select>
+      <div class="help" id="ctProductHelp">Which product's lines this contact receives. All products applies when a product has no contact of its own for this person.</div>
+    </div>
+    <div class="field">
+      <label for="ctDefault"><input type="checkbox" id="ctDefault" name="default" value="1" aria-describedby="ctDefaultHelp"> Default recipient</label>
+      <div class="help" id="ctDefaultHelp">Receives the lines that have no person behind them, such as a defect found by a QA test run.</div>
+    </div>
+    <div class="field">
+      <label for="ctLogin">GitHub account</label>
+      <input id="ctLogin" name="githubLogin" list="ctPeople" autocomplete="off" spellcheck="false" aria-describedby="ctLoginHelp">
+      <datalist id="ctPeople">{{range .People}}<option value="{{.Login}}" label="{{.Name}}">{{.Name}}</option>{{end}}</datalist>
+      <div class="help" id="ctLoginHelp">The account that opens pull requests. Lines about that person's pull requests reach this contact.</div>
+    </div>
+    <div class="field">
+      <label for="ctName">Name</label>
+      <input id="ctName" name="displayName" autocomplete="off" aria-describedby="ctNameHelp">
+      <div class="help" id="ctNameHelp">Shown here and in logs; never sent to a model.</div>
+    </div>
+    <div class="field">
+      <label for="ctDest">Destination</label>
+      <input id="ctDest" name="destination" autocomplete="off" spellcheck="false" placeholder="62812… or tracker" aria-describedby="ctDestHelp">
+      <div class="help" id="ctDestHelp">A WhatsApp number in international form (62812…), a group id (…@g.us), or tracker to use the number this person has in Tracker.</div>
+    </div>
+    <fieldset id="ctKinds">
+      <legend>Notify on</legend>
+      <label><input type="checkbox" name="notifyOn" value="*" checked data-ct-all> <span>Everything</span></label>
+      {{$g := ""}}{{range .Kinds}}{{if ne .Group $g}}{{$g = .Group}}<h5>{{.Group}}</h5>{{end}}
+      <label><input type="checkbox" name="notifyOn" value="{{.Kind}}" data-ct-kind> <span><code>{{.Kind}}</code> {{.Meaning}}</span></label>
+      {{end}}
+    </fieldset>
+    <p class="tm-line" id="ctHint" aria-live="polite">Save stays off until the contact has a GitHub account, or is the default recipient, and a destination.</p>
+    <button class="btn btn-primary" type="submit" disabled>Save contact</button>
+  </form>
+  {{else}}
+  <p class="tm-line">Only an auto-fix admin can change contacts.</p>
+  {{end}}
+</div>
+{{end}}
+</section>
 {{end}}

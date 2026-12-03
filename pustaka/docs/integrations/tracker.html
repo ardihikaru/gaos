@@ -142,7 +142,7 @@ GAOS_TRACKER_GRPC_ADDR=&lt;tracker-addr&gt;</pre>
   <table class="tbl">
     <thead><tr><th>Step</th><th>Goes to</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>The GAOS contact for the login, if it wants the kind. A contact that filters the kind out sends it to the group; it never falls through to Tracker.</td></tr>
+      <tr><td>1</td><td>The GAOS contact for the login, if it wants the kind. A contact that filters the kind out sends it to the group; it never falls through to Tracker. Since v0.73.0 a contact&rsquo;s destination may be <code>tracker</code>: the person&rsquo;s Tracker number, read when the line is sent, with the contact&rsquo;s own product and filter (<a href="pr-agents.html#contacts-page">Contacts</a>).</td></tr>
       <tr><td>2</td><td>No contact at all: the Tracker person with that checked GitHub login and a usable number.</td></tr>
       <tr><td>3</td><td>Otherwise the pinned group.</td></tr>
     </tbody>

@@ -284,6 +284,19 @@ func checkReviewFix(ctx context.Context, rd reviewReads, d Defect, m Master) (st
 	return reviewFixRefusal(d, pr, files, def, prot, m), nil
 }
 
+// reviewPROf is the pull request a review defect is for, read from its case id
+// review:<owner>/<repo>#<n> (D-110).
+func reviewPROf(d Defect) (owner, repo string, n int, ok bool) {
+	rest, found := strings.CutPrefix(d.CaseID, "review:")
+	i := strings.LastIndex(rest, "#")
+	if !found || i <= 0 {
+		return "", "", 0, false
+	}
+	owner, repo, ok = ghOwnerRepo(rest[:i])
+	n = reviewNumber(d)
+	return owner, repo, n, ok && n > 0
+}
+
 // reviewNumber is the pull request number a review defect is for.
 func reviewNumber(d Defect) int {
 	i := strings.LastIndex(d.CaseID, "#")

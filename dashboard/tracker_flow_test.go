@@ -178,7 +178,7 @@ func TestNotifyLoginThroughTracker(t *testing.T) {
 	}
 
 	// A contact that filters the kind out keeps its opt-out: the group, not Tracker.
-	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@s.whatsapp.net", NotifyOn: []string{"e2e:failure"}}, "o@x.y"); err != nil {
+	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555@s.whatsapp.net", NotifyOn: []string{"e2e:failure"}}, "o@x.y"); err != nil {
 		t.Fatal(err)
 	}
 	*phones = nil
@@ -187,10 +187,10 @@ func TestNotifyLoginThroughTracker(t *testing.T) {
 		t.Errorf("a contact that filters the kind out must send it to the group: %v", *phones)
 	}
 	// A contact that wants it wins over Tracker.
-	st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@s.whatsapp.net"}, "o@x.y")
+	st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555@s.whatsapp.net"}, "o@x.y")
 	*phones = nil
 	n.Notify(ctx, task, "review:high", "review held")
-	if len(*phones) != 1 || !strings.Contains((*phones)[0], "555@s.whatsapp.net") {
+	if len(*phones) != 1 || !strings.Contains((*phones)[0], "6281200000555@s.whatsapp.net") {
 		t.Errorf("a contact must win over Tracker: %v", *phones)
 	}
 	// Not ready (the binding disabled): the group.

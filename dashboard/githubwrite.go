@@ -400,6 +400,41 @@ func (w *ghWriter) createRef(ctx context.Context, owner, repo, branch, sha strin
 	return err
 }
 
+// createCatalogRef creates a gaos/catalog- branch (D-111, BR-67), and only in a repository the
+// product names as an automation repository (allowed). createRef keeps its gaos/fix- guard: neither
+// prefix crosses over.
+func (w *ghWriter) createCatalogRef(ctx context.Context, owner, repo, branch, sha string, allowed []string) error {
+	if !strings.HasPrefix(branch, catalogRefPrefix) || strings.Contains(branch, "..") {
+		return errors.New("a catalog branch starts with " + catalogRefPrefix)
+	}
+	in := false
+	for _, a := range allowed {
+		if strings.EqualFold(a, owner+"/"+repo) {
+			in = true
+		}
+	}
+	if !in {
+		return errors.New("a catalog branch is created only in an automation repository")
+	}
+	err := w.post(ctx, w.repoURL(owner, repo)+"/git/refs", map[string]string{"ref": "refs/heads/" + branch, "sha": sha}, nil)
+	var ge *ghError
+	if errors.As(err, &ge) && ge.Status == 422 {
+		return errRefExists
+	}
+	return err
+}
+
+// repoPrivate reads whether a repository is private (BR-67: a catalog write goes only to one).
+func (w *ghWriter) repoPrivate(ctx context.Context, owner, repo string) (bool, error) {
+	var r struct {
+		Private bool `json:"private"`
+	}
+	if err := w.c.get(ctx, w.repoURL(owner, repo), &r); err != nil {
+		return false, err
+	}
+	return r.Private, nil
+}
+
 // deleteRef deletes a gaos/fix- branch. It is the only delete the client has.
 func (w *ghWriter) deleteRef(ctx context.Context, owner, repo, branch string) error {
 	if !strings.HasPrefix(branch, fixRefPrefix) || strings.Contains(branch, "..") {
