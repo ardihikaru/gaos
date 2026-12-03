@@ -576,7 +576,9 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 	if len(unreadable) > 0 {
 		return "", errCatalog{"ci-secrets"}
 	}
-	if _, risky := ciSecretsRisk(wfs, branch, base, []string{e.Path}); risky {
+	// The catalog commit carries "[skip ci]": push and pull_request workflows do not run on it, so
+	// only a secret-using workflow on another trigger refuses the write (v0.74.3).
+	if _, risky := ciSecretsRiskSkipCI(wfs, branch, base, []string{e.Path}); risky {
 		return "", errCatalog{"ci-secrets"}
 	}
 	hc, err := w.commit(ctx, owner, repo, head)
@@ -592,7 +594,7 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 		return "", class(err)
 	}
 	title := capRunes(stripBidi(stripBR53("test-catalog: "+e.Title)), plannerTitleMax)
-	commit, err := w.createCommit(ctx, owner, repo, title, tree, head)
+	commit, err := w.createCommit(ctx, owner, repo, title+" [skip ci]", tree, head)
 	if err != nil {
 		return "", class(err)
 	}
@@ -758,11 +760,13 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 		}
 		u, err := openCatalogPR(ctx, a.w, m.AutoFix.AutomationRepos, *plan.Epic, summary, sources)
 		if err != nil {
+			// FAILED, not DONE (v0.74.3): once the cause is fixed, Retry runs the planner again.
 			a.logf("planner: the catalog pull request was not opened: %v", err)
-			detail = "the catalog pull request could not be opened (" + err.Error() + ")"
-			if fromPR {
-				a.setE2E(ctx, t, detail+"; add QA-case: and move to Ready")
+			fail("catalog: " + err.Error())
+			if a.notify != nil {
+				a.notify(ctx, t, KindAutomationPlanned, "Automation plan: catalog — the catalog pull request could not be opened ("+err.Error()+"); retry the card once it is fixed")
 			}
+			return
 		} else {
 			detail, catalogURL = "catalog pull request "+u, u
 			if fromPR {
