@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  nine hundred and thirteen cases, positive and negative, across the four deploy automations, the product seed script and the
+  nine hundred and fifteen cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-four of them retired with the CLI execution
   layer in v0.29.0 and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All nine hundred and thirteen cases in one filterable table. Filter by automation, kind, or any
+  <p>All nine hundred and fifteen cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1002,6 +1002,8 @@
       <tr data-tags="dashboard go test auto-fix row branch base trigger retarget review unit second attempt qa report d-108 positive implemented"><td>TC-911</td><td>dashboard (go test)</td><td>Positive</td><td>Each fix pull request says what triggered it &mdash; a retarget, a review finding, a unit-test failure, a second attempt, a QA report, or a missing defect &mdash; with a link to the earlier record when there is one, and the table shows its branch and base.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test cards waiting pager five wpage clamp d-108 positive implemented"><td>TC-912</td><td>dashboard (go test)</td><td>Positive</td><td>Cards waiting shows five cards a page; a page past the end clamps to the last; the next-page link keeps the product and the section and drops an open drawer.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test auto-fix sections tabs query poll filter form d-108 positive negative implemented"><td>TC-913</td><td>dashboard (go test)</td><td>Positive</td><td>The Auto-fix page shows one section at a time, Fix pull requests by default and whenever a drawer is open; the section is carried by the poll, the filter form and the state links; an unknown section is ignored.</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test busy guard double submit loading spinner button htmx app.js app.css positive negative implemented"><td>TC-914</td><td>dashboard (go test)</td><td>Positive</td><td>A pressed button is disabled, aria-busy and .is-busy until its request ends, a second press while busy is cancelled, a live refresh is left alone, and the spinner is still under prefers-reduced-motion (TestEverySubmittingButtonIsBusyUntilItsAnswerLands).</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test saved confirmation is-done check mark vendors save form 2xx refusal positive negative implemented"><td>TC-915</td><td>dashboard (go test)</td><td>Positive</td><td>A form whose non-GET request answered 2xx marks its own submit button .is-done (a check mark) for a moment, found again by id after the swap; a refusal does not (TestASavedFormConfirmsOnItsOwnButton).</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -4814,7 +4816,12 @@
   <p><strong>TC-912, positive</strong> (<code>TestCardsWaitingPagesByFive</code>): <code>Cards waiting shows %d of %d over %d pages; want 5 a page</code>, <code>wpage=99 shows page %d with %d cards; want the last page</code>, <code>the next-page link is %+v; want wpage=2 with the product and the section, and no open</code>.</p>
   <p><strong>TC-913, positive and negative</strong> (<code>TestTheAutoFixSectionsCarryTheQuery</code>): <code>the default section is not Fix pull requests alone</code>, <code>the active section is not marked aria-current=true</code>, <code>section=waiting does not render only Cards waiting with the section kept in the form</code>, <code>the poll does not carry the section</code>, <code>the filter form is missing from the Cards waiting section</code>, <code>section=products does not render only Auto-fix by product</code>, <code>an open drawer does not force Fix pull requests</code>, <code>an unknown section is not ignored</code>, <code>a state link %q drops the section</code>.</p>
 
-  <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
+    <h3 id="go-busy-guard">dashboard &mdash; the busy guard and the saved check mark (TC-914, TC-915)</h3>
+  <p>Every request an operator starts marks its button busy until the answer lands, and a second press meanwhile is cancelled; a form that saved confirms on its own button. They read <code>static/app.js</code> and <code>static/app.css</code>, the same way the answer sheet&rsquo;s recovery text is checked. The prod log that prompted them held two PUTs of the same vendors form: the first had saved, and nothing on screen said so.</p>
+  <p><strong>TC-914, positive and negative</strong> (<code>TestEverySubmittingButtonIsBusyUntilItsAnswerLands</code>): fails with <code>app.js lacks %q: a pressed button would not be busy until its answer lands, and a second press would send again</code> when the guard, the cancel of a second press, the skip of a live refresh, or the release on afterRequest, sendError, timeout and abort is missing; and with <code>app.css lacks %q: a busy button would not show it, or would spin under prefers-reduced-motion</code> when the spinner or its reduced-motion form is.</p>
+  <p><strong>TC-915, positive and negative</strong> (<code>TestASavedFormConfirmsOnItsOwnButton</code>): fails with <code>app.js lacks %q: a save whose redrawn pane looks the same would again say nothing at the button</code> when the check mark is not limited to a 2xx answer to a non-GET request, or is not looked up again by id after the swap; and with <code>app.css has no .btn.is-done check mark: a saved form would not confirm on its button</code>.</p>
+
+<h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the
   system works. Two are still forward specifications — Given / When / Then, so the target exists in
   writing before the code that would satisfy it — and neither can run today. Domain E (review, scoring

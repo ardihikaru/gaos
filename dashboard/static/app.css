@@ -226,6 +226,26 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 }
 .btn:hover{border-color:var(--brass-soft);color:var(--ink);background:var(--panel-3)}
 .btn[disabled]{cursor:not-allowed}
+/* the busy guard (app.js): a pressed button while its request is in flight,
+   and a saved form's button for a moment after. The spinner sits where the
+   label was, so the button keeps its width; nothing reflows. */
+[aria-busy="true"],.btn.is-busy[disabled]{cursor:progress}
+.btn.is-busy:not(.qa-btn){position:relative;color:transparent !important}
+.btn.is-busy:not(.qa-btn) > *{visibility:hidden}
+.btn.is-busy:not(.qa-btn)::after{
+  content:"";position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;
+  border:2px solid var(--ink-2);border-right-color:transparent;border-radius:50%;
+  animation:busy-spin 700ms linear infinite;
+}
+.btn-primary.is-busy::after{border-color:#211B0C;border-right-color:transparent}
+@keyframes busy-spin{to{transform:rotate(360deg)}}
+.btn.is-done::before{content:"\2713\00a0";display:inline-block;animation:busy-done 150ms var(--ease-out)}
+@keyframes busy-done{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  .btn.is-busy:not(.qa-btn)::after{animation:none;border:0;opacity:.6;width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--ink-2)}
+  .btn-primary.is-busy::after{background:#211B0C}
+  .btn.is-done::before{animation:none}
+}
 .btn-primary{
   border-color:var(--brass-soft);color:#211B0C;font-weight:600;
   background:linear-gradient(180deg,var(--brass),var(--brass-soft));
