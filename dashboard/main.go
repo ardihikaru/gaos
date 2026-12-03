@@ -405,6 +405,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	var authors authorSource
 	if ghc != nil {
 		flow.gh = ghc
+		flow.rv = ghc // D-109: the revision loop's review reads
 		authors = ghc
 		srv.codeSrc = ghc
 		srv.branches = ghc
@@ -521,6 +522,14 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		go poller.Run(ctx) // after tm and alert are set: the poll goroutine reads both
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
 		rv.lowFix = rv.planLowFix
+		// D-109: the revision loop. The flow reads the review context from the same
+		// source; reviewer contexts are warmed outside the lock and gate the start.
+		flow.src = srv.codeSrc
+		flow.notifyPR = func(ctx context.Context, productID string, pr int, kind, text string) {
+			nt.NotifyPR(ctx, productID, "", "", pr, kind, text, "")
+		}
+		prContextReady = func(key string) bool { _, ok := flow.ctx.get(key); return ok }
+		prWarm = flow.warmContexts
 		h.SetPRHooks(
 			func(t TaskRecord) []PacketPart { return append(prPacketParts(flow.ctx, t), testPlannerParts(t)...) },
 			func(t TaskRecord, reply string) {
@@ -537,6 +546,10 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 					nt.Notify(context.Background(), t, "unit:failure", "unit tests failed")
 				}
 			})
+		// D-109 §4.6, §4.8: the boot sweeps of the review post and of a revision's
+		// closing writes run after every hook above is wired.
+		go rv.resumeReviews(ctx)
+		go fx.resumeRevisions(ctx)
 	}
 
 	if btCons != nil {

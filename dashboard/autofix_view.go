@@ -1307,6 +1307,8 @@ func afTrigger(fx FixPR, d Defect, byID map[string]FixPR) (text, openID string) 
 	switch {
 	case d.Key == "":
 		return "The defect record is gone", ""
+	case isRevision(d):
+		return afLine(fmt.Sprintf("Revision r%d of %s#%d (%s)", revisionRound(d), v(d.Repo), reviewNumber(d), v(d.ReviewBranch)), 160), ""
 	case d.Kind == DefectKindReview:
 		return afLine(fmt.Sprintf("Review finding on %s#%d (%s)", v(d.Repo), reviewNumber(d), v(d.ReviewBranch)), 160), ""
 	case d.Kind == DefectKindUnit:

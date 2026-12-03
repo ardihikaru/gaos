@@ -260,12 +260,16 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// A merge makes a review or an e2e build that has not started moot, and
 	// finishes a review that is waiting in REVIEW (design §3.1).
 	if ev.Type == prTypeMerged {
+		var moot []*TaskRecord
 		for _, job := range []string{prJobReviewer, prJobE2EBuild} {
-			t := s.taskByDedupKeyLocked(ev.Key(job))
-			if t == nil {
-				continue
+			if t := s.taskByDedupKeyLocked(ev.Key(job)); t != nil {
+				moot = append(moot, t)
 			}
-			if job == prJobReviewer && t.Status == StatusReview {
+		}
+		moot = append(moot, s.reReviewCardsLocked(productID, ev)...) // D-109 §4.5
+		for _, t := range moot {
+			job := keyJob(t.DedupKey)
+			if isReviewerJob(job) && t.Status == StatusReview {
 				events = append(events, s.finishMergedReviewLocked(t)...)
 				continue
 			}
@@ -280,7 +284,14 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// ... and so does its review fix, if the fix has not started (D-102 §7).
 	var closed []Defect
 	if ev.Type == prTypeMerged && ev.MergeChecked {
-		if d := s.defects[reviewDefectKey(productID, ev.Org, ev.Repo, ev.PRNumber)]; d != nil && !defectFinal(d.State) {
+		ds := s.revisionDefectsLocked(productID, ev.Org, ev.Repo, ev.PRNumber) // D-109 §4.5: and its revisions
+		if d := s.defects[reviewDefectKey(productID, ev.Org, ev.Repo, ev.PRNumber)]; d != nil {
+			ds = append(ds, d)
+		}
+		for _, d := range ds {
+			if defectFinal(d.State) {
+				continue
+			}
 			if t := s.taskByIDLocked(d.FixTask); t != nil && (t.Status == StatusPending || t.Status == StatusReady) {
 				if mv, ok := s.moveTaskLocked(t.ID, StatusCanceled, RulePRMerged); ok {
 					events = append(events, mv)
@@ -317,7 +328,8 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 
 	items := make([]cardItem, 0, len(fresh))
 	for _, spec := range fresh {
-		items = append(items, cardItem{Key: ev.Key(spec.Job), ID: prCardID(wf, ev, spec.Job), Title: spec.Title, Spec: spec})
+		items = append(items, cardItem{Key: ev.Key(spec.Job), ID: prCardID(wf, ev, spec.Job), Title: spec.Title, Spec: spec,
+			AutoDispatch: reviewerAutoStart(*m, spec.Role)})
 	}
 	var pevs []Event
 	planned, _, pevs = s.planCardsLocked(m, d, items, fmt.Sprintf("%d task(s) planned from %s on %s", len(fresh), ev.Type, ev.Repo))
@@ -354,7 +366,8 @@ func (s *MemStore) ownReviewFixLocked(productID string, ev PREvent) bool {
 		if f.ProductID != productID || f.Number != ev.PRNumber || !strings.EqualFold(f.Repo, ev.Org+"/"+ev.Repo) {
 			continue
 		}
-		if d := s.defects[f.DefectKey]; d != nil && d.Kind == DefectKindReview {
+		// A revision's record names the agent's own pull request: its merge is a real one (D-109 §4.4).
+		if d := s.defects[f.DefectKey]; d != nil && d.Kind == DefectKindReview && !isRevision(*d) {
 			return true
 		}
 	}
@@ -416,6 +429,11 @@ type prFlow struct {
 	// unitDefaults caches a repository's default branch for 10 minutes, for the
 	// effective base of a unit check (D-105 §4.2).
 	unitDefaults unitDefaultCache
+	// The revision loop (D-109): the review token's reads, the source reader of
+	// the review context, and the product's notice line. Nil: no revisions.
+	rv       revisionReader
+	src      codeSource
+	notifyPR func(ctx context.Context, productID string, pr int, kind, text string)
 }
 
 // prAssociationOK reports whether the author's association may open cards.
@@ -452,7 +470,7 @@ func lookupTransient(err error) bool {
 // (design §3.2). A store error is not retried: the projection already holds the
 // change, so a replay would plan nothing; the poller repairs the state.
 func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
-	if ev.Type != prTypeOpened && ev.Type != prTypeMerged {
+	if ev.Type != prTypeOpened && ev.Type != prTypeMerged && ev.Type != prTypeReviewed {
 		return flowDone
 	}
 	masters, err := f.st.Masters(ctx)
@@ -463,6 +481,9 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 	for _, m := range masters {
 		if !productOwns(m.Repos, ev.Org, ev.Repo) {
 			continue
+		}
+		if ev.Type == prTypeReviewed {
+			return f.onReviewed(ctx, m, ev) // D-109
 		}
 		var pr ghPR
 		if ev.Type == prTypeMerged && f.gh != nil {
@@ -727,14 +748,90 @@ func statusPath(from, to string) []string {
 // The title is untrusted and is kept as it is; the egress pass screens the
 // packet it ends up in.
 func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR) {
-	files, err := f.gh.pullFiles(ctx, ev.Org, ev.Repo, ev.PRNumber)
+	f.fetchContextKey(ctx, ev.Key(prJobReviewer), ev.Org, ev.Repo, ev.PRNumber, pr)
+}
+
+// fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-109).
+func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR) bool {
+	files, err := f.gh.pullFiles(ctx, owner, repo, n)
 	if err != nil {
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
-		return
+		return false
 	}
-	f.ctx.put(ev.Key(prJobReviewer), prContext{
+	f.ctx.put(key, prContext{
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA})
+	return true
 }
+
+// prWarmMax bounds the GitHub reads of one warm pass.
+const prWarmMax = 5
+
+// warmContexts fills the context of every pending or ready reviewer card that has
+// none -- after a restart, or a re-review GAOS planned itself (D-109 §4.6, G2). It
+// runs on the auto-fix ticker, outside every store lock; the packet hook stays a
+// cache read. It answers how many it filled.
+func (f *prFlow) warmContexts(ctx context.Context) int {
+	if f == nil || f.gh == nil || f.ctx == nil {
+		return 0
+	}
+	fl, err := f.st.Snapshot(ctx)
+	if err != nil || fl.Stats.Replay {
+		return 0
+	}
+	n := 0
+	for _, d := range fl.Desks {
+		cards, err := f.st.PRCards(ctx, d.ID)
+		if err != nil {
+			continue
+		}
+		for _, c := range cards {
+			if n >= prWarmMax {
+				return n
+			}
+			if c.Role != "pr-reviewer" || (c.Status != StatusPending && c.Status != StatusReady) {
+				continue
+			}
+			if _, ok := f.ctx.get(c.DedupKey); ok {
+				continue
+			}
+			owner, repo, num, ok := prKeyParts(c.DedupKey)
+			if !ok {
+				continue
+			}
+			pr, err := f.gh.pullRequest(ctx, owner, repo, num)
+			if err != nil {
+				f.logf("prflow: warm %s: %s", c.ID, ghErrorClass(err))
+				n++
+				continue
+			}
+			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// prContextReady says whether a reviewer card's context is cached; main sets it to
+// the flow's cache. An unattended start waits for it (D-109 §4.6).
+var prContextReady = func(key string) bool { return true }
+
+// isReviewerJob reports a reviewer card's job: pr-reviewer, or a re-review's
+// pr-reviewer-r<k> (D-109 §4.5).
+func isReviewerJob(job string) bool {
+	if job == prJobReviewer {
+		return true
+	}
+	rest, ok := strings.CutPrefix(job, prJobReviewer+"-r")
+	if !ok || rest == "" {
+		return false
+	}
+	_, err := strconv.Atoi(rest)
+	return err == nil
+}
+
+// keyJob is the job a card key ends with.
+func keyJob(key string) string { return key[strings.LastIndex(key, ":")+1:] }
 
 // PRCards are a product's pull-request cards, as copies.
 func (s *MemStore) PRCards(ctx context.Context, productID string) ([]TaskRecord, error) {
@@ -840,4 +937,25 @@ func (f *prFlow) prepare(ctx context.Context, owner, repo string, n int) (ghPR, 
 		return pr, "stranger", nil
 	}
 	return pr, "", nil
+}
+
+// reviewerAutoStart reports whether a reviewer card starts unattended (D-109 §4.7,
+// amends BR-56): the product's assignments are configured, the reviewer role runs,
+// and the product is listed in GAOS_API_AUTORUN_PRODUCTS. apiAutoPass's claim
+// checks all of it again at start.
+func reviewerAutoStart(m Master, role string) bool {
+	return role == "pr-reviewer" && m.AssignedSet && roleRuns(m, role) && autorunProducts()[m.ID]
+}
+
+// reReviewCardsLocked are a pull request's re-review cards (D-109 §4.5). s.mu is held.
+func (s *MemStore) reReviewCardsLocked(productID string, ev PREvent) []*TaskRecord {
+	prefix := ev.Key(prJobReviewer) + "-r"
+	var out []*TaskRecord
+	for i := range s.tasks {
+		t := &s.tasks[i]
+		if t.DeskID == productID && strings.HasPrefix(t.DedupKey, prefix) && isReviewerJob(keyJob(t.DedupKey)) {
+			out = append(out, t)
+		}
+	}
+	return out
 }

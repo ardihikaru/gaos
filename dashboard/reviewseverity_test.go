@@ -129,7 +129,8 @@ func TestReviewEventBySeverityAndAuthor(t *testing.T) {
 		if fp.events[0] != tc.event || c.Status != tc.status || (tc.reason != "" && c.BlockReason != tc.reason) {
 			t.Errorf("%s: event %s status %s reason %q; want %s %s %q", tc.sev, fp.events[0], c.Status, c.BlockReason, tc.event, tc.status, tc.reason)
 		}
-		if tc.event == ghEventRequestChanges && !strings.HasSuffix(fp.posted[0], "a maintainer dismisses this review.") {
+		// D-109: the hidden marker ends every body; the dismissal line comes just before it.
+		if tc.event == ghEventRequestChanges && !strings.Contains(fp.posted[0], "a maintainer dismisses this review.\n\n<!-- gaos-review ") {
 			t.Errorf("%s: the body lacks the dismissal line", tc.sev)
 		}
 		if tc.event == ghEventComment && strings.Contains(fp.posted[0], "dismisses this review") {

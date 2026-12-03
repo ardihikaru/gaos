@@ -53,6 +53,11 @@ type ghPR struct {
 		Login string `json:"login"`
 	} `json:"user"`
 	AuthorAssociation string `json:"author_association"`
+	// Labels are the pull request's labels: `ai-assisted` marks an agent's pull
+	// request for the revision loop (D-109).
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	// ChangedFiles is GitHub's count of the files the pull request changes: a
 	// review fix compares it with the listing, so a truncated list is refused.
 	ChangedFiles int `json:"changed_files"`

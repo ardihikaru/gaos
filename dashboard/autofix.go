@@ -91,6 +91,9 @@ func validateAutoFix(a AutoFix, tokenKind string) error {
 	if a.ReviewFixCap < 0 || a.ReviewFixCap > reviewFixCapMax {
 		return reject(fmt.Sprintf("The review-fix cap is between 1 and %d (0 for the default %d).", reviewFixCapMax, reviewFixCapDefault))
 	}
+	if a.ReviseCap < 0 || a.ReviseCap > reviseCapMax {
+		return reject(fmt.Sprintf("The revision cap is between 0 (off) and %d.", reviseCapMax))
+	}
 	if len(a.ReviewFixHeads) > 8 {
 		return reject("At most 8 review-fix branch patterns.")
 	}
@@ -256,6 +259,9 @@ func (readOnly) AutoDispatch(context.Context, string, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 
+// prWarm fills missing reviewer contexts; main sets it to the flow's warmContexts.
+var prWarm func(ctx context.Context) int
+
 // autoFixLoop looks for work every 15 seconds until ctx ends.
 func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 	tk := time.NewTicker(autoFixTick)
@@ -266,6 +272,9 @@ func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 			return
 		case <-tk.C:
 			autoFixPass(ctx, st, src)
+			if prWarm != nil {
+				prWarm(ctx) // D-109 §4.6: reviewer contexts, outside every lock, before the start
+			}
 			apiAutoPass(ctx, st)
 		}
 	}
