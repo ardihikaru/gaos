@@ -549,6 +549,9 @@ type AutoFix struct {
 	// defects planned per UTC day (0 = the default 3, at most 20).
 	ReviewFixHeads []string
 	ReviewFixCap   int
+	// ReviseCap is the revision rounds per agent pull request (D-112): 0 = the
+	// revision loop is off (unlike ReviewFixCap, 0 is not a default), at most 10.
+	ReviseCap int
 }
 
 // Auto-fix cap defaults and ceilings (design §6.1).
@@ -593,6 +596,8 @@ func (a AutoFix) Clone() AutoFix {
 const (
 	reviewFixCapDefault = 3
 	reviewFixCapMax     = 20
+	// reviseCapMax bounds AutoFix.ReviseCap (D-112).
+	reviseCapMax = 10
 )
 
 // ReviewCap is the review-defect cap in force.

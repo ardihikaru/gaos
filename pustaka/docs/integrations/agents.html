@@ -116,7 +116,9 @@
   <p>GAOS never approves. It requests changes only when it knows the pull request's author and the account that posts
   the review, and they differ; otherwise it comments. GAOS reviews a pull request once and never dismisses its own
   review, so a request-changes body ends with: <em>&ldquo;GAOS reviews once. When these points are addressed, a
-  maintainer dismisses this review.&rdquo;</em></p>
+  maintainer dismisses this review.&rdquo;</em> On a pull request whose author is an agent (<code>ai-assisted</code>, or
+  opened by GAOS) it only comments, and reviews again after each revision: see
+  <a href="pr-agents.html#revision-loop">the revision loop</a> (<a href="../product/decision-log.html#d-112">D-112</a>).</p>
   <div class="adm warn">
     <p class="adm-title">Whose name is on the review</p>
     <p>The review posts under the account of <code>GAOS_GITHUB_TOKEN_FILE</code>. If that is a person's token, a request
@@ -128,7 +130,8 @@
   <p>A low finding can become a <em>review fix</em>. GAOS records it as a defect of kind <code>review</code>, already
   triaged easy, and the <a href="autofix.html">auto-fix</a> pipeline does the rest: the fixer agent edits the code, and
   GAOS opens a <strong>draft</strong> pull request <strong>into the reviewed pull request's own branch</strong>, on top
-  of the exact commit the reviewer read.</p>
+  of the exact commit the reviewer read. On an agent&rsquo;s pull request no draft is opened: the
+  <a href="pr-agents.html#revision-loop">revision loop</a> pushes the change onto the pull request itself.</p>
   <p><strong>The fix follows the source's root branch.</strong> Route Planner's <code>feature/route-limits</code> was cut
   from <code>staging</code> and targets <code>staging</code>; the fix lands in <code>feature/route-limits</code> and
   reaches <code>staging</code> when that branch merges. GAOS never opens a review fix against <code>staging</code>,

@@ -217,6 +217,12 @@ type Store interface {
 	ReviewPlanRefusal(ctx context.Context, productID, repo, branch string) string
 	PlanReviewDefect(ctx context.Context, productID string, in ReviewDefectIn) (Result, error)
 	CloseReviewDefect(ctx context.Context, productID, key, rule string) (Result, error)
+	// The revision loop (D-112, prrevision.go).
+	RevisionRefusal(ctx context.Context, productID, repo string, n int) string
+	HandledReviews(ctx context.Context, productID, repo string, n int) (map[int64]bool, error)
+	PlanRevision(ctx context.Context, productID string, in RevisionIn) (Result, error)
+	OpenRevision(ctx context.Context, productID, taskID string, f FixPR) (Result, error)
+	PlanReReview(ctx context.Context, productID, owner, repo string, n, k int) (string, Result, error)
 	// Unit checks (D-105, unitchecks.go, unitdefect.go): the setting, the watches of
 	// merge commits whose check GAOS awaits, and the notices' bookkeeping.
 	SetUnitChecks(ctx context.Context, productID string, u UnitChecks, actor string) (Result, error)

@@ -376,28 +376,9 @@ func (p *prReviewer) planLowFix(ctx context.Context, t TaskRecord, owner, repo s
 	case !strings.EqualFold(seen.HeadSHA, pr.Head.SHA):
 		return "; head moved since review"
 	}
-	files, err := p.rd.pullFiles(ctx, owner, repo, n)
-	if err != nil {
-		return "; files unreadable"
-	}
-	if len(files) != pr.ChangedFiles {
-		return "; file list incomplete"
-	}
-	for _, f := range files {
-		if strings.HasPrefix(f.Filename, ".github/") {
-			return "; workflows changed"
-		}
-	}
-	c, err := buildReviewContext(ctx, p.src, ownerRepo, pr.Head.SHA, reviewFilesFor(files))
-	if err != nil {
-		return "; source read failed"
-	}
-	var landed []string
-	for _, f := range c.Files {
-		landed = append(landed, f.Path)
-	}
-	if len(landed) == 0 {
-		return "; no readable source file"
+	c, landed, why := reviewFileContext(ctx, p.rd, p.src, owner, repo, n, pr)
+	if why != "" {
+		return why
 	}
 	res, err := p.st.PlanReviewDefect(ctx, t.DeskID, ReviewDefectIn{Repo: ownerRepo, Number: n, Branch: pr.Head.Ref,
 		HeadSHA: pr.Head.SHA, Files: landed, Excerpt: body, Context: c})
@@ -411,6 +392,44 @@ func (p *prReviewer) planLowFix(ctx context.Context, t TaskRecord, owner, repo s
 		return "; review fix planned (" + res.Defects[0].FixTask + ")"
 	}
 	return "; review fix planned"
+}
+
+// fileReader is the pull-request file listing reviewFileContext needs.
+type fileReader interface {
+	pullFiles(ctx context.Context, owner, repo string, number int) ([]ghFile, error)
+}
+
+// reviewFileContext is the review context of a pull request at its head (D-102
+// §6.2 step 4; shared with the revision loop, D-112 §4.2 step 5): the source
+// slice, the landed paths, and "" or a refusal suffix.
+func reviewFileContext(ctx context.Context, rd fileReader, src codeSource, owner, repo string, n int, pr ghPR) (DefectContext, []string, string) {
+	if rd == nil || src == nil || pr.Head.SHA == "" {
+		return DefectContext{}, nil, "; no GitHub reader"
+	}
+	files, err := rd.pullFiles(ctx, owner, repo, n)
+	if err != nil {
+		return DefectContext{}, nil, "; files unreadable"
+	}
+	if len(files) != pr.ChangedFiles {
+		return DefectContext{}, nil, "; file list incomplete"
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f.Filename, ".github/") {
+			return DefectContext{}, nil, "; workflows changed"
+		}
+	}
+	c, err := buildReviewContext(ctx, src, owner+"/"+repo, pr.Head.SHA, reviewFilesFor(files))
+	if err != nil {
+		return DefectContext{}, nil, "; source read failed"
+	}
+	var landed []string
+	for _, f := range c.Files {
+		landed = append(landed, f.Path)
+	}
+	if len(landed) == 0 {
+		return DefectContext{}, nil, "; no readable source file"
+	}
+	return c, landed, ""
 }
 
 // reviewOutsidePaths is §6.3's changed-files bound on a fix plan: an edit only

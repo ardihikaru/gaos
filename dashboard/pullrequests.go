@@ -340,7 +340,8 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 	}
 	repo := ev.Org + "/" + ev.Repo
 	for _, f := range s.fixPRs {
-		if f.ProductID == m.ID && strings.EqualFold(f.Repo, repo) && f.Number == ev.PRNumber {
+		// A revision's record names the agent's own pull request, which keeps its row (D-112 §4.4).
+		if f.ProductID == m.ID && strings.EqualFold(f.Repo, repo) && f.Number == ev.PRNumber && !isRevisionKey(f.DefectKey) {
 			return nil
 		}
 	}
@@ -366,7 +367,7 @@ func (s *MemStore) BackfillReviewRows(ctx context.Context) (Result, error) {
 		t := &s.tasks[i]
 		owner, rp, n, ok := prKeyParts(t.DedupKey)
 		job := t.DedupKey[strings.LastIndex(t.DedupKey, ":")+1:]
-		if !ok || job != prJobReviewer || t.Status == StatusDone || t.Status == StatusCanceled || t.Status == StatusFailed {
+		if !ok || !isReviewerJob(job) || t.Status == StatusDone || t.Status == StatusCanceled || t.Status == StatusFailed {
 			continue
 		}
 		repo := owner + "/" + rp

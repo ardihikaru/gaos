@@ -252,6 +252,8 @@ var bundleCtx = &bundleCtxCache{}
 func init() {
 	apiContextReady = func(t *TaskRecord) bool {
 		switch t.Role {
+		case "pr-reviewer":
+			return prContextReady(t.DedupKey) // D-112 §4.6: never start a reviewer on an empty packet
 		case "test-planner":
 			_, ok := bundleCtx.get(t.DedupKey)
 			return ok
