@@ -12,6 +12,7 @@ session start.
 | **Creating, changing or deleting a test, an automation or a CI workflow** | `.claude/rules/qa-test-plan.md` — the register, the counts and the release hygiene |
 | **Working in `.claude/` or `docs/`** — an agent, a skill, a rule, a design doc | `.claude/rules/agent-workspace.md` — the workspace layout, the design gate and the reviewer's deny-list |
 | **Working on the dashboard's frontend** — `dashboard/templates/`, `dashboard/static/`, `dashboard/render.go`, `dashboard/view.go`, `dashboard/seq.go` | `.claude/rules/frontend.md` — the three skills to load and the stack they fit |
+| **Changing any tracked file** | `.claude/CLAUDE.md` §4 — work in a git worktree, open the PR, merge, then remove the worktree and delete the branch |
 | **Anything else** | `.claude/CLAUDE.md` — the always-on invariants |
 
 ## The authoritative domain sources
