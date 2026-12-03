@@ -21,10 +21,10 @@
   two are jobs GAOS hands to the QA tool.</p>
 
   <div class="page-meta"
-       data-tags="integration, github, pull request, review, staging, jenkins, whatsapp, qa tool"
+       data-tags="integration, github, pull request, review, revision, staging, jenkins, whatsapp, qa tool"
        data-hashtags="integrations"
        data-published="2026-11-25"
-       data-updated="2026-11-25"
+       data-updated="2026-12-04"
        data-version-from="0.48.0"
        data-version-to=""></div>
 
@@ -83,8 +83,10 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
   <p>The body is screened by the egress detectors before it is posted; a body that carries a secret is not posted and
   the card goes to a person. It is posted as a <strong>comment</strong>, never an approval &mdash; except on a product
   whose assignments are configured, where a medium, high or critical finding asks for <strong>changes</strong>. GAOS
-  reviews a pull request once and never dismisses its review, so that body ends with a line asking a maintainer to
-  dismiss it once the points are addressed. When the author is the review account itself, or either login is unknown,
+  never dismisses its review, so that body ends with a line asking a maintainer to
+  dismiss it once the points are addressed; on an agent&rsquo;s pull request it only comments and
+  <a href="#revision-loop">reviews again after each revision</a>. Every body ends with a hidden marker, and the review is
+  pinned to the commit the reviewer read. When the author is the review account itself, or either login is unknown,
   GAOS comments instead. The review posts under the account of <code>GAOS_GITHUB_TOKEN_FILE</code>; a bot account's token
   is recommended for a product that turns this on. GitHub's answers map to a
   reason on the card: <code>github-token</code> (401, 403, 404: the token may not write there),
@@ -128,6 +130,71 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
   comes from a fork, its branch is the default, the auto-fix base, an allowed retarget base or a protected branch, its
   file list is incomplete, it changes <code>.github/</code>, or the fixer was unassigned. A refused card is Blocked with
   the reason. GAOS never merges a pull request, and closes only its own superseded or duplicate drafts (<a href="../product/decision-log.html#d-108">D-108</a>); a review fix is never retargeted.</p>
+
+  <h2 id="revision-loop">When the author is an agent: the revision loop</h2>
+  <p>A pull request an agent opened can close its own review loop (<a href="../product/decision-log.html#d-112">D-112</a>,
+  <a href="../product/brd.html#rules-gateway">BR-69</a>). When a review lands on it &mdash; from GAOS&rsquo;s reviewer or
+  from a person with write access &mdash; GAOS changes the pull request as the review asks, pushes one commit onto the
+  pull request&rsquo;s own branch, and reviews again, until nothing is left, a person takes over, or the cap is reached.</p>
+  <div class="flow">
+    <div class="node"><b>1 · GitHub</b><span>a review is submitted</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>2 · Brain Town</b><span>sends <code>pr.reviewed</code></span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>3 · GAOS</b><span>agent author? actionable? plans round <em>k</em></span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>4 · Fixer</b><span>edits the changed files</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>5 · GAOS</b><span>fast-forwards the branch, one comment</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>6 · Reviewer</b><span>round <em>k+1</em> review, back to 1</span></div>
+  </div>
+  <ol>
+    <li><strong>An agent&rsquo;s pull request</strong> carries the label <code>ai-assisted</code>, or GAOS opened it on its own
+      <code>gaos/fix-</code> branch. Removing the label stops the loop at the next review. Its branch must match
+      <code>reviewFixHeads</code> (add <code>gaos/fix-*</code> to revise GAOS&rsquo;s own pull requests).</li>
+    <li><strong>Brain Town&rsquo;s <code>pr.reviewed</code></strong> is only a signal: GAOS reads the pull request and its reviews
+      from GitHub itself. The reader asks for <code>pr.opened,pr.merged,pr.reviewed</code> by default; the Brain Town
+      consumer must be subscribed to <code>pr.reviewed</code> too.</li>
+    <li><strong>What counts.</strong> A review newer than the last one answered (on round 1, of the current head), in state
+      <em>changes requested</em> or <em>commented</em>: GAOS&rsquo;s own at low or medium (read from a hidden marker, honoured only
+      on the review account&rsquo;s own reviews), or a person&rsquo;s whose permission is write, maintain or admin &mdash; a
+      <em>commented</em> one only with inline comments. A GAOS review at high or critical hands the pull request to a person.
+      One round at a time per pull request.</li>
+    <li><strong>The round</strong> is a review defect (<code>revise:r&lt;k&gt;:&lt;repo&gt;#&lt;n&gt;</code>) with the findings, newest
+      first, and the source of the changed files at the head the review read. The fixer edits only those files, or adds a
+      test beside them.</li>
+    <li><strong>The push</strong> is a fast-forward of the pull request&rsquo;s own branch, on top of the reviewed commit, with the
+      <code>GAOS-Defect:</code> trailer &mdash; never forced, never the default or a protected branch, refused if a secret-using
+      workflow would run on that branch. A person who pushed meanwhile ends the round (<code>review-base-moved</code>).
+      GAOS then posts one comment naming the reviews it answered.</li>
+    <li><strong>The next review</strong> is a new reviewer card (<code>pr-reviewer-r&lt;k+1&gt;</code>) that starts by itself. It ends
+      the loop with severity none; at <code>reviseCap</code> GAOS posts a notice that a person takes over instead.</li>
+  </ol>
+  <p>On an agent&rsquo;s pull request the reviewer only <strong>comments</strong> (no request for changes, nothing to dismiss) and a
+  low finding opens no draft: the loop answers it. Reviewer cards of a product listed in
+  <code>GAOS_API_AUTORUN_PRODUCTS</code> with the reviewer role assigned start unattended, once their pull request&rsquo;s
+  diff is fetched (<a href="../product/brd.html#rules-gateway">BR-56</a>).</p>
+  <table class="tbl">
+    <thead><tr><th>Setting</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>reviseCap</code> (Auto-fix form)</td><td>Revision rounds per pull request. 0 is off (the default), at most 10. Needs a fixer assigned, auto-fix on, a matching <code>reviewFixHeads</code> pattern and the repository among the targets. Rounds count against the day&rsquo;s <code>reviewFixCap</code>.</td></tr>
+      <tr><td><code>BRAIN_TOWN_CONSUMER_TYPES</code></td><td>Must include <code>pr.reviewed</code> (the default does).</td></tr>
+      <tr><td><code>GAOS_API_AUTORUN_PRODUCTS</code></td><td>Lists the products whose reviewer cards start unattended; the daily cap <code>GAOS_API_AUTORUN_DAILY</code> is shared with API and bundle cards.</td></tr>
+    </tbody>
+  </table>
+  <h3 id="revision-restart">After a restart</h3>
+  <table class="tbl">
+    <thead><tr><th>The process died&hellip;</th><th>What happens at the next start</th></tr></thead>
+    <tbody>
+      <tr><td>after reading the event, before planning</td><td>Brain Town sends it again; the answered review ids make it a no-op.</td></tr>
+      <tr><td>after the review reply, before the post</td><td>A boot sweep posts it; the marker on GitHub stops a second post.</td></tr>
+      <tr><td>after the fixer reply, before the push</td><td>The stored reply is pushed; no second agent turn.</td></tr>
+      <tr><td>after the push, before it was recorded</td><td>The commit is recognised by its trailer and adopted; nothing is pushed twice.</td></tr>
+      <tr><td>before the comment or the next review</td><td>A boot job finishes them; the comment&rsquo;s marker stops a duplicate.</td></tr>
+      <tr><td>while a reviewer card waited for its diff</td><td>The diff is fetched again outside the store&rsquo;s lock before the card starts.</td></tr>
+    </tbody>
+  </table>
 
   <h2 id="staging">The staging callback</h2>
   <p>Jenkins calls GAOS when the staging deploy has finished:</p>
@@ -316,7 +383,8 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
       <tr><td>The QA tool is down or lacks the routes</td><td>The e2e card fails with <code>qa-job-timeout</code> or <code>qa-routes-missing</code>.</td></tr>
       <tr><td>WhatsApp is down</td><td>The card is unchanged; one failed <code>ContactNotified</code> is recorded.</td></tr>
       <tr><td>Jenkins never calls back</td><td>No staging card; the Integrations view shows the last callback per product.</td></tr>
-      <tr><td>GAOS restarts</td><td>The reader resumes from its cursor and the card keys make the replay a no-op. An event handed over but not yet planned when the process dies is lost.</td></tr>
+      <tr><td>GAOS restarts</td><td>The reader resumes from its cursor and the card keys make the replay a no-op; the cursor passes an event only after its cards are committed. A review that was never posted, a revision that was never pushed or finished, and a reviewer card without its diff are resumed (<a href="#revision-restart">After a restart</a>).</td></tr>
+      <tr><td>GitHub rate-limits a review event</td><td>The event is skipped (<code>revise: rate-limited</code>) rather than holding the reader; the next review of that pull request reads the same state again.</td></tr>
     </tbody>
   </table>
 

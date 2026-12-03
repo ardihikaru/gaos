@@ -1,7 +1,7 @@
 # The revision loop: GAOS answers a review on an agent's pull request
 
 Status: **Approved (rev 2, 2026-12-04)** · Decision: D-112 (planned; amends D-102 (3) and (4)) ·
-Rules: BR-67 (planned), amends BR-56 and BR-61 · Release: v0.74.0 (planned) ·
+Rules: BR-69 (planned), amends BR-56 and BR-61 · Release: v0.75.0 (planned) ·
 Round 1 reports: `reviews/pr-revision-loop-consolidated-1.md`
 
 ## 1. The problem
@@ -544,31 +544,32 @@ request.
 
 ## 6. Phases
 
-Each phase ends when `cd dashboard && go test ./...` passes.
+Each phase ends when `cd dashboard && go test ./...` passes. The numbers were moved past
+the parallel releases v0.74.x (D-109–D-111, BR-67/68, TC-916–931 and schema 23 were taken
+on `main` meanwhile): this change is D-112, BR-69, schema 24, TC-932–TC-953, v0.75.0.
 
-1. **Reviewer hardening (G1, G2, marker).**
-   - Work: the marker, `commit_id`, the claim, the idempotent post, `resumeReviews`,
-     `warmContexts`, the `apiContextReady` refusal, the COMMENT-only rule on agent
-     pull requests, and `isReviewerJob`.
-   - Tests: TC-916–TC-922.
-2. **Store.**
-   - Work: schema 23, the two properties, `RevisionRefusal`, `PlanRevision`,
-     `OpenRevision`, `PlanReReview`, `ReviseCap`, the merge cancel, and the
-     `ownReviewFixLocked`/`reviewRowLocked`/`closableFix`/duplicate exclusions.
-   - Tests: TC-923–TC-929. TC-929 is the ArcadeDB round trip: `deploy/schema/scratch.sh
-     up` then `GAOS_ARCADE_TEST_URL=… go test -run TestRevisionSurvivesARestart`.
-3. **Trigger.**
-   - Work: consumer types, `onReviewed`, the GitHub reads, actionable selection,
-     findings text, `reviewFileContext`, and the AutoDispatch on reviewer cards.
-   - Tests: TC-930–TC-935.
-4. **Push.**
-   - Work: `runRevision`, `updateRef`, `finishRevision`, `resumeRevisions`, and the
-     `main.go` wiring.
-   - Tests: TC-936–TC-941.
-5. **Docs and registers.**
-   - Work: the docs pages, D-112, BR-67, the BR-56/BR-61 amendments, TC-674/677
-     amended, TC-916–TC-941 added, the changelog, and the data-model page.
-   - Exit: `pustaka check` and `./deploy/check-workspace.sh` pass.
+1. **Reviewer hardening (G1, G2, marker):** the marker, `commit_id`, the claim, the
+   idempotent post, `resumeReviews`, `warmContexts` with the `apiContextReady` gate, COMMENT-only
+   on agent pull requests, `isReviewerJob`. Tests TC-932–TC-937, TC-953.
+2. **Store:** schema 24, the two properties, `RevisionRefusal`, `HandledReviews`, `PlanRevision`,
+   `OpenRevision`, `PlanReReview`, `ReviseCap`, the merge cancel, the
+   `ownReviewFixLocked`/`reviewRowLocked`/`closableFix` exclusions. Tests TC-944, TC-945 (the
+   ArcadeDB round trip: `deploy/schema/scratch.sh up`, then `GAOS_ARCADE_TEST_URL=… go test -run
+   TestRevisionSurvivesARestart`), TC-952.
+3. **Trigger:** consumer types, `onReviewed`, the GitHub reads, candidates and actionability,
+   findings text, `reviewFileContext`, AutoDispatch on reviewer cards. Tests TC-938–TC-943.
+4. **Push:** `runRevision`, `updateRef`, `finishRevision`, `resumeRevisions`, `main.go` wiring.
+   Tests TC-946–TC-951.
+5. **Docs and registers:** the pages, D-112, BR-69, BR-56/BR-61 amended, TC-811 amended (the
+   marker follows the dismissal line), TC-932–TC-953, the changelog, the data-model page.
+   `pustaka check` and `./deploy/check-workspace.sh` pass.
+
+**As built** (differences from rev 2, none a change of behaviour): the GitHub list reads live in
+`dashboard/github_reviews.go`; there is no Auto-fix form template (the form is posted by the
+operator), so `reviseCap` is a form field of `autoFixFromForm` only; the store clamps the cap
+to 0–10 and the form refuses outside it; an empty fixer reply is unreadable by the D-091 parser,
+so step 4 of §4.4 ("no change") is reached as `autofix-unreadable`, which closes the round;
+`qajobs.go` was left as it is (it reads round 1's context, which is the one it needs).
 
 ## 7. The change list
 
@@ -600,9 +601,9 @@ Each phase ends when `cd dashboard && go test ./...` passes.
 | `pustaka/docs/integrations/agents.html` | the BR-61 change; a link to the section above |
 | `pustaka/docs/integrations/autofix.html` | the CI-secrets text (§5) |
 | `pustaka/docs/product/decision-log.html` | D-112 |
-| `pustaka/docs/product/brd.html` | BR-67 (new), BR-56 and BR-61 amended |
-| `pustaka/docs/product/qa-test-plan.html` | TC-916–TC-941 (26 cases); TC-674 and TC-677 amended |
-| `pustaka/docs/changelog.html` | v0.74.0 |
+| `pustaka/docs/product/brd.html` | BR-69 (new), BR-56 and BR-61 amended |
+| `pustaka/docs/product/qa-test-plan.html` | TC-932–TC-953 (22 cases); TC-674 and TC-677 amended |
+| `pustaka/docs/changelog.html` | v0.75.0 |
 | `artifacts/v1/gaos-arcadedb-model.html` | the two properties |
 
 ## 8. Register text
@@ -613,8 +614,8 @@ Each phase ends when `cd dashboard && go test ./...` passes.
   `GAOS_API_AUTORUN_PRODUCTS`".
 - **BR-61, amended.** Add: "On a pull request whose author is an agent
   (`ai-assisted`, or opened by GAOS), a low finding plans no draft. The revision
-  loop (BR-67) answers it."
-- **BR-67, new.** "On an agent's pull request, GAOS answers an actionable review
+  loop (BR-69) answers it."
+- **BR-69, new.** "On an agent's pull request, GAOS answers an actionable review
   by fast-forwarding the pull request's own branch with one commit per round. Each
   round is pinned to the reviewed head. GAOS never force-pushes, never revises
   while another round is open, and stops at `ReviseCap`. A review counts only from
