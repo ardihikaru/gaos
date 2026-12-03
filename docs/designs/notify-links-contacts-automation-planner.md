@@ -411,7 +411,10 @@ and `bundleMaxPlanners` counts only `bundle/` keys, so a planner never takes a t
 
 **Refusals** (`Result.Skipped`):
 - `unassigned:automation-planner` (BR-61);
-- `cap` when `GAOS_PR_MAX_OPEN` is full;
+- ~~`cap` when `GAOS_PR_MAX_OPEN` is full~~. Removed in v0.74.2: the open-card cap bounds Brain
+  Town's cards. On the live product it was already full of blocked e2e cards, so it refused the first
+  live handoff. A planner card is neither counted by that cap nor refused by it; `GAOS_PLANNER_DAILY`
+  bounds it;
 - `daily` when `GAOS_PLANNER_DAILY` (default 10, `0` = off) planner cards were already planned for the
   product today, by UTC day of the card's creation.
 

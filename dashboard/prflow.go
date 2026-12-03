@@ -184,7 +184,9 @@ func (s *MemStore) openPRCardsLocked(productID string) int {
 		if t.DeskID != productID || t.DedupKey == "" || strings.HasPrefix(t.DedupKey, "defect:") ||
 			t.APIOwner != "" || strings.HasPrefix(t.DedupKey, bundlePrefix) ||
 			// Creates have their own cap and merged-spec runs none (D-103 §3.1, §4.2).
-			strings.HasPrefix(t.DedupKey, stagingCreatePrefix) || strings.HasPrefix(t.DedupKey, qaMergedPrefix) {
+			strings.HasPrefix(t.DedupKey, stagingCreatePrefix) || strings.HasPrefix(t.DedupKey, qaMergedPrefix) ||
+			// The automation planner has its own daily cap (D-111, v0.74.2).
+			strings.HasPrefix(t.DedupKey, plannerKeyPrefix) {
 			continue
 		}
 		switch t.Status {
