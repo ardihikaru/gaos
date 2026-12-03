@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// The Contacts page (D-110, docs/designs/notify-links-contacts-automation-planner.md §6.3, §6.4).
+
+// contactsPage is the Contacts view as a signed-in account sees it.
+func contactsPage(t *testing.T, srv *server) string {
+	t.Helper()
+	w := do(t, srv, "GET", "/ui/bo/contacts", nil, boCookies()...)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /ui/bo/contacts answered %d", w.Code)
+	}
+	return w.Body.String()
+}
+
+func contactOf(t *testing.T, st Store, productID, login string) (Contact, bool) {
+	t.Helper()
+	for _, c := range mustContacts(t, st) {
+		if c.ProductID == productID && c.GitHubLogin == login {
+			return c, true
+		}
+	}
+	return Contact{}, false
+}
+
+// TC-927: a contact write is an auto-fix admin's. Anyone else is answered 403 on a save and on a
+// delete, and changes nothing; their page shows the table but no form, no Remove and no TaskMgr
+// people in the account list. An admin sees the form and the people (logins and names, no number).
+func TestOnlyAnAdminChangesContacts(t *testing.T) {
+	ctx := context.Background()
+	srv, st := newTestServer(t)
+	srv.tm = tmTestLink(t, st, tmFlowFake())
+	if err := srv.tm.people.refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "kept", Destination: "6285550002222"}, testEmail); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	if w := formPost(t, srv, "/contacts", "githubLogin=dev&destination=6285550001111", true); w.Code != http.StatusForbidden ||
+		!strings.Contains(w.Body.String(), "only an auto-fix admin may change contacts") {
+		t.Errorf("a non-admin save answered %d, want 403 with the refusal: %s", w.Code, w.Body.String())
+	}
+	if _, ok := contactOf(t, st, "", "dev"); ok {
+		t.Error("a non-admin save was stored")
+	}
+	if w := formPost(t, srv, "/contacts/delete", "githubLogin=kept&productId=", true); w.Code != http.StatusForbidden {
+		t.Errorf("a non-admin delete answered %d, want 403", w.Code)
+	}
+	if _, ok := contactOf(t, st, "", "kept"); !ok {
+		t.Error("a non-admin delete removed the contact")
+	}
+	body := contactsPage(t, srv)
+	if !strings.Contains(body, "Only an auto-fix admin can change contacts") {
+		t.Error("a non-admin's page does not say who can change contacts")
+	}
+	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, tmNumberDev, maskDestination(tmNumberDev)} {
+		if strings.Contains(body, leak) {
+			t.Errorf("a non-admin's page carries %q", leak)
+		}
+	}
+	if !strings.Contains(body, `<span class="mono">kept</span>`) || strings.Contains(body, "6285550002222") {
+		t.Error("a non-admin's page must list the contact, its destination masked")
+	}
+
+	autoFixAdminsFile(t, 0o600, testEmail)
+	body = contactsPage(t, srv)
+	for _, want := range []string{`id="contactsForm"`, `<datalist id="ctPeople">`, `<option value="dev" label="Dev One">`,
+		`<option value="qa-one" label="QA One">`, `hx-post="contacts/delete"`, `name="default" value="1"`, `name="notifyOn" value="*" checked`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("an admin's page lacks %q", want)
+		}
+	}
+	for _, leak := range []string{tmNumberDev, tmNumberQA, maskDestination(tmNumberDev)} {
+		if strings.Contains(body, leak) {
+			t.Errorf("an admin's page carries the TaskMgr number %q", leak)
+		}
+	}
+	if w := formPost(t, srv, "/contacts/delete", "githubLogin=kept&productId=", true); w.Code != http.StatusOK {
+		t.Errorf("an admin delete answered %d", w.Code)
+	}
+	if _, ok := contactOf(t, st, "", "kept"); ok {
+		t.Error("an admin delete left the contact")
+	}
+}
+
+// TC-928: the form's choices reach the registry. One notifyOn per ticked box; the legacy single
+// comma-separated value is still split; Everything ("*"), or nothing ticked, is everything (the empty
+// list); the Default recipient box stores the login "*" whatever the account field held. The answer
+// is the Contacts page, with "Default recipient" and "From TaskMgr" in words.
+func TestTheContactsPageSavesItsChoices(t *testing.T) {
+	autoFixAdminsFile(t, 0o600, testEmail)
+	srv, st := newTestServer(t)
+	post := func(v url.Values) string {
+		t.Helper()
+		w := formPost(t, srv, "/contacts", v.Encode(), true)
+		if w.Code != http.StatusOK {
+			t.Fatalf("save %v answered %d: %s", v, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	notifyOn := func(product, login string) []string {
+		t.Helper()
+		c, ok := contactOf(t, st, product, login)
+		if !ok {
+			t.Fatalf("no contact %s|%s", product, login)
+		}
+		return c.NotifyOn
+	}
+
+	body := post(url.Values{"productId": {"p-1"}, "githubLogin": {"dev"}, "destination": {"+62 855-5000-1111"},
+		"notifyOn": {"review:medium", "e2e:failure", "automation:planned"}})
+	if got := notifyOn("p-1", "dev"); !reflect.DeepEqual(got, []string{"review:medium", "e2e:failure", "automation:planned"}) {
+		t.Errorf("repeated notifyOn stored %v", got)
+	}
+	if !strings.Contains(body, `id="boContacts"`) || !strings.Contains(body, `<span class="chip">automation:planned</span>`) {
+		t.Error("a save does not answer with the Contacts page and the contact's kinds")
+	}
+
+	post(url.Values{"githubLogin": {"qa"}, "destination": {"6285550003333"}, "notifyOn": {"review:high, unit:failure"}})
+	if got := notifyOn("", "qa"); !reflect.DeepEqual(got, []string{"review:high", "unit:failure"}) {
+		t.Errorf("the legacy comma value stored %v", got)
+	}
+
+	post(url.Values{"githubLogin": {"lead"}, "destination": {"6285550004444"}, "notifyOn": {"*", "review:high"}})
+	if got := notifyOn("", "lead"); len(got) != 0 {
+		t.Errorf("Everything stored %v, want the empty list", got)
+	}
+	post(url.Values{"githubLogin": {"ops"}, "destination": {"taskmgr"}})
+	if got := notifyOn("", "ops"); len(got) != 0 {
+		t.Errorf("no notifyOn stored %v, want the empty list", got)
+	}
+
+	body = post(url.Values{"productId": {"p-1"}, "default": {"1"}, "githubLogin": {"someone"}, "destination": {"120363000000000001@g.us"}})
+	if _, ok := contactOf(t, st, "p-1", DefaultRecipient); !ok {
+		t.Error("the Default recipient box did not store the login *")
+	}
+	if _, ok := contactOf(t, st, "p-1", "someone"); ok {
+		t.Error("the Default recipient box stored the account field too")
+	}
+	for _, want := range []string{"Default recipient</td>", "From TaskMgr", "All products"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Contacts page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, maskDestination("taskmgr")) {
+		t.Error("a TaskMgr destination is shown masked instead of in words")
+	}
+
+	// The default recipient has no TaskMgr number: refused, nothing stored.
+	if w := formPost(t, srv, "/contacts", url.Values{"default": {"1"}, "destination": {"taskmgr"}}.Encode(), true); w.Code == http.StatusOK {
+		t.Error("a default recipient with a TaskMgr destination was accepted")
+	}
+	if _, ok := contactOf(t, st, "", DefaultRecipient); ok {
+		t.Error("a refused default recipient was stored")
+	}
+}

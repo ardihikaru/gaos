@@ -289,7 +289,9 @@ var readOnlyGET = map[string]string{
 	"GET /autofix":           "renders the Auto-fix page (no GitHub call)",
 	"GET /prs":               "renders the Pull requests page (no GitHub call)",
 	"GET /traffic":           "renders the Traffic page (reads the traffic store)",
+	"GET /contacts":          "renders the Contacts page (D-110; destinations masked)",
 	"GET /p/{ref}":           "redirects to a product's first section",
+	"GET /c/{taskId}":        "redirects a notification's card link to the card's page (D-110)",
 	"GET /p/{ref}/{section}": "renders one product section",
 }
 

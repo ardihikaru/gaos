@@ -225,6 +225,7 @@ func (p *fixPRPoller) Pass(ctx context.Context) {
 		p.mu.Unlock()
 	}
 	p.bundlePass(ctx, now)
+	p.plannerPass(ctx) // D-111 §7.3: the planners' contexts, after the bundles'
 	// The unit checks (D-105 §5.1): every fourth pass, 2 minutes at the 30 s tick.
 	p.mu.Lock()
 	run := p.unitN%unitPassEvery == 0

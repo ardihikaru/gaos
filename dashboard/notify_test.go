@@ -48,8 +48,8 @@ func TestAReviewFindingReachesThePullRequestAuthorsContact(t *testing.T) {
 	if len(*phones) != 1 || !strings.Contains((*phones)[0], "555@g.us") || !strings.Contains((*phones)[0], task.ID) {
 		t.Fatalf("sent %v, want one message to the contact naming the card", *phones)
 	}
-	if strings.Contains((*phones)[0], "laundry-api") {
-		t.Errorf("the message carries the repository: %s", (*phones)[0])
+	if !strings.Contains((*phones)[0], `https://github.com/loop/laundry-api/pull/9`) {
+		t.Errorf("the message must link the reviewed pull request (D-109): %s", (*phones)[0])
 	}
 	// The one event: the alias, the kind and the outcome.
 	var ev *Event

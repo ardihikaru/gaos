@@ -561,7 +561,7 @@ footer.doc{border-top:1px solid var(--line);padding-top:20px;color:var(--ink-3);
 <span class="k">CREATE PROPERTY</span> Task.status           <span class="s">STRING</span>  (mandatory <span class="k">true</span>, notnull <span class="k">true</span>, default <span class="s">'PENDING'</span>,
                  regexp <span class="s">'PENDING|READY|DISPATCHED|RUNNING|REVIEW|BLOCKED|DEFERRED|DONE|FAILED|CANCELED'</span>);
 <span class="k">CREATE PROPERTY</span> Task.role             <span class="s">STRING</span>  (mandatory <span class="k">true</span>, notnull <span class="k">true</span>,
-                 regexp <span class="s">'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner'</span>);
+                 regexp <span class="s">'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner'</span>);
 <span class="c">-- D-088: the labels (a JSON array; the vocabulary is closed in dashboard/labels.go)
 -- and the de-duplication key of a pull-request card.</span>
 <span class="k">CREATE PROPERTY</span> Task.labels           <span class="s">STRING</span>;
@@ -636,7 +636,7 @@ footer.doc{border-top:1px solid var(--line);padding-top:20px;color:var(--ink-3);
     <pre><span class="k">CREATE VERTEX TYPE</span> <span class="t">Agent</span> <span class="k">IF NOT EXISTS EXTENDS</span> GaosVertex;
 <span class="k">CREATE PROPERTY</span> Agent.name             <span class="s">STRING</span>  (mandatory <span class="k">true</span>, notnull <span class="k">true</span>);
 <span class="k">CREATE PROPERTY</span> Agent.role             <span class="s">STRING</span>  (mandatory <span class="k">true</span>, notnull <span class="k">true</span>,
-                 regexp <span class="s">'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner'</span>);
+                 regexp <span class="s">'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner'</span>);
 <span class="k">CREATE PROPERTY</span> Agent.model            <span class="s">STRING</span>  (notnull <span class="k">true</span>);
 <span class="k">CREATE PROPERTY</span> Agent.availability     <span class="s">STRING</span>  (default <span class="s">'IDLE'</span>,
                  regexp <span class="s">'IDLE|RESERVED|BUSY|IN_MEETING|COOLDOWN|OFFLINE'</span>);
@@ -1625,8 +1625,8 @@ CREATE INDEX IF NOT EXISTS ON FixPR (tenantId, id) UNIQUE;
 -- The role vocabulary on a database that already exists. CREATE PROPERTY above keeps
 -- the regexp it first declared, so an older deployment would refuse a newer role at
 -- commit. ALTER is idempotent and applies to every deployment.
-ALTER PROPERTY Task.role  REGEXP 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner';
-ALTER PROPERTY Agent.role REGEXP 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner';
+ALTER PROPERTY Task.role  REGEXP 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner';
+ALTER PROPERTY Agent.role REGEXP 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner';
 
 -- D-092 (docs/designs/gaos-pr-overview.md section 3.2): the base and the links of a fix pull request, and the
 -- base a retarget set for a defect (cleared again).

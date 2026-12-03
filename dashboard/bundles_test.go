@@ -22,6 +22,41 @@ func fixtureBody(t *testing.T, name string) string {
 	return string(b)
 }
 
+// TC-916: the shapes authors write the task code in.
+func TestTaskCodeFromValueShapes(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"RP-FEATURE-00319", "RP-FEATURE-00319"},
+		{" **RP-FEATURE-00319** ", "RP-FEATURE-00319"},
+		{"**(RP-SUBTASK-00403)**", "RP-SUBTASK-00403"},
+		{"RP-FEATURE-00319 (https://tasks.example/tasks/RP-FEATURE-00319)", "RP-FEATURE-00319"},
+		{"[RP-1](https://tasks.example/tasks/RP-1)", "RP-1"},
+		{"lihat RP-FEATURE-00319", "RP-FEATURE-00319"},
+		{"https://tasks.example/tasks/RP-FEATURE-00320", "RP-FEATURE-00320"},
+		{"https://tasks.example/board/RP-FEATURE-00320", ""},
+		{"`RP-7`, RP-8", "RP-7"},
+		{"**(masukkan di sini)**", ""},
+		{"...", ""},
+		{"", ""},
+		{"lihat", ""},
+		{"../etc/passwd", ""},
+		{"RP_FEATURE", ""},
+	} {
+		if got := extractTaskCode(c.in); got != c.want {
+			t.Errorf("extractTaskCode(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TC-917: the two live shapes, a code followed by its link and a code in brackets, are read.
+func TestTheTemplateReadsACodeWithATrailingLink(t *testing.T) {
+	for file, want := range map[string]string{"code-with-url.md": "RP-FEATURE-00319", "code-in-parens.md": "RP-SUBTASK-00403"} {
+		got := parsePRTemplate(fixtureBody(t, file))
+		if !got.Present || !got.FromTaskMgr || got.TaskCode != want {
+			t.Errorf("%s: code %q (present %v, task manager %v), want %q", file, got.TaskCode, got.Present, got.FromTaskMgr, want)
+		}
+	}
+}
+
 func TestParsePRTemplateGolden(t *testing.T) {
 	full := parsePRTemplate(fixtureBody(t, "full.md"))
 	if !full.Present || !full.FromTaskMgr || full.OtherSource || full.TaskCode != "TASK-4711" {
@@ -50,8 +85,8 @@ func TestParsePRTemplateGolden(t *testing.T) {
 		t.Errorf("no-template.md: got %+v, want not present and the QA-case line read", none)
 	}
 	secret := parsePRTemplate(fixtureBody(t, "secret-notes.md"))
-	if secret.TaskCode != "" {
-		t.Errorf("secret-notes.md: a code with a path in it must be refused, got %q", secret.TaskCode)
+	if secret.TaskCode != "TASK-9" {
+		t.Errorf("secret-notes.md: only the code field may be kept, never the path after it, got %q", secret.TaskCode)
 	}
 	if secret.TestNotes != "" {
 		t.Errorf("secret-notes.md: notes that carry a credential must be held, got %q", secret.TestNotes)
@@ -302,8 +337,8 @@ func TestMissingTaskCodeAlertOnce(t *testing.T) {
 	if got := bundleRow(t, st, "loop/laundry-api#1").Alerted; got != alertNoTaskCode {
 		t.Errorf("the row must record the alert, got %q", got)
 	}
-	if len(*phones) > 0 && strings.Contains((*phones)[0], "laundry-api") {
-		t.Errorf("the WhatsApp line names the repository: %s", (*phones)[0])
+	if len(*phones) > 0 && (!strings.Contains((*phones)[0], "names no task-manager code") || !strings.Contains((*phones)[0], `https://github.com/loop/laundry-api/pull/1`)) {
+		t.Errorf("the WhatsApp line must say a code is missing and link the pull request (D-109): %s", (*phones)[0])
 	}
 	bodies, *phones = nil, nil
 	run(st, "loop/laundry-api#2", prTemplate{Present: true, OtherSource: true}, time.Hour)
@@ -513,13 +548,13 @@ func (qaCatalogStore) QaCases(context.Context, string, QaQuery) (QaPage, error) 
 func TestNotifyPRRecipients(t *testing.T) {
 	n, st, phones := notifyFixture(t, 200)
 	ctx := context.Background()
-	st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@s.whatsapp.net"}, "o@x.y")
+	st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555@s.whatsapp.net"}, "o@x.y")
 	n.NotifyPR(ctx, "p-1", "loop", "laundry-api", 4, "pr:"+alertNoTaskCode, "A pull request has no task-manager code", "")
-	if len(*phones) != 1 || !strings.Contains((*phones)[0], "555@s.whatsapp.net") || !strings.Contains((*phones)[0], "PR #4") {
-		t.Errorf("a pr: line must reach the author's contact and name only the number: %v", *phones)
+	if len(*phones) != 1 || !strings.Contains((*phones)[0], "6281200000555@s.whatsapp.net") || !strings.Contains((*phones)[0], "loop/laundry-api#4") {
+		t.Errorf("a pr: line must reach the author's contact and name the pull request: %v", *phones)
 	}
-	if strings.Contains((*phones)[0], "laundry-api") {
-		t.Errorf("the line names the repository: %s", (*phones)[0])
+	if !strings.Contains((*phones)[0], `https://github.com/loop/laundry-api/pull/4`) {
+		t.Errorf("the line must carry the pull request's GitHub link (D-109): %s", (*phones)[0])
 	}
 	*phones = nil
 	n.NotifyPR(ctx, "p-1", "loop", "laundry-api", 4, "bundle:failure", "A test plan failed", "")
