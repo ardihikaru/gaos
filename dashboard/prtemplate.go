@@ -30,7 +30,6 @@ const (
 var (
 	prTaskCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 	prTickPattern     = regexp.MustCompile(`^[-*]\s*\[([ xX])\]\s*(.*)$`)
-	prURLPattern      = regexp.MustCompile(`https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`)
 )
 
 // prPlaceholder reports a value the template ships with, never an answer.
@@ -128,7 +127,7 @@ func parsePRTemplate(body string) prTemplate {
 				}
 			}
 		case "links":
-			for _, u := range prURLPattern.FindAllString(line, -1) {
+			for _, u := range prURLsIn(line) {
 				if o, r, n, ok := parseGitHubPRURL(u); ok {
 					ref := o + "/" + r + "#" + itoa(n)
 					if !seen[ref] && len(t.Links) < prTemplateMaxLinks {

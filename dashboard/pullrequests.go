@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -105,7 +104,7 @@ func prRepos(m *Master, kind string) []string {
 // changes the product, the kind or the task of an existing row, and never turns a QA row into a
 // review row. It refuses a repository the product does not own for the row's kind. s.mu is held.
 func (s *MemStore) upsertPullRequestLocked(m *Master, p PullRequest) (PullRequest, bool, error) {
-	if p.Number <= 0 || !defectRepo.MatchString(p.Repo) {
+	if p.Number <= 0 || !repoOK(p.Repo) {
 		return PullRequest{}, false, reject("That is not a pull request.")
 	}
 	if p.Kind != PRKindReview && p.Kind != PRKindQA {
@@ -390,20 +389,16 @@ func (s *ArcadeStore) BackfillReviewRows(ctx context.Context) (Result, error) {
 
 func (readOnly) BackfillReviewRows(context.Context) (Result, error) { return Result{}, nil }
 
-// parseGitHubPRURL reads https://github.com/<owner>/<repo>/pull/<n> and nothing else: no other
-// host, no user info, no query or fragment.
+// parseGitHubPRURL reads a pull request's page through parsePRURL (repoid.go): github.com, or
+// the configured GitLab host, and nothing else; no user info, query or fragment. The name is
+// kept for its callers and its test; the entry comes back split at its last "/".
 func parseGitHubPRURL(raw string) (owner, repo string, n int, ok bool) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	entry, num, found := parsePRURL(raw)
+	if !found {
 		return "", "", 0, false
 	}
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) != 4 || parts[2] != "pull" {
-		return "", "", 0, false
-	}
-	o, r, found := ghOwnerRepo(parts[0] + "/" + parts[1])
-	num, err := strconv.Atoi(parts[3])
-	if !found || err != nil || num <= 0 {
+	o, r, split := ghOwnerRepo(entry)
+	if !split {
 		return "", "", 0, false
 	}
 	return o, r, num, true

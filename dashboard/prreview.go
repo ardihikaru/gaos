@@ -343,7 +343,7 @@ func (p *prReviewer) release(id string) {
 // carries this card's marker: a crash after the post must not post it twice.
 func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n int, cardID string) bool {
 	rl, ok := p.rd.(reviewLister)
-	if !ok || p.rd == nil {
+	if !ok || !forgeHas(p.rd, owner+"/"+repo) {
 		return false
 	}
 	self, err := p.rd.selfLogin(ctx)
@@ -400,14 +400,14 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		}
 		return
 	}
-	if p.gh == nil {
+	if !forgeHas(p.gh, owner+"/"+repo) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, "github-not-configured")
 		return
 	}
 	_, configured := configuredProduct(ctx, p.st, t.DeskID)
 	var fresh ghPR
 	haveFresh := false
-	if p.rd != nil {
+	if forgeHas(p.rd, owner+"/"+repo) {
 		if pr, err := p.rd.pullRequest(ctx, owner, repo, n); err == nil {
 			fresh, haveFresh = pr, true
 		}

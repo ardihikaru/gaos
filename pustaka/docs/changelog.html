@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-76-0">v0.76.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The forge seam for a second code host</strong> (<a href="product/decision-log.html#d-113">D-113</a>; PR 1 of <code>docs/designs/gitlab-forge.md</code>). A repository entry may name a GitLab path on one configured host; every holder of a forge client reaches it through a per-repository router; the fix and catalog writes go through one <code>commitFiles</code>; pull-request links are built and read for either forge. No GitLab host is configured in this release, so nothing a GitHub product does changes. BR-68 is amended; TC-954&hellip;TC-962 assert it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-75-1">v0.75.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A posted review began with a stray <code>|</code></strong> and was indented, so GitHub showed its list as code. The reviewer&rsquo;s contract example writes <code>body: |</code>, a YAML block indicator, and the parser kept it as text. The indicator is dropped and the block is dedented. Found on the first live run of the revision loop (<a href="product/decision-log.html#d-112">D-112</a>); TC-551 asserts it.</li>

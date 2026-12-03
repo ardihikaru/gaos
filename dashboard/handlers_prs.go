@@ -183,7 +183,7 @@ func (s *server) handleCloseFixPR(w http.ResponseWriter, r *http.Request) {
 	case !closableFix(m, rec):
 		s.retargetFail(w, r, http.StatusUnprocessableEntity, "GAOS only closes pull requests it opened (branch gaos/fix-…).")
 		return
-	case s.fixWriter == nil:
+	case !forgeHasWrite(s.fixWriter, rec.Repo):
 		s.retargetFail(w, r, http.StatusUnprocessableEntity, "The GitHub write token is not configured.")
 		return
 	}

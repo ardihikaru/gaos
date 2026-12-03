@@ -158,7 +158,7 @@ func (p *fixPRPoller) unitCheck(ctx context.Context, m Master, w UnitWatch, now 
 		p.unitFinish(ctx, m, w, UnitInconclusive, nil, nil)
 		return
 	}
-	runs, err := p.gh.workflowRuns(ctx, owner, repo, w.SHA)
+	runs, err := p.fg.github().workflowRuns(ctx, owner, repo, w.SHA)
 	if err != nil {
 		p.unitReadFailed(ctx, w, age, err, now)
 		return
@@ -173,7 +173,7 @@ func (p *fixPRPoller) unitCheck(ctx context.Context, m Master, w UnitWatch, now 
 		p.unitNoRun(ctx, m, w, age, now)
 		return
 	}
-	checks, err := p.gh.checkRuns(ctx, owner, repo, w.SHA, m.UnitChecks.Name())
+	checks, err := p.fg.github().checkRuns(ctx, owner, repo, w.SHA, m.UnitChecks.Name())
 	if err != nil {
 		p.unitReadFailed(ctx, w, age, err, now)
 		return
@@ -205,7 +205,7 @@ func (p *fixPRPoller) unitCheck(ctx context.Context, m Master, w UnitWatch, now 
 	case "success":
 		p.unitFinish(ctx, m, w, UnitPassed, nil, &UnitPassIn{RunID: run.ID})
 	case "failure":
-		anns, err := p.gh.checkAnnotations(ctx, owner, repo, cr.ID)
+		anns, err := p.fg.github().checkAnnotations(ctx, owner, repo, cr.ID)
 		if err != nil {
 			p.unitReadFailed(ctx, w, age, err, now)
 			return
