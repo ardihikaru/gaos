@@ -3432,7 +3432,8 @@
   nothing is created (<code>%s: want one rejection %q and nothing created, got %+v</code>); the
   well-formed cases, including a planned case with <code>deferred:next phase</code>, are all created
   (<code>valid cases refused: %+v</code>), and so is a case of level <code>MOB</code> (a mobile-app case, listed but never
-  planned for a staging create); and a spec that is absolute, climbs with <code>..</code> or
+  planned for a staging create), and the schema's last word on <code>QaCase.level</code> is exactly that set
+  (<code>QaCase.level regexp in the schema is %q; it must be exactly the levels of qaLevels %v</code>); and a spec that is absolute, climbs with <code>..</code> or
   uses a backslash is refused as <code>bad-spec</code> (<code>spec %q was not refused as bad-spec: %+v</code>).
   <strong>TC-392, positive</strong> (<code>TestEffectiveStatusAndNeedsDecision</code>): a planned and
   implemented case is <em>automated</em>, a blocked and implemented one stays <em>blocked</em>
