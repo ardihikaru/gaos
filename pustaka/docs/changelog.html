@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-74-2">v0.74.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The test planner&rsquo;s handoff was refused with <code>cap</code>.</strong> The automation planner&rsquo;s card counted toward, and was refused by, <code>GAOS_PR_MAX_OPEN</code>, the cap on Brain Town&rsquo;s open pull-request cards, which on the live product was already full of blocked e2e cards. A planner card is now outside that cap; <code>GAOS_PLANNER_DAILY</code> bounds it (<a href="product/decision-log.html#d-111">D-111</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-74-1">v0.74.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A <code>MOB</code> case was refused by the database</strong> on an existing install: the schema still constrained <code>QaCase.level</code> to the four web levels, so a catalog import with a mobile-app case answered 500. The schema now ALTERs the level (<code>23-qa-mob-level.sql</code>), and TC-391 asserts that the schema and the Go vocabulary are the same set.</li>
