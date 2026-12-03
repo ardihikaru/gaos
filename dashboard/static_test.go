@@ -194,3 +194,67 @@ func TestStaticScriptsHaveBalancedBrackets(t *testing.T) {
 		t.Fatalf("checked %d scripts under static/, want at least app.js, board.js and live.js", checked)
 	}
 }
+
+// staticFile reads one file under static/ or fails the test.
+func staticFile(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("static", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The busy guard (v0.72.0): a pressed button is disabled and marked busy until
+// its request ends, and a second press while it is busy is cancelled, so
+// nothing is sent twice. The prod log that prompted it held two PUTs of the
+// same vendors form, the second sent because the first gave no sign of life.
+func TestEverySubmittingButtonIsBusyUntilItsAnswerLands(t *testing.T) {
+	js := staticFile(t, "app.js")
+	for _, want := range []string{
+		`document.body.addEventListener("htmx:beforeRequest", function (e) {
+    var elt = e.detail && e.detail.elt, cfg = (e.detail && e.detail.requestConfig) || {};`,
+		`if (elt.hasAttribute("data-busy")) { e.preventDefault(); return; } // the second press`,
+		`if (hdr["X-GAOS-Refresh"]) return;`,
+		`btn.setAttribute("aria-busy", "true");`,
+		`btn.classList.add("is-busy");`,
+		`if (st.disabledByUs) btn.disabled = false;`,
+		`["htmx:afterRequest", "htmx:sendError", "htmx:timeout", "htmx:xhr:abort"].forEach(function (n) {
+    document.body.addEventListener(n, busyEnd);`,
+		`if (e.detail.xhr) busyOf.set(e.detail.xhr, st);`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js lacks %q: a pressed button would not be busy until its answer lands, and a second press would send again", want)
+		}
+	}
+	css := staticFile(t, "app.css")
+	for _, want := range []string{
+		".btn.is-busy:not(.qa-btn)::after{",
+		"@keyframes busy-spin",
+		".btn.is-busy:not(.qa-btn)::after{animation:none;",
+	} {
+		if !strings.Contains(css, want) {
+			t.Fatalf("app.css lacks %q: a busy button would not show it, or would spin under prefers-reduced-motion", want)
+		}
+	}
+}
+
+// A form that saved marks its own submit button .is-done for a moment, found
+// again by id after the swap. Only a 2xx to anything but GET counts: a refusal
+// (422) is swapped too, and must not look like a save.
+func TestASavedFormConfirmsOnItsOwnButton(t *testing.T) {
+	js := staticFile(t, "app.js")
+	for _, want := range []string{
+		`if (st.verb === "get" || xhr.status < 200 || xhr.status > 299) return;`,
+		`var f = document.getElementById(id);`,
+		`b.classList.add("is-done");`,
+		`setTimeout(function () { b.classList.remove("is-done"); }, BUSY_DONE_MS);`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js lacks %q: a save whose redrawn pane looks the same would again say nothing at the button", want)
+		}
+	}
+	if !strings.Contains(staticFile(t, "app.css"), `.btn.is-done::before{content:"\2713\00a0"`) {
+		t.Fatal("app.css has no .btn.is-done check mark: a saved form would not confirm on its button")
+	}
+}
