@@ -1,6 +1,6 @@
 # GAOS — project rules
 
-Four invariants, and where to read the rest. Everything else is on demand.
+Five invariants, and where to read the rest. Everything else is on demand.
 
 ## 1. A test or an automation is not done until the QA plan says so
 
@@ -33,7 +33,27 @@ trigger list, the roles and the triage vocabulary are in
 deny-list are in **`.claude/rules/agent-workspace.md`**. A bug fix, a typo, a
 comment and routine maintenance do not need a design.
 
-## 4. Where to read what
+## 4. Code work happens in its own git worktree, and ends merged
+
+Several sessions work on this repository at once. **Never edit, commit or
+switch branches in the main checkout.** For any change to a tracked file:
+
+1. Fetch, then create a worktree on a new branch from `origin/main`, beside the
+   main checkout: `git worktree add -b <type>/<topic> ../gaos-<topic> origin/main`.
+2. Do all the work, the checks and the commits in that worktree.
+3. Push the branch and open the PR (with the repo's PR template, if one exists).
+4. Merge the PR **from the main checkout**, then clean up in this order:
+   `git worktree remove ../gaos-<topic>`, `git branch -D <type>/<topic>`,
+   `git push origin --delete <type>/<topic>`, then `git pull` the main checkout
+   so it is on the merged `main`. Do not rely on `gh pr merge --delete-branch`:
+   while the worktree still holds the branch, the local delete fails and the
+   remote branch is left behind too.
+
+A worktree another session owns is not yours: do not remove it or reuse its
+branch. A read-only question, a deploy from a tag and a look at the code need
+no worktree.
+
+## 5. Where to read what
 
 Start at **`.claude/rules/rule-index.md`**. It names the rule for the job in
 front of you and the authoritative source for the product's own constraints —

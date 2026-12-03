@@ -70,7 +70,7 @@ func TestBoMenuGroupsGlobal(t *testing.T) {
 		`href="knowledge" hx-get="ui/bo/knowledge"`, `href="agents" hx-get="ui/bo/agents"`,
 		`href="archive" hx-get="ui/bo/archive"`, `href="integrations" hx-get="ui/bo/integrations"`,
 		`href="traffic" hx-get="ui/bo/traffic"`, `href="autofix" hx-get="ui/bo/autofix"`,
-		`href="prs" hx-get="ui/bo/prs"`,
+		`href="prs" hx-get="ui/bo/prs"`, `href="contacts" hx-get="ui/bo/contacts"`,
 	} {
 		if n := strings.Count(body, lit); n != 1 {
 			t.Errorf("the bar carries %q %d times, want once", lit, n)

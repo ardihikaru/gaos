@@ -1,4 +1,4 @@
--- 23 · The revision loop (D-109; docs/designs/pr-revision-loop.md §4.1).
+-- 24 · The revision loop (D-112; docs/designs/pr-revision-loop.md §4.1).
 --
 -- A revision round is a review defect whose case id starts with "revise:". It
 -- records the review ids it answered, so the next pr.reviewed event knows what is

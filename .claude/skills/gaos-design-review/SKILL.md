@@ -82,7 +82,7 @@ that is already in the snapshot instead, and use two agents with **no tool call
 before the first answer**:
 
 1. *Positive control* — a `general-purpose` agent, asked "does your context contain
-   the sentence starting `Four invariants, and where to read the rest`?" **must
+   the sentence starting `Five invariants, and where to read the rest`?" **must
    answer YES**. If it says NO the probe cannot see the file and proves nothing.
 2. *The test* — a `gaos-goldfish-*` agent, the same question, **must answer NO**;
    then have it `Read` one file under `docs/` and ask again: **still NO**.

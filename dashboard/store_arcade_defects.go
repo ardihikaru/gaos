@@ -53,7 +53,7 @@ func (s *ArcadeStore) writeDefect(ctx context.Context, tx *ArcadeTx, d Defect) e
 		"supersededBy": d.SupersededBy, "triageTask": d.TriageTask, "fixTask": d.FixTask,
 		"fixPR": d.FixPR, "context": ctxJSON, "baseOverride": d.BaseOverride,
 		"reviewBranch": d.ReviewBranch, "reviewHead": d.ReviewHead, // D-102, schema/19
-		"reviseReviews": d.ReviseReviews, // D-109, schema/23
+		"reviseReviews": d.ReviseReviews, // D-112, schema/24
 		// D-105, schema/21
 		"unitBase": d.UnitBase, "unitSha": d.UnitSHA, "unitTests": d.UnitTests, "unitFiles": listJSON(d.UnitFiles),
 		"unitMergedAt": d.UnitMergedAt, "unitReopenedAt": d.UnitReopenedAt, "unitPassedAt": d.UnitPassedAt,
@@ -149,7 +149,7 @@ func (s *ArcadeStore) writeFixPR(ctx context.Context, tx *ArcadeTx, f FixPR) err
 		"taskId": f.TaskID, "difficulty": f.Difficulty, "beforeText": f.Before, "afterText": f.After,
 		"branch": f.Branch, "baseSHA": f.BaseSHA, "commitSHA": f.CommitSHA, "waSent": f.WaSent,
 		"reply": f.Reply, "baseName": f.Base, "retargetedFrom": f.RetargetedFrom, "retargetedTo": f.RetargetedTo,
-		"reviseDone": f.ReviseDone, // D-109, schema/23
+		"reviseDone": f.ReviseDone, // D-112, schema/24
 	})
 }
 

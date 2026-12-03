@@ -789,8 +789,31 @@ func (p *defectTriager) afterRun(ctx context.Context, t TaskRecord, reply string
 		return
 	}
 	if d, err := p.st.DefectByKey(ctx, t.DeskID, key); err == nil && d.Difficulty == "complex" {
-		p.notify(ctx, t, "defect:complex", t.DeskID+" · "+d.Ref()+" needs a person")
+		// D-110: the line names the fix card, the one that waits for a person, not this triage
+		// card, which has just ended DONE. With no fix card found, the triage card is named.
+		card := t
+		if fix, ok := p.fixCardOf(ctx, t.DeskID, d.FixTask); ok {
+			card = fix
+		}
+		p.notify(ctx, card, "defect:complex", t.DeskID+" · "+d.Ref()+" needs a person")
 	}
+}
+
+// fixCardOf finds the defect's fix card (Defect.FixTask) among the product's PR-flow cards.
+func (p *defectTriager) fixCardOf(ctx context.Context, productID, fixTask string) (TaskRecord, bool) {
+	if fixTask == "" {
+		return TaskRecord{}, false
+	}
+	cards, err := p.st.PRCards(ctx, productID)
+	if err != nil {
+		return TaskRecord{}, false
+	}
+	for _, c := range cards {
+		if c.ID == fixTask {
+			return c, true
+		}
+	}
+	return TaskRecord{}, false
 }
 
 // readyDefectCards moves every PENDING defect card to READY. The scheduler

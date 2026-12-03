@@ -42,7 +42,7 @@ const RuleDedup = "autofix-dedup"
 // a pull request on its own gaos/fix- branch, in one of the product's repositories, that it holds
 // a numbered record of.
 func closableFix(m Master, f FixPR) bool {
-	// A revision's record names the pull request GAOS is revising: never closed (D-109 §4.4).
+	// A revision's record names the pull request GAOS is revising: never closed (D-112 §4.4).
 	if isRevisionKey(f.DefectKey) {
 		return false
 	}

@@ -340,7 +340,7 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 	}
 	repo := ev.Org + "/" + ev.Repo
 	for _, f := range s.fixPRs {
-		// A revision's record names the agent's own pull request, which keeps its row (D-109 §4.4).
+		// A revision's record names the agent's own pull request, which keeps its row (D-112 §4.4).
 		if f.ProductID == m.ID && strings.EqualFold(f.Repo, repo) && f.Number == ev.PRNumber && !isRevisionKey(f.DefectKey) {
 			return nil
 		}

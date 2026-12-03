@@ -284,6 +284,19 @@ func checkReviewFix(ctx context.Context, rd reviewReads, d Defect, m Master) (st
 	return reviewFixRefusal(d, pr, files, def, prot, m), nil
 }
 
+// reviewPROf is the pull request a review defect is for, read from its case id
+// review:<owner>/<repo>#<n> (D-110).
+func reviewPROf(d Defect) (owner, repo string, n int, ok bool) {
+	rest, found := strings.CutPrefix(d.CaseID, "review:")
+	i := strings.LastIndex(rest, "#")
+	if !found || i <= 0 {
+		return "", "", 0, false
+	}
+	owner, repo, ok = ghOwnerRepo(rest[:i])
+	n = reviewNumber(d)
+	return owner, repo, n, ok && n > 0
+}
+
 // reviewNumber is the pull request number a review defect is for.
 func reviewNumber(d Defect) int {
 	i := strings.LastIndex(d.CaseID, "#")
@@ -387,7 +400,7 @@ type fileReader interface {
 }
 
 // reviewFileContext is the review context of a pull request at its head (D-102
-// §6.2 step 4; shared with the revision loop, D-109 §4.2 step 5): the source
+// §6.2 step 4; shared with the revision loop, D-112 §4.2 step 5): the source
 // slice, the landed paths, and "" or a refusal suffix.
 func reviewFileContext(ctx context.Context, rd fileReader, src codeSource, owner, repo string, n int, pr ghPR) (DefectContext, []string, string) {
 	if rd == nil || src == nil || pr.Head.SHA == "" {

@@ -157,7 +157,7 @@ var errRefExists = errors.New("the branch already exists")
 // create a blob, a tree, a commit and a ref, delete a gaos/fix- ref, create a
 // draft pull request, add labels and a comment, and close a pull request it
 // opened (D-108: only a replaced or duplicate gaos/fix- draft), and fast-forward
-// a revision's head branch (D-109: updateRef, never forced, never a default
+// a revision's head branch (D-112: updateRef, never forced, never a default
 // branch). It can mark nothing ready and merge nothing.
 type ghWriter struct{ c *ghClient }
 
@@ -250,7 +250,7 @@ func (w *ghWriter) refSHA(ctx context.Context, owner, repo, branch string) (stri
 type ghCommit struct {
 	Message string
 	Tree    string
-	Parents []string // the parent commits, for a revision's adoption (D-109)
+	Parents []string // the parent commits, for a revision's adoption (D-112)
 }
 
 func (w *ghWriter) commit(ctx context.Context, owner, repo, sha string) (ghCommit, error) {
@@ -409,6 +409,41 @@ func (w *ghWriter) createRef(ctx context.Context, owner, repo, branch, sha strin
 	return err
 }
 
+// createCatalogRef creates a gaos/catalog- branch (D-111, BR-67), and only in a repository the
+// product names as an automation repository (allowed). createRef keeps its gaos/fix- guard: neither
+// prefix crosses over.
+func (w *ghWriter) createCatalogRef(ctx context.Context, owner, repo, branch, sha string, allowed []string) error {
+	if !strings.HasPrefix(branch, catalogRefPrefix) || strings.Contains(branch, "..") {
+		return errors.New("a catalog branch starts with " + catalogRefPrefix)
+	}
+	in := false
+	for _, a := range allowed {
+		if strings.EqualFold(a, owner+"/"+repo) {
+			in = true
+		}
+	}
+	if !in {
+		return errors.New("a catalog branch is created only in an automation repository")
+	}
+	err := w.post(ctx, w.repoURL(owner, repo)+"/git/refs", map[string]string{"ref": "refs/heads/" + branch, "sha": sha}, nil)
+	var ge *ghError
+	if errors.As(err, &ge) && ge.Status == 422 {
+		return errRefExists
+	}
+	return err
+}
+
+// repoPrivate reads whether a repository is private (BR-67: a catalog write goes only to one).
+func (w *ghWriter) repoPrivate(ctx context.Context, owner, repo string) (bool, error) {
+	var r struct {
+		Private bool `json:"private"`
+	}
+	if err := w.c.get(ctx, w.repoURL(owner, repo), &r); err != nil {
+		return false, err
+	}
+	return r.Private, nil
+}
+
 // deleteRef deletes a gaos/fix- branch. It is the only delete the client has.
 func (w *ghWriter) deleteRef(ctx context.Context, owner, repo, branch string) error {
 	if !strings.HasPrefix(branch, fixRefPrefix) || strings.Contains(branch, "..") {
@@ -419,10 +454,10 @@ func (w *ghWriter) deleteRef(ctx context.Context, owner, repo, branch string) er
 }
 
 // errNotFastForward says a revision's push was refused because the branch is no
-// longer where GAOS read it (D-109 §4.4): the caller refuses review-base-moved.
+// longer where GAOS read it (D-112 §4.4): the caller refuses review-base-moved.
 var errNotFastForward = errors.New("the branch moved: not a fast-forward")
 
-// updateRef fast-forwards refs/heads/<branch> to sha (D-109 §4.4 step 6). force is
+// updateRef fast-forwards refs/heads/<branch> to sha (D-112 §4.4 step 6). force is
 // always false: GitHub refuses a move that is not a fast-forward. The client
 // itself refuses a ".." name, the repository's default branch, and a gaos/fix-
 // branch unless own is set (a revision of GAOS's own pull request).

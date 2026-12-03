@@ -1,6 +1,6 @@
 # The revision loop: GAOS answers a review on an agent's pull request
 
-Status: **Approved (rev 2, 2026-12-04)** · Decision: D-109 (planned; amends D-102 (3) and (4)) ·
+Status: **Approved (rev 2, 2026-12-04)** · Decision: D-112 (planned; amends D-102 (3) and (4)) ·
 Rules: BR-67 (planned), amends BR-56 and BR-61 · Release: v0.74.0 (planned) ·
 Round 1 reports: `reviews/pr-revision-loop-consolidated-1.md`
 
@@ -115,7 +115,7 @@ Its **case id** is `revise:r<k>:<owner/repo>#<n>`, and its key is
 - `isRevision(d)` is `strings.HasPrefix(d.CaseID, "revise:")`.
 - `revisionRound(d)` parses the `r<k>` segment.
 
-Two new properties hold the round's own state (`schema/23-revisions.sql`):
+Two new properties hold the round's own state (`schema/24-revisions.sql`):
 
 ```sql
 CREATE PROPERTY Defect.reviseReviews IF NOT EXISTS STRING;   -- review ids this round answered, comma-separated
@@ -566,7 +566,7 @@ Each phase ends when `cd dashboard && go test ./...` passes.
      `main.go` wiring.
    - Tests: TC-936–TC-941.
 5. **Docs and registers.**
-   - Work: the docs pages, D-109, BR-67, the BR-56/BR-61 amendments, TC-674/677
+   - Work: the docs pages, D-112, BR-67, the BR-56/BR-61 amendments, TC-674/677
      amended, TC-916–TC-941 added, the changelog, and the data-model page.
    - Exit: `pustaka check` and `./deploy/check-workspace.sh` pass.
 
@@ -593,13 +593,13 @@ Each phase ends when `cd dashboard && go test ./...` passes.
 | `dashboard/defects.go` | `Defect.ReviseReviews`, `FixPR.ReviseDone` |
 | `dashboard/store.go`, `dashboard/store_arcade.go` | Store interface, `ArcadeStore` and `readOnly` methods for `RevisionRefusal`, `PlanRevision`, `OpenRevision`, `PlanReReview` |
 | `dashboard/store_arcade_defects.go` | the two properties in the write maps, rows and selects |
-| `dashboard/schema/23-revisions.sql` (new) | the DDL in §4.1 |
+| `dashboard/schema/24-revisions.sql` (new) | the DDL in §4.1 |
 | `dashboard/main.go` | wire the new `prFlow` fields; start `resumeReviews` and `resumeRevisions` after the hooks |
 | `dashboard/prrevision_test.go` (new), `dashboard/prreview_test.go`, `dashboard/prflow_test.go`, `dashboard/githubwrite_test.go`, `dashboard/arcade_test.go` | the tests in §6 |
 | `pustaka/docs/integrations/pr-agents.html` | new section "When the author is an agent": a flow diagram (`class="flow"`), the restart table, the settings |
 | `pustaka/docs/integrations/agents.html` | the BR-61 change; a link to the section above |
 | `pustaka/docs/integrations/autofix.html` | the CI-secrets text (§5) |
-| `pustaka/docs/product/decision-log.html` | D-109 |
+| `pustaka/docs/product/decision-log.html` | D-112 |
 | `pustaka/docs/product/brd.html` | BR-67 (new), BR-56 and BR-61 amended |
 | `pustaka/docs/product/qa-test-plan.html` | TC-916–TC-941 (26 cases); TC-674 and TC-677 amended |
 | `pustaka/docs/changelog.html` | v0.74.0 |
@@ -619,7 +619,7 @@ Each phase ends when `cd dashboard && go test ./...` passes.
   round is pinned to the reviewed head. GAOS never force-pushes, never revises
   while another round is open, and stops at `ReviseCap`. A review counts only from
   GAOS's reviewer or from a person with write access."
-- **D-102 (3), amended by D-109.** "On an agent's pull request GAOS posts COMMENT
+- **D-102 (3), amended by D-112.** "On an agent's pull request GAOS posts COMMENT
   only and reviews again after each revision."
 - **TC-674 and TC-677, amended.** "…no ref is moved, except a fast-forward of a
   revision's head branch by `updateRef`."

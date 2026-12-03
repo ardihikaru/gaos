@@ -2111,3 +2111,31 @@ a.info-btn.info-link{display:inline-grid;place-items:center;text-decoration:none
 .info-pop p{margin:0}
 .info-pop .info-req{margin-top:12px;color:var(--ink-2)}
 @media (prefers-reduced-motion:reduce){.info-pop{transition:none}}
+
+/* ============================================================
+   The Contacts page's form (D-110, design §6.4). Only its own ids: one field
+   per row, a readable measure, and the checkboxes freed from .field's
+   full-width text-input rules. No motion: the form is static.
+   ============================================================ */
+#contactsForm{max-width:640px}
+#contactsForm input[type="checkbox"]{width:auto;margin:0;padding:0;flex:0 0 auto;accent-color:var(--brass)}
+#contactsForm input[type="checkbox"]:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+#contactsForm .field > label:has(input[type="checkbox"]){display:flex;align-items:center;gap:8px;cursor:pointer}
+#contactsForm .btn[disabled]:not(.is-busy){opacity:.55}
+#ctKinds{border:1px solid var(--line-soft);border-radius:var(--r-s);margin:0 0 10px;padding:8px 12px 10px;min-width:0}
+#ctKinds legend{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3);padding:0 4px;
+}
+#ctKinds h5{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink-3);font-weight:500;margin:12px 0 4px;
+}
+#ctKinds label{
+  display:flex;align-items:flex-start;gap:8px;padding:3px 0;cursor:pointer;
+  font-size:12.5px;line-height:1.45;color:var(--ink-2);
+}
+#ctKinds label input{margin-top:2px}
+#ctKinds label > span{min-width:0;overflow-wrap:anywhere}
+#ctKinds code{font-family:var(--font-mono);font-size:11.5px;color:var(--ink);margin-right:4px}
+@media (hover:hover) and (pointer:fine){ #ctKinds label:hover{color:var(--ink)} }

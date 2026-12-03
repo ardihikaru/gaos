@@ -115,7 +115,7 @@ type Defect struct {
 	ReviewBranch string
 	ReviewHead   string
 	// ReviseReviews are the review ids a revision round answered, comma-separated
-	// (D-109, schema/23): the next event knows what is handled. Empty elsewhere.
+	// (D-112, schema/24): the next event knows what is handled. Empty elsewhere.
 	ReviseReviews string
 	// The unit defect's fields (D-105, schema/21): the base whose check failed,
 	// the merge commit and its merged_at, the kept failing tests ("<test>\t<file>",
@@ -178,7 +178,7 @@ type FixPR struct {
 	RetargetedFrom string
 	RetargetedTo   string
 	// ReviseDone says a revision's closing writes are done: its comment, its next
-	// review or its cap notice (D-109, schema/23). WaSent keeps its own meaning.
+	// review or its cap notice (D-112, schema/24). WaSent keeps its own meaning.
 	ReviseDone bool
 }
 
@@ -717,7 +717,7 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 	}
 	a = a.Clone()
 	a.FixCap, a.TriageCap = a.Caps()
-	a.ReviseCap = min(max(a.ReviseCap, 0), reviseCapMax) // the form refuses outside 0..10; the store bounds it (D-109)
+	a.ReviseCap = min(max(a.ReviseCap, 0), reviseCapMax) // the form refuses outside 0..10; the store bounds it (D-112)
 	m.AutoFix = a
 	fix, triage := a.Caps()
 	tpl := "default"

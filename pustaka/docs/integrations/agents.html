@@ -45,6 +45,7 @@
       <tr><td>To find the reviews a person must read</td><td>Board &rarr; Severity &rarr; <strong>Medium or worse</strong></td><td>The kanban and the table show only medium, high and critical reviews.</td></tr>
       <tr><td>To have GAOS block a risky pull request</td><td>Configure the product (any save)</td><td>A medium or worse finding is posted as <em>changes requested</em>.</td></tr>
       <tr><td>To have small findings fixed for you</td><td>Assign the fixer, turn auto-fix on, list the branches</td><td>A low finding becomes a draft pull request into the reviewed branch.</td></tr>
+      <tr><td>To have GAOS decide what a pull request needs automated</td><td>Assign <strong>Orion</strong>, the automation planner</td><td>An e2e card with no case asks the <a href="#automation-planner">planner</a>; its decision waits for you to release the card.</td></tr>
       <tr><td>To find cards that did not come from GitHub</td><td>Board &rarr; Label &rarr; <code>source:api</code> or <code>source:bundle</code></td><td>Cards an API client or a bundle's test planner created.</td></tr>
     </tbody>
   </table>
@@ -76,6 +77,7 @@
       <tr><td><code>qa</code></td><td>Ember, Flint</td><td>The e2e automation card on open and the e2e run card on a staging deploy; without one the staging callback answers <code>422 unassigned</code></td></tr>
       <tr><td><code>unit-test</code></td><td>Kite</td><td>The unit-test card when a pull request merges</td></tr>
       <tr><td><code>fixer</code></td><td>Mica</td><td>Review fixes only (<a href="#review-fix">below</a>); the defect auto-fix of D-091 keeps its own switch</td></tr>
+      <tr><td><code>automation-planner</code></td><td>Orion</td><td>The <a href="#automation-planner">automation planner</a>&rsquo;s card, for an e2e automation card with no case or a test planner&rsquo;s handoff; without one the e2e card keeps its old reason and says the planner was not started</td></tr>
     </tbody>
   </table>
   <p>Assignment switches a role on for a product; it does not choose which agent runs a card. Each of these roles has one
@@ -203,6 +205,64 @@
   <p>The planner sets them; an operator cannot. An API request for a card GitHub already planned adopts that card and
   adds no label to it. There is no backfill: only cards planned from v0.64.0 on carry a source label.</p>
 
+  <h2 id="automation-planner">The automation planner</h2>
+  <p>Since v0.74.0 (<a href="../product/decision-log.html#d-111">D-111</a>). The <code>automation-planner</code> role,
+  agent <strong>Orion</strong>, decides from a pull request&rsquo;s own test scenarios what its tests need: a spec written
+  for a case, an existing spec updated, a new epic added to the test catalog, or nothing. It never starts a spec itself:
+  <strong>every outcome waits for a person to release the card</strong>
+  (<a href="../product/brd.html#rules-qa-sync">BR-67</a>).</p>
+  <h3 id="automation-planner-when">When it starts</h3>
+  <ul>
+    <li>An <strong>e2e automation card with no case</strong> (no <code>QA-case:</code> line) is released. The planner card
+      is planned and the e2e card waits BLOCKED with <em>automation planner &lt;id&gt; is deciding the case</em>. A release
+      while the planner is still open waits again; after a planner that wrote no case, a release plans a new one, at most
+      three times.</li>
+    <li>A <strong>test planner hands its bundle over</strong> when no epic fits: it ends DONE with <em>handed to the
+      automation planner &lt;id&gt;</em>, and the TaskMgr note is still written once.</li>
+  </ul>
+  <p>It is refused, and the reason says so, when the role is not assigned on the product
+  (<code>unassigned:automation-planner</code>) or when
+  <code>GAOS_PLANNER_DAILY</code> planners (default 10, <code>0</code> switches the planner off) already started for the
+  product that UTC day (<code>daily</code>).</p>
+  <h3 id="automation-planner-reads">What it reads</h3>
+  <ul>
+    <li>The pull requests, fenced as data: title, author, base branch, the template&rsquo;s &ldquo;what the developer
+      tested&rdquo; and &ldquo;what QA should test&rdquo; sections (capped and screened), at most 200 changed paths, and a
+      test planner&rsquo;s handoff note.</li>
+    <li>The product&rsquo;s epics, one line each, and at most 40 KiB of related cases from at most eight epics.</li>
+    <li>The automation repository, and the catalog layout: one file per epic under
+      <code>docs/test-catalog/&lt;service&gt;/[&lt;area&gt;/]&lt;epic&gt;.md</code>. Product-specific conventions come from
+      the product&rsquo;s Blueprint policies; no knowledge source is read.</li>
+  </ul>
+  <p>Its context is rebuilt by the poller after a restart before the card can run, as the test planner&rsquo;s is.</p>
+  <h3 id="automation-planner-outputs">What it may output</h3>
+  <table class="tbl">
+    <thead><tr><th>Decision</th><th>What it carries</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><code>automate</code></td><td>A known case and <code>create</code> or <code>update</code> (with a note); only for a pull request&rsquo;s planner</td><td>The e2e card stays BLOCKED with <em>qa-planned case:&lt;code&gt; mode:&lt;mode&gt; &mdash; move to Ready to start</em>. Moving it to Ready sends the case to the QA tool. An update needs the QA tool&rsquo;s <code>update</code> capability; without it the card says to update the spec by hand.</td></tr>
+      <tr><td><code>catalog</code></td><td>A new epic: code, title, path under <code>docs/test-catalog/</code>, content</td><td>GAOS opens a <strong>draft</strong> pull request on <code>gaos/catalog-&lt;epic&gt;</code> in the automation repository, labelled <code>gaos-catalog</code>. A person reviews and merges it; when its cases sync, add <code>QA-case:</code> and move the e2e card to Ready.</td></tr>
+      <tr><td><code>none</code></td><td>A summary</td><td>The e2e card stays BLOCKED with <em>the automation planner found nothing to automate</em>.</td></tr>
+    </tbody>
+  </table>
+  <p>Every plan carries a summary for the person. When the pull request names no test scenario and the context does not
+  settle it, the planner asks instead: the card waits in <strong>Needs you</strong> with three options. A plan that breaks a
+  rule, or a reply with no plan, fails the planner card, and the e2e card says so and waits. The result is sent as an
+  <code>automation:planned</code> line, to the pull request&rsquo;s author for an e2e card, to the group for a bundle.</p>
+  <h3 id="automation-planner-catalog">The catalog pull request</h3>
+  <p>GAOS writes only a new file, and refuses, naming the class, when the product has no automation repository
+  (<code>catalog-no-repo</code>), the repository is public (<code>catalog-public</code>), the file already exists
+  (<code>catalog-file-exists</code>), or a workflow with secrets would run on the branch (<code>ci-secrets</code>). Since v0.74.3 the commit carries
+  <code>[skip ci]</code>, which GitHub honours for <code>push</code> and <code>pull_request</code> workflows, so only a
+  secret-using workflow on another trigger, such as <code>pull_request_target</code>, refuses the write. A refused write
+  ends the planner card FAILED, so Retry runs it again once the cause is fixed. An open catalog pull request for the same epic is reused. GAOS never merges it, never marks it ready
+  and never pushes to it again. It uses the write token, <code>GAOS_GITHUB_WRITE_TOKEN_FILE</code>, whose scope must cover
+  the automation repository with contents and pull-request write; a 403 or 404 is <code>catalog-token-refused</code>.</p>
+  <h3 id="automation-planner-model">The model</h3>
+  <p>The planner runs on <code>claude-opus-5-5</code>, a scoped exception to
+  <a href="../product/brd.html#rules-commercial">BR-36</a> made at the operator&rsquo;s request. Set
+  <code>GAOS_MODEL_AUTOMATION_PLANNER</code> to change it without a release; a malformed value is ignored. A vendor policy
+  that names a model wins, under Antigravity the product&rsquo;s own model applies, and no other role changes.</p>
+
   <h2 id="runbook">Set it up for a product</h2>
   <ol>
     <li>Sign in to the back office with an account listed in <code>GAOS_AUTOFIX_ADMINS</code>.</li>
@@ -213,6 +273,8 @@
     <li>For review fixes: also tick <strong>Mica &middot; Defect Fixer</strong>, and in the product's auto-fix settings
       turn auto-fix on, list the target repositories, and set <code>reviewFixHeads</code> (for example
       <code>feature/*</code> and <code>bugfix/*</code>).</li>
+    <li>For the automation planner: also tick <strong>Orion &middot; Automation planner</strong>, and make sure the write
+      token&rsquo;s scope covers the product&rsquo;s automation repository.</li>
     <li>Check the Board: the next opened pull request shows a review card, then a severity chip.</li>
   </ol>
   <p>To undo it, open Edit assignments and press <strong>Stop gating</strong>.</p>

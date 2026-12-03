@@ -32,6 +32,7 @@ var pageViews = []struct{ ID, Label string }{
 	{"inbox", "Inbox"}, {"stories", "Stories"}, {"diagrams", "Diagrams"},
 	{"knowledge", "Knowledge"}, {"agents", "Agents"}, {"archive", "Archive"},
 	{"integrations", "Integrations"}, {"traffic", "Traffic"}, {"autofix", "Auto-fix"}, {"prs", "Pull requests"},
+	{"contacts", "Contacts"},
 }
 
 // productSections are a product's tabs, with their labels (the product menu).
@@ -76,7 +77,7 @@ func sectionLabel(id string) (string, bool) {
 // gate only gives that refusal a body a browser can use -- the sign-in page --
 // instead of JSON, because these are the URLs a person bookmarks.
 var pagePatterns = func() map[string]bool {
-	m := map[string]bool{"GET /p/{ref}": true, "GET /p/{ref}/{section}": true}
+	m := map[string]bool{"GET /p/{ref}": true, "GET /p/{ref}/{section}": true, "GET /c/{taskId}": true}
 	for _, v := range pageViews {
 		m["GET /"+v.ID] = true
 	}
@@ -256,6 +257,9 @@ func (s *server) address(bo *BOView, products []Product, productID string) {
 	case bo.View == "agents":
 		// The product filter is the validated one (D-102); the page comes last.
 		bo.Href = agentsHref("agents", bo.Assign.Product, bo.Page)
+	case bo.View == "contacts" && bo.Contacts != nil && bo.Contacts.Product != "":
+		// The form's starting product (D-110), validated against the products by buildContacts.
+		bo.Href = "contacts?" + url.Values{"product": {bo.Contacts.Product}}.Encode()
 	case bo.View == "autofix" && bo.AutoFix != nil:
 		f := bo.AutoFix.Filter
 		f.Open = boundValue(f.Open)

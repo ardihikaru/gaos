@@ -139,7 +139,7 @@ type btConsumerConfig struct {
 }
 
 // btConsumerDefaultTypes are the town event types read when
-// BRAIN_TOWN_CONSUMER_TYPES is empty; pr.reviewed drives the revision loop (D-109).
+// BRAIN_TOWN_CONSUMER_TYPES is empty; pr.reviewed drives the revision loop (D-112).
 var btConsumerDefaultTypes = []string{"pr.opened", "pr.merged", "pr.reviewed"}
 
 // btConsumerFromEnv reads the six settings.

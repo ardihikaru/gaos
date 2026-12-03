@@ -405,7 +405,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	var authors authorSource
 	if ghc != nil {
 		flow.gh = ghc
-		flow.rv = ghc // D-109: the revision loop's review reads
+		flow.rv = ghc // D-112: the revision loop's review reads
 		authors = ghc
 		srv.codeSrc = ghc
 		srv.branches = ghc
@@ -448,6 +448,14 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	}
 	srv.tm = tm
 	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tm: tm}
+	if raw := os.Getenv("GAOS_PUBLIC_URL"); raw != "" {
+		if u, ok := parsePublicURL(raw); ok {
+			nt.publicURL = u
+			log.Printf("notify: card links on")
+		} else {
+			log.Printf("notify: GAOS_PUBLIC_URL ignored (an https URL with no query, fragment or userinfo)")
+		}
+	}
 	srv.nt = nt
 	srv.wa = wa
 	// Pull requests already open when this release starts get their rows (design §4.3); idempotent.
@@ -506,6 +514,10 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			fx.review = ghc // the "draft fix" line, with the review token
 		}
 		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tm: tm, direct: nt.notifyTo}
+		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
+		if ghw != nil {
+			ap.w = ghw
+		}
 		poller.tm = tm
 		if srv.qaOut.usable() {
 			tp.qa = srv.qaOut
@@ -522,7 +534,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		go poller.Run(ctx) // after tm and alert are set: the poll goroutine reads both
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
 		rv.lowFix = rv.planLowFix
-		// D-109: the revision loop. The flow reads the review context from the same
+		// D-112: the revision loop. The flow reads the review context from the same
 		// source; reviewer contexts are warmed outside the lock and gate the start.
 		flow.src = srv.codeSrc
 		flow.notifyPR = func(ctx context.Context, productID string, pr int, kind, text string) {
@@ -531,7 +543,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		prContextReady = func(key string) bool { _, ok := flow.ctx.get(key); return ok }
 		prWarm = flow.warmContexts
 		h.SetPRHooks(
-			func(t TaskRecord) []PacketPart { return append(prPacketParts(flow.ctx, t), testPlannerParts(t)...) },
+			func(t TaskRecord) []PacketPart {
+				return append(append(prPacketParts(flow.ctx, t), testPlannerParts(t)...), automationPlannerParts(t)...)
+			},
 			func(t TaskRecord, reply string) {
 				switch {
 				case t.Role == "pr-reviewer":
@@ -542,11 +556,13 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 					fx.afterRun(context.Background(), t, reply)
 				case t.Role == "test-planner":
 					tp.afterRun(context.Background(), t, reply)
+				case t.Role == jobAutomationPlanner:
+					ap.afterRun(context.Background(), t, reply)
 				case t.Role == "unit-test" && t.DedupKey != "" && t.Status == StatusFailed:
 					nt.Notify(context.Background(), t, "unit:failure", "unit tests failed")
 				}
 			})
-		// D-109 §4.6, §4.8: the boot sweeps of the review post and of a revision's
+		// D-112 §4.6, §4.8: the boot sweeps of the review post and of a revision's
 		// closing writes run after every hook above is wired.
 		go rv.resumeReviews(ctx)
 		go fx.resumeRevisions(ctx)
@@ -604,6 +620,7 @@ func (s *server) routes() http.Handler {
 	for _, v := range pageViews {
 		handle("GET /"+v.ID, s.handlePage(v.ID))
 	}
+	handle("GET /c/{taskId}", s.handleCardLink) // D-110: a notification line's card link
 	handle("GET /p/{ref}", s.handleProductPage)
 	handle("GET /p/{ref}/{section}", s.handleProductPage)
 	handle("GET /healthz", s.handleHealth)

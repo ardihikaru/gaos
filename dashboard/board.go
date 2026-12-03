@@ -427,8 +427,10 @@ func (s *MemStore) MoveCard(ctx context.Context, productID, taskID string, mv Ca
 	}
 	// An unblock ends the block, and its reason with it: a reason on a BLOCKED
 	// card always belongs to the block it is in (D-084).
+	// The one exception is the case the automation planner named (D-111 §7.5): the release is what
+	// starts it, so the e2e card keeps it until the QA job's own reason replaces it.
 	if action == MoveUnblock {
-		if p := s.taskByIDLocked(taskID); p != nil {
+		if p := s.taskByIDLocked(taskID); p != nil && !strings.HasPrefix(p.BlockReason, plannedReasonPrefix) {
 			p.BlockReason = ""
 		}
 	}
