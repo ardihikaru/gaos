@@ -58,6 +58,12 @@ func TestAnE2ECardWithNoCaseHandsOverToThePlanner(t *testing.T) {
 	if _, created, res, _ := st2.PlanAutomationPlanner(ctx, "p-1", "pr:loop/x#1", "", 1); created || res.Skipped != "unassigned:automation-planner" {
 		t.Errorf("an unassigned role must refuse the planner, got created=%v skipped=%q", created, res.Skipped)
 	}
+	// The open-card cap is Brain Town's, not the planner's (v0.74.1): a full GAOS_PR_MAX_OPEN refuses
+	// nothing here.
+	t.Setenv("GAOS_PR_MAX_OPEN", "1")
+	if _, created, res, _ := NewMemStore(1).PlanAutomationPlanner(ctx, "p-1", "taskmgr:RUN-9", "", 1); !created {
+		t.Errorf("a full open-card cap must not refuse the planner, got skipped=%q", res.Skipped)
+	}
 	// The daily cap.
 	t.Setenv("GAOS_PLANNER_DAILY", "1")
 	st3 := NewMemStore(1)
