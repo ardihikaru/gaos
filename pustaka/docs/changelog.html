@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-73-0">v0.73.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Mobile-app test cases</strong>: the QA catalog and the test planner accept the level <code>MOB</code>, so a product whose catalog lists Android or iOS cases (run by Appium, outside the Playwright executor) syncs whole. A <code>MOB</code> case is listed and counted like any other and is never planned for an automation create after a staging deploy. TC-391 now also asserts it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-72-0">v0.72.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Every button that sends something shows it is working</strong>: from the press until the answer arrives, it is disabled and shows a spinner in place of its label. A second press, or Enter in a field, sends nothing while it waits, so no form is sent twice. Under reduced motion the spinner holds still.</li>
