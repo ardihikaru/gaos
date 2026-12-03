@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-72-0">v0.72.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Every button that sends something shows it is working</strong>: from the press until the answer arrives, it is disabled and shows a spinner in place of its label. A second press, or Enter in a field, sends nothing while it waits, so no form is sent twice. Under reduced motion the spinner holds still.</li>
+        <li><span class="chg add">Added</span> A form that saved shows a <strong>check mark on its own button</strong> for a moment, beside the toast; a refusal does not.</li>
+        <li><span class="chg fix">Fixed</span> <strong>Save on AI vendors looked dead.</strong> It saved; the record and the timeline have both saves. But when nothing had changed the pane redrew the same, the button never changed during the half-second the save takes, and the only sign was a toast at the foot of the window. Both additions above close it. Two new test cases, TC-914 and TC-915.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-71-0">v0.71.0 <time datetime="2026-11-28">2026-11-28</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A retarget closes the pull request it replaced</strong> on GitHub once the new draft is recorded, keeping its branch (<a href="product/decision-log.html#d-108">D-108</a>, amends D-092 and BR-61). A close GitHub refuses is retried at the next restart.</li>
