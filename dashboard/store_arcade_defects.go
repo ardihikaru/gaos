@@ -53,6 +53,7 @@ func (s *ArcadeStore) writeDefect(ctx context.Context, tx *ArcadeTx, d Defect) e
 		"supersededBy": d.SupersededBy, "triageTask": d.TriageTask, "fixTask": d.FixTask,
 		"fixPR": d.FixPR, "context": ctxJSON, "baseOverride": d.BaseOverride,
 		"reviewBranch": d.ReviewBranch, "reviewHead": d.ReviewHead, // D-102, schema/19
+		"reviseReviews": d.ReviseReviews, // D-112, schema/24
 		// D-105, schema/21
 		"unitBase": d.UnitBase, "unitSha": d.UnitSHA, "unitTests": d.UnitTests, "unitFiles": listJSON(d.UnitFiles),
 		"unitMergedAt": d.UnitMergedAt, "unitReopenedAt": d.UnitReopenedAt, "unitPassedAt": d.UnitPassedAt,
@@ -95,6 +96,7 @@ func (s *ArcadeStore) loadDefects(ctx context.Context) ([]Defect, error) {
 		BaseOverride    string `json:"baseOverride"`
 		ReviewBranch    string `json:"reviewBranch"`
 		ReviewHead      string `json:"reviewHead"`
+		ReviseReviews   string `json:"reviseReviews"`
 		UnitBase        string `json:"unitBase"`
 		UnitSHA         string `json:"unitSha"`
 		UnitTests       string `json:"unitTests"`
@@ -109,7 +111,7 @@ func (s *ArcadeStore) loadDefects(ctx context.Context) ([]Defect, error) {
 		`SELECT id, productId, defectId, caseId, kind, level, automationType, backend, targetRepos,
 		        operations, spec, title, excerpt, excerptWithheld, firstSeen, lastSeen, runRef, gen,
 		        regression, difficulty, triageClass, repo, files, reason, state, supersededBy,
-		        triageTask, fixTask, fixPR, context, baseOverride, reviewBranch, reviewHead,
+		        triageTask, fixTask, fixPR, context, baseOverride, reviewBranch, reviewHead, reviseReviews,
 		        unitBase, unitSha, unitTests, unitFiles, unitMergedAt, unitReopenedAt, unitPassedAt,
 		        unitNoticeSent, unitPassNoticeSent
 		 FROM Defect WHERE tenantId = :t ORDER BY id`,
@@ -127,7 +129,7 @@ func (s *ArcadeStore) loadDefects(ctx context.Context) ([]Defect, error) {
 			Regression: r.Regression, Difficulty: r.Difficulty, Class: r.Class, Repo: r.Repo,
 			Files: listFrom(r.Files), Reason: r.Reason, State: r.State, SupersededBy: r.SupersededBy,
 			TriageTask: r.TriageTask, FixTask: r.FixTask, FixPR: r.FixPR, BaseOverride: r.BaseOverride,
-			ReviewBranch: r.ReviewBranch, ReviewHead: r.ReviewHead,
+			ReviewBranch: r.ReviewBranch, ReviewHead: r.ReviewHead, ReviseReviews: r.ReviseReviews,
 			UnitBase: r.UnitBase, UnitSHA: r.UnitSHA, UnitTests: r.UnitTests, UnitFiles: listFrom(r.UnitFiles),
 			UnitMergedAt: r.UnitMergedAt, UnitReopenedAt: r.UnitReopenedAt, UnitPassedAt: r.UnitPassedAt,
 			UnitNoticeSent: r.UnitNotice, UnitPassNoticeSent: r.UnitPassNotice,
@@ -147,6 +149,7 @@ func (s *ArcadeStore) writeFixPR(ctx context.Context, tx *ArcadeTx, f FixPR) err
 		"taskId": f.TaskID, "difficulty": f.Difficulty, "beforeText": f.Before, "afterText": f.After,
 		"branch": f.Branch, "baseSHA": f.BaseSHA, "commitSHA": f.CommitSHA, "waSent": f.WaSent,
 		"reply": f.Reply, "baseName": f.Base, "retargetedFrom": f.RetargetedFrom, "retargetedTo": f.RetargetedTo,
+		"reviseDone": f.ReviseDone, // D-112, schema/24
 	})
 }
 
@@ -173,11 +176,12 @@ func (s *ArcadeStore) loadFixPRs(ctx context.Context) ([]FixPR, error) {
 		Base           string `json:"baseName"`
 		RetargetedFrom string `json:"retargetedFrom"`
 		RetargetedTo   string `json:"retargetedTo"`
+		ReviseDone     bool   `json:"reviseDone"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, defectKey, repo, number, url, state, openedAt, changedAt, taskId,
 		        difficulty, beforeText, afterText, branch, baseSHA, commitSHA, waSent, reply,
-		        baseName, retargetedFrom, retargetedTo
+		        baseName, retargetedFrom, retargetedTo, reviseDone
 		 FROM FixPR WHERE tenantId = :t ORDER BY id`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -188,7 +192,8 @@ func (s *ArcadeStore) loadFixPRs(ctx context.Context) ([]FixPR, error) {
 			Number: r.Number, URL: r.URL, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			TaskID: r.TaskID, Difficulty: r.Difficulty, Before: r.Before, After: r.After, Branch: r.Branch,
 			BaseSHA: r.BaseSHA, CommitSHA: r.CommitSHA, WaSent: r.WaSent, Reply: r.Reply,
-			Base: r.Base, RetargetedFrom: r.RetargetedFrom, RetargetedTo: r.RetargetedTo})
+			Base: r.Base, RetargetedFrom: r.RetargetedFrom, RetargetedTo: r.RetargetedTo,
+			ReviseDone: r.ReviseDone})
 	}
 	return out, nil
 }

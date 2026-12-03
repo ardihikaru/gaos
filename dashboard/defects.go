@@ -114,6 +114,9 @@ type Defect struct {
 	// every other defect.
 	ReviewBranch string
 	ReviewHead   string
+	// ReviseReviews are the review ids a revision round answered, comma-separated
+	// (D-112, schema/24): the next event knows what is handled. Empty elsewhere.
+	ReviseReviews string
 	// The unit defect's fields (D-105, schema/21): the base whose check failed,
 	// the merge commit and its merged_at, the kept failing tests ("<test>\t<file>",
 	// one per line; emptied by the 30-day retention), the distinct failing files a
@@ -174,6 +177,9 @@ type FixPR struct {
 	Base           string
 	RetargetedFrom string
 	RetargetedTo   string
+	// ReviseDone says a revision's closing writes are done: its comment, its next
+	// review or its cap notice (D-112, schema/24). WaSent keeps its own meaning.
+	ReviseDone bool
 }
 
 // The pull-request record states.
@@ -711,6 +717,7 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 	}
 	a = a.Clone()
 	a.FixCap, a.TriageCap = a.Caps()
+	a.ReviseCap = min(max(a.ReviseCap, 0), reviseCapMax) // the form refuses outside 0..10; the store bounds it (D-112)
 	m.AutoFix = a
 	fix, triage := a.Caps()
 	tpl := "default"
@@ -718,10 +725,10 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 		tpl = "custom"
 	}
 	p := EventPayload{Actor: actorAlias(actor), Rule: "autofix-config", Reason: fmt.Sprintf(
-		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d",
+		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d reviseCap=%d",
 		a.Enabled, fix, triage, len(a.AllowedGlobs), len(a.ForbiddenGlobs), len(a.TestGlobs), tpl, a.CIConfirmed, tokenKind,
 		reasonList([]string{a.BaseBranch}), reasonList(a.AllowedBases), len(a.TargetRepos), reasonList(a.AutomationRepos),
-		reasonList(a.ReviewFixHeads), a.ReviewCap())}
+		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap)}
 	ev := s.defectEventLocked(AutoFixConfigured, productID, "auto-fix configured by "+p.Actor, KindInfo, p)
 	c := m.Clone()
 	return Result{Master: &c, NewEvents: []Event{ev}, Toast: "Auto-fix settings saved."}, nil

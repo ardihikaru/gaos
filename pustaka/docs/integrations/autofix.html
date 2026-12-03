@@ -193,7 +193,8 @@
       <tr><td><code>forbiddenGlobs</code></td><td>Extra paths never touched, on top of the built-in list (generated code, migrations, SQL, dependency files, CI, Dockerfiles, authentication, billing, secrets).</td><td>optional</td></tr>
       <tr><td><code>testGlobs</code></td><td>What counts as a test file; each must contain a test marker and may not be <code>*</code> or <code>**</code>.</td><td>required</td></tr>
       <tr><td><code>prTemplate</code></td><td>The pull-request body with the slots <code>{{defect}}</code>, <code>{{title}}</code>, <code>{{summary}}</code>, <code>{{before}}</code>, <code>{{after}}</code>, <code>{{files}}</code> and <code>{{limits}}</code>; it must hold <code>{{before}}</code> and <code>{{after}}</code>.</td><td>a neutral default</td></tr>
-      <tr><td><code>ciConfirmed</code></td><td>The operator confirms that the repositories' CI runs no secrets on <code>gaos/fix-*</code> branches. GAOS also reads the workflows itself.</td><td>false</td></tr>
+      <tr><td><code>ciConfirmed</code></td><td>The operator confirms that the repositories' CI runs no secrets on <code>gaos/fix-*</code> branches. GAOS also reads the workflows itself. A <a href="pr-agents.html#revision-loop">revision</a> pushes to the pull request&rsquo;s own branch instead, so GAOS checks that branch and the pull request&rsquo;s base, and refuses the push if a secret-using workflow would run (D-112).</td><td>false</td></tr>
+      <tr><td><code>reviseCap</code></td><td>Revision rounds per agent pull request (<a href="pr-agents.html#revision-loop">the revision loop</a>, D-112), 0&ndash;10. 0 is off.</td><td>0</td></tr>
       <tr><td><code>baseBranch</code></td><td>The branch the fix branches from and the pull request targets.</td><td>the repository's default branch</td></tr>
     </tbody>
   </table>

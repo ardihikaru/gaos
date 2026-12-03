@@ -138,6 +138,10 @@ type btConsumerConfig struct {
 	why     string // non-empty: enabled was asked for but the reader is unusable
 }
 
+// btConsumerDefaultTypes are the town event types read when
+// BRAIN_TOWN_CONSUMER_TYPES is empty; pr.reviewed drives the revision loop (D-112).
+var btConsumerDefaultTypes = []string{"pr.opened", "pr.merged", "pr.reviewed"}
+
 // btConsumerFromEnv reads the six settings.
 func btConsumerFromEnv(api *apiConfig) btConsumerConfig {
 	c := btConsumerConfig{types: map[string]bool{}, kinds: map[string]bool{}}
@@ -172,7 +176,7 @@ func btConsumerFromEnv(api *apiConfig) btConsumerConfig {
 		c.why = "BRAIN_TOWN_CONSUMER_CURSOR_FILE is not set"
 		return c
 	}
-	for _, v := range splitList(os.Getenv("BRAIN_TOWN_CONSUMER_TYPES"), "pr.opened", "pr.merged") {
+	for _, v := range splitList(os.Getenv("BRAIN_TOWN_CONSUMER_TYPES"), btConsumerDefaultTypes...) {
 		c.types[v] = true
 	}
 	for _, v := range splitList(os.Getenv("BRAIN_TOWN_CONSUMER_KINDS"), "github") {

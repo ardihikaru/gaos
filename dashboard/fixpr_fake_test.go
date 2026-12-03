@@ -41,6 +41,10 @@ type fakeGHW struct {
 	// ("open" when absent, "closed" or "merged"); closeFail answers the PATCH with it.
 	prStates  map[int]string
 	closeFail int
+	// D-112: the revision loop's push and its comments. patchFail answers the ref
+	// PATCH with a status; issueComments are the pull request's conversation.
+	patchFail     int
+	issueComments []map[string]any
 }
 
 func newFakeGHW() *fakeGHW {
@@ -163,7 +167,11 @@ func (f *fakeGHW) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			return
 		}
-		fakeJSON(w, 200, map[string]any{"message": c.Message, "tree": map[string]string{"sha": c.Tree}})
+		var parents []map[string]string
+		for _, p := range c.Parents {
+			parents = append(parents, map[string]string{"sha": p})
+		}
+		fakeJSON(w, 200, map[string]any{"message": c.Message, "tree": map[string]string{"sha": c.Tree}, "parents": parents})
 	case strings.HasPrefix(p, base+"/git/trees/") && r.Method == "GET":
 		t := strings.TrimPrefix(p, base+"/git/trees/")
 		if !strings.HasPrefix(t, "tree:") {
@@ -205,12 +213,13 @@ func (f *fakeGHW) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fakeJSON(w, 201, map[string]string{"sha": "newtree-" + shaOf(parts...)})
 	case p == base+"/git/commits":
 		var b struct {
-			Message string `json:"message"`
-			Tree    string `json:"tree"`
+			Message string   `json:"message"`
+			Tree    string   `json:"tree"`
+			Parents []string `json:"parents"`
 		}
 		_ = json.Unmarshal(raw, &b)
 		sha := "commit-" + shaOf(b.Message, b.Tree)
-		f.commits[sha] = ghCommit{Message: b.Message, Tree: b.Tree}
+		f.commits[sha] = ghCommit{Message: b.Message, Tree: b.Tree, Parents: b.Parents}
 		f.lastCommit = sha
 		fakeJSON(w, 201, map[string]string{"sha": sha})
 	case p == base+"/git/refs" && r.Method == "POST":
@@ -223,6 +232,28 @@ func (f *fakeGHW) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.refs[name] = b.SHA
 		fakeJSON(w, 201, map[string]string{"ref": b.Ref})
+	case strings.HasPrefix(p, base+"/git/refs/heads/") && r.Method == "PATCH":
+		if f.patchFail != 0 {
+			w.WriteHeader(f.patchFail)
+			return
+		}
+		var b struct {
+			SHA   string `json:"sha"`
+			Force bool   `json:"force"`
+		}
+		_ = json.Unmarshal(raw, &b)
+		f.refs[strings.TrimPrefix(p, base+"/git/refs/heads/")] = b.SHA
+		fakeJSON(w, 200, map[string]any{"object": map[string]string{"sha": b.SHA}})
+	case p == "/user" && r.Method == "GET":
+		fakeJSON(w, 200, map[string]string{"login": "gaos-bot"})
+	case strings.HasPrefix(p, base+"/issues/") && strings.HasSuffix(p, "/comments") && r.Method == "GET":
+		fakeJSON(w, 200, f.issueComments)
+	case strings.HasPrefix(p, base+"/issues/") && strings.HasSuffix(p, "/comments") && r.Method == "POST":
+		var b struct{ Body string }
+		_ = json.Unmarshal(raw, &b)
+		f.issueComments = append(f.issueComments, map[string]any{"id": len(f.issueComments) + 1, "body": b.Body,
+			"user": map[string]string{"login": "gaos-bot"}})
+		fakeJSON(w, 201, map[string]any{})
 	case strings.HasPrefix(p, base+"/git/refs/heads/") && r.Method == "DELETE":
 		delete(f.refs, strings.TrimPrefix(p, base+"/git/refs/heads/"))
 		w.WriteHeader(204)

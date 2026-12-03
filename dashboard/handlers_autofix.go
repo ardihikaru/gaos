@@ -84,6 +84,10 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 	if err != nil {
 		return AutoFix{}, err
 	}
+	revise, err := atoi("reviseCap")
+	if err != nil {
+		return AutoFix{}, err
+	}
 	return AutoFix{
 		Enabled: formBool(r.PostFormValue("enabled")), FixCap: fix, TriageCap: triage,
 		AllowedGlobs: formLines(r.PostFormValue("allowedGlobs")), ForbiddenGlobs: formLines(r.PostFormValue("forbiddenGlobs")),
@@ -97,6 +101,8 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 		// D-102: the review fix's branch patterns and its daily cap.
 		ReviewFixHeads: formLines(r.PostFormValue("reviewFixHeads")),
 		ReviewFixCap:   review,
+		// D-112: the revision rounds per agent pull request, 0 = off.
+		ReviseCap: revise,
 	}, nil
 }
 

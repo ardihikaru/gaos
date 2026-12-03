@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-75-0">v0.75.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The revision loop.</strong> A review on an agent&rsquo;s pull request (labelled <code>ai-assisted</code>, or opened by GAOS) now reaches GAOS through Brain Town&rsquo;s <code>pr.reviewed</code>; GAOS plans a revision round, the fixer edits the changed files, GAOS fast-forwards the pull request&rsquo;s own branch with one commit and one comment, and reviews again, up to the product&rsquo;s <code>reviseCap</code> (0 is off, at most 10). Only GAOS&rsquo;s reviewer at low or medium, or a person with write access, can start a round (<a href="integrations/pr-agents.html#revision-loop">Pull-request agents</a>, <a href="product/brd.html#rules-gateway">BR-69</a>, <a href="product/decision-log.html#d-112">D-112</a>).</li>
+        <li><span class="chg add">Added</span> <strong>The review survives a restart.</strong> Every GAOS review ends with a hidden marker and is pinned to the commit the reviewer read; a boot sweep posts a stored reply that never reached GitHub, once; a reviewer card&rsquo;s diff is fetched again outside the store&rsquo;s lock instead of the agent being told to answer none.</li>
+        <li><span class="chg change">Changed</span> On an agent&rsquo;s pull request the reviewer only comments and a low finding opens no draft (BR-61 amended). Reviewer cards of a product listed in <code>GAOS_API_AUTORUN_PRODUCTS</code> with the role assigned start unattended (BR-56 amended). The reader&rsquo;s default types gain <code>pr.reviewed</code>. Schema <code>24-revisions.sql</code> adds two properties. TC-932&hellip;TC-953.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-74-4">v0.74.4 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A QA test run&rsquo;s failure line reaches the default recipient.</strong> A line about a QA run started through the API (key <code>qa-run/&hellip;</code>) has nobody behind it, like a QA run&rsquo;s defect, so it goes to the product&rsquo;s default recipient, else the group (<a href="product/brd.html#rules-gateway">BR-68</a>, <a href="product/decision-log.html#d-110">D-110</a>).</li>
