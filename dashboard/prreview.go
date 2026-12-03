@@ -67,14 +67,16 @@ func parsePRReview(reply string) (prReview, error) {
 			r.Severity = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(line, "severity:")))
 		case !inBody && strings.HasPrefix(line, "body:"):
 			inBody = true
-			if first := strings.TrimSpace(strings.TrimPrefix(line, "body:")); first != "" {
+			// "body: |" (the contract's own example) or "body: >" is a block indicator,
+			// not text: it was posted as a stray "|" line (found live, v0.75.1).
+			if first := strings.TrimSpace(strings.TrimPrefix(line, "body:")); first != "" && !blockIndicator(first) {
 				body = append(body, first)
 			}
 		case inBody:
 			body = append(body, line)
 		}
 	}
-	r.Body = strings.TrimSpace(strings.Join(body, "\n"))
+	r.Body = strings.TrimSpace(strings.Join(dedent(body), "\n"))
 	if prSeverityRank(r.Severity) < 0 {
 		return prReview{}, fmt.Errorf("the severity %q is not one of %s", r.Severity, strings.Join(prSeverities, ", "))
 	}
@@ -85,6 +87,42 @@ func parsePRReview(reply string) (prReview, error) {
 		return prReview{}, fmt.Errorf("the review body is longer than %d characters", prReviewMaxBody)
 	}
 	return r, nil
+}
+
+// blockIndicator reports a YAML block scalar header: |, >, with an optional chomping sign.
+func blockIndicator(s string) bool {
+	switch s {
+	case "|", ">", "|-", ">-", "|+", ">+":
+		return true
+	}
+	return false
+}
+
+// dedent removes the indentation every non-blank line shares, so a block body
+// posts flush left (a markdown list indented by two spaces renders as code).
+func dedent(lines []string) []string {
+	common := -1
+	for _, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		n := len(l) - len(strings.TrimLeft(l, " \t"))
+		if common < 0 || n < common {
+			common = n
+		}
+	}
+	if common <= 0 {
+		return lines
+	}
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		if len(l) >= common {
+			out[i] = l[common:]
+		} else {
+			out[i] = strings.TrimLeft(l, " \t")
+		}
+	}
+	return out
 }
 
 // prReviewContract is what the reviewer is told to produce.
