@@ -1,6 +1,6 @@
 # GitLab as a second forge: GAOS's PR agents on a self-hosted GitLab monorepo
 
-Status: **In Review (rev 4, 2026-12-04)** · Decisions: D-113 … D-117 (planned) · Rules: BR-70 … BR-72
+Status: **Approved (rev 4, 2026-12-04, operator)** · Decisions: D-113 … D-117 (planned) · Rules: BR-70 … BR-72
 (planned), amends BR-60, BR-61, BR-63, BR-65, BR-66, BR-67, BR-68 and D-111 · Releases: v0.76.0 … v0.80.0
 (planned) · Reviews: `reviews/gitlab-forge-review-{1,2,3}.md`,
 `reviews/gitlab-forge-security-review-{1,2,3}.md` (triage in §13, §14 and §15)
