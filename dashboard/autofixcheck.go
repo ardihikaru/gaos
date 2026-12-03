@@ -597,8 +597,13 @@ func ciParseOn(text string) []ciEvent {
 // triggered (found live: his-backend's one secret-using workflow runs only for one service's
 // directory, and the fix never touches it). nil means unknown, which errs toward "triggered".
 func ciTriggered(text, branch, base string, changed []string) bool {
+	return ciTriggeredBy(text, branch, base, changed, ciEvents)
+}
+
+// ciTriggeredBy is ciTriggered over a chosen set of events.
+func ciTriggeredBy(text, branch, base string, changed []string, events map[string]bool) bool {
 	for _, e := range ciParseOn(text) {
-		if !ciEvents[e.name] {
+		if !events[e.name] {
 			continue
 		}
 		if changed != nil && !ciPathsTrigger(e, changed) {
@@ -685,6 +690,26 @@ func ciRefsSecrets(text string) bool {
 		}
 	}
 	return false
+}
+
+// ciUnskippable are the events a "[skip ci]" commit message does not stop: GitHub skips push and
+// pull_request workflows for such a commit, never pull_request_target (D-111, v0.74.3).
+var ciUnskippable = map[string]bool{"pull_request_target": true}
+
+// ciSecretsRiskSkipCI is ciSecretsRisk for a commit whose message carries "[skip ci]": only a
+// secret-using workflow on an event the marker does not stop is a risk.
+func ciSecretsRiskSkipCI(files map[string]string, branch, base string, changed []string) (string, bool) {
+	paths := make([]string, 0, len(files))
+	for p := range files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		if ciTriggeredBy(files[p], branch, base, changed, ciUnskippable) && ciRefsSecrets(files[p]) {
+			return p, true
+		}
+	}
+	return "", false
 }
 
 // ciSecretsRisk is §8.3 step 0: the path of the first workflow that is

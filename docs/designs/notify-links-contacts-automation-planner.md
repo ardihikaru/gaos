@@ -568,7 +568,12 @@ after a person releases it.
 3. **`catalog-exists`:** the branch is `gaos/catalog-<lower(epic code)>`. If `findPR` finds an open pull
    request from that branch, it is reused: its URL is returned and nothing is written.
 4. **`catalog-file-exists`:** `treeEntry` at the default branch's head finds no file at `path`.
-5. **`ci-secrets`:** `workflows(…)` plus `ciSecretsRisk(wfs, branch, base, [path])` find no
+5. **`ci-secrets`** (v0.74.3): the commit message ends ` [skip ci]`, which GitHub honours for `push`
+   and `pull_request` workflows, so `ciSecretsRiskSkipCI` checks only the events the marker does not
+   stop (`pull_request_target`). The live automation repository runs its e2e workflow on
+   `pull_request` with staging secrets, and v0.74.0's full check refused the first live write. A
+   refused write ends the planner card FAILED, not DONE, so Retry runs it again. The v1 text follows:
+   `workflows(…)` plus `ciSecretsRisk(wfs, branch, base, [path])` find no
    secret-bearing workflow that would run on the branch. This is the auto-fix check
    (`autofixpr.go:289-305`). An unreadable workflow also refuses.
 6. **The write:** blob, tree, commit, `createCatalogRef`, `createPR(draft)`, and the label
