@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-74-1">v0.74.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A <code>MOB</code> case was refused by the database</strong> on an existing install: the schema still constrained <code>QaCase.level</code> to the four web levels, so a catalog import with a mobile-app case answered 500. The schema now ALTERs the level (<code>23-qa-mob-level.sql</code>), and TC-391 asserts that the schema and the Go vocabulary are the same set.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-74-0">v0.74.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A pull request that named its task code was alerted as naming none.</strong> The code is now read when it is bold, in brackets, followed by its link, or given only as the task&rsquo;s link (<a href="product/decision-log.html#d-110">D-110</a>). The alert has <strong>two texts</strong>: &ldquo;A pull request names no task-manager code&rdquo; when the template was used with no code, and &ldquo;A pull request does not use the PR template&rdquo; when it was not used at all.</li>
