@@ -156,8 +156,9 @@ var errRefExists = errors.New("the branch already exists")
 // head and a ref, read a tree entry and a commit, read the workflow files,
 // create a blob, a tree, a commit and a ref, delete a gaos/fix- ref, create a
 // draft pull request, add labels and a comment, and close a pull request it
-// opened (D-108: only a replaced or duplicate gaos/fix- draft). It can mark
-// nothing ready, merge nothing and update no ref.
+// opened (D-108: only a replaced or duplicate gaos/fix- draft), and fast-forward
+// a revision's head branch (D-109: updateRef, never forced, never a default
+// branch). It can mark nothing ready and merge nothing.
 type ghWriter struct{ c *ghClient }
 
 func newGHWriter(cfg ghConfig) *ghWriter {
@@ -249,6 +250,7 @@ func (w *ghWriter) refSHA(ctx context.Context, owner, repo, branch string) (stri
 type ghCommit struct {
 	Message string
 	Tree    string
+	Parents []string // the parent commits, for a revision's adoption (D-109)
 }
 
 func (w *ghWriter) commit(ctx context.Context, owner, repo, sha string) (ghCommit, error) {
@@ -257,11 +259,18 @@ func (w *ghWriter) commit(ctx context.Context, owner, repo, sha string) (ghCommi
 		Tree    struct {
 			SHA string `json:"sha"`
 		} `json:"tree"`
+		Parents []struct {
+			SHA string `json:"sha"`
+		} `json:"parents"`
 	}
 	if err := w.c.get(ctx, w.repoURL(owner, repo)+"/git/commits/"+url.PathEscape(sha), &r); err != nil {
 		return ghCommit{}, err
 	}
-	return ghCommit{Message: r.Message, Tree: r.Tree.SHA}, nil
+	c := ghCommit{Message: r.Message, Tree: r.Tree.SHA}
+	for _, p := range r.Parents {
+		c.Parents = append(c.Parents, p.SHA)
+	}
+	return c, nil
 }
 
 // ghTreeEntry is one path at a commit.
@@ -408,6 +417,48 @@ func (w *ghWriter) deleteRef(ctx context.Context, owner, repo, branch string) er
 	_, err := w.c.do(ctx, http.MethodDelete, w.repoURL(owner, repo)+"/git/refs/heads/"+escPath(branch), nil)
 	return err
 }
+
+// errNotFastForward says a revision's push was refused because the branch is no
+// longer where GAOS read it (D-109 §4.4): the caller refuses review-base-moved.
+var errNotFastForward = errors.New("the branch moved: not a fast-forward")
+
+// updateRef fast-forwards refs/heads/<branch> to sha (D-109 §4.4 step 6). force is
+// always false: GitHub refuses a move that is not a fast-forward. The client
+// itself refuses a ".." name, the repository's default branch, and a gaos/fix-
+// branch unless own is set (a revision of GAOS's own pull request).
+func (w *ghWriter) updateRef(ctx context.Context, owner, repo, branch, sha string, own bool) error {
+	if branch == "" || strings.Contains(branch, "..") || strings.HasPrefix(branch, "/") || sha == "" || strings.ContainsAny(sha, "/. \t\n") {
+		return errors.New("updateRef: not a branch and a commit")
+	}
+	if strings.HasPrefix(branch, fixRefPrefix) && !own {
+		return errors.New("updateRef: a " + fixRefPrefix + " branch moves only for its own revision")
+	}
+	def, err := w.c.repoDefault(ctx, owner, repo)
+	if err != nil {
+		return err
+	}
+	if def == "" || strings.EqualFold(def, branch) {
+		return errors.New("updateRef: the default branch is never moved")
+	}
+	b, err := json.Marshal(map[string]any{"sha": sha, "force": false})
+	if err != nil {
+		return err
+	}
+	_, err = w.c.do(ctx, http.MethodPatch, w.repoURL(owner, repo)+"/git/refs/heads/"+escPath(branch), b)
+	var ge *ghError
+	if errors.As(err, &ge) && ge.Status == 422 {
+		return errNotFastForward
+	}
+	return err
+}
+
+// issueComments reads a pull request's newest conversation comments with the write token.
+func (w *ghWriter) issueComments(ctx context.Context, owner, repo string, n int) ([]ghIssueComment, error) {
+	return w.c.issueComments(ctx, owner, repo, n)
+}
+
+// selfLogin is the write token's own login.
+func (w *ghWriter) selfLogin(ctx context.Context) (string, error) { return w.c.selfLogin(ctx) }
 
 // findPR looks for a pull request from a branch, in any state, so a crash
 // between the ref and the record does not open a second one.

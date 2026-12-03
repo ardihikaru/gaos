@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -245,6 +246,9 @@ type prReviewer struct {
 	// lowFix plans a review defect for a low review and answers the reason's
 	// suffix (reviewdefect.go). Nil: no review defect.
 	lowFix func(ctx context.Context, t TaskRecord, owner, repo string, n int, pr ghPR, body string) string
+
+	mu   sync.Mutex
+	busy map[string]bool // the cards whose post is in flight (D-109 §4.6)
 }
 
 // prChangesLine ends every body posted as REQUEST_CHANGES (D-102 §5): GAOS
@@ -266,6 +270,64 @@ func configuredProduct(ctx context.Context, st Store, productID string) (Master,
 	return Master{}, false
 }
 
+// reviewLister is the review token's list read of a pull request's reviews
+// (D-109). *ghClient implements it; a reader without it skips the marker check.
+type reviewLister interface {
+	pullReviews(ctx context.Context, owner, repo string, number int) ([]ghReviewRead, error)
+}
+
+// pinnedPoster posts a review pinned to a commit (D-109 §4.6). *ghClient
+// implements it; a poster without it posts unpinned.
+type pinnedPoster interface {
+	postReviewAt(ctx context.Context, owner, repo string, number int, body, event, commitID string) error
+}
+
+func (p *prReviewer) claim(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.busy == nil {
+		p.busy = map[string]bool{}
+	}
+	if p.busy[id] {
+		return false
+	}
+	p.busy[id] = true
+	return true
+}
+
+func (p *prReviewer) release(id string) {
+	p.mu.Lock()
+	delete(p.busy, id)
+	p.mu.Unlock()
+}
+
+// alreadyPosted reports whether a review by the token's own login already
+// carries this card's marker: a crash after the post must not post it twice.
+func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n int, cardID string) bool {
+	rl, ok := p.rd.(reviewLister)
+	if !ok || p.rd == nil {
+		return false
+	}
+	self, err := p.rd.selfLogin(ctx)
+	if err != nil || self == "" {
+		return false
+	}
+	revs, err := rl.pullReviews(ctx, owner, repo, n)
+	if err != nil {
+		return false
+	}
+	want := markerHash(cardID)
+	for _, r := range revs {
+		if !strings.EqualFold(r.User.Login, self) {
+			continue
+		}
+		if h, _, ok := parseReviewMarker(r.Body); ok && h == want {
+			return true
+		}
+	}
+	return false
+}
+
 // afterRun reads the finished run's reply and posts the review.
 func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	if t.Role != "pr-reviewer" || t.DedupKey == "" || t.Status != StatusReview || !hasLabel(t.Labels, LabelPRReviewAuto) {
@@ -276,6 +338,11 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		p.logf("prreview: the card has no usable key")
 		return
 	}
+	// One post per card: the live hook and the boot sweep may both arrive (D-109 §4.6).
+	if !p.claim(t.ID) {
+		return
+	}
+	defer p.release(t.ID)
 	rv, err := parsePRReview(reply)
 	if err != nil {
 		p.logf("prreview: unreadable reply: %v", err)
@@ -299,29 +366,62 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, "github-not-configured")
 		return
 	}
-	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
-	// medium and worse, and only when both logins are known and differ.
 	_, configured := configuredProduct(ctx, p.st, t.DeskID)
 	var fresh ghPR
 	haveFresh := false
-	if configured && p.rd != nil {
+	if p.rd != nil {
 		if pr, err := p.rd.pullRequest(ctx, owner, repo, n); err == nil {
 			fresh, haveFresh = pr, true
 		}
 	}
-	event, body, reason := ghEventComment, rv.Body, "review posted"
-	if configured && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
+	// A pull request closed or merged since the run gets no review (D-109 §4.6).
+	if haveFresh && (fresh.Merged || strings.EqualFold(fresh.State, "closed")) {
+		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, "pull request closed")
+		return
+	}
+	// An agent's pull request is revised, not blocked: COMMENT only, no low fix (D-109).
+	agent := haveFresh && agentAuthored(ctx, p.st, t.DeskID, owner, repo, fresh)
+	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
+	// medium and worse, and only when both logins are known and differ.
+	event, body, reason := ghEventComment, stripMarkers(rv.Body), "review posted"
+	if configured && !agent && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
 		if p.authorIsOther(ctx, fresh, haveFresh) {
-			event, body, reason = ghEventRequestChanges, rv.Body+prChangesLine, "changes requested"
+			event, body, reason = ghEventRequestChanges, body+prChangesLine, "changes requested"
 		} else {
 			reason = "review posted (comment only: own or unknown author)"
 		}
 	}
-	if err := p.gh.postReview(ctx, owner, repo, n, body, event); err != nil {
-		class := ghErrorClass(err)
-		p.logf("prreview: post failed %s", class)
-		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, "github-"+class)
-		return
+	if agent {
+		reason = "review posted (agent pull request)"
+	}
+	body += reviewMarker(t.ID, rv.Severity)
+	if haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID) {
+		reason += " (found on GitHub)"
+	} else {
+		var err error
+		pin := ""
+		if p.cache != nil {
+			if c, ok := p.cache.get(t.DedupKey); ok {
+				pin = c.HeadSHA
+			}
+		}
+		if pp, ok := p.gh.(pinnedPoster); ok && pin != "" {
+			err = pp.postReviewAt(ctx, owner, repo, n, body, event, pin)
+		} else {
+			err = p.gh.postReview(ctx, owner, repo, n, body, event)
+		}
+		if err != nil {
+			var ge *ghError
+			if pin != "" && errors.As(err, &ge) && ge.Status == 422 {
+				// The commit the reviewer read is gone: the next round reviews the new head.
+				_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, "review-stale (head moved)")
+				return
+			}
+			class := ghErrorClass(err)
+			p.logf("prreview: post failed %s", class)
+			_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, "github-"+class)
+			return
+		}
 	}
 	switch {
 	case prSeverityRank(rv.Severity) >= prSeverityRank("high"):
@@ -330,7 +430,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		_, _ = p.st.SetTaskLabel(ctx, t.DeskID, t.ID, LabelPRReviewNeedsManual, "gaos")
 		p.notifyIf(ctx, t, "review", rv.Severity, "Review posted ("+rv.Severity+"): a person must take over")
 		return
-	case rv.Severity == "low" && configured && p.lowFix != nil:
+	case rv.Severity == "low" && configured && !agent && p.lowFix != nil:
 		// The card is resolved once, after the review defect (D-102 §6.2).
 		reason += p.lowFix(ctx, t, owner, repo, n, fresh, rv.Body)
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, reason)
@@ -338,6 +438,36 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, reason)
 	}
 	p.notifyIf(ctx, t, "review", rv.Severity, "review posted")
+}
+
+// resumeReviews is the boot sweep (D-109 §4.6, G1): a pr-reviewer card left in
+// Review with its reply stored and no outcome is read again from that reply. The
+// claim and the marker make a second post impossible.
+func (p *prReviewer) resumeReviews(ctx context.Context) {
+	f, err := p.st.Snapshot(ctx)
+	if err != nil || f.Stats.Replay {
+		return
+	}
+	for _, desk := range f.Desks {
+		cards, _ := p.st.PRCards(ctx, desk.ID)
+		for _, c := range cards {
+			if c.Role != "pr-reviewer" || c.Status != StatusReview || !hasLabel(c.Labels, LabelPRReviewAuto) ||
+				hasLabel(c.Labels, LabelPRReviewNeedsManual) || c.BlockReason != "" {
+				continue
+			}
+			conv, err := p.st.Conversation(ctx, desk.ID, c.ID)
+			if err != nil || len(conv.Attempts) == 0 {
+				continue
+			}
+			reply := conv.Attempts[len(conv.Attempts)-1].Reply
+			if strings.TrimSpace(reply) == "" {
+				p.logf("prreview: %s has no stored reply (pruned); left for a person", c.ID)
+				continue
+			}
+			p.logf("prreview: resuming the post of %s", c.ID)
+			p.afterRun(ctx, c, reply)
+		}
+	}
 }
 
 // authorIsOther reports whether the pull request's author is known and is not
