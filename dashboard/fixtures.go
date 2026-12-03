@@ -11,7 +11,7 @@ package main
 // records, written into the graph once, and MemStore stops being the default.
 
 var roleOrder = []string{"architect", "backend", "frontend", "qa", "security", "devops", "planner",
-	"pr-reviewer", "unit-test", "triager", "fixer", "test-planner"}
+	"pr-reviewer", "unit-test", "triager", "fixer", "test-planner", "automation-planner"}
 
 var roles = map[string]Role{
 	"architect": {"architect", "System Architect", "SA", "var(--role-architect)", "architecture", "claude-opus-5"},
@@ -33,6 +33,10 @@ var roles = map[string]Role{
 	// The bundle's test planner (D-099 ships the role, D-100 its cards): it reads
 	// a merged bundle's pull requests and proposes the test cases QA should own.
 	"test-planner": {"test-planner", "Test Planner", "TP", "var(--role-qa)", "qa", "claude-sonnet-5"},
+	// The automation planner (D-111): from what a pull request says should be tested, it decides
+	// on a new catalog epic, a spec to create or update, or nothing. Its model is the one role
+	// model dispatch honours (vendors.go, plannerModel).
+	"automation-planner": {"automation-planner", "Automation Planner", "AP", "var(--role-qa)", "qa", "claude-opus-5-5"},
 }
 
 var agents = []Agent{
@@ -50,6 +54,7 @@ var agents = []Agent{
 	{"a-12", "Lark", "triager"},
 	{"a-13", "Mica", "fixer"},
 	{"a-14", "Nova", "test-planner"},
+	{"a-15", "Orion", "automation-planner"},
 }
 
 func agentByID(id string) *Agent {

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The revision loop (D-109, docs/designs/pr-revision-loop.md). The product,
+// The revision loop (D-112, docs/designs/pr-revision-loop.md). The product,
 // repository, branch and login names are invented, as D-085 requires.
 
 const rvOwner, rvRepo = "acme-org", "sample-service"
@@ -38,7 +38,7 @@ func reviseIn(n int, ids ...int64) RevisionIn {
 	return RevisionIn{ReviewDefectIn: reviewIn(n), ReviewIDs: ids}
 }
 
-// TC-916
+// TC-932
 func TestRevisionKeysAndMarkers(t *testing.T) {
 	d := Defect{CaseID: revisionCaseID(rvOwner, rvRepo, 91, 3)}
 	if !isRevision(d) || revisionRound(d) != 3 || reviewNumber(d) != 91 {
@@ -97,7 +97,7 @@ func sevReply(sev string) string {
 	return "x\n```gaos-pr-review\nseverity: " + sev + "\nbody: |\n  a.go:1 — a finding. Reason: r.\n```\n"
 }
 
-// TC-917
+// TC-933
 func TestReviewerMarksAndPinsItsReview(t *testing.T) {
 	ctx := context.Background()
 	st, card := prReviewFixture(t)
@@ -122,7 +122,7 @@ func TestReviewerMarksAndPinsItsReview(t *testing.T) {
 	}
 }
 
-// TC-918
+// TC-934
 func TestReviewerSkipsAPostItsMarkerShows(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -150,7 +150,7 @@ func TestReviewerSkipsAPostItsMarkerShows(t *testing.T) {
 	}
 }
 
-// TC-919
+// TC-935
 func TestReviewerOnAnAgentPullRequestCommentsOnly(t *testing.T) {
 	ctx := context.Background()
 	st, card := prReviewFixture(t)
@@ -178,7 +178,7 @@ func TestReviewerOnAnAgentPullRequestCommentsOnly(t *testing.T) {
 	}
 }
 
-// TC-920
+// TC-936
 func TestReviewerLeavesAClosedPullRequestAndClaimsTheCard(t *testing.T) {
 	ctx := context.Background()
 	st, card := prReviewFixture(t)
@@ -201,7 +201,7 @@ func TestReviewerLeavesAClosedPullRequestAndClaimsTheCard(t *testing.T) {
 	}
 }
 
-// TC-921
+// TC-937
 func TestResumeReviewsPostsAStoredReplyOnce(t *testing.T) {
 	ctx := context.Background()
 	st, card := prReviewFixture(t)
@@ -311,7 +311,7 @@ func (r *revFlow) logged(sub string) bool {
 	return false
 }
 
-// TC-922
+// TC-938
 func TestReviewedEventPlansARound(t *testing.T) {
 	ctx := context.Background()
 	s, pid := reviseStore(t, 2)
@@ -336,7 +336,7 @@ func TestReviewedEventPlansARound(t *testing.T) {
 	}
 }
 
-// TC-923
+// TC-939
 func TestReviewedEventRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		capRounds int
@@ -368,7 +368,7 @@ func TestReviewedEventRefusals(t *testing.T) {
 	}
 }
 
-// TC-924
+// TC-940
 func TestRevisionCandidates(t *testing.T) {
 	gaos := func(id int64, sev, commit string) ghReviewRead {
 		return review(id, "COMMENTED", "gaos-bot", commit, "finding"+reviewMarker("c", sev))
@@ -402,7 +402,7 @@ func TestRevisionCandidates(t *testing.T) {
 	}
 }
 
-// TC-925
+// TC-941
 func TestReviewedEventActionability(t *testing.T) {
 	for name, tc := range map[string]struct {
 		revs []ghReviewRead
@@ -426,7 +426,7 @@ func TestReviewedEventActionability(t *testing.T) {
 	}
 }
 
-// TC-926
+// TC-942
 func TestRenderFindingsNewestFirst(t *testing.T) {
 	text, ids, withheld := renderFindings([]revisionFinding{
 		{Review: review(1, "CHANGES_REQUESTED", "a", rvHead, "older"+reviewMarker("c", "low"))},
@@ -439,7 +439,7 @@ func TestRenderFindingsNewestFirst(t *testing.T) {
 	}
 }
 
-// TC-927
+// TC-943
 func TestAgentAuthored(t *testing.T) {
 	pr := rvOpenPR(rvHead)
 	pr.Number = 91
@@ -464,7 +464,7 @@ func TestAgentAuthored(t *testing.T) {
 	}
 }
 
-// TC-928
+// TC-944
 func TestRevisionRefusalsAndPlan(t *testing.T) {
 	ctx := context.Background()
 	s, pid := reviseStore(t, 1)
@@ -525,7 +525,7 @@ func TestRevisionRefusalsAndPlan(t *testing.T) {
 	}
 }
 
-// TC-929
+// TC-945
 func TestRevisionSurvivesARestart(t *testing.T) {
 	arc := arcadeTestTarget(t)
 	ctx := t.Context()
@@ -606,7 +606,7 @@ func (e *fixEnv) revisionRecord() (FixPR, bool) {
 	return FixPR{}, false
 }
 
-// TC-930
+// TC-946
 func TestRevisionFastForwardsThePullRequestBranch(t *testing.T) {
 	e, d := revisionEnv(t, 2, nil)
 	e.run(fixReplyText(goodFix()))
@@ -655,7 +655,7 @@ func TestRevisionFastForwardsThePullRequestBranch(t *testing.T) {
 	}
 }
 
-// TC-931
+// TC-947
 func TestRevisionAdoptsAPushACrashLeftBehind(t *testing.T) {
 	var key string
 	e, d := revisionEnv(t, 2, nil)
@@ -677,7 +677,7 @@ func TestRevisionAdoptsAPushACrashLeftBehind(t *testing.T) {
 	}
 }
 
-// TC-932
+// TC-948
 func TestRevisionRefusesAMovedBranch(t *testing.T) {
 	e, _ := revisionEnv(t, 2, func(f *fakeGHW) {
 		f.refs[rvBranch] = rvHead2
@@ -709,7 +709,7 @@ func TestRevisionRefusesAMovedBranch(t *testing.T) {
 	}
 }
 
-// TC-933
+// TC-949
 func TestUpdateRefGuards(t *testing.T) {
 	f := newFakeGHW()
 	w := newFakeWriter(t, f)
@@ -738,7 +738,7 @@ func TestUpdateRefGuards(t *testing.T) {
 	}
 }
 
-// TC-934
+// TC-950
 func TestRevisionCapEndsTheLoopOnce(t *testing.T) {
 	e, d := revisionEnv(t, 1, nil)
 	e.run(fixReplyText(goodFix()))
@@ -760,7 +760,7 @@ func TestRevisionCapEndsTheLoopOnce(t *testing.T) {
 	}
 }
 
-// TC-935
+// TC-951
 func TestResumeRevisionsPlansAMissingReReview(t *testing.T) {
 	ctx := context.Background()
 	e, _ := revisionEnv(t, 2, nil)
@@ -780,7 +780,7 @@ func TestResumeRevisionsPlansAMissingReReview(t *testing.T) {
 	}
 }
 
-// TC-936
+// TC-952
 func TestReReviewCardsAndTheMerge(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("GAOS_API_AUTORUN_PRODUCTS", "p-1")
@@ -814,7 +814,7 @@ func TestReReviewCardsAndTheMerge(t *testing.T) {
 	}
 }
 
-// TC-937
+// TC-953
 func TestReviewerAutoStartAndTheContextGate(t *testing.T) {
 	ctx := context.Background()
 	s, pid := reviseStore(t, 1)

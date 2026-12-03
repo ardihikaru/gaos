@@ -273,7 +273,7 @@ func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 		case <-tk.C:
 			autoFixPass(ctx, st, src)
 			if prWarm != nil {
-				prWarm(ctx) // D-109 §4.6: reviewer contexts, outside every lock, before the start
+				prWarm(ctx) // D-112 §4.6: reviewer contexts, outside every lock, before the start
 			}
 			apiAutoPass(ctx, st)
 		}

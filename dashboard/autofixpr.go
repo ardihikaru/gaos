@@ -184,7 +184,7 @@ func (p *defectFixer) afterRun(ctx context.Context, t TaskRecord, reply string) 
 			code = fe.Code
 		}
 		p.logf("autofix: unreadable fix reply: %s", code)
-		if isRevision(d) { // the round ends, so the next review can plan another (D-109)
+		if isRevision(d) { // the round ends, so the next review can plan another (D-112)
 			_, _ = p.st.CloseReviewDefect(ctx, d.ProductID, d.Key, BlockUnreadable)
 		}
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusBlocked, BlockUnreadable)
@@ -233,7 +233,7 @@ func (p *defectFixer) failed(ctx context.Context, t TaskRecord, rec FixPR, err e
 
 // run is §8.3. rec is the stored record of a resumed run, or the zero value.
 func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFix, fr FixReply, rec FixPR) {
-	if isRevision(d) { // D-109 §4.4: a revision fast-forwards the pull request's own branch
+	if isRevision(d) { // D-112 §4.4: a revision fast-forwards the pull request's own branch
 		p.runRevision(ctx, t, d, af, fr, rec)
 		return
 	}

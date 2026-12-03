@@ -41,7 +41,7 @@ type fakeGHW struct {
 	// ("open" when absent, "closed" or "merged"); closeFail answers the PATCH with it.
 	prStates  map[int]string
 	closeFail int
-	// D-109: the revision loop's push and its comments. patchFail answers the ref
+	// D-112: the revision loop's push and its comments. patchFail answers the ref
 	// PATCH with a status; issueComments are the pull request's conversation.
 	patchFail     int
 	issueComments []map[string]any

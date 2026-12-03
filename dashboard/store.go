@@ -165,6 +165,11 @@ type Store interface {
 	ApplyBundleLinks(ctx context.Context, productID, key string, tmpl prTemplate, now int64) (PullRequest, Result, error)
 	SetPRAlerted(ctx context.Context, productID, key, alert string) (Result, error)
 	PlanBundleCard(ctx context.Context, productID, bundleKey string, members int) (TaskRecord, bool, Result, error)
+	// SetPRCardReason rewrites the reason of a BLOCKED pull-request card and moves nothing (D-111
+	// §7.5: the automation planner's outcome on the e2e card it was planned for).
+	SetPRCardReason(ctx context.Context, productID, taskID, reason string) (Result, error)
+	// PlanAutomationPlanner plans the automation planner's card for one source (D-111).
+	PlanAutomationPlanner(ctx context.Context, productID, source, title string, now int64) (TaskRecord, bool, Result, error)
 	// PRCards are a product's pull-request cards (those carrying a dedup key), as
 	// copies: the QA-job runner reads their status, labels and reason (D-088).
 	PRCards(ctx context.Context, productID string) ([]TaskRecord, error)
@@ -212,7 +217,7 @@ type Store interface {
 	ReviewPlanRefusal(ctx context.Context, productID, repo, branch string) string
 	PlanReviewDefect(ctx context.Context, productID string, in ReviewDefectIn) (Result, error)
 	CloseReviewDefect(ctx context.Context, productID, key, rule string) (Result, error)
-	// The revision loop (D-109, prrevision.go).
+	// The revision loop (D-112, prrevision.go).
 	RevisionRefusal(ctx context.Context, productID, repo string, n int) string
 	HandledReviews(ctx context.Context, productID, repo string, n int) (map[int64]bool, error)
 	PlanRevision(ctx context.Context, productID string, in RevisionIn) (Result, error)
@@ -475,6 +480,12 @@ func (readOnly) SetPRAlerted(context.Context, string, string, string) (Result, e
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) PlanBundleCard(context.Context, string, string, int) (TaskRecord, bool, Result, error) {
+	return TaskRecord{}, false, Result{}, reject(replayRefusal)
+}
+func (readOnly) SetPRCardReason(context.Context, string, string, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) PlanAutomationPlanner(context.Context, string, string, string, int64) (TaskRecord, bool, Result, error) {
 	return TaskRecord{}, false, Result{}, reject(replayRefusal)
 }
 func (readOnly) ResolvePRCard(context.Context, string, string, string, string) (Result, error) {

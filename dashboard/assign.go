@@ -21,7 +21,7 @@ import (
 // assignGatedRoles are the roles whose cards are planned from outside events
 // and so are switched by assignment (§3.4). The fixer is gated only for review
 // defects; the D-091 defect flow has its own consent, AutoFix.Enabled.
-var assignGatedRoles = []string{"pr-reviewer", "qa", "unit-test", "fixer"}
+var assignGatedRoles = []string{"pr-reviewer", "qa", "unit-test", "fixer", "automation-planner"}
 
 // normalizeAssigned sorts and de-duplicates, dropping blanks. Empty is nil, so a
 // round trip through the store compares equal.

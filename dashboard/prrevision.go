@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// The revision loop (D-109, docs/designs/pr-revision-loop.md).
+// The revision loop (D-112, docs/designs/pr-revision-loop.md).
 //
 // On an agent's pull request -- labelled ai-assisted, or opened by GAOS -- an
 // actionable review becomes a revision round: a review defect with its own key
@@ -470,7 +470,7 @@ func (readOnly) PlanReReview(context.Context, string, string, string, int, int) 
 
 // ---------------------------------------------------------------- the trigger
 
-// prTypeReviewed is Brain Town's review event (D-109 §2).
+// prTypeReviewed is Brain Town's review event (D-112 §2).
 const prTypeReviewed = "pr.reviewed"
 
 // revisionReader is the review token's reads the trigger needs. *ghClient implements it.

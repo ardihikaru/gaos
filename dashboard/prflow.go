@@ -184,7 +184,9 @@ func (s *MemStore) openPRCardsLocked(productID string) int {
 		if t.DeskID != productID || t.DedupKey == "" || strings.HasPrefix(t.DedupKey, "defect:") ||
 			t.APIOwner != "" || strings.HasPrefix(t.DedupKey, bundlePrefix) ||
 			// Creates have their own cap and merged-spec runs none (D-103 §3.1, §4.2).
-			strings.HasPrefix(t.DedupKey, stagingCreatePrefix) || strings.HasPrefix(t.DedupKey, qaMergedPrefix) {
+			strings.HasPrefix(t.DedupKey, stagingCreatePrefix) || strings.HasPrefix(t.DedupKey, qaMergedPrefix) ||
+			// The automation planner has its own daily cap (D-111, v0.74.2).
+			strings.HasPrefix(t.DedupKey, plannerKeyPrefix) {
 			continue
 		}
 		switch t.Status {
@@ -266,7 +268,7 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 				moot = append(moot, t)
 			}
 		}
-		moot = append(moot, s.reReviewCardsLocked(productID, ev)...) // D-109 §4.5
+		moot = append(moot, s.reReviewCardsLocked(productID, ev)...) // D-112 §4.5
 		for _, t := range moot {
 			job := keyJob(t.DedupKey)
 			if isReviewerJob(job) && t.Status == StatusReview {
@@ -284,7 +286,7 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// ... and so does its review fix, if the fix has not started (D-102 §7).
 	var closed []Defect
 	if ev.Type == prTypeMerged && ev.MergeChecked {
-		ds := s.revisionDefectsLocked(productID, ev.Org, ev.Repo, ev.PRNumber) // D-109 §4.5: and its revisions
+		ds := s.revisionDefectsLocked(productID, ev.Org, ev.Repo, ev.PRNumber) // D-112 §4.5: and its revisions
 		if d := s.defects[reviewDefectKey(productID, ev.Org, ev.Repo, ev.PRNumber)]; d != nil {
 			ds = append(ds, d)
 		}
@@ -366,7 +368,7 @@ func (s *MemStore) ownReviewFixLocked(productID string, ev PREvent) bool {
 		if f.ProductID != productID || f.Number != ev.PRNumber || !strings.EqualFold(f.Repo, ev.Org+"/"+ev.Repo) {
 			continue
 		}
-		// A revision's record names the agent's own pull request: its merge is a real one (D-109 §4.4).
+		// A revision's record names the agent's own pull request: its merge is a real one (D-112 §4.4).
 		if d := s.defects[f.DefectKey]; d != nil && d.Kind == DefectKindReview && !isRevision(*d) {
 			return true
 		}
@@ -429,7 +431,7 @@ type prFlow struct {
 	// unitDefaults caches a repository's default branch for 10 minutes, for the
 	// effective base of a unit check (D-105 §4.2).
 	unitDefaults unitDefaultCache
-	// The revision loop (D-109): the review token's reads, the source reader of
+	// The revision loop (D-112): the review token's reads, the source reader of
 	// the review context, and the product's notice line. Nil: no revisions.
 	rv       revisionReader
 	src      codeSource
@@ -483,7 +485,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			continue
 		}
 		if ev.Type == prTypeReviewed {
-			return f.onReviewed(ctx, m, ev) // D-109
+			return f.onReviewed(ctx, m, ev) // D-112
 		}
 		var pr ghPR
 		if ev.Type == prTypeMerged && f.gh != nil {
@@ -751,7 +753,7 @@ func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR) {
 	f.fetchContextKey(ctx, ev.Key(prJobReviewer), ev.Org, ev.Repo, ev.PRNumber, pr)
 }
 
-// fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-109).
+// fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-112).
 func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR) bool {
 	files, err := f.gh.pullFiles(ctx, owner, repo, n)
 	if err != nil {
@@ -767,7 +769,7 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 const prWarmMax = 5
 
 // warmContexts fills the context of every pending or ready reviewer card that has
-// none -- after a restart, or a re-review GAOS planned itself (D-109 §4.6, G2). It
+// none -- after a restart, or a re-review GAOS planned itself (D-112 §4.6, G2). It
 // runs on the auto-fix ticker, outside every store lock; the packet hook stays a
 // cache read. It answers how many it filled.
 func (f *prFlow) warmContexts(ctx context.Context) int {
@@ -813,11 +815,11 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 }
 
 // prContextReady says whether a reviewer card's context is cached; main sets it to
-// the flow's cache. An unattended start waits for it (D-109 §4.6).
+// the flow's cache. An unattended start waits for it (D-112 §4.6).
 var prContextReady = func(key string) bool { return true }
 
 // isReviewerJob reports a reviewer card's job: pr-reviewer, or a re-review's
-// pr-reviewer-r<k> (D-109 §4.5).
+// pr-reviewer-r<k> (D-112 §4.5).
 func isReviewerJob(job string) bool {
 	if job == prJobReviewer {
 		return true
@@ -939,7 +941,7 @@ func (f *prFlow) prepare(ctx context.Context, owner, repo string, n int) (ghPR, 
 	return pr, "", nil
 }
 
-// reviewerAutoStart reports whether a reviewer card starts unattended (D-109 §4.7,
+// reviewerAutoStart reports whether a reviewer card starts unattended (D-112 §4.7,
 // amends BR-56): the product's assignments are configured, the reviewer role runs,
 // and the product is listed in GAOS_API_AUTORUN_PRODUCTS. apiAutoPass's claim
 // checks all of it again at start.
@@ -947,7 +949,7 @@ func reviewerAutoStart(m Master, role string) bool {
 	return role == "pr-reviewer" && m.AssignedSet && roleRuns(m, role) && autorunProducts()[m.ID]
 }
 
-// reReviewCardsLocked are a pull request's re-review cards (D-109 §4.5). s.mu is held.
+// reReviewCardsLocked are a pull request's re-review cards (D-112 §4.5). s.mu is held.
 func (s *MemStore) reReviewCardsLocked(productID string, ev PREvent) []*TaskRecord {
 	prefix := ev.Key(prJobReviewer) + "-r"
 	var out []*TaskRecord

@@ -101,7 +101,7 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 		// D-102: the review fix's branch patterns and its daily cap.
 		ReviewFixHeads: formLines(r.PostFormValue("reviewFixHeads")),
 		ReviewFixCap:   review,
-		// D-109: the revision rounds per agent pull request, 0 = off.
+		// D-112: the revision rounds per agent pull request, 0 = off.
 		ReviseCap: revise,
 	}, nil
 }

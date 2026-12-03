@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// The review token's reads and the pinned post of the revision loop (D-109,
+// The review token's reads and the pinned post of the revision loop (D-112,
 // docs/designs/pr-revision-loop.md §4.3, §4.6). The list reads take one page of
 // 100: a full page is read as possibly truncated, and the caller refuses it.
 
@@ -65,7 +65,7 @@ func (c *ghClient) reviewComments(ctx context.Context, owner, repo string, numbe
 }
 
 // collaboratorPermission is a login's permission on a repository: admin,
-// maintain, write, triage, read or none. Association is not permission (D-109).
+// maintain, write, triage, read or none. Association is not permission (D-112).
 func (c *ghClient) collaboratorPermission(ctx context.Context, owner, repo, login string) (string, error) {
 	var out struct {
 		Permission string `json:"permission"`

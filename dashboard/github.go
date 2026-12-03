@@ -54,7 +54,7 @@ type ghPR struct {
 	} `json:"user"`
 	AuthorAssociation string `json:"author_association"`
 	// Labels are the pull request's labels: `ai-assisted` marks an agent's pull
-	// request for the revision loop (D-109).
+	// request for the revision loop (D-112).
 	Labels []struct {
 		Name string `json:"name"`
 	} `json:"labels"`

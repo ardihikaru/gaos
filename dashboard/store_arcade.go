@@ -490,6 +490,20 @@ func (s *ArcadeStore) PlanBundleCard(ctx context.Context, productID, bundleKey s
 	})
 	return t, created, r, err
 }
+func (s *ArcadeStore) SetPRCardReason(ctx context.Context, productID, taskID, reason string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.SetPRCardReason(ctx, productID, taskID, reason) })
+}
+func (s *ArcadeStore) PlanAutomationPlanner(ctx context.Context, productID, source, title string, now int64) (TaskRecord, bool, Result, error) {
+	var t TaskRecord
+	var created bool
+	r, err := s.mutate(ctx, func() (Result, error) {
+		var res Result
+		var e error
+		t, created, res, e = s.proj.PlanAutomationPlanner(ctx, productID, source, title, now)
+		return res, e
+	})
+	return t, created, r, err
+}
 func (s *ArcadeStore) HoldReview(ctx context.Context, productID, taskID string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.HoldReview(ctx, productID, taskID) })
 }

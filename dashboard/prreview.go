@@ -196,7 +196,7 @@ func prPacketParts(cache *prContextCache, t TaskRecord) []PacketPart {
 // prKeyParts splits a card's key owner/repo#n:role.
 func prKeyParts(key string) (owner, repo string, n int, ok bool) {
 	// An automation run's and a bundle's keys are not pull requests (D-099, D-100).
-	if strings.HasPrefix(key, qaRunPrefix) || strings.HasPrefix(key, bundlePrefix) ||
+	if strings.HasPrefix(key, qaRunPrefix) || strings.HasPrefix(key, bundlePrefix) || strings.HasPrefix(key, plannerKeyPrefix) ||
 		strings.HasPrefix(key, stagingCreatePrefix) || strings.HasPrefix(key, qaMergedPrefix) {
 		return "", "", 0, false
 	}
@@ -248,7 +248,7 @@ type prReviewer struct {
 	lowFix func(ctx context.Context, t TaskRecord, owner, repo string, n int, pr ghPR, body string) string
 
 	mu   sync.Mutex
-	busy map[string]bool // the cards whose post is in flight (D-109 §4.6)
+	busy map[string]bool // the cards whose post is in flight (D-112 §4.6)
 }
 
 // prChangesLine ends every body posted as REQUEST_CHANGES (D-102 §5): GAOS
@@ -271,12 +271,12 @@ func configuredProduct(ctx context.Context, st Store, productID string) (Master,
 }
 
 // reviewLister is the review token's list read of a pull request's reviews
-// (D-109). *ghClient implements it; a reader without it skips the marker check.
+// (D-112). *ghClient implements it; a reader without it skips the marker check.
 type reviewLister interface {
 	pullReviews(ctx context.Context, owner, repo string, number int) ([]ghReviewRead, error)
 }
 
-// pinnedPoster posts a review pinned to a commit (D-109 §4.6). *ghClient
+// pinnedPoster posts a review pinned to a commit (D-112 §4.6). *ghClient
 // implements it; a poster without it posts unpinned.
 type pinnedPoster interface {
 	postReviewAt(ctx context.Context, owner, repo string, number int, body, event, commitID string) error
@@ -338,7 +338,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		p.logf("prreview: the card has no usable key")
 		return
 	}
-	// One post per card: the live hook and the boot sweep may both arrive (D-109 §4.6).
+	// One post per card: the live hook and the boot sweep may both arrive (D-112 §4.6).
 	if !p.claim(t.ID) {
 		return
 	}
@@ -374,12 +374,12 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 			fresh, haveFresh = pr, true
 		}
 	}
-	// A pull request closed or merged since the run gets no review (D-109 §4.6).
+	// A pull request closed or merged since the run gets no review (D-112 §4.6).
 	if haveFresh && (fresh.Merged || strings.EqualFold(fresh.State, "closed")) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, "pull request closed")
 		return
 	}
-	// An agent's pull request is revised, not blocked: COMMENT only, no low fix (D-109).
+	// An agent's pull request is revised, not blocked: COMMENT only, no low fix (D-112).
 	agent := haveFresh && agentAuthored(ctx, p.st, t.DeskID, owner, repo, fresh)
 	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
 	// medium and worse, and only when both logins are known and differ.
@@ -440,7 +440,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	p.notifyIf(ctx, t, "review", rv.Severity, "review posted")
 }
 
-// resumeReviews is the boot sweep (D-109 §4.6, G1): a pr-reviewer card left in
+// resumeReviews is the boot sweep (D-112 §4.6, G1): a pr-reviewer card left in
 // Review with its reply stored and no outcome is read again from that reply. The
 // claim and the marker make a second post impossible.
 func (p *prReviewer) resumeReviews(ctx context.Context) {

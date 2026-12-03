@@ -89,6 +89,8 @@ type qaStartIn struct {
 	Mode      string `json:"mode"`
 	Kind      string `json:"kind,omitempty"`
 	AutoMerge *bool  `json:"auto_merge,omitempty"`
+	// Note is an update's change note (D-111 §7.5): the automation planner's, stripped and capped.
+	Note string `json:"note,omitempty"`
 }
 
 // startAutomation asks the QA tool for a job.
@@ -360,15 +362,32 @@ func (r *qaJobRunner) start(ctx context.Context, product string, c TaskRecord, m
 		r.jobs[c.ID] = &qaTracked{jobID: id, card: card, lastPoll: r.now(), waiting: c.Status == StatusAwaitingInput, caseCode: code}
 		return
 	}
-	code := r.caseCodeFor(ctx, c, mode)
+	// D-111: a case the automation planner named, which a person released, comes first.
+	code, note := "", ""
+	if pc, pm, pn := plannedCaseFromReason(c.BlockReason); pc != "" && mode == "create" && r.caseKnown(ctx, product, pc) {
+		code, mode, note = pc, pm, pn
+	} else {
+		code = r.caseCodeFor(ctx, c, mode)
+	}
 	if code == "" {
-		// Nothing is guessed: the card waits for a person to name the case.
-		_, _ = r.st.ResolvePRCard(ctx, product, c.ID, StatusBlocked,
-			"no QA-case line in the pull request description; add `QA-case: <code>` there and move the card to Ready")
+		// Nothing is guessed: the automation planner decides (D-111), else a person names the case.
+		reason := "no QA-case line in the pull request description; add `QA-case: <code>` there and move the card to Ready"
+		if mode == "create" {
+			if r2, handed := r.handToPlanner(ctx, product, c); handed {
+				reason = r2
+			} else if r2 != "" {
+				reason += " (the automation planner was not started: " + r2 + ")"
+			}
+		}
+		_, _ = r.st.ResolvePRCard(ctx, product, c.ID, StatusBlocked, reason)
 		return
 	}
-	in := qaStartIn{Product: product, CaseCode: code, Mode: mode}
+	in := qaStartIn{Product: product, CaseCode: code, Mode: mode, Note: note}
 	caps := r.qa.capabilities(ctx)
+	if mode == "update" && !caps["update"] {
+		_, _ = r.st.ResolvePRCard(ctx, product, c.ID, StatusBlocked, "the QA tool cannot update a spec yet; update it by hand")
+		return
+	}
 	kindNotSent := false
 	if k := repoKindOf(c.Labels); k != "" {
 		if caps["kind"] {
@@ -601,4 +620,56 @@ func (o *qaOutbound) proposeCases(ctx context.Context, in caseProposalIn) (caseP
 		return caseProposalOut{}, fmt.Errorf("the QA tools' answer is not JSON")
 	}
 	return out, nil
+}
+
+// caseKnown reports a case the product's catalog holds (D-111: a planned case is checked again at
+// release).
+func (r *qaJobRunner) caseKnown(ctx context.Context, product, code string) bool {
+	page, err := r.st.QaCases(ctx, product, QaQuery{Limit: 500, Epic: epicOfCase(code)})
+	if err != nil {
+		return false
+	}
+	for _, c := range page.Items {
+		if c.CaseID == code {
+			return true
+		}
+	}
+	return false
+}
+
+// handToPlanner plans (or finds) the automation planner of an e2e card with no case (D-111 §7.2 (a)).
+// handed reports the card now waits on a planner, with the reason to show; otherwise reason names
+// why no planner was started ("" when the card is not a pull request's).
+func (r *qaJobRunner) handToPlanner(ctx context.Context, product string, c TaskRecord) (reason string, handed bool) {
+	owner, repo, n, ok := prKeyParts(c.DedupKey)
+	if !ok || !strings.HasSuffix(c.DedupKey, ":"+prJobE2EBuild) {
+		return "", false
+	}
+	base := "pr:" + owner + "/" + repo + "#" + itoa(n)
+	cards, _ := r.st.PRCards(ctx, product)
+	byKey := map[string]TaskRecord{}
+	for _, x := range cards {
+		byKey[x.DedupKey] = x
+	}
+	for gen := 1; gen <= plannerMaxGen; gen++ {
+		src := base
+		if gen > 1 {
+			src = base + "~" + itoa(gen)
+		}
+		if x, ok := byKey[plannerKey(product, src)]; ok {
+			if !finished(x.Status) {
+				return "automation planner " + x.ID + " is deciding the case", true
+			}
+			continue // that generation ended without a case: try the next
+		}
+		t, _, res, err := r.st.PlanAutomationPlanner(ctx, product, src, "Automation plan for "+owner+"/"+repo+"#"+itoa(n), r.now().Unix())
+		switch {
+		case err != nil:
+			return "error", false
+		case t.ID == "":
+			return res.Skipped, false
+		}
+		return "automation planner " + t.ID + " is deciding the case", true
+	}
+	return "planned " + itoa(plannerMaxGen) + " times already", false
 }
