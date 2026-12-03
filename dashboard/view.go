@@ -92,6 +92,7 @@ type View struct {
 type BOCounts struct {
 	Products, Stories, Diagrams, Knowledge, Agents int
 	Archived                                       int // D-082: archived conversations
+	Contacts                                       int // D-110: the contact registry
 }
 
 type ProductCard struct {
@@ -178,7 +179,7 @@ type AgentAssign struct {
 	Repos          []RepoKindPick
 	StagingCreates bool
 	AutoMergeSpecs bool
-	AutoMergeBand  bool // the product's band allows auto-merge today (working or complete)
+	AutoMergeBand  bool   // the product's band allows auto-merge today (working or complete)
 	Band           string // the product's readiness band today, for the auto-merge hint
 	KindsSet       int    // how many of Repos have a kind, for the closed summary
 	KindsOpen      bool   // the kinds editor is shown open (after a kinds save)
@@ -251,7 +252,30 @@ type BOView struct {
 
 	// The Traffic page (D-107): read-only, public addresses masked in the model.
 	Traffic *TrafficPage
+
+	// The Contacts page (D-110): the registry, every destination masked.
+	Contacts *ContactsView
 }
+
+// ContactsView is the Contacts page (D-110, design §6.4). Every destination in Rows is masked, and
+// People (the TaskMgr directory's GitHub-linked people, logins and names only) is filled for an
+// auto-fix admin only (BR-63).
+type ContactsView struct {
+	Rows     []ContactRow
+	Products []ProductOption
+	Kinds    []notifyKindDoc
+	People   []PersonOption
+	// CanEdit is an auto-fix admin: only they see the form and the Remove buttons.
+	CanEdit bool
+	// Product is the ?product= the form's select starts on, validated against Products.
+	Product string
+}
+
+// ProductOption is one product in the Contacts form's select.
+type ProductOption struct{ ID, Name string }
+
+// PersonOption is one TaskMgr person in the GitHub account datalist: never a number.
+type PersonOption struct{ Login, Name string }
 
 // ---------- Integrations (D-085) ----------
 
@@ -294,7 +318,8 @@ type PRFlowRow struct {
 	StagingState string
 	StagingLast  []StagingSeen
 	WA           waStatus
-	Contacts     []ContactRow
+	// ContactCount is the registry's size; the contacts themselves are on the Contacts page (D-110).
+	ContactCount int
 
 	// The per-row chips (D-098), filled by integChips.
 	GitHubChip, StagingChip, WAChip StatusChip
@@ -303,9 +328,16 @@ type PRFlowRow struct {
 // StagingSeen is the last accepted staging callback of a product.
 type StagingSeen struct{ Product, At string }
 
-// ContactRow is one contact, masked.
+// ContactRow is one contact, masked (the Contacts page, D-110).
 type ContactRow struct {
-	ProductID, Login, Name, Destination, NotifyOn string
+	ProductID, ProductName, Login, Name string
+	// Destination is masked; FromTaskMgr marks the destination "taskmgr", which is shown as words.
+	Destination string
+	FromTaskMgr bool
+	// Default is the default recipient (login "*").
+	Default bool
+	// NotifyOn is one kind per chip; empty means everything.
+	NotifyOn []string
 }
 
 // AIMStatus is the ai-manager gateway.

@@ -5,6 +5,7 @@ package main
 // travels with, and what QA should test. Every value is untrusted author text.
 
 import (
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -17,6 +18,7 @@ type prTemplate struct {
 	TaskCode    string   // after "Kode (jika dari task manager):", ** and the placeholder removed
 	Links       []string // owner/repo#n of the github.com pull-request URLs in the two link sections
 	TestNotes   string   // "## Apa saja yang perlu dites oleh QA?" up to the next "## "
+	DevNotes    string   // "## Apa saja yang sudah dites oleh developer?" (D-111), capped and screened as TestNotes
 	QACase      string   // the "QA-case:" line (qajobs.go reads it for an e2e automation)
 }
 
@@ -41,13 +43,48 @@ func prPlaceholder(v string) bool {
 	return false
 }
 
+// extractTaskCode reads the task-manager code out of the value of the "Kode" line (D-110 §3.1).
+// Authors write it bare, in bold, in brackets, followed by the task's link, or as the link alone:
+// the first field that is a code with a dash wins, else the last path segment of a .../tasks/<code>
+// link. A placeholder or a value with no such field answers "".
+func extractTaskCode(v string) string {
+	if prPlaceholder(v) {
+		return ""
+	}
+	isCode := func(f string) bool { return prTaskCodePattern.MatchString(f) && strings.Contains(f, "-") }
+	v = strings.NewReplacer("*", " ", "(", " ", ")", " ", "[", " ", "]", " ", "`", " ", ",", " ").Replace(v)
+	for _, f := range strings.Fields(v) {
+		if isCode(f) {
+			return f
+		}
+		low := strings.ToLower(f)
+		if !strings.HasPrefix(low, "https://") && !strings.HasPrefix(low, "http://") {
+			continue
+		}
+		u, err := url.Parse(f)
+		if err != nil {
+			continue
+		}
+		var segs []string
+		for _, s := range strings.Split(u.Path, "/") {
+			if s != "" {
+				segs = append(segs, s)
+			}
+		}
+		if n := len(segs); n >= 2 && strings.EqualFold(segs[n-2], "tasks") && isCode(segs[n-1]) {
+			return segs[n-1]
+		}
+	}
+	return ""
+}
+
 // parsePRTemplate reads a body. A body that does not follow the template answers Present=false
 // and still carries its links, notes and QA-case line when it has them.
 func parsePRTemplate(body string) prTemplate {
 	var t prTemplate
 	section := ""
 	seen := map[string]bool{}
-	var notes []string
+	var notes, dev []string
 	for _, raw := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		low := strings.ToLower(line)
@@ -58,11 +95,7 @@ func parsePRTemplate(body string) prTemplate {
 			t.Present, section = true, "source"
 			continue
 		case strings.HasPrefix(low, "kode (jika dari task manager):"):
-			v := strings.TrimSpace(line[len("kode (jika dari task manager):"):])
-			v = strings.TrimSpace(strings.Trim(v, "*"))
-			if !prPlaceholder(v) && prTaskCodePattern.MatchString(v) {
-				t.TaskCode = v
-			}
+			t.TaskCode = extractTaskCode(line[len("kode (jika dari task manager):"):])
 			section = ""
 			continue
 		case strings.HasPrefix(low, "cross-repo checklist"), strings.HasPrefix(low, "dependency terhadap pr lain"):
@@ -75,6 +108,9 @@ func parsePRTemplate(body string) prTemplate {
 			section = ""
 			if strings.HasPrefix(low, "## apa saja yang perlu dites oleh qa") {
 				section = "notes"
+			}
+			if strings.HasPrefix(low, "## apa saja yang sudah dites oleh developer") {
+				section = "dev"
 			}
 			continue
 		case strings.HasPrefix(line, "# "):
@@ -106,6 +142,11 @@ func parsePRTemplate(body string) prTemplate {
 			if !prPlaceholder(item) {
 				notes = append(notes, line)
 			}
+		case "dev":
+			item := strings.TrimSpace(strings.TrimLeft(line, "-*"))
+			if !prPlaceholder(item) {
+				dev = append(dev, line)
+			}
 		}
 	}
 	n := strings.TrimSpace(strings.Join(notes, "\n"))
@@ -116,6 +157,14 @@ func parsePRTemplate(body string) prTemplate {
 		n = "" // held: a secret never travels in a packet
 	}
 	t.TestNotes = n
+	d := strings.TrimSpace(strings.Join(dev, "\n"))
+	if len(d) > prTemplateMaxNotes {
+		d = d[:prTemplateMaxNotes]
+	}
+	if screenBody(d) {
+		d = ""
+	}
+	t.DevNotes = d
 	return t
 }
 

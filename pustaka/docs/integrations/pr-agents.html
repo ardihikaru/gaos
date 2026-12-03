@@ -100,6 +100,7 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
       <tr><td><code>GAOS_JENKINS_ORIGIN</code></td><td>Optional: the <code>https</code> origin of the organisation&rsquo;s Jenkins; only a build link of that origin is shown as a link on the Auto-fix page.</td></tr>
       <tr><td><code>GAOS_WA_URL</code></td><td>The WhatsApp gateway's address. <strong>https by default, no default host.</strong> An <code>http</code> address is refused unless <code>GAOS_WA_ALLOW_HTTP=1</code>; any other scheme always is. Unset: no notifications.</td></tr>
       <tr><td><code>GAOS_WA_ALLOW_HTTP</code></td><td><code>1</code> lets the gateway be <code>http</code> on a private link only (loopback, RFC 1918, CGNAT, link-local), checked on every connection. <code>any</code> also allows a public address, which sends the login in clear text. The status always says the link is unencrypted. Unset: https only.</td></tr>
+      <tr><td><code>GAOS_PUBLIC_URL</code></td><td>The dashboard&rsquo;s public address, for the card link in a line (<a href="../product/decision-log.html#d-109">D-109</a>): <code>https</code> with a host and any path, no userinfo, query or fragment; <code>http</code> only for <code>localhost</code> and <code>127.0.0.1</code>; a trailing <code>/</code> is trimmed. The log says <em>notify: card links on</em> when it is accepted. Unset or refused: lines carry no card link.</td></tr>
       <tr><td><code>GAOS_WA_PRODUCTS</code></td><td>The products the notifier serves, group and contacts alike, comma separated. Empty: none, and it stays silent. With none linked, the boot group check (which would send the login) is skipped. A v0.48 deployment that sets <code>GAOS_WA_URL</code> must now set this too.</td></tr>
       <tr><td><code>GAOS_QA_APPROVAL_WAIT_HOURS</code></td><td>The total time one QA job may wait for a person to approve its spec. Default 24, at most 720.</td></tr>
       <tr><td><code>GAOS_WA_BASIC_AUTH_FILE</code>, <code>GAOS_WA_GROUP_FILE</code></td><td>Files, mode 600: the gateway login <code>user:password</code> and the pinned group id (<code>&hellip;@g.us</code>).</td></tr>
@@ -161,8 +162,10 @@ Content-Type: application/json
   does not repeat that with a model: a job runner calls <code>POST /api/v1/gaos/automation</code> with
   <code>{product, caseCode, mode}</code>, polls <code>GET /api/v1/gaos/jobs/{id}</code> every 15 seconds for up to
   40 minutes, and closes the card from the job's own status. A new automation names its case with a line
-  <code>QA-case: &lt;code&gt;</code> in the pull request description; without one the card waits, blocked, for a person.
-  A staging run asks for every automated case.</p>
+  <code>QA-case: &lt;code&gt;</code> in the pull request description; without one the card waits, blocked, for a person,
+  and since v0.74.0 the <a href="agents.html#automation-planner">automation planner</a> is asked to decide the case
+  first, when its role is assigned (<a href="../product/decision-log.html#d-111">D-111</a>). Its decision still waits for a
+  person to move the card to Ready. A staging run asks for every automated case.</p>
   <p>When the job's status is <code>awaiting_approval</code>, a person must approve the spec in the QA tool. That is a
   human wait: the card moves to <em>Needs you</em> with a reason carrying <code>qa-job:&lt;id&gt;</code>, and the 40-minute work
   clock stops. The wait budget is cumulative per job (<code>GAOS_QA_APPROVAL_WAIT_HOURS</code>, 24 hours by default, at
@@ -182,15 +185,58 @@ Content-Type: application/json
   </div>
 
   <h2 id="whatsapp">WhatsApp and the contacts</h2>
-  <p>A review finding of <code>medium</code> or worse, a held review, a failed test or e2e run, and a card a person
-  must review &mdash; an operator&rsquo;s <code>pr-review:manual</code> or <code>pr-review:needs-manual</code>
-  (<a href="../product/decision-log.html#d-101">D-101</a>) &mdash; send <strong>one line and the card's id</strong>. A
-  client that asks the API for a manual review is announced to the group, naming the client. The findings stay on the card; no code is pasted into a chat. The line goes to the
-  contact of the pull request's author (a review) or of the last committer (a failure). When that login has no
-  contact at all and the product is bound to <a href="taskmgr.html">TaskMgr</a>, it goes to the TaskMgr person with
-  that checked GitHub login (<a href="../product/decision-log.html#d-104">D-104</a>); otherwise, and always for a
-  contact whose filter refuses the kind, to the pinned group. <code>e2e:approval</code> and the bundle kinds keep the
-  group; <code>bundle:planned</code> goes to the TaskMgr task&rsquo;s QA.</p>
+  <p>A review finding of <code>medium</code> or worse, a held review, a failed test or e2e run, a defect that needs a
+  person, and a card a person must review &mdash; an operator&rsquo;s <code>pr-review:manual</code> or
+  <code>pr-review:needs-manual</code> (<a href="../product/decision-log.html#d-101">D-101</a>) &mdash; send <strong>one line
+  and its links</strong>. A client that asks the API for a manual review is announced to the group, naming the client. The
+  findings stay on the card; no code is pasted into a chat.</p>
+
+  <h3 id="notification-lines">The line and its links</h3>
+  <p>Since v0.74.0 (<a href="../product/decision-log.html#d-109">D-109</a>, <a href="../product/brd.html#rules-gateway">BR-68</a>)
+  a line is <strong>one line of text followed by at most three link lines</strong>, each on its own line. A link line is a
+  GitHub pull-request URL or GAOS&rsquo;s card link, nothing else.</p>
+  <table class="tbl">
+    <thead><tr><th>The line is about</th><th>Its text ends</th><th>Then, one per line</th></tr></thead>
+    <tbody>
+      <tr><td>A card</td><td><code>&middot; card &lt;id&gt;</code></td><td>The pull request&rsquo;s URL when the card is about one, then the card link</td></tr>
+      <tr><td>A pull request</td><td><code>&middot; &lt;owner&gt;/&lt;repo&gt;#&lt;n&gt;</code></td><td>The pull request&rsquo;s URL, then the card link when there is a card</td></tr>
+      <tr><td>A unit-test notice</td><td><code>&middot; card &lt;id&gt;</code>, or <code>&middot; PR #&lt;n&gt;</code> with no card</td><td>The card link only: a unit notice still names no repository</td></tr>
+      <tr><td>A fix pull request (<code>fix:pr</code>)</td><td>Unchanged: it already ends with the draft&rsquo;s URL</td><td>The card link</td></tr>
+      <tr><td>An automation plan (<code>automation:planned</code>)</td><td><code>&middot; card &lt;id&gt;</code></td><td>The source pull request&rsquo;s URL, the catalog pull request&rsquo;s URL when one was opened, then the card link</td></tr>
+    </tbody>
+  </table>
+  <p>For example, with the invented product <em>Route Planner</em>:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
+    <pre>A pull request names no task-manager code &middot; acme/route-backend#4
+https://github.com/acme/route-backend/pull/4
+https://gaos.example/app/c/wf-pr-p-6-c</pre>
+  </div>
+  <p><strong>The card link</strong> is <code>&lt;GAOS_PUBLIC_URL&gt;/c/&lt;card id&gt;</code>. It needs a signed-in back-office
+  session (a signed-out browser gets the sign-in page) and redirects to the page where the card&rsquo;s action is: the
+  <em>Inbox</em> for a card waiting on an answer, the Auto-fix page&rsquo;s <em>Cards waiting</em> for a held or pending
+  defect card, otherwise the product&rsquo;s board on the card&rsquo;s workflow (the Inbox when the product has no board
+  address). It never redirects off the site; an unknown card is <code>404</code>. With <code>GAOS_PUBLIC_URL</code> unset
+  there is no card link. Every destination is a registration the operator made, and it sees repository names, pull-request
+  URLs and the dashboard&rsquo;s address.</p>
+
+  <h3 id="notification-routing">Who gets the line</h3>
+  <p>A line about a person goes to that person: the pull request&rsquo;s author for a review, a manual review, a template
+  alert and an automation plan; the last committer for a failure. A <strong>needs-a-person</strong> line
+  (<code>defect:complex</code>) names the defect&rsquo;s <strong>fix card</strong>, not the triage card that has just ended,
+  and goes to the person behind the defect &mdash; the reviewed pull request&rsquo;s author for a review defect, the merge
+  commit&rsquo;s author for a unit defect (<a href="../product/decision-log.html#d-110">D-110</a>).</p>
+  <table class="tbl">
+    <thead><tr><th>Order</th><th>A line with a person behind it</th><th>A line with nobody behind it (a QA run&rsquo;s defect)</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>The person&rsquo;s GAOS contact, if it wants the kind. A contact that filters the kind out sends it to the group.</td><td>The product&rsquo;s <strong>default recipient</strong>, if it wants the kind (a product&rsquo;s own before one for all products).</td></tr>
+      <tr><td>2</td><td>No contact at all, and the product bound to <a href="taskmgr.html">TaskMgr</a>: the TaskMgr person with that checked GitHub login (<a href="../product/decision-log.html#d-104">D-104</a>).</td><td>&mdash;</td></tr>
+      <tr><td>3</td><td>The pinned group.</td><td>The pinned group.</td></tr>
+    </tbody>
+  </table>
+  <p>A lookup that fails &mdash; GitHub does not answer, the defect cannot be read &mdash; goes to the group, never to the
+  default recipient. <code>e2e:approval</code> and the bundle kinds keep the group; <code>bundle:planned</code> goes to the
+  TaskMgr task&rsquo;s QA; a unit notice and a template alert never reach the default recipient.</p>
   <ul>
     <li>A <code>200</code> whose <code>code</code> is not <code>SUCCESS</code> is a failure. A <code>200</code> means
     WhatsApp <em>accepted</em> the message, never that it was delivered.</li>
@@ -201,13 +247,27 @@ Content-Type: application/json
     <li>A failed send never fails the card. The failure is one <code>ContactNotified</code> event carrying the contact's
     alias, the kind and the outcome &mdash; never the destination and never the text.</li>
   </ul>
-  <p>The contacts are managed at the foot of the back office's <em>Integrations</em> view: a GitHub account, a name, a
-  product (or all), a destination and what it wants (<code>review:medium</code>, <code>review:high</code>,
-  <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>bundle:planned</code>, <code>e2e:failure</code>,
-  <code>e2e:approval</code>, <code>unit:failure</code>; a review severity includes the worse severities, and the manual
-  kinds match only themselves). The registry is
-  its own <code>Contact</code> record: it is not part of the product, so it is never rendered into a Blueprint or a
-  workspace, and it is in no event. The list shows each destination masked.</p>
+
+  <h3 id="contacts-page">The Contacts page</h3>
+  <p>Since v0.74.0 the contacts have their own page, <strong>Contacts</strong>, in the back office&rsquo;s top-level menu;
+  the Integrations view only counts them. The table shows each contact&rsquo;s account (<em>Default recipient</em> for
+  <code>*</code>), name, product (or <em>All products</em>), destination (masked, or <em>From TaskMgr</em>) and the kinds it
+  wants. <strong>Only an auto-fix admin</strong> (<code>GAOS_AUTOFIX_ADMINS</code>) may add, change or remove a contact;
+  anyone else is answered <code>403</code> and sees the table without the form
+  (<a href="../product/brd.html#rules-gateway">BR-68</a>).</p>
+  <table class="tbl">
+    <thead><tr><th>Field</th><th>What to put there</th></tr></thead>
+    <tbody>
+      <tr><td>Product</td><td>Which product&rsquo;s lines this contact receives. <em>All products</em> applies when a product has no contact of its own for this person.</td></tr>
+      <tr><td>Default recipient</td><td>Tick it for the contact that receives the lines with no person behind them, such as a defect found by a QA test run. The account field is then ignored and the login stored is <code>*</code>.</td></tr>
+      <tr><td>GitHub account</td><td>The account that opens pull requests. An admin can pick from the TaskMgr people linked to a GitHub account (logins and names only), which also fills the name.</td></tr>
+      <tr><td>Name</td><td>Shown on the page and in logs; never sent to a model.</td></tr>
+      <tr><td>Destination</td><td>A WhatsApp number in international form (<code>62812&hellip;</code>; spaces, dashes, brackets and a leading <code>+</code> are removed, a leading <code>0</code> is refused), a group id (<code>&hellip;@g.us</code>), or <code>taskmgr</code>. <code>taskmgr</code> uses the number the person has in TaskMgr, read when the line is sent and never stored, logged or shown (<a href="../product/brd.html#rules-gateway">BR-63</a>); a person TaskMgr does not have, or an inactive number, sends the line to the group. It is refused on the default recipient.</td></tr>
+      <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:high</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:planned</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves.</td></tr>
+    </tbody>
+  </table>
+  <p>The registry is its own <code>Contact</code> record: it is not part of the product, so it is never rendered into a
+  Blueprint or a workspace, and it is in no event.</p>
 
   <h2 id="bundles">Bundles from the PR template</h2>
   <p>For a product listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code> (off by default), GAOS reads the body of every
@@ -228,12 +288,18 @@ Content-Type: application/json
     notes and the product&rsquo;s epics, all fenced as data, and proposes the cases QA should create or link.
     GAOS checks each one against the QA tool&rsquo;s values and its own catalog, and sends them to the QA
     tool&rsquo;s <code>POST /api/v1/gaos/case-proposals</code>. That route creates <strong>draft</strong> cases and
-    links existing ones to the pull-request URLs; nothing is written to the automation repository. A planned bundle
-    is final, and at most two test plans are open per product.</li>
+    links existing ones to the pull-request URLs. A planned bundle is final, and at most two test plans are open per
+    product. When no epic fits, the test planner may hand the bundle to the
+    <a href="agents.html#automation-planner">automation planner</a> instead, which may propose a new epic as a draft pull
+    request in the automation repository (<a href="../product/brd.html#rules-qa-sync">BR-67</a>); nothing else is written
+    there.</li>
     <li><strong>A missing code.</strong> A pull request that uses the template with no code and no other source
     ticked (after ten minutes), or that uses no template and is linked by no other pull request (after an hour),
-    gets one GitHub comment and one WhatsApp line, once. The Pull requests page shows the chip
-    <em>no task code</em>.</li>
+    gets one GitHub comment and one WhatsApp line, once: &ldquo;A pull request names no task-manager code&rdquo; or
+    &ldquo;A pull request does not use the PR template&rdquo;, both of kind <code>pr:no-task-code</code>. The Pull
+    requests page shows the chip <em>no task code</em>. Since v0.74.0 the code is read when it is bold, in brackets,
+    followed by its link, or given only as a <code>&hellip;/tasks/&lt;code&gt;</code> link
+    (<a href="../product/decision-log.html#d-110">D-110</a>).</li>
     <li><strong>An unknown code</strong> (<a href="../product/decision-log.html#d-104">D-104</a>). For a product bound to
     <a href="taskmgr.html">TaskMgr</a>, a code TaskMgr does not know, a deleted or archived task, or another
     product&rsquo;s task gets one <code>unknown-task-code</code> comment and line &mdash; one text for every case &mdash;

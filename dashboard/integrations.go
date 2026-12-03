@@ -25,7 +25,7 @@ import (
 // (archived conversations, D-082) and the integrations (topology, D-085). Both
 // view routes call it, so the sheet route cannot be the way around it.
 func noStoreView(w http.ResponseWriter, view string) {
-	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "traffic" {
+	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "traffic" || view == "contacts" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 }
@@ -69,7 +69,7 @@ func agoAt(at int64, now time.Time) string {
 // buildIntegrations fills the Integrations view.
 func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) {
 	bo.Title = "Integrations"
-	bo.Sub = "What GAOS is connected to, and whether each connection works. No secret is shown; the contact list below is the one place it can be edited."
+	bo.Sub = "What GAOS is connected to, and whether each connection works. No secret is shown."
 	now := time.Now()
 	p := &IntegrationsPage{}
 
@@ -339,10 +339,7 @@ func (s *server) prFlowRow(ctx context.Context, products []Product, now time.Tim
 		}
 	}
 	if cs, err := s.store.ListContacts(ctx); err == nil {
-		for _, c := range cs {
-			r.Contacts = append(r.Contacts, ContactRow{ProductID: c.ProductID, Login: c.GitHubLogin, Name: c.DisplayName,
-				Destination: maskDestination(c.Destination), NotifyOn: strings.Join(c.NotifyOn, ", ")})
-		}
+		r.ContactCount = len(cs)
 	}
 	return r
 }

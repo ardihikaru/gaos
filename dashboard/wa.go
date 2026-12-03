@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // The WhatsApp notifier (D-088, docs/designs/gaos-pr-agent-flows.md §8.3).
@@ -335,7 +336,7 @@ func (w *waNotifier) Send(ctx context.Context, destination, text string) error {
 	if destination == "" {
 		destination = w.cfg.group
 	}
-	text = trimField(text, waMaxText)
+	text = trimLines(text, waMaxText)
 	if text == "" {
 		return errors.New("the message is empty")
 	}
@@ -409,3 +410,22 @@ func basicAuth(user, pass string) string {
 }
 
 var errNoWhatsApp = errors.New("no WhatsApp notifier is configured")
+
+// trimLines is trimField line by line (D-109): a line's links sit on their own lines, so the line
+// breaks survive while every other control character is dropped. At most max runes in all.
+func trimLines(v string, max int) string {
+	var out []string
+	left := max
+	for _, l := range strings.Split(v, "\n") {
+		if left <= 0 {
+			break
+		}
+		l = trimField(l, left)
+		if l == "" {
+			continue
+		}
+		out = append(out, l)
+		left -= utf8.RuneCountInString(l)
+	}
+	return strings.Join(out, "\n")
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"math"
@@ -237,6 +238,9 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 	bo.Counts.Agents = len(agents)
 	archived, _ := s.store.ArchivedConversations(r.Context())
 	bo.Counts.Archived = len(archived.Archived)
+	if cs, err := s.store.ListContacts(r.Context()); err == nil {
+		bo.Counts.Contacts = len(cs)
+	}
 
 	switch view {
 	case "archive":
@@ -266,6 +270,10 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 
 	case "traffic":
 		s.buildTraffic(r, bo)
+		return bo
+
+	case "contacts":
+		s.buildContacts(r, bo, products, productID)
 		return bo
 
 	case "agents":
@@ -1117,28 +1125,41 @@ func (s *server) handleContactSave(w http.ResponseWriter, r *http.Request) {
 		s.requireBO(w, r)
 		return
 	}
+	if !autoFixAdmin(ss.Email) {
+		s.failStatus(w, r, errContactsAdmin, http.StatusForbidden)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	_ = r.ParseForm()
-	var on []string
-	for _, k := range strings.FieldsFunc(r.PostFormValue("notifyOn"), func(c rune) bool { return c == ',' || c == ' ' }) {
-		on = append(on, k)
+	// D-110: the Default recipient box makes the contact the product's default recipient, whatever
+	// the GitHub account field holds.
+	login := r.PostFormValue("githubLogin")
+	if r.PostFormValue("default") == "1" {
+		login = DefaultRecipient
 	}
 	res, err := s.mut(r).UpsertContact(r.Context(), Contact{
-		ProductID: strings.TrimSpace(r.PostFormValue("productId")), GitHubLogin: r.PostFormValue("githubLogin"),
+		ProductID: strings.TrimSpace(r.PostFormValue("productId")), GitHubLogin: login,
 		DisplayName: r.PostFormValue("displayName"), Channel: "whatsapp",
-		Destination: strings.TrimSpace(r.PostFormValue("destination")), NotifyOn: on,
+		Destination: strings.TrimSpace(r.PostFormValue("destination")), NotifyOn: contactNotifyOn(r.PostForm["notifyOn"]),
 	}, ss.Email)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.renderBOView(w, r, res, "integrations")
+	s.renderBOView(w, r, res, "contacts")
 }
+
+// errContactsAdmin is the refusal of a contact write by an account that is not an auto-fix admin.
+var errContactsAdmin = errors.New("only an auto-fix admin may change contacts")
 
 func (s *server) handleContactDelete(w http.ResponseWriter, r *http.Request) {
 	ss, ok := sessionOf(r)
 	if !ok || ss.Email == "" {
 		s.requireBO(w, r)
+		return
+	}
+	if !autoFixAdmin(ss.Email) {
+		s.failStatus(w, r, errContactsAdmin, http.StatusForbidden)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
@@ -1148,5 +1169,5 @@ func (s *server) handleContactDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.renderBOView(w, r, res, "integrations")
+	s.renderBOView(w, r, res, "contacts")
 }

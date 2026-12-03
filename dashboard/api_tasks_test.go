@@ -577,7 +577,7 @@ func TestQARunKeys(t *testing.T) {
 			t.Errorf("prKeyParts read %q as a pull request", k)
 		}
 	}
-	if (&notifier{}).loginFor(ctx, TaskRecord{DedupKey: "qa-run/p-1/plat/A-1/x:e2e-run"}, "e2e:failure") != "" {
+	if l, _ := (&notifier{}).whoFor(ctx, TaskRecord{DedupKey: "qa-run/p-1/plat/A-1/x:e2e-run"}, "e2e:failure"); l != "" {
 		t.Error("a run's notice must go to the group")
 	}
 }
