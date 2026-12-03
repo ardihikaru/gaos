@@ -410,9 +410,9 @@ func TestReviewedEventActionability(t *testing.T) {
 	}{
 		"read-only reviewer":   {[]ghReviewRead{review(101, "CHANGES_REQUESTED", "reader", rvHead, "do it")}, "nothing-actionable"},
 		"body-only comment":    {[]ghReviewRead{review(110, "COMMENTED", "dev-ana", rvHead, "looks fine?")}, "nothing-actionable"},
-		"GAOS none":            {[]ghReviewRead{review(111, "COMMENTED", "gaos-bot", rvHead, "ok" + reviewMarker("c", "none"))}, "nothing-actionable"},
-		"GAOS low":             {[]ghReviewRead{review(112, "COMMENTED", "gaos-bot", rvHead, "a.go:1 x" + reviewMarker("c", "low"))}, "planned r1"},
-		"GAOS high":            {[]ghReviewRead{review(113, "COMMENTED", "gaos-bot", rvHead, "bad" + reviewMarker("c", "critical"))}, "revise: held"},
+		"GAOS none":            {[]ghReviewRead{review(111, "COMMENTED", "gaos-bot", rvHead, "ok"+reviewMarker("c", "none"))}, "nothing-actionable"},
+		"GAOS low":             {[]ghReviewRead{review(112, "COMMENTED", "gaos-bot", rvHead, "a.go:1 x"+reviewMarker("c", "low"))}, "planned r1"},
+		"GAOS high":            {[]ghReviewRead{review(113, "COMMENTED", "gaos-bot", rvHead, "bad"+reviewMarker("c", "critical"))}, "revise: held"},
 		"secret in the review": {[]ghReviewRead{review(101, "CHANGES_REQUESTED", "dev-ana", rvHead, "password = hunter2hunter2hunter2")}, "findings-withheld"},
 	} {
 		s, _ := reviseStore(t, 2)
@@ -431,7 +431,7 @@ func TestRenderFindingsNewestFirst(t *testing.T) {
 	text, ids, withheld := renderFindings([]revisionFinding{
 		{Review: review(1, "CHANGES_REQUESTED", "a", rvHead, "older"+reviewMarker("c", "low"))},
 		{Review: review(2, "COMMENTED", "b", rvHead, ""), Comments: []ghReviewComment{{Path: "x.go", Line: 3, Body: "newer"}}},
-		{Review: review(3, "COMMENTED", "c", rvHead, "token: ghp_" + strings.Repeat("a", 36))},
+		{Review: review(3, "COMMENTED", "c", rvHead, "token: ghp_"+strings.Repeat("a", 36))},
 	})
 	if withheld != 1 || len(ids) != 3 || strings.Index(text, "Review 2") > strings.Index(text, "Review 1") ||
 		!strings.Contains(text, "x.go:3: newer") || strings.Contains(text, "gaos-review") || strings.Contains(text, "ghp_") {
