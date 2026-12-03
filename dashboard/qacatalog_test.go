@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -93,6 +95,34 @@ func TestQaCaseVocabularyIsClosed(t *testing.T) {
 	mobile.Level = "MOB"
 	if out := importCases(t, s, pid, false, ok, blocked, deferred, mobile); out.Created != 4 || len(out.Rejected) != 0 {
 		t.Errorf("valid cases refused: %+v", out)
+	}
+	// The DDL agrees: the last word on QaCase.level in the schema (an existing database keeps the
+	// regexp it first declared, so a later file ALTERs it) is exactly qaLevels. Found live: the
+	// memory store took a MOB case that ArcadeDB then refused at commit.
+	files := schemaSQL(t)
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	levelRe := regexp.MustCompile(`(?i)QaCase\.level[^;]*regexp '([^']+)'`)
+	ddl := ""
+	for _, n := range names {
+		for _, m := range levelRe.FindAllStringSubmatch(files[n], -1) {
+			ddl = m[1]
+		}
+	}
+	inDDL := map[string]bool{}
+	for _, v := range strings.Split(ddl, "|") {
+		inDDL[v] = true
+	}
+	if len(inDDL) != len(qaLevels) {
+		t.Errorf("QaCase.level regexp in the schema is %q; it must be exactly the levels of qaLevels %v", ddl, qaLevels)
+	}
+	for v := range qaLevels {
+		if !inDDL[v] {
+			t.Errorf("QaCase.level regexp in the schema is %q; it must be exactly the levels of qaLevels %v", ddl, qaLevels)
+		}
 	}
 	// A spec must be relative: no leading slash, no "..".
 	for _, spec := range []string{"/etc/passwd", "../x", "a/../../b", `a\b`} {

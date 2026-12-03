@@ -83,7 +83,7 @@ func plannerCardID(productID, source string) string {
 // PlanAutomationPlanner plans one planner card for a source (§7.2). created is false when the card
 // exists (it is returned) or when a gate refused (Result.Skipped names it: unassigned, daily). The
 // open-card cap (GAOS_PR_MAX_OPEN) bounds Brain Town's cards, not this one: a planner is bounded by
-// GAOS_PLANNER_DAILY and is neither counted nor refused by that cap (v0.74.1).
+// GAOS_PLANNER_DAILY and is neither counted nor refused by that cap (v0.74.2).
 func (s *MemStore) PlanAutomationPlanner(ctx context.Context, productID, source, title string, now int64) (TaskRecord, bool, Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
