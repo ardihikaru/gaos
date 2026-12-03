@@ -163,7 +163,7 @@ Content-Type: application/json
   <code>{product, caseCode, mode}</code>, polls <code>GET /api/v1/gaos/jobs/{id}</code> every 15 seconds for up to
   40 minutes, and closes the card from the job's own status. A new automation names its case with a line
   <code>QA-case: &lt;code&gt;</code> in the pull request description; without one the card waits, blocked, for a person,
-  and since v0.73.0 the <a href="agents.html#automation-planner">automation planner</a> is asked to decide the case
+  and since v0.74.0 the <a href="agents.html#automation-planner">automation planner</a> is asked to decide the case
   first, when its role is assigned (<a href="../product/decision-log.html#d-111">D-111</a>). Its decision still waits for a
   person to move the card to Ready. A staging run asks for every automated case.</p>
   <p>When the job's status is <code>awaiting_approval</code>, a person must approve the spec in the QA tool. That is a
@@ -192,7 +192,7 @@ Content-Type: application/json
   findings stay on the card; no code is pasted into a chat.</p>
 
   <h3 id="notification-lines">The line and its links</h3>
-  <p>Since v0.73.0 (<a href="../product/decision-log.html#d-109">D-109</a>, <a href="../product/brd.html#rules-gateway">BR-68</a>)
+  <p>Since v0.74.0 (<a href="../product/decision-log.html#d-109">D-109</a>, <a href="../product/brd.html#rules-gateway">BR-68</a>)
   a line is <strong>one line of text followed by at most three link lines</strong>, each on its own line. A link line is a
   GitHub pull-request URL or GAOS&rsquo;s card link, nothing else.</p>
   <table class="tbl">
@@ -249,7 +249,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
   </ul>
 
   <h3 id="contacts-page">The Contacts page</h3>
-  <p>Since v0.73.0 the contacts have their own page, <strong>Contacts</strong>, in the back office&rsquo;s top-level menu;
+  <p>Since v0.74.0 the contacts have their own page, <strong>Contacts</strong>, in the back office&rsquo;s top-level menu;
   the Integrations view only counts them. The table shows each contact&rsquo;s account (<em>Default recipient</em> for
   <code>*</code>), name, product (or <em>All products</em>), destination (masked, or <em>From Tracker</em>) and the kinds it
   wants. <strong>Only an auto-fix admin</strong> (<code>GAOS_AUTOFIX_ADMINS</code>) may add, change or remove a contact;
@@ -297,7 +297,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     ticked (after ten minutes), or that uses no template and is linked by no other pull request (after an hour),
     gets one GitHub comment and one WhatsApp line, once: &ldquo;A pull request names no task-manager code&rdquo; or
     &ldquo;A pull request does not use the PR template&rdquo;, both of kind <code>pr:no-task-code</code>. The Pull
-    requests page shows the chip <em>no task code</em>. Since v0.73.0 the code is read when it is bold, in brackets,
+    requests page shows the chip <em>no task code</em>. Since v0.74.0 the code is read when it is bold, in brackets,
     followed by its link, or given only as a <code>&hellip;/tasks/&lt;code&gt;</code> link
     (<a href="../product/decision-log.html#d-110">D-110</a>).</li>
     <li><strong>An unknown code</strong> (<a href="../product/decision-log.html#d-104">D-104</a>). For a product bound to

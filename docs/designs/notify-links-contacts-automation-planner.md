@@ -15,7 +15,7 @@
 
 **Feature:** `notify-links-contacts-automation-planner`
 
-**Version target:** v0.73.0, a minor release. `main` is at v0.72.0 (`fe5809f`). All anchors below are
+**Version target:** v0.74.0, a minor release. `main` is at v0.73.0 (`a8a8f92`). All anchors below are
 against that commit.
 
 **Numbers claimed** (next free on `main`):
@@ -647,7 +647,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
   - `pustaka/docs/integrations/agents.html`: the role;
   - `pustaka/docs/integrations/pull-requests.html`: the line format, card links and the default
     recipient;
-  - `pustaka/docs/changelog.html`: v0.73.0;
+  - `pustaka/docs/changelog.html`: v0.74.0;
   - `toc.js`: semver `0.73.0`.
 
 ## 10. Change list and phases
@@ -719,7 +719,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
 ## 13. Rollout
 
 1. Merge and deploy the QA tool's `update` mode (`deploy/qa-tool/deploy.sh` on the QA host).
-2. Merge and tag v0.73.0. Set `GAOS_PUBLIC_URL` in each instance's own env file, then deploy both
+2. Merge and tag v0.74.0. Set `GAOS_PUBLIC_URL` in each instance's own env file, then deploy both
    instances.
 3. On the sample product, as an auto-fix admin:
    - assign the planner's agent;
