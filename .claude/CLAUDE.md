@@ -42,10 +42,12 @@ switch branches in the main checkout.** For any change to a tracked file:
    main checkout: `git worktree add -b <type>/<topic> ../gaos-<topic> origin/main`.
 2. Do all the work, the checks and the commits in that worktree.
 3. Push the branch and open the PR (with the repo's PR template, if one exists).
-4. Merge the PR, then clean up: `git worktree remove ../gaos-<topic>`, delete the
-   local branch, and delete the remote branch (`gh pr merge --delete-branch`
-   does the remote one). Then `git pull` the main checkout so it is on the
-   merged `main`.
+4. Merge the PR **from the main checkout**, then clean up in this order:
+   `git worktree remove ../gaos-<topic>`, `git branch -D <type>/<topic>`,
+   `git push origin --delete <type>/<topic>`, then `git pull` the main checkout
+   so it is on the merged `main`. Do not rely on `gh pr merge --delete-branch`:
+   while the worktree still holds the branch, the local delete fails and the
+   remote branch is left behind too.
 
 A worktree another session owns is not yours: do not remove it or reuse its
 branch. A read-only question, a deploy from a tag and a look at the code need
