@@ -13,7 +13,7 @@ detail.
 ## The workspace layout
 
 ```
-CLAUDE.md                 ← the always-on layer. Four items, and pointers.
+CLAUDE.md                 ← the always-on layer. Five items, and pointers.
 .claude/CLAUDE.md         ← the same file, imported by the root CLAUDE.md so it
                              loads whichever discovery path the harness uses.
 .claude/rules/            ← path-scoped rules. Loaded on demand, not at launch.
