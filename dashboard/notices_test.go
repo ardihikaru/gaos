@@ -49,7 +49,7 @@ func noticeServer(t *testing.T) (*server, *MemStore, *waCounter) {
 	c := &waCounter{}
 	w, _ := waTestNotifier(t, c.handler)
 	srv.nt = &notifier{st: st, wa: w, gh: fakeAuthors{login: "dev"}, logf: func(string, ...any) {}}
-	if _, err := st.UpsertContact(context.Background(), Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@s.whatsapp.net"}, "o@x.y"); err != nil {
+	if _, err := st.UpsertContact(context.Background(), Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555@s.whatsapp.net"}, "o@x.y"); err != nil {
 		t.Fatal(err)
 	}
 	return srv, st, c
@@ -66,7 +66,7 @@ func TestManualLabelSendsOneNotice(t *testing.T) {
 		t.Fatalf("the label route answered %d", w.Code)
 	}
 	msgs := wa.settle(1)
-	if len(msgs) != 1 || !strings.Contains(msgs[0], "555@s.whatsapp.net") || !strings.Contains(msgs[0], "A person must review") {
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "6281200000555@s.whatsapp.net") || !strings.Contains(msgs[0], "A person must review") {
 		t.Fatalf("an operator's manual label must send one line to the author's contact, got %v", msgs)
 	}
 	formPost(t, srv, path, "label="+LabelPRReviewManual, true)
@@ -83,7 +83,7 @@ func TestManualLabelSendsOneNotice(t *testing.T) {
 	twa := &waCounter{}
 	w, _ := waTestNotifier(t, twa.handler)
 	tsrv.nt = &notifier{st: tst, wa: w, gh: fakeAuthors{login: "dev"}, logf: func(string, ...any) {}}
-	tst.UpsertContact(context.Background(), Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@s.whatsapp.net"}, "o@x.y")
+	tst.UpsertContact(context.Background(), Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555@s.whatsapp.net"}, "o@x.y")
 	body := taskBody(APIKindPRReview, "m1", "loop/laundry-api#44", "review", `"manual"`)
 	if rec := call(t, tsrv, "POST", "/v1/products/p-1/tasks", tokTasks, body); rec.Code != 201 {
 		t.Fatalf("the manual review answered %d %s", rec.Code, rec.Body)
@@ -130,7 +130,7 @@ func TestHeldAndHighReviewsSendOneLine(t *testing.T) {
 
 func TestNotifyOnWantsManualKindsExactly(t *testing.T) {
 	for _, k := range []string{KindReviewManual, KindReviewNeedsManual, "pr:" + alertNoTaskCode} {
-		if err := ValidContact(Contact{GitHubLogin: "dev", Destination: "555@s.whatsapp.net", NotifyOn: []string{k}}); err != nil {
+		if err := ValidContact(Contact{GitHubLogin: "dev", Destination: "6281200000555@s.whatsapp.net", NotifyOn: []string{k}}); err != nil {
 			t.Errorf("a contact must be able to opt into %s: %v", k, err)
 		}
 	}

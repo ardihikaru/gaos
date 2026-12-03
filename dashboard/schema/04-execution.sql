@@ -27,7 +27,7 @@ CREATE PROPERTY Task.title            STRING  (mandatory true, notnull true);
 CREATE PROPERTY Task.status           STRING  (mandatory true, notnull true, default 'PENDING',
                  regexp 'PENDING|READY|DISPATCHED|RUNNING|REVIEW|BLOCKED|DEFERRED|DONE|FAILED|CANCELED|AWAITING_INPUT');
 CREATE PROPERTY Task.role             STRING  (mandatory true, notnull true,
-                 regexp 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner');
+                 regexp 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner');
 -- The labels of a task (D-088). One JSON array, because a property per label
 -- would make "does this card carry this label" a graph query rather than a
 -- read. The vocabulary is closed and lives in dashboard/labels.go.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -229,7 +231,22 @@ func (s *MemStore) vendorForLocked(deskID, role string) (string, string) {
 		p = m.Vendors
 	}
 	v := p.VendorFor(role)
-	return v, p.ModelFor(v)
+	model := p.ModelFor(v)
+	// D-111: the automation planner runs on its own model when the product names none for Claude.
+	if model == "" && v == VendorClaude && role == jobAutomationPlanner {
+		model = plannerModel()
+	}
+	return v, model
+}
+
+var plannerModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{2,63}$`)
+
+// plannerModel is GAOS_MODEL_AUTOMATION_PLANNER when it is a model name, else the role's model.
+func plannerModel() string {
+	if v := strings.TrimSpace(os.Getenv("GAOS_MODEL_AUTOMATION_PLANNER")); plannerModelPattern.MatchString(v) {
+		return v
+	}
+	return roles[jobAutomationPlanner].Model
 }
 
 // vendorLabel is the human name of a vendor.

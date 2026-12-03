@@ -132,8 +132,9 @@ func TestACardWithNoCaseNamedWaitsForAPersonAndIsNeverGuessed(t *testing.T) {
 		t.Fatalf("a job was started without a case: %v", qa.started)
 	}
 	for _, tk := range st.tasks {
-		if tk.ID == e2e && (tk.Status != StatusBlocked || !strings.Contains(tk.BlockReason, "QA-case")) {
-			t.Errorf("status %s reason %q; want BLOCKED naming the QA-case line", tk.Status, tk.BlockReason)
+		// D-111: the card waits on the automation planner (or, refused, on a person's QA-case line).
+		if tk.ID == e2e && (tk.Status != StatusBlocked || !(strings.Contains(tk.BlockReason, "QA-case") || strings.Contains(tk.BlockReason, "automation planner"))) {
+			t.Errorf("status %s reason %q; want BLOCKED naming the QA-case line or the automation planner", tk.Status, tk.BlockReason)
 		}
 	}
 }

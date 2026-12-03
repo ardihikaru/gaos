@@ -146,6 +146,10 @@ func contractsFor(kind, taskID, runID, role string) string {
 	if role == "test-planner" && taskKind(kind) == TaskKindImplement {
 		return testPlanContract(taskID, runID, role)
 	}
+	// The automation planner owes a gaos-automation-plan block, then the handoff (D-111).
+	if role == jobAutomationPlanner && taskKind(kind) == TaskKindImplement {
+		return automationPlanContract(taskID, runID, role)
+	}
 	// The defect fixer owes a gaos-fix block, then the handoff (D-091).
 	if role == "fixer" && taskKind(kind) == TaskKindImplement {
 		return fixContract(taskID, runID, role)

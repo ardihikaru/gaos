@@ -131,6 +131,7 @@ func formPost(t *testing.T, srv *server, path, body string, withSession bool) *h
 }
 
 func TestTheContactRoutesNeedASessionAndNeverRenderTheDestination(t *testing.T) {
+	autoFixAdminsFile(t, 0o600, testEmail) // D-110: a contact write is an auto-fix admin's
 	srv, st := newTestServer(t)
 	const dest = "6285550001111@s.whatsapp.net"
 	form := "githubLogin=dev&displayName=Dev&destination=" + dest + "&notifyOn=review:medium"

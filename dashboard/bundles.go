@@ -214,6 +214,7 @@ type bundleCtxCache struct {
 	mu    sync.Mutex
 	m     map[string]bundleContext
 	order []string
+	max   int // 0: bundleCtxMax
 }
 
 const bundleCtxMax = 16
@@ -226,7 +227,11 @@ func (c *bundleCtxCache) put(key string, v bundleContext) {
 	}
 	if _, ok := c.m[key]; !ok {
 		c.order = append(c.order, key)
-		if len(c.order) > bundleCtxMax {
+		limit := c.max
+		if limit == 0 {
+			limit = bundleCtxMax
+		}
+		if len(c.order) > limit {
 			delete(c.m, c.order[0])
 			c.order = c.order[1:]
 		}
@@ -246,11 +251,15 @@ var bundleCtx = &bundleCtxCache{}
 
 func init() {
 	apiContextReady = func(t *TaskRecord) bool {
-		if t.Role != "test-planner" {
-			return true
+		switch t.Role {
+		case "test-planner":
+			_, ok := bundleCtx.get(t.DedupKey)
+			return ok
+		case jobAutomationPlanner: // D-111 §7.3: the planner waits for its context too
+			_, ok := plannerCtx.get(t.DedupKey)
+			return ok
 		}
-		_, ok := bundleCtx.get(t.DedupKey)
-		return ok
+		return true
 	}
 }
 
@@ -479,12 +488,14 @@ func (p *fixPRPoller) maybeAlert(ctx context.Context, row PullRequest, tmpl prTe
 		return
 	}
 	age := now.Sub(time.Unix(row.OpenedAt, 0))
-	var comment string
+	var comment, line string
 	switch {
 	case tmpl.Present && tmpl.TaskCode == "" && !tmpl.OtherSource && age >= alertGraceCode:
 		comment = `GAOS: this pull request names no task-manager code. Fill "Kode (jika dari task manager)", or tick the source that applies.`
+		line = "A pull request names no task-manager code"
 	case !tmpl.Present && age >= alertGraceTemplate:
 		comment = "GAOS: this pull request does not use the PR template. Fill it, or link this pull request from the main one."
+		line = "A pull request does not use the PR template"
 	default:
 		return
 	}
@@ -499,7 +510,7 @@ func (p *fixPRPoller) maybeAlert(ctx context.Context, row PullRequest, tmpl prTe
 	}
 	if p.alert.nt != nil {
 		p.alert.nt.NotifyPR(ctx, row.ProductID, owner, repo, row.Number, "pr:"+alertNoTaskCode,
-			"A pull request has no task-manager code", row.TaskID)
+			line, row.TaskID)
 	}
 }
 
