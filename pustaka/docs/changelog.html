@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-74-4">v0.74.4 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>A QA test run&rsquo;s failure line reaches the default recipient.</strong> A line about a QA run started through the API (key <code>qa-run/&hellip;</code>) has nobody behind it, like a QA run&rsquo;s defect, so it goes to the product&rsquo;s default recipient, else the group (<a href="product/brd.html#rules-gateway">BR-68</a>, <a href="product/decision-log.html#d-110">D-110</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-74-3">v0.74.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>The automation planner could never open a catalog pull request</strong> in an automation repository whose e2e workflow runs on <code>pull_request</code> with staging secrets: the write was refused with <code>ci-secrets</code>. The catalog commit now carries <code>[skip ci]</code>, which GitHub honours for <code>push</code> and <code>pull_request</code>, so only a secret-using workflow on another trigger (<code>pull_request_target</code>) refuses it (<a href="product/brd.html#rules-qa-sync">BR-67</a>, <a href="product/decision-log.html#d-111">D-111</a>).</li>

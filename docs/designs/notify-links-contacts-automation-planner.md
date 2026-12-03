@@ -637,7 +637,8 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
 - **BR-68 (new):** "A notification line is one line of text and at most three link lines: GitHub
   pull-request URLs and GAOS's card link under `GAOS_PUBLIC_URL`. A line about a person's pull request,
   review defect or unit defect goes to that person's contact, then their TaskMgr number, then the
-  group. A line with no person behind it (a QA run's defect) goes to the product's default recipient,
+  group. A line with no person behind it (a QA run's defect; since v0.74.4 also an API QA run's line,
+  key `qa-run/…`) goes to the product's default recipient,
   then the group. A failed lookup goes to the group. Only an auto-fix admin may change a contact."
 - **BR-60 (amended):** its closing "nothing is written to the automation repository" gains "except by
   the automation planner, under BR-67".
