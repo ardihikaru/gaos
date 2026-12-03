@@ -383,6 +383,74 @@
   document.body.addEventListener("htmx:timeout", retargetNotSent);
   document.body.addEventListener("htmx:sendError", retargetNotSent);
 
+  /* ---------- the busy guard: one request per press ----------
+     Every request an operator starts -- a form submit, a button press --
+     marks its button busy until the answer lands: disabled, aria-busy and
+     .is-busy (app.css draws a spinner in place of the label). While it is
+     busy a second press, an Enter in a field, or a script trigger is
+     cancelled, so nothing is ever sent twice. What nobody pressed is left
+     alone: a live refresh (X-GAOS-Refresh), and a GET from a link, a pager or
+     a filter form that changes as you type (the board's hx-sync replaces those).
+     A form that saved (a 2xx to anything but GET) then marks its submit button
+     .is-done for a moment, so a save whose redrawn pane looks identical still
+     says it worked where the operator is looking -- not only in the toast. */
+  var BUSY_DONE_MS = 1600;
+  // Keyed by the request, not the element: a swap that removes the form
+  // makes htmx report the end of the request on <body>.
+  var busyOf = new WeakMap(); // xhr -> {elt, btn, disabledByUs, verb}
+  function busySubmitter(elt, ev) {
+    if (elt.tagName === "BUTTON") return elt;
+    if (elt.tagName !== "FORM") return null;
+    if (ev && ev.submitter && elt.contains(ev.submitter)) return ev.submitter;
+    return elt.querySelector("button[type=submit], button:not([type])");
+  }
+  document.body.addEventListener("htmx:beforeRequest", function (e) {
+    var elt = e.detail && e.detail.elt, cfg = (e.detail && e.detail.requestConfig) || {};
+    if (!elt || !elt.tagName) return;
+    var hdr = cfg.headers || {}, verb = (cfg.verb || "get").toLowerCase(), ev = cfg.triggeringEvent;
+    if (hdr["X-GAOS-Refresh"]) return;
+    if (elt.hasAttribute("data-busy")) { e.preventDefault(); return; } // the second press
+    var pressed = elt.tagName === "BUTTON" ? ev && ev.type === "click" : ev && ev.type === "submit";
+    if (verb === "get" && !pressed) return;
+    if (verb !== "get" && elt.tagName !== "BUTTON" && elt.tagName !== "FORM") return;
+    var btn = busySubmitter(elt, ev);
+    elt.setAttribute("data-busy", "");
+    var st = { elt: elt, btn: btn, disabledByUs: false, verb: verb };
+    if (btn) {
+      if (!btn.disabled) { btn.disabled = true; st.disabledByUs = true; }
+      btn.setAttribute("aria-busy", "true");
+      btn.classList.remove("is-done");
+      btn.classList.add("is-busy");
+    }
+    if (e.detail.xhr) busyOf.set(e.detail.xhr, st);
+  });
+  function busyEnd(e) {
+    var xhr = e.detail && e.detail.xhr, st = xhr && busyOf.get(xhr);
+    if (!st) return;
+    busyOf.delete(xhr);
+    var elt = st.elt, btn = st.btn;
+    elt.removeAttribute("data-busy");
+    if (btn) {
+      btn.classList.remove("is-busy");
+      btn.removeAttribute("aria-busy");
+      if (st.disabledByUs) btn.disabled = false;
+    }
+    if (e.type !== "htmx:afterRequest" || elt.tagName !== "FORM" || !elt.id) return;
+    if (st.verb === "get" || xhr.status < 200 || xhr.status > 299) return;
+    // After the swap: the form on screen may be a new element with the same id.
+    var id = elt.id;
+    setTimeout(function () {
+      var f = document.getElementById(id);
+      var b = f && f.tagName === "FORM" ? busySubmitter(f, null) : null;
+      if (!b) return;
+      b.classList.add("is-done");
+      setTimeout(function () { b.classList.remove("is-done"); }, BUSY_DONE_MS);
+    }, 40);
+  }
+  ["htmx:afterRequest", "htmx:sendError", "htmx:timeout", "htmx:xhr:abort"].forEach(function (n) {
+    document.body.addEventListener(n, busyEnd);
+  });
+
   document.body.addEventListener("htmx:afterRequest", function (e) {
     if (!e.detail.elt || e.detail.elt.id !== "answerForm") return;
     // Not detail.successful: page.html swaps 4xx bodies (the refusal toast),
