@@ -48,6 +48,12 @@
     <li>A GitHub failure shows a banner and leaves the rows as they were.</li>
   </ul>
 
+  <h3 id="cap">The card cap</h3>
+  <p>Above the list, <em>The card cap</em> shows each product&rsquo;s open pull-request cards against
+  <code>GAOS_PR_MAX_OPEN</code>, with the room left or, when pull requests wait, how many and how long the oldest has
+  waited. A row the cap refused carries the chip <em>waiting for room</em>; GAOS plans it, oldest first, as soon as
+  cards finish (<a href="pr-agents.html#card-cap">When the card cap is full</a>, <a href="../product/decision-log.html#d-120">D-120</a>).</p>
+
   <p>For a product listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, a row also shows the bundle it belongs to and,
   when GAOS sent the missing-code alert, the chip <em>no task code</em> (<a href="pr-agents.html#bundles">Bundles
   from the PR template</a>). A member of a bundle that is not planned yet is kept past the 30-day prune. When the
@@ -56,7 +62,7 @@
 
   <p>Both alerts reach only a row GAOS has seen with its template from its first look
   (<a href="../product/brd.html">BR-64</a>). That first look is the <code>pr.opened</code> event when it plans a card;
-  when the event plans none &mdash; the daily review cap, a skip, a duplicate &mdash; it is the first poll, which reads
+  when the event plans none &mdash; the daily review cap, a skip, a duplicate, the card cap &mdash; it is the first poll, which reads
   the template <em>before</em> it records the check. A pull request opened while the cap is full is therefore still
   checked and still alerted.</p>
 

@@ -64,6 +64,9 @@ type PullRequest struct {
 	QASha   string
 	QANote  string
 	FinalAt int64
+	// CapSkippedAt is when GAOS_PR_MAX_OPEN first refused this pull request's cards (D-120,
+	// schema/25); 0 when it is not waiting for room. replanCapped plans it once room frees up.
+	CapSkippedAt int64
 }
 
 // PRFields are the fields the poller fills from GitHub.
@@ -359,7 +362,8 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 // hasReviewRowLocked reports whether a review row exists for repo#n. s.mu is held.
 func (s *MemStore) hasReviewRowLocked(productID, repo string, n int) bool {
 	r, ok := s.pullRequests[pullRequestKey(productID, repo, n)]
-	return ok && r.Kind == PRKindReview
+	// A row the card cap left waiting never got its review (D-120 §2.2): it does not count.
+	return ok && r.Kind == PRKindReview && r.CapSkippedAt == 0
 }
 
 // BackfillReviewRows writes a row for every pull request that has a live review card and no row

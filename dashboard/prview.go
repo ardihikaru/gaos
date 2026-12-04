@@ -66,6 +66,8 @@ type PRRow struct {
 	// D-100: the row's bundle and whether the missing-code alert was sent.
 	Bundle     string
 	NoTaskCode bool
+	// D-120: the card cap refused its cards; GAOS plans it once there is room.
+	Waiting bool
 }
 
 // PRTaskLink is a task in the drawer.
@@ -120,6 +122,9 @@ type PRPage struct {
 	ResetHref string
 	Note      string
 	Drawer    *PRDrawer
+	// D-120: each product's open pull-request cards against GAOS_PR_MAX_OPEN.
+	Caps    []AFLimit
+	CapNote string
 }
 
 // prHref is the view's own address, relative to the page's base.
@@ -220,6 +225,9 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 		}
 		fixes, _ := s.store.FixPRs(ctx, pr.ID)
 		rows, _ := s.store.PullRequests(ctx, pr.ID)
+		if c, ok := prCapOf(ctx, s.store, pr, rows, now); ok {
+			p.Caps = append(p.Caps, c)
+		}
 		defects, _ := s.store.Defects(ctx, pr.ID)
 		cards, _ := s.store.PRCards(ctx, pr.ID)
 		af, _ := s.store.AutoFixOf(ctx, pr.ID)
@@ -294,7 +302,8 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 			row := PRRow{Key: "pr:" + pq.Key, Kind: pq.Kind, KindLabel: prKindLabels[pq.Kind], State: cls, StateLabel: lab,
 				Product: pr.Name, ProductID: pr.ID, Repo: pq.Repo, Number: pq.Number, URL: prGitHubURL(pq.Repo, pq.Number),
 				Title: afLine(pq.Title, 140), Head: pq.HeadRef, Base: pq.BaseRef, QACase: afLine(pq.QACase, 40), QAJob: afLine(pq.QAJob, 60),
-				Bundle: afLine(pq.BundleKey, 80), NoTaskCode: pq.Alerted == alertNoTaskCode}
+				Bundle: afLine(pq.BundleKey, 80), NoTaskCode: pq.Alerted == alertNoTaskCode,
+				Waiting: pq.CapSkippedAt > 0 && pq.State == PRStateOpen}
 			if strings.HasPrefix(pq.QALink, "https://") {
 				row.QALink = pq.QALink
 			}
@@ -393,6 +402,9 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 	p.ProdOpts = append(p.ProdOpts, AFOpt{Value: "", Label: "Every product", On: f.Product == ""})
 	for _, pr := range products {
 		p.ProdOpts = append(p.ProdOpts, AFOpt{Value: pr.ID, Label: afLine(pr.Name, 40), On: f.Product == pr.ID})
+	}
+	if len(p.Caps) > 0 {
+		p.CapNote = prCapNote(prMaxOpen())
 	}
 	if drawer != nil {
 		drawer.CloseHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Page: f.Page})
@@ -540,4 +552,33 @@ func prRetargetOf(productID string, fx FixPR, d Defect, byCard map[string]TaskRe
 		rt.Off = "No other base branch is allowed. An admin sets allowed bases with POST /products/{id}/autofix (field allowedBases); leaving the field out clears the list."
 	}
 	return rt
+}
+
+// prCapOf is a product's line of the card-cap block (D-120 §2.1): open pull-request cards against
+// GAOS_PR_MAX_OPEN, and the pull requests waiting for room with the oldest one's age. A product with
+// no pull-request card and no row is left out.
+func prCapOf(ctx context.Context, st Store, pr Product, rows []PullRequest, now time.Time) (AFLimit, bool) {
+	open, err := st.OpenPRCards(ctx, pr.ID)
+	if err != nil {
+		return AFLimit{}, false
+	}
+	waiting := capWaiting(rows)
+	if open == 0 && len(rows) == 0 {
+		return AFLimit{}, false
+	}
+	note := "room for " + strconv.Itoa(max(prMaxOpen()-open, 0)) + " more"
+	if len(waiting) > 0 {
+		note = strconv.Itoa(len(waiting)) + " waiting for room, oldest " + prAge(now, waiting[0].CapSkippedAt)
+	}
+	return afLimit(afLine(pr.Name, 40)+" · open pull-request cards", open, prMaxOpen(), note), true
+}
+
+// prCapNote is what the cap means, printed under the block.
+func prCapNote(max int) string {
+	return "The cap is " + strconv.Itoa(max) + " open cards a product (GAOS_PR_MAX_OPEN). It counts the cards of pull requests " +
+		"— review, e2e, unit-test, re-review and staging-run — that are not done, failed or canceled; blocked cards count. " +
+		"Defect, API, bundle and automation-planner cards do not. At the cap, a newly opened pull request plans no card: " +
+		"it is listed as waiting for room, and GAOS plans waiting pull requests oldest first as soon as cards finish; " +
+		"a new pull request never overtakes them. A merge is never refused. A merged pull request's blocked e2e card " +
+		"is canceled unless a catalog pull request, a planned case or a planner still waits on a person."
 }

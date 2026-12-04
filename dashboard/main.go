@@ -629,6 +629,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		prContextReady = func(key string) bool { _, ok := flow.ctx.get(key); return ok }
 		prWarm = flow.warmContexts
+		prReplan = flow.replanCapped // D-120
 		h.SetPRHooks(
 			func(t TaskRecord) []PacketPart {
 				return append(append(prPacketParts(flow.ctx, t), testPlannerParts(t)...), automationPlannerParts(t)...)
@@ -652,7 +653,19 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		// D-112 §4.6, §4.8: the boot sweeps of the review post and of a revision's
 		// closing writes run after every hook above is wired.
 		go rv.resumeReviews(ctx)
-		go fx.resumeRevisions(ctx)
+		go func() { // D-120 §2.4: at boot, then every 5 minutes, so a refused re-review is retried
+			fx.resumeRevisions(ctx)
+			tk := time.NewTicker(5 * time.Minute)
+			defer tk.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-tk.C:
+					fx.resumeRevisions(ctx)
+				}
+			}
+		}()
 	}
 
 	if btCons != nil {

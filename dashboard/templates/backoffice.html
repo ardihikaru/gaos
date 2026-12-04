@@ -1577,6 +1577,13 @@
   {{if .Note}}<p class="af-note" role="note">{{.Note}}</p>{{end}}
 
   <div class="af-body">
+  {{if .Caps}}
+  <div class="block af-block">
+    <h4 class="af-h">The card cap</h4>
+    <ul class="af-caps">{{range .Caps}}{{template "af-limit" .}}{{end}}</ul>
+    <p class="af-note" role="note">{{.CapNote}}</p>
+  </div>
+  {{end}}
   <div class="block af-block af-prs">
     <h4>Pull requests <span class="sp">{{num .RowsTotal}}</span></h4>
     <div id="prsFilters" class="af-filters">
@@ -1607,7 +1614,7 @@
         {{range .Rows}}
           <tr class="af-r{{if .Open}} is-open{{end}}">
             <td><span class="af-st af-st--{{.State}}">{{.StateLabel}}</span></td>
-            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
+            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{end}}{{if .Waiting}} <span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
               {{if .URL}}<a class="af-pr mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens {{.Repo}}#{{.Number}})</span></a>{{end}}
               {{range .Relations}}<span class="prs-rel">{{.Label}} {{if .URL}}<a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Ref}}</a>{{else}}<span class="mono">{{.Ref}}</span>{{end}}</span>{{end}}
               {{if .Follow}}<span class="prs-follow">{{.Follow}}</span>{{end}}</td>

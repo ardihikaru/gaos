@@ -286,6 +286,10 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 				events = append(events, s.finishMergedReviewLocked(t)...)
 				continue
 			}
+			if job == prJobE2EBuild && t.Status == StatusBlocked && ev.MergeChecked {
+				events = append(events, s.cancelMergedE2ELocked(t)...) // D-120 §2.3
+				continue
+			}
 			if t.Status != StatusPending && t.Status != StatusReady {
 				continue
 			}
@@ -318,6 +322,9 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// before the early return, so a repeated event fills a missing row. A pull request refused by
 	// the cap below has no card and so no row.
 	rows := s.reviewRowLocked(m, ev)
+	if ev.Type == prTypeMerged { // D-120 §2.2: a merged pull request no longer waits for room
+		rows = withRows(rows, s.clearCapSkippedLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber)...)
+	}
 	// The assignment gate (D-102 §3.4): on a configured product a role with no
 	// assigned agent plans no card. It runs after the merge cancel and the row,
 	// and it is not an error, so the row above is persisted with the result.
@@ -328,7 +335,21 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	if len(fresh) == 0 && len(events) == 0 {
 		return nil, existing, Result{PullRequests: rows, Skipped: skipped}, nil
 	}
-	if len(fresh) > 0 && s.openPRCardsLocked(productID) >= prMaxOpen() {
+	// D-120 §2.0: the cap refuses an opened pull request or a staging run, never a merge's cards;
+	// an opened one also waits behind the pull requests already waiting for room (no overtaking).
+	capped := len(fresh) > 0 && ev.Type != prTypeMerged && s.openPRCardsLocked(productID) >= prMaxOpen()
+	if len(fresh) > 0 && ev.Type == prTypeOpened && !capped {
+		capped = s.waitingAheadLocked(productID, ev)
+	}
+	if capped {
+		// D-120: an opened pull request the cap refuses is remembered on its row, not dropped;
+		// replanCapped plans it once cards finish.
+		if ev.Type == prTypeOpened {
+			rows = withRows(rows, s.markCapSkippedLocked(m, ev)...)
+			c := m.Clone()
+			return nil, existing, Result{Master: &c, NewEvents: events, PullRequests: rows, Capped: true, Floor: s.floor(),
+				Toast: "the card cap is full; the pull request waits for room"}, nil
+		}
 		if len(events) == 0 {
 			return nil, existing, Result{}, fmt.Errorf("%w: cap", ErrPRSkipped)
 		}
@@ -363,6 +384,7 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// The row now knows its reviewer card even when that card was planned just above.
 	if len(planned) > 0 {
 		rows = s.reviewRowLocked(m, ev)
+		rows = withRows(rows, s.clearCapSkippedLocked(m.ID, ev.Org+"/"+ev.Repo, ev.PRNumber)...) // D-120
 	}
 	c := m.Clone()
 	// Floor: ArcadeDB writes Task rows only for the desks a Result lists; without it the

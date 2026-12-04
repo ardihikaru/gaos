@@ -17,6 +17,7 @@ func (s *ArcadeStore) writePullRequest(ctx context.Context, tx *ArcadeTx, p Pull
 		"taskCode": p.TaskCode, "links": refsJSON(p.Links), "bundleKey": p.BundleKey,
 		"bundledAt": p.BundledAt, "alerted": p.Alerted, "templateSeen": p.TemplateSeen,
 		"qaSha": p.QASha, "qaNote": p.QANote, "finalAt": p.FinalAt, // D-103, schema/20
+		"capSkippedAt": p.CapSkippedAt, // D-120, schema/25
 	})
 }
 
@@ -52,11 +53,12 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 		QASha     string `json:"qaSha"`
 		QANote    string `json:"qaNote"`
 		FinalAt   int64  `json:"finalAt"`
+		CapAt     int64  `json:"capSkippedAt"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, repo, number, kind, state, title, author, headRef, baseRef, taskId,
 		        qaJob, qaCase, qaLink, openedAt, checkedAt, taskCode, links, bundleKey, bundledAt,
-		        alerted, templateSeen, qaSha, qaNote, finalAt
+		        alerted, templateSeen, qaSha, qaNote, finalAt, capSkippedAt
 		 FROM PullRequest WHERE tenantId = :t ORDER BY id`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -68,7 +70,7 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 			BaseRef: r.BaseRef, TaskID: r.TaskID, QAJob: r.QAJob, QACase: r.QACase, QALink: r.QALink,
 			OpenedAt: r.OpenedAt, CheckedAt: r.CheckedAt, TaskCode: r.TaskCode, BundleKey: r.BundleKey,
 			BundledAt: r.BundledAt, Alerted: r.Alerted, TemplateSeen: r.Seen,
-			QASha: r.QASha, QANote: r.QANote, FinalAt: r.FinalAt})
+			QASha: r.QASha, QANote: r.QANote, FinalAt: r.FinalAt, CapSkippedAt: r.CapAt})
 		if r.Links != "" {
 			_ = json.Unmarshal([]byte(r.Links), &out[len(out)-1].Links)
 		}

@@ -104,8 +104,9 @@ func TestMergeMovesSurviveTheCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a capped merge with moves to commit answered %v, want no error", err)
 	}
-	if !res.Capped || len(planned) != 0 {
-		t.Errorf("a capped merge must report Capped and plan nothing, got capped=%v planned=%v", res.Capped, planned)
+	// D-120 §2.0: the cap never refuses a merge's cards; the moot moves ride along.
+	if res.Capped || len(planned) != 1 {
+		t.Errorf("a merge at the cap must plan its unit-test card, got capped=%v planned=%v", res.Capped, planned)
 	}
 	if len(res.NewEvents) == 0 {
 		t.Error("the moot moves must ride the Result so the store commits them")
@@ -113,9 +114,9 @@ func TestMergeMovesSurviveTheCap(t *testing.T) {
 	if got := cardStatus(st, rv); got != StatusDone {
 		t.Errorf("the review card is %s after a capped merge, want DONE", got)
 	}
-	// With nothing to move, the cap is still the old refusal.
-	if _, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 99)); !errors.Is(err, ErrPRSkipped) {
-		t.Errorf("a capped merge with nothing to move answered %v, want ErrPRSkipped", err)
+	// With nothing to move, a merge at the cap still plans its card (D-120 §2.0).
+	if planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 99)); err != nil || len(planned) != 1 {
+		t.Errorf("a merge at the cap with nothing to move answered %v %v, want its card", planned, err)
 	}
 }
 
@@ -317,8 +318,8 @@ func TestArcadeMergeMovesPersist(t *testing.T) {
 	g.take()
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	_, _, res, err := s.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 6))
-	if err != nil || !res.Capped {
-		t.Fatalf("the capped merge answered capped=%v err=%v", res.Capped, err)
+	if err != nil || res.Capped {
+		t.Fatalf("the merge at the cap answered capped=%v err=%v, want planned (D-120)", res.Capped, err)
 	}
 	stmts := g.take()
 	if n := countPrefix(stmts, "INSERT INTO Event"); n < 2 {

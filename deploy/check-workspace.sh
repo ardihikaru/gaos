@@ -115,11 +115,11 @@ else
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "eight hundred and sixty-three" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "863" ]; then
+if grep -q "eight hundred and seventy" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "870" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says eight hundred and sixty-three"
+  bad "Go test count: $go_tests tests on disk, register says eight hundred and seventy"
 fi
 
 prose_check() {
@@ -130,11 +130,11 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and ten"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and ten"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and seventeen entries"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and seventeen"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and seventeen"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and eighteen entries"
 prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
-prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-three rules"
+prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-four rules"
 
 # The README's figures are compared with what this script computes, never with
 # a fixed string: a pinned string is how the README went stale while this check
