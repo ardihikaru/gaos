@@ -777,7 +777,7 @@ footer.doc{border-top:1px solid var(--line);padding-top:20px;color:var(--ink-3);
     <tbody>
       <tr><td class="mono">master</td><td class="mono">ProductCreated · RecordUpdated · KnowledgeInjected · ReadinessEvaluated · ReadinessDropped</td></tr>
       <tr><td class="mono">planning</td><td class="mono">WorkflowCreated · TaskPlanned (a plan, or an addition to one — §16) · DependencyRewired · WorkflowCanceled</td></tr>
-      <tr><td class="mono">execution</td><td class="mono">TaskDispatched · RunStarted · Heartbeat · RunExited · TaskBlocked · TaskResumed · TaskOrphaned · QuestionAsked · QuestionAnswered · ExternalQuestionAsked · ExternalQuestionAnswered · ExternalAnswerDelivery · ConversationArchived · ConversationPruned · PullRequestOpened · PullRequestMerged · StagingDeployed · ContactNotified · TaskLabeled · DefectReported · DefectTriaged · DefectStateChanged · FixPROpened · FixPRStateChanged · AutoFixConfigured · ThirdPartyConfigured</td></tr>
+      <tr><td class="mono">execution</td><td class="mono">TaskDispatched · RunStarted · Heartbeat · RunExited · TaskBlocked · TaskResumed · TaskOrphaned · QuestionAsked · QuestionAnswered · ExternalQuestionAsked · ExternalQuestionAnswered · ExternalAnswerDelivery · ConversationArchived · ConversationPruned · PullRequestOpened · PullRequestMerged · StagingDeployed · ContactNotified · TaskLabeled · NoticeRaised · DefectReported · DefectTriaged · DefectStateChanged · FixPROpened · FixPRStateChanged · AutoFixConfigured · ThirdPartyConfigured</td></tr>
       <tr><td class="mono">judgment</td><td class="mono">ReviewCompleted · RetryRequested · ModelEscalated · SafetyVeto · GuardExhausted</td></tr>
       <tr><td class="mono">gates</td><td class="mono">ApprovalRequested · ApprovalGranted · ApprovalRejected</td></tr>
       <tr><td class="mono">collaboration</td><td class="mono">MeetingStarted · ProposalRecorded · DecisionRecorded · MeetingClosed</td></tr>
@@ -1428,6 +1428,7 @@ ALTER PROPERTY Artifact.kind REGEXP 'sequence|erd|flow|diff|commit|report|log|up
       <tr><td class="mono">PullRequestMerged</td><td>execution</td><td class="mono">repo, number, taskId — D-088</td></tr>
       <tr><td class="mono">StagingDeployed</td><td>execution</td><td class="mono">repo, commit, taskId — D-088: the staging callback landed</td></tr>
       <tr><td class="mono">ContactNotified</td><td>execution</td><td class="mono">alias, kind, outcome — D-088: never the destination, never the body</td></tr>
+      <tr><td class="mono">NoticeRaised</td><td>execution</td><td class="mono">rule (the notice kind), task (the card), reason (the pull request); text: the cleaned, screened line — D-128: never a destination, never an alias</td></tr>
       <tr><td class="mono">TaskLabeled</td><td>execution</td><td class="mono">taskId, from, to, actor — D-088: an operator changed a label</td></tr>
       <tr><td class="mono">DefectReported</td><td>execution</td><td class="mono">defect key, kind — D-091: a new defect key; never the title or the excerpt</td></tr>
       <tr><td class="mono">DefectTriaged</td><td>execution</td><td class="mono">defect key, difficulty, class, reason — D-091: the verdict GAOS accepted or downgraded</td></tr>
@@ -1465,6 +1466,7 @@ ALTER PROPERTY Artifact.kind REGEXP 'sequence|erd|flow|diff|commit|report|log|up
   <p class="lede">Decided on 2026-11-14 (D-072, D-073). <b>Applied in v0.37.0</b> as <code>dashboard/schema/16-qa-catalog.sql</code> — one vertex type, one edge type and three indexes, every statement <span class="mono">IF NOT EXISTS</span>, applied at every boot and purely additive: the previous image ignores the new type. A product's test cases are their own vertices and never tasks: a case is a fact about a script, not work for an agent.</p>
 
   <p><b>D-088 (pull-request flows):</b> one more vertex type, <span class="mono">Contact</span> (29 become 30) — a GitHub account mapped to a notification destination, in <code>04-execution.sql</code>, never in an event; <span class="mono">Task</span> gains <span class="mono">labels</span> and <span class="mono">dedupKey</span>, and the <span class="mono">Task.role</span> regexp admits <span class="mono">pr-reviewer</span> and <span class="mono">unit-test</span>. Five event types join the catalog: PullRequestOpened, PullRequestMerged, StagingDeployed, ContactNotified, TaskLabeled.</p>
+  <p><b>D-128 (the notification bell):</b> one event type joins the catalog, NoticeRaised — every line the notifier would send, cleaned (one line, no URL) and screened by the egress detectors, with the notice kind in <span class="mono">rule</span>, the card in <span class="mono">task</span> and the pull request in <span class="mono">reason</span>. It names no destination and no alias. No vertex type and no DDL change: <span class="mono">Event.type</span> is a free string and the payload a map.</p>
 
   <h4>New vertex type · 28 become 29</h4>
   <table>

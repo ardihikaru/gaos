@@ -1,0 +1,81 @@
+{{/* The notification bell (D-128, docs/designs/notification-bell.md).
+
+     The bell copies the "Needs you" chip one-for-one: it lives in a slot in the
+     back-office bar, carries no hx-swap-oob itself (the sheet is a swap unit and
+     an oob element inside another is ambiguous), and is refreshed by selector
+     from oob-chrome and from GET /ui/notices/bell -- only for a session.
+
+     The badge does not animate when the count moves: it is re-sent on every
+     mutation, so any entrance would replay on every click. */}}
+{{define "bell"}}
+<a class="icon-btn bell{{if .Unread}} has-unread{{end}}{{if and .BO (eq .BO.View "notifications")}} is-current{{end}}" href="notifications"
+   hx-get="ui/bo/notifications" hx-target="#sink" hx-swap="innerHTML"
+   {{if and .BO (eq .BO.View "notifications")}}aria-current="page" {{end}}aria-label="Notifications{{if .Unread}}, {{num .Unread}} unread{{end}}"
+   title="{{if .Unread}}{{num .Unread}} unread notification{{pluralS .Unread}}{{else}}Notifications — nothing new{{end}}">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2H5z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+  {{if .Unread}}<span class="bell-n" aria-hidden="true">{{if gt .Unread 99}}99+{{else}}{{.Unread}}{{end}}</span>{{end}}
+</a>
+{{end}}
+
+{{define "bell-oob"}}{{if .SignedIn}}<div hx-swap-oob="innerHTML:#bellSlot">{{template "bell" .}}</div>{{end}}{{end}}
+
+{{/* The Notifications page. Dot is the BOView. */}}
+{{define "bo-notices"}}
+<header>
+  <div>
+    <span class="eyebrow">notifications</span>
+    <h2 tabindex="-1" id="noticesTitle">{{.Title}}</h2>
+    <p>{{.Sub}}</p>
+  </div>
+</header>
+
+{{with .Notices}}
+{{if or .New .Earlier}}
+<div class="notices"{{if .Highest}} hx-post="ui/notices/seen" hx-vals='{"seq":"{{.Highest}}"}' hx-target="#sink" hx-swap="innerHTML"
+     hx-trigger="load[document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"{{end}}>
+  {{if or .Dropped (gt .Total .Shown)}}
+  <p class="notices-note">
+    {{if gt .Total .Shown}}Showing the newest {{num .Shown}} of {{num .Total}}. Older notices stay on each product&rsquo;s Timeline.{{end}}
+    {{if .Dropped}}<span class="notices-dropped">{{num .Dropped}} notice{{pluralS .Dropped}} {{if eq .Dropped 1}}was{{else}}were{{end}} not recorded today (repeats, the daily cap, or a busy store).</span>{{end}}
+  </p>
+  {{end}}
+
+  {{if .New}}
+  <section class="notices-group" aria-labelledby="noticesNew">
+    <h3 id="noticesNew">New <span class="count">{{num (len .New)}}</span></h3>
+    <ol class="notice-list">
+      {{range .New}}{{template "notice-row" .}}{{end}}
+    </ol>
+  </section>
+  {{end}}
+
+  {{if .Earlier}}
+  <section class="notices-group is-earlier" aria-labelledby="noticesEarlier">
+    <h3 id="noticesEarlier">{{if $.Notices.New}}Earlier{{else}}All caught up{{end}}</h3>
+    <ol class="notice-list">
+      {{range .Earlier}}{{template "notice-row" .}}{{end}}
+    </ol>
+  </section>
+  {{end}}
+</div>
+{{else}}
+<div class="block notices-empty">
+  <p><b>No notifications yet.</b></p>
+  <p>When GAOS has something to tell you — a failed check, a review that needs a person, a unit-test result that never came — it appears here, and the bell in the top bar counts it.</p>
+</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "notice-row"}}
+<li class="notice-row tone-{{.Tone}}{{if .Unread}} is-unread{{end}}">
+  <span class="nr-text" dir="auto">{{.Text}}</span>
+  <span class="nr-meta">
+    <span class="nr-prod">{{.Product}}</span>
+    <span class="nr-kind mono">{{.Kind}}</span>
+    {{if .CardHref}}<a class="nr-link" href="{{.CardHref}}">Card</a>{{end}}
+    {{if .PRHref}}<a class="nr-link" href="{{.PRHref}}" target="_blank" rel="noopener noreferrer">{{.PRLabel}}<span class="sr-only"> (opens in a new tab)</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9"/></svg></a>{{end}}
+  </span>
+  <span class="nr-when">{{if .Unread}}<i class="nr-dot" aria-hidden="true"></i><span class="sr-only">New, </span>{{end}}{{if .At}}<time datetime="{{.At}}" title="{{.At}}">{{.Ago}}</time>{{end}}</span>
+</li>
+{{end}}

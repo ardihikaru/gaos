@@ -312,6 +312,13 @@ Content-Type: application/json
   and its links</strong>. A client that asks the API for a manual review is announced to the group, naming the client. The
   findings stay on the card; no code is pasted into a chat.</p>
 
+  <h3 id="notifications-page">The Notifications page</h3>
+  <p>Since v0.86.0 (<a href="../product/decision-log.html#d-128">D-128</a>) every line above is also kept in GAOS, whether or
+  not WhatsApp is on, as one <code>NoticeRaised</code> event. A bell in the back-office bar counts the ones this browser has
+  not seen, and <strong>Notifications</strong> lists the newest 200 with a link to the card and the pull request; both update
+  live. The kept text is one line with no URL, screened for secrets, at most 300 characters. A notice is product
+  information: every back-office account can read it.</p>
+
   <h3 id="quiet-notices">What is never sent</h3>
   <p><strong>No news is good news</strong> (since v0.83.0, <a href="../product/decision-log.html#d-123">D-123</a>,
   <a href="../product/brd.html#rules-gateway">BR-75</a>). WhatsApp carries only an <strong>error</strong>, a

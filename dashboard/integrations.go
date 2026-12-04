@@ -25,7 +25,7 @@ import (
 // (archived conversations, D-082) and the integrations (topology, D-085). Both
 // view routes call it, so the sheet route cannot be the way around it.
 func noStoreView(w http.ResponseWriter, view string) {
-	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "traffic" || view == "contacts" {
+	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "traffic" || view == "contacts" || view == "notifications" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 }

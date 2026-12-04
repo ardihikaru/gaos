@@ -259,6 +259,13 @@ type Store interface {
 	UpsertContact(ctx context.Context, c Contact, actor string) (Result, error)
 	DeleteContact(ctx context.Context, productID, login, actor string) (Result, error)
 	RecordNotification(ctx context.Context, productID, alias, kind, outcome string) (Result, error)
+	// The notification bell (D-128, bell.go). RaiseNotice records one NoticeRaised;
+	// ErrNotFound for a product that does not exist. Notices is the newest first,
+	// at most limit, across all products. NoticesAfter is how many notices have a
+	// seq greater than seq, the highest notice seq (0: none) and the stream's epoch.
+	RaiseNotice(ctx context.Context, productID string, n NoticeIn) (Result, error)
+	Notices(ctx context.Context, limit int) ([]Notice, error)
+	NoticesAfter(ctx context.Context, seq int) (n, highest int, epoch string, err error)
 	// ResolvePRCard moves a pull-request card to DONE or FAILED with a reason
 	// (D-088): the outcome of the review post or of a QA-tool job.
 	ResolvePRCard(ctx context.Context, productID, taskID, to, reason string) (Result, error)
@@ -512,6 +519,9 @@ func (readOnly) DeleteContact(context.Context, string, string, string) (Result, 
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) RecordNotification(context.Context, string, string, string, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) RaiseNotice(context.Context, string, NoticeIn) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) MoveCard(context.Context, string, string, CardMove) (Result, error) {

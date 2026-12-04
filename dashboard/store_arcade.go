@@ -530,6 +530,15 @@ func (s *ArcadeStore) DeleteContact(ctx context.Context, productID, login, actor
 func (s *ArcadeStore) RecordNotification(ctx context.Context, productID, alias, kind, outcome string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.RecordNotification(ctx, productID, alias, kind, outcome) })
 }
+func (s *ArcadeStore) RaiseNotice(ctx context.Context, productID string, n NoticeIn) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.RaiseNotice(ctx, productID, n) })
+}
+func (s *ArcadeStore) Notices(ctx context.Context, limit int) ([]Notice, error) {
+	return s.proj.Notices(ctx, limit)
+}
+func (s *ArcadeStore) NoticesAfter(ctx context.Context, seq int) (int, int, string, error) {
+	return s.proj.NoticesAfter(ctx, seq)
+}
 func (s *ArcadeStore) ReportDefects(ctx context.Context, productID string, in DefectReportIn) (DefectReportOut, Result, error) {
 	var out DefectReportOut
 	var res Result

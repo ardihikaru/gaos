@@ -126,6 +126,7 @@
     {{end}}
 
     <div class="bo-end">
+      <span class="bell-slot" id="bellSlot">{{template "bell" .}}</span>
       <span class="needs-slot" id="needsSlot">{{template "needs-chip" .}}</span>
       <span class="live-off" id="liveOff" hidden title="Live updates paused — reconnecting"><i aria-hidden="true"></i><span class="sr-only">Live updates paused, reconnecting</span></span>
       <button class="icon-btn" id="boTheme" aria-label="Switch theme" title="Switch theme (T)">
@@ -157,6 +158,7 @@
     {{else if eq .View "prs"}}{{template "bo-prs" .}}
     {{else if eq .View "traffic"}}{{template "bo-traffic" .}}
     {{else if eq .View "contacts"}}{{template "bo-contacts" .}}
+    {{else if eq .View "notifications"}}{{template "bo-notices" .}}
     {{else if .Detail}}{{template "bo-product-detail" .}}
     {{else if eq .View "products"}}{{template "bo-product-list" .}}
     {{else}}{{template "bo-rollup" .}}{{end}}

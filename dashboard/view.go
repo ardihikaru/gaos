@@ -68,6 +68,9 @@ type View struct {
 	// chip and the back-office nav count. Zero when signed out -- the number is
 	// back-office data, and a signed-out page has no inbox to open.
 	Needs int
+	// Unread is the bell's number (D-128): notices after this browser's read
+	// mark. Zero when signed out; the store is not read for it then.
+	Unread int
 	// Answer is the answer sheet, when one is open (M15).
 	Answer *AnswerView
 	// Timing is the open timing sheet (D-081, timing.go), or nil.
@@ -261,6 +264,8 @@ type BOView struct {
 
 	// The Contacts page (D-110): the registry, every destination masked.
 	Contacts *ContactsView
+	// The Notifications page (D-128, bell_view.go).
+	Notices *NoticesView
 }
 
 // ContactsView is the Contacts page (D-110, design §6.4). Every destination in Rows is masked, and

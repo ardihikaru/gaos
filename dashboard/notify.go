@@ -35,6 +35,10 @@ type notifier struct {
 	tracker *trackerLink
 	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
 	publicURL string
+	// noticeQ is the bell's queue (D-128, bell_notify.go), made in main.go's literal; nil
+	// (every test literal) writes each notice directly. guard bounds bursts.
+	noticeQ chan queuedNotice
+	guard   noticeGuard
 }
 
 // cardLines are the links a card line ends with (D-109): the pull request's GitHub page when the
@@ -82,6 +86,7 @@ func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, 
 // notifyTo sends one line about a card to a destination chosen by the caller ("" is the group),
 // and records it under the alias. The bundle's QA notice uses it (D-104 §5.2).
 func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest, alias string) {
+	n.raise(ctx, t.DeskID, kind, text, " · card "+t.ID, noticeRefOf(t), t.ID) // D-128: the bell first
 	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
 		return
 	}
@@ -249,6 +254,7 @@ func (n *notifier) route(ctx context.Context, t TaskRecord, kind string) (dest, 
 // Notify sends one line about a card. kind is "review:<severity>",
 // "e2e:failure" or "unit:failure".
 func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) {
+	n.raise(ctx, t.DeskID, kind, text, " · card "+t.ID, noticeRefOf(t), t.ID) // D-128: the bell first
 	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
 		return // off, or the group is not linked to this product
 	}
@@ -274,6 +280,18 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 // "· <owner>/<repo>#<n>", then the pull request's GitHub URL and the card's link, each on its own
 // line; a caller with no repository (a unit notice) keeps "· card <cardID>" or "· PR #<n>".
 func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, num int, kind, text, cardID string) {
+	// D-128: the bell first, with the same reference the WhatsApp line ends with.
+	switch {
+	case owner != "" && repo != "" && num > 0:
+		ref := owner + "/" + repo + "#" + strconv.Itoa(num)
+		n.raise(ctx, productID, kind, text, " · "+ref, ref, cardID)
+	case cardID != "":
+		n.raise(ctx, productID, kind, text, " · card "+cardID, "", cardID)
+	case num > 0:
+		n.raise(ctx, productID, kind, text, " · PR #"+strconv.Itoa(num), "#"+strconv.Itoa(num), "")
+	default:
+		n.raise(ctx, productID, kind, text, "", "", "")
+	}
 	if n == nil || n.wa == nil || !n.wa.covers(productID) {
 		return
 	}

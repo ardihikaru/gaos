@@ -116,6 +116,7 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	for _, n := range []string{boCookie, tenantCookie} {
 		http.SetCookie(w, &http.Cookie{Name: n, Value: "", Path: "/", MaxAge: -1})
 	}
+	expireNoticeMark(w) // D-128: its own Secure expiry, or a browser keeps a __Host- mark
 	v, _ := s.newView(r)
 	v.SignedIn = false
 	v.ShowLogin = false
@@ -270,6 +271,10 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 
 	case "traffic":
 		s.buildTraffic(r, bo)
+		return bo
+
+	case "notifications":
+		s.buildNotices(r, bo, name) // D-128
 		return bo
 
 	case "contacts":

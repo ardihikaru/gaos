@@ -260,11 +260,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round}
 [data-theme="dark"] .i-moon{display:none}
 [data-theme="light"] .i-sun{display:none}
-.bell{position:relative}
-.bell b{
-  position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:999px;
-  background:var(--fail);color:#FFF3EF;font-family:var(--font-mono);font-size:9.5px;
-  display:grid;place-items:center;padding:0 3px;border:1px solid var(--panel);
+/* the notification bell (D-128). The badge never animates: it is re-sent on
+   every mutation, so an entrance would replay on every click. */
+.bell-slot{display:contents}
+.bell{position:relative;transition:border-color .15s,color .15s,background .15s,transform 120ms var(--ease-out)}
+.bell:active{transform:scale(.97)}
+.bell.has-unread{color:var(--ink)}
+.bell.is-current{border-color:var(--brass);color:var(--ink)}
+.bell-n{
+  position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;border-radius:999px;
+  background:var(--fail);color:#FFF3EF;font-family:var(--font-mono);font-size:10px;font-weight:600;
+  font-variant-numeric:tabular-nums;line-height:1;
+  display:grid;place-items:center;padding:0 4px;border:2px solid var(--panel);pointer-events:none;
 }
 
 /* light-theme corrections where a dark-on-dark pairing would appear */
@@ -1191,6 +1198,58 @@ a.mcard{display:block;color:inherit;text-decoration:none;cursor:pointer}
 .inbox-empty p + p{margin-top:4px}
 .inbox-empty b{color:var(--ink);font-weight:600}
 .inbox-empty .btn{margin-left:6px;padding:3px 9px;font-size:11.5px}
+/* notifications (D-128): the inbox's row, quieter -- a notice asks for no answer.
+   The left rule says how loud it is; a dot says it is new. Nothing here moves:
+   the list is re-rendered on every notice. */
+.notices{max-width:1040px}
+.notices-note{margin:0 0 14px;font-size:12.5px;color:var(--ink-3);line-height:1.6}
+.notices-dropped{display:block;color:var(--block)}
+.notices-group + .notices-group{margin-top:22px}
+.notices-group h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px}
+.notices-group h3 .count{font-family:var(--font-mono);font-size:11px;font-weight:500;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.notice-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.notice-row{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text when" "meta when";
+  gap:5px 18px;padding:11px 14px;
+  border:1px solid var(--line-soft);border-left:2px solid var(--line);
+  border-radius:0 var(--r-s) var(--r-s) 0;background:var(--panel);
+  transition:border-color 150ms ease,background-color 150ms ease;
+}
+.notice-row.tone-fail{border-left-color:var(--fail)}
+.notice-row.tone-warn{border-left-color:var(--block)}
+.notice-row.tone-info{border-left-color:var(--run)}
+.is-earlier .notice-row{background:transparent}
+.is-earlier .nr-text{color:var(--ink-2)}
+@media (hover:hover) and (pointer:fine){ .notice-row:hover{background:var(--panel-2);border-top-color:var(--brass-soft);border-right-color:var(--brass-soft);border-bottom-color:var(--brass-soft)} }
+.nr-text{
+  grid-area:text;min-width:0;font-size:14px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;
+}
+.nr-meta{grid-area:meta;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px;font-size:12px;color:var(--ink-3)}
+.nr-prod{color:var(--ink-2);font-weight:500;min-width:0;max-width:32ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nr-kind{font-size:11px;color:var(--ink-2);padding:1px 7px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;max-width:28ch;overflow:hidden;text-overflow:ellipsis}
+.notice-row.tone-fail .nr-kind{border-color:var(--fail)}
+.notice-row.tone-warn .nr-kind{border-color:var(--block)}
+.nr-link{display:inline-flex;align-items:center;gap:4px;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;white-space:nowrap;transition:color 150ms ease,text-decoration-color 150ms ease}
+.nr-link svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round}
+@media (hover:hover) and (pointer:fine){ .nr-link:hover{color:var(--ink);text-decoration-color:var(--brass)} }
+.nr-when{
+  grid-area:when;align-self:center;display:flex;align-items:center;gap:8px;
+  font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.is-unread .nr-when{color:var(--ink-2)}
+.nr-dot{width:7px;height:7px;border-radius:50%;background:var(--brass);flex:0 0 7px}
+.notices-empty{max-width:1040px}
+.notices-empty p{margin:0;font-size:13px;color:var(--ink-3);line-height:1.6;max-width:72ch}
+.notices-empty p + p{margin-top:4px}
+.notices-empty b{color:var(--ink);font-weight:600}
+@media (max-width:640px){
+  /* narrow: the time stays top-right, beside the text, as in a message list */
+  .notice-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"text when" "meta meta";gap:6px 12px;padding:10px 12px}
+  .nr-when{align-self:start;padding-top:2px}
+  .nr-prod{max-width:22ch}
+}
+
 /* Answered recently (D-083): quieter than the open list -- nothing to do here */
 .inbox-recent{max-width:1040px;margin-top:22px}
 .inbox-recent h3{margin:0 0 8px}
