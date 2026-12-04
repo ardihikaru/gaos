@@ -53,6 +53,7 @@ type PRRow struct {
 	Head, Base         string
 	TaskID, TaskTitle  string
 	TaskStatus         string
+	TaskCode           string // the task-manager code the body names (D-100), "" when none
 	TimingHref         string
 	Defect             string
 	QACase, QALink     string
@@ -63,7 +64,9 @@ type PRRow struct {
 	Href               string // opens the drawer
 	Open               bool
 	At                 int64 // when it was opened, for the sort
-	// D-100: the row's bundle and whether the missing-code alert was sent.
+	// D-100: the row's bundle, and whether it still names no task code after the
+	// missing-code alert was sent. Alerted is sticky (the alert is never repeated);
+	// the chip follows the row as it stands, so a code added later clears it.
 	Bundle     string
 	NoTaskCode bool
 	// D-120: the card cap refused its cards; GAOS plans it once there is room.
@@ -302,8 +305,9 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 			row := PRRow{Key: "pr:" + pq.Key, Kind: pq.Kind, KindLabel: prKindLabels[pq.Kind], State: cls, StateLabel: lab,
 				Product: pr.Name, ProductID: pr.ID, Repo: pq.Repo, Number: pq.Number, URL: prGitHubURL(pq.Repo, pq.Number),
 				Title: afLine(pq.Title, 140), Head: pq.HeadRef, Base: pq.BaseRef, QACase: afLine(pq.QACase, 40), QAJob: afLine(pq.QAJob, 60),
-				Bundle: afLine(pq.BundleKey, 80), NoTaskCode: pq.Alerted == alertNoTaskCode,
-				Waiting: pq.CapSkippedAt > 0 && pq.State == PRStateOpen}
+				Bundle: afLine(pq.BundleKey, 80), TaskCode: afLine(pq.TaskCode, 64),
+				NoTaskCode: prStillNoTaskCode(pq),
+				Waiting:    pq.CapSkippedAt > 0 && pq.State == PRStateOpen}
 			if strings.HasPrefix(pq.QALink, "https://") {
 				row.QALink = pq.QALink
 			}
@@ -413,6 +417,12 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 	return p
 }
 
+// prStillNoTaskCode reports a row that was alerted for a missing task code and still names none:
+// no code in its body and no bundle (a bundle key comes from a code or from a linked pull request).
+func prStillNoTaskCode(pq PullRequest) bool {
+	return pq.Alerted == alertNoTaskCode && pq.TaskCode == "" && pq.BundleKey == ""
+}
+
 // rowState recovers the record state a chip class stands for.
 func rowState(r PRRow) string {
 	switch r.State {
@@ -482,6 +492,9 @@ func prDrawerOf(row PRRow, productID string, opened, checked int64, d Defect, by
 	}
 	if row.Base != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Base", row.Base})
+	}
+	if row.TaskCode != "" {
+		dr.Facts = append(dr.Facts, PRFact{"Task code", row.TaskCode})
 	}
 	if row.Defect != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Defect", row.Defect})

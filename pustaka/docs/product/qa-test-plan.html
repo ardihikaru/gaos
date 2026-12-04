@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and twenty-four cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and twenty-five cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and twenty-four cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and twenty-five cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1113,6 +1113,7 @@
       <tr data-tags="dashboard go test revision resume sweep claim every 5 minutes d-120 d-112 negative positive implemented"><td>TC-1031</td><td>dashboard (go test)</td><td>Negative</td><td>The 5-minute revision sweep leaves a round whose claim <code>afterRun</code> holds, and finishes it once the claim is free (<code>TestResumeRevisionsHonoursTheClaim</code>).</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test arcadedb card cap capskippedat restart schema 25 d-120 positive implemented"><td>TC-1032</td><td>dashboard (go test)</td><td>Positive</td><td>A row&rsquo;s <code>capSkippedAt</code> survives a reopen of the ArcadeDB store (skips without <code>GAOS_ARCADE_TEST_URL</code>) (<code>TestPRCapSurvivesARestart</code>).</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test unit-test card automation repository merge monorepo automation directory card cap d-121 positive negative implemented"><td>TC-1033</td><td>dashboard (go test)</td><td>Negative</td><td>A merge in an automation repository plans no unit-test card (skipped <code>automation-repo</code>); an application repository&rsquo;s merge and a monorepo with an automation directory still plan it (<code>TestAnAutomationRepoMergePlansNoUnitCard</code>).</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests page no task code chip task code bundle drawer d-100 positive negative implemented"><td>TC-1034</td><td>dashboard (go test)</td><td>Positive</td><td>The Pull requests page shows the &ldquo;no task code&rdquo; chip only while an alerted row still names no code and has no bundle, and shows the code in the Task column and the drawer.</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5046,6 +5047,9 @@
 
   <h3 id="go-automation-repo-unit">dashboard &mdash; no unit-test card for an automation repository (TC-1033)</h3>
   <p><strong>TC-1033, negative and positive</strong> (<code>TestAnAutomationRepoMergePlansNoUnitCard</code>, D-121): <code>an automation repository's merge planned %v (skipped %q, err %v), want no unit-test card</code>; <code>an application repository's merge planned %v err %v, want its unit-test card</code>; <code>a monorepo's merge planned %v err %v, want its unit-test card</code>.</p>
+
+  <h3 id="go-no-task-code-chip">dashboard &mdash; the no-task-code chip follows the row (TC-1034)</h3>
+  <p><strong>TC-1034, positive and negative</strong> (<code>TestTheNoTaskCodeChipClearsOnceTheRowNamesACode</code>, D-100): the alert flag is sticky, so the chip is weighed on the row as it stands. <code>an alerted row that still names no code lacks the no-task-code chip</code>; <code>a row that names a task code still shows the no-task-code chip</code>; <code>the Task column does not show the task code the pull request names</code>; <code>the drawer does not list the task code among its facts</code>; <code>a row adopted into a bundle still shows the no-task-code chip</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the

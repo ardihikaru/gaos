@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-82-2">v0.82.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The Pull requests page said &ldquo;no task code&rdquo; for a pull request that names one.</strong> The chip read the record of the alert, which is kept so the alert is never sent twice; a code added after the alert never cleared it. The chip now shows only while the row still names no code and belongs to no bundle, and the code itself is shown in the Task column and the drawer (<a href="product/decision-log.html#d-100">D-100</a>). TC-1034.</li>
+        <li><span class="chg fix">Fixed</span> <strong>Branch and task cells overlapped the next column.</strong> Long branch names and task ids now wrap; the head and the base branch are on two lines.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-82-1">v0.82.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>Unit-test cards of the automation repository filled the card cap.</strong> A merge in an automation repository (the QA specs, no automation directory) plans no unit-test card any more; no agent ran them. Application repositories and monorepos with an automation directory keep theirs (<a href="product/decision-log.html#d-121">D-121</a>, <a href="product/brd.html#rules-gateway">BR-74</a>). TC-1033; TC-856 amended.</li>

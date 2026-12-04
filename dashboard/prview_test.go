@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -365,4 +366,38 @@ func TestThePRAndAutoFixTablesPageByTen(t *testing.T) {
 	}
 	af.s.mu.Unlock()
 	check("Auto-fix", "/ui/bo/autofix", af, afGet, afSection, nil)
+}
+
+// The "no task code" chip follows the row as it stands (v0.82.2): the alert flag is sticky, so a
+// code the author adds after the alert must clear the chip, and the page shows that code.
+func TestTheNoTaskCodeChipClearsOnceTheRowNamesACode(t *testing.T) {
+	f := prFixtureWithRows(t)
+	key := pullRequestKey(f.pid, "loop/laundry-api", 31)
+	set := func(code, bundle string) {
+		f.s.mu.Lock()
+		row := f.s.pullRequests[key]
+		row.Alerted, row.TaskCode, row.BundleKey = alertNoTaskCode, code, bundle
+		f.s.pullRequests[key] = row
+		f.s.mu.Unlock()
+	}
+	set("", "")
+	if sec := prSection(prGet(t, f, "/ui/bo/prs")); !strings.Contains(sec, "no task code</span>") {
+		t.Fatal("an alerted row that still names no code lacks the no-task-code chip")
+	}
+	set("SHOP-FEATURE-00042", "task:SHOP-FEATURE-00042")
+	sec := prSection(prGet(t, f, "/ui/bo/prs"))
+	if strings.Contains(sec, "no task code</span>") {
+		t.Fatal("a row that names a task code still shows the no-task-code chip")
+	}
+	if !strings.Contains(sec, `prs-code mono" title="Task code in the pull request">SHOP-FEATURE-00042<`) {
+		t.Fatal("the Task column does not show the task code the pull request names")
+	}
+	dr := prSection(prGet(t, f, "/ui/bo/prs?open=pr:"+url.QueryEscape(key)))
+	if !strings.Contains(dr, "<dt>Task code</dt><dd class=\"mono\">SHOP-FEATURE-00042</dd>") {
+		t.Fatal("the drawer does not list the task code among its facts")
+	}
+	set("", "pr:loop/laundry-api#30")
+	if sec := prSection(prGet(t, f, "/ui/bo/prs")); strings.Contains(sec, "no task code</span>") {
+		t.Fatal("a row adopted into a bundle still shows the no-task-code chip")
+	}
 }
