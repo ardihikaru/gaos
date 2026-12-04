@@ -188,13 +188,14 @@ every member merged or closed, one merged, 10 min quiet
                    GAOS: one Test plan card (role test-planner) → a model turn proposes cases
                    GAOS ── POST /api/v1/gaos/case-proposals ──▶ QA tools: draft cases, links to the PR URLs
                    the card ends DONE  (each member's review card moved to DONE on its own merge, rule pr-merged)
-                   bound to a tracker → bundle:planned to the task's QA; one note on the task</pre>
+                   bundle:planned → GAOS's Notifications page only (D-129, no WhatsApp); bound to a tracker → one note on the task</pre>
   </div>
 
   <h2 id="notice">A notice</h2>
   <p>A review finding of medium or worse, a held review, a failed run, a manual or needs-manual review label
-  (<a href="../product/decision-log.html#d-101">D-101</a>), a missing or unknown task code and a ready test plan each
-  send one WhatsApp line with the card&rsquo;s id &mdash; never code and never the findings.</p>
+  (<a href="../product/decision-log.html#d-101">D-101</a>), and a missing or unknown task code each
+  send one WhatsApp line with the card&rsquo;s id &mdash; never code and never the findings. A ready test plan is
+  GAOS-only (<a href="../product/decision-log.html#d-129">D-129</a>): it is kept as a notice and sent nowhere.</p>
   <div class="codeblock">
     <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
     <pre>event on a card ──▶ notifier: the login (the PR author, or the last committer)
@@ -202,6 +203,7 @@ every member merged or closed, one merged, 10 min quiet
    no contact, product bound to a tracker → its person with that verified login (alias ext:&lt;user&gt;)
    nobody                              → the pinned group
    NoticeRaised {kind, cleaned text, card, PR}   (D-128: first, sent or not; the bell and /notifications)
+   GAOS-only kind (bundle:planned)?    yes → stop here: kept in GAOS, no WhatsApp, no ContactNotified (D-129)
    ContactNotified {alias, kind, outcome}   (never the number, never the text)</pre>
   </div>
 

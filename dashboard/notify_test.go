@@ -149,7 +149,7 @@ func TestNoContactCanOptIntoAQuietNotice(t *testing.T) {
 			t.Errorf("a contact with notifyOn %s was accepted; a quiet notice is never sent", k)
 		}
 	}
-	for _, k := range []string{KindAutomationPlanned, "e2e:failure", "e2e:approval", "unit:failure", "review:medium", KindReviewNeedsManual, "defect:complex", "fix:pr", KindBundlePlanned} {
+	for _, k := range []string{KindAutomationPlanned, "e2e:failure", "e2e:approval", "unit:failure", "review:medium", KindReviewNeedsManual, "defect:complex", "fix:pr"} {
 		if quietNotice(k) {
 			t.Errorf("%s is quiet; it is an error, a need-you or a warning and must be sent", k)
 		}

@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and sixty-two cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and sixty-three cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and sixty-two cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and sixty-three cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1151,6 +1151,7 @@
       <tr data-tags="dashboard go test notification bell routes session 401 cross-site 403 d-128 negative implemented"><td>TC-1069</td><td>dashboard (go test)</td><td>Negative</td><td>The four routes refuse a signed-out caller with 401, and a cross-site seen POST is 403 with no mark (<code>TestNotificationRoutesNeedTheSession</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test notification bell page links card pull request escape deleted product d-128 positive implemented"><td>TC-1070</td><td>dashboard (go test)</td><td>Positive</td><td>The page links the card and the pull request through <code>prPageURL</code> (one link only, <code>rel="noopener noreferrer"</code>), gives <code>#n</code> and a malformed entry no link, escapes the text, shows a deleted product's id and posts seen (<code>TestNotificationsPageRendersLinks</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test notification bell unread signed out zero bar badge d-128 negative implemented"><td>TC-1071</td><td>dashboard (go test)</td><td>Negative</td><td>Signed out, <code>/</code> and <code>/ui/needs</code> carry no bell; signed in, the bar's bell shows one unread notice (<code>TestUnreadIsZeroSignedOut</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test notification bell gaos-only bell-only bundle planned test plan ready no whatsapp d-129 negative implemented"><td>TC-1072</td><td>dashboard (go test)</td><td>Negative</td><td>A ready test plan (<code>bundle:planned</code>) sent through <code>notifyTo</code> to the QA or the group, or through <code>Notify</code>, reaches no WhatsApp and leaves no <code>ContactNotified</code>, but is kept as a notice; the Contacts page offers no box for it and an old opt-in is still accepted (<code>TestBellOnlyNoticeIsKeptNotSent</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5162,6 +5163,9 @@
   <h3 id="go-bell-surface">The bell, the read mark and the page (TC-1067…TC-1071)</h3>
   <p><strong>TC-1067, positive</strong> (<code>TestNoticeHintAndLiveListener</code>): <code>sseName(NoticeRaised) = %q, want notice</code>; <code>live.js does not listen for the notice hint</code>; <code>live.js's open handler does not re-read the bell; a rebuilt stream sends no Last-Event-ID</code>. <strong>TC-1068, negative</strong> (<code>TestSeenMarkRules</code>): a seen POST above the highest is clamped and the cookie is Secure, HttpOnly, Path=/ &mdash; else <code>the mark set is %+v, want %s.%d, Secure, HttpOnly, Path=/</code>; the name is <code>__Host-gaos_notice_seen</code>; the answer carries the bell with no badge; a POST below the mark keeps it &mdash; else <code>a POST below the mark moved it back: %+v</code>; a bad mark gets the last-day default &mdash; else <code>cookie %q gave mark %d; want the default, below the three new notices</code>; sign-out &mdash; else <code>sign-out's mark cookie is %+v, want an expiring Secure cookie</code>; on plain HTTP the name is <code>gaos_notice_seen</code>.</p>
   <p><strong>TC-1069, negative</strong> (<code>TestNotificationRoutesNeedTheSession</code>): <code>%s %s signed out answered %d, want 401</code> for <code>/notifications</code>, <code>/ui/bo/notifications</code>, <code>/ui/notices/bell</code> and the seen POST; a cross-site POST &mdash; else <code>a cross-site seen POST answered %d, want 403 and no mark</code>. <strong>TC-1070, positive</strong> (<code>TestNotificationsPageRendersLinks</code>): the page holds the card link, the GitHub link, <code>rel="noopener noreferrer"</code>, the escaped text, the deleted product's id and the seen POST &mdash; else <code>the page lacks %s</code>; <code>a notice's text was not escaped</code>; <code>want exactly one pull-request link, got %d</code>. <strong>TC-1071, negative</strong> (<code>TestUnreadIsZeroSignedOut</code>): <code>signed-out %s carries the bell</code>; <code>signed in, the bar's bell does not show one unread notice</code>.</p>
+
+  <h3 id="go-bell-only">A GAOS-only notice is kept, not sent (TC-1072)</h3>
+  <p><strong>TC-1072, negative</strong> (<code>TestBellOnlyNoticeIsKeptNotSent</code>), D-129: with a working WhatsApp fixture, three <code>bundle:planned</code> lines &mdash; to the task&rsquo;s QA, to the group and through <code>Notify</code> &mdash; must send nothing &mdash; else <code>a bell-only notice reached WhatsApp: %v</code> &mdash; and be kept as three notices, the first reading <code>A test plan is ready: 16 draft case(s), 0 link(s) · card wf-pr-p-1-bundle-e5de3ceb</code> &mdash; else <code>notices %+v, want the three test-plan lines kept in GAOS</code>; no <code>ContactNotified</code> &mdash; else <code>a bell-only notice left %d ContactNotified; nothing was sent</code>; the Contacts vocabulary drops it &mdash; else <code>bundle:planned is still a Notify-on box on the Contacts page</code>; an old opt-in validates &mdash; else <code>a contact that opted into bundle:planned before D-129 is refused: %v</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the

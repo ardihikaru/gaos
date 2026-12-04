@@ -335,6 +335,8 @@ func (p *testPlanner) afterDone(ctx context.Context, t TaskRecord, productID, bu
 		p.logf("testplanner: the task tracker does not confirm the task of %s (%s); nothing is written", bundleKey, why)
 		return
 	}
+	// D-129: bundle:planned is bell-only -- the notifier records it on the Notifications page and
+	// sends nothing to WhatsApp; the QA routing below only names the line's intended reader.
 	if created+linked > 0 && p.direct != nil {
 		dest, alias := "", "group"
 		if qa, ok := c.people.person(chk.QAID); ok && qa.usable() {

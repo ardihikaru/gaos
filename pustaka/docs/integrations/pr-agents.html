@@ -319,11 +319,13 @@ Content-Type: application/json
   live. The kept text is one line with no URL, screened for secrets, at most 300 characters. A notice is product
   information: every back-office account can read it.</p>
 
-  <h3 id="quiet-notices">What is never sent</h3>
+  <h3 id="quiet-notices">What is never sent, and what stays in GAOS</h3>
   <p><strong>No news is good news</strong> (since v0.83.0, <a href="../product/decision-log.html#d-123">D-123</a>,
   <a href="../product/brd.html#rules-gateway">BR-75</a>). WhatsApp carries only an <strong>error</strong>, a
   <strong>need-you</strong> (a person must act) or an <strong>important warning</strong>. A routine outcome is
-  <strong>quiet</strong>: GAOS records it on its card and never sends it.</p>
+  <strong>quiet</strong>: GAOS records it on its card and never sends it. Since v0.87.0 a third class sits between the two
+  (<a href="../product/decision-log.html#d-129">D-129</a>): a <strong>GAOS-only</strong> notice is kept on the
+  Notifications page and counted by the bell, but never sent to WhatsApp &mdash; a ready test plan is the first.</p>
   <table class="tbl">
     <thead><tr><th>Notice</th><th>Sent?</th><th>Why</th></tr></thead>
     <tbody>
@@ -331,7 +333,8 @@ Content-Type: application/json
       <tr><td>Automation plan <code>catalog</code>, or the planner could not plan (<code>automation:planned</code>)</td><td>Yes</td><td>A catalog pull request waits for a person&rsquo;s review, or something failed.</td></tr>
       <tr><td>Review <code>medium</code> or worse, manual review, held review</td><td>Yes</td><td>A person must read or take over the review. A <code>low</code> finding was never sent.</td></tr>
       <tr><td>e2e, unit or test-plan failure; <code>defect:complex</code></td><td>Yes</td><td>An error, or a defect too hard to fix automatically.</td></tr>
-      <tr><td><code>e2e:approval</code>, <code>bundle:planned</code>, <code>fix:pr</code></td><td>Yes</td><td>A spec, a test plan or a draft fix waits for a person.</td></tr>
+      <tr><td><code>e2e:approval</code>, <code>fix:pr</code></td><td>Yes</td><td>A spec or a draft fix waits for a person.</td></tr>
+      <tr><td>A test plan is ready (<code>bundle:planned</code>)</td><td>GAOS only</td><td>Kept on the <a href="#notifications-page">Notifications page</a> and counted by the bell; never sent to WhatsApp, neither to the task&rsquo;s QA nor to the group (<a href="../product/decision-log.html#d-129">D-129</a>).</td></tr>
       <tr><td>Template alerts (<code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>)</td><td>Yes</td><td>A warning the author must fix.</td></tr>
     </tbody>
   </table>
@@ -384,8 +387,8 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     </tbody>
   </table>
   <p>A lookup that fails &mdash; GitHub does not answer, the defect cannot be read &mdash; goes to the group, never to the
-  default recipient. <code>e2e:approval</code> and the bundle kinds keep the group; <code>bundle:planned</code> goes to the
-  tracker task&rsquo;s QA; a unit notice and a template alert never reach the default recipient.</p>
+  default recipient. <code>e2e:approval</code> and the bundle kinds keep the group; <code>bundle:planned</code> is GAOS-only since
+  <a href="../product/decision-log.html#d-129">D-129</a> and reaches nobody on WhatsApp; a unit notice and a template alert never reach the default recipient.</p>
   <ul>
     <li>A <code>200</code> whose <code>code</code> is not <code>SUCCESS</code> is a failure. A <code>200</code> means
     WhatsApp <em>accepted</em> the message, never that it was delivered.</li>
@@ -412,7 +415,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
       <tr><td>GitHub account</td><td>The account that opens pull requests. An admin can pick from the bound trackers&rsquo; people linked to a GitHub account (logins and names only), which also fills the name.</td></tr>
       <tr><td>Name</td><td>Shown on the page and in logs; never sent to a model.</td></tr>
       <tr><td>Destination</td><td>A WhatsApp number in international form (<code>62812&hellip;</code>; spaces, dashes, brackets and a leading <code>+</code> are removed, a leading <code>0</code> is refused), a group id (<code>&hellip;@g.us</code>), or <code>tracker</code>. <code>tracker</code> uses the number the person has in the product&rsquo;s bound task tracker, read when the line is sent and never stored, logged or shown (<a href="../product/brd.html#rules-gateway">BR-63</a>); a person the tracker does not have, or an inactive number, sends the line to the group. It is refused on the default recipient.</td></tr>
-      <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:high</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:planned</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves. <em>Everything</em> means every kind in this list; a <a href="#quiet-notices">quiet notice</a> is not in it and is never sent.</td></tr>
+      <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:high</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves. <em>Everything</em> means every kind in this list; a <a href="#quiet-notices">quiet or GAOS-only notice</a> is not in it and is never sent (a contact that ticked <code>bundle:planned</code> before v0.87.0 keeps the tick, which no longer sends anything).</td></tr>
     </tbody>
   </table>
   <p>The registry is its own <code>Contact</code> record: it is not part of the product, so it is never rendered into a
@@ -453,7 +456,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     a <a href="task-tracker.html">task tracker</a>, a code the tracker does not know, a deleted or archived task, or another
     product&rsquo;s task gets one <code>unknown-task-code</code> comment and line &mdash; one text for every case &mdash;
     even when the row was alerted for a missing code before. The bundle is unchanged. When the test plan ends DONE,
-    the task&rsquo;s QA gets a <code>bundle:planned</code> line and the tracker&rsquo;s task gets one note.</li>
+    a <code>bundle:planned</code> notice appears on GAOS&rsquo;s Notifications page (not on WhatsApp, D-129) and the tracker&rsquo;s task gets one note.</li>
   </ul>
 
   <h2 id="card-cap">When the card cap is full</h2>

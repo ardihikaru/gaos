@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-87-0">v0.87.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>&ldquo;A test plan is ready&rdquo; stays in GAOS.</strong> The <code>bundle:planned</code> line is no longer sent to WhatsApp &mdash; not to the task&rsquo;s QA, not to the group. It is kept on the Notifications page and counted by the bell, and the tracker&rsquo;s task still gets its note. This is a new, third notice class, <em>GAOS-only</em>, between sent and quiet (<a href="product/decision-log.html#d-129">D-129</a>).</li>
+        <li><span class="chg remove">Removed</span> <strong>The <code>bundle:planned</code> box on the Contacts page.</strong> A contact that ticked it keeps the tick; it sends nothing.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-86-0">v0.86.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A notification bell and a Notifications page.</strong> Every line GAOS would send to WhatsApp &mdash; a failed check, a review that needs a person, &ldquo;no unit-test result from Jenkins on a merge&rdquo; &mdash; is now also kept in GAOS, whether or not WhatsApp is on. The bell in the back-office bar counts the ones this browser has not seen; <em>Notifications</em> lists the newest 200, new ones first, each with its product, its kind and links to the card and the pull request. Both update live. Opening the page in a visible tab marks them seen (<a href="product/decision-log.html#d-128">D-128</a>).</li>
