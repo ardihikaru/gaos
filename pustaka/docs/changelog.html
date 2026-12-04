@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-84-5">v0.84.5 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A test planner started from the board right after a restart ran on an empty packet.</strong> Its bundle context is kept in memory and rebuilt by the poller within a minute of a restart, and only the unattended start waited for it. A board move ready &rarr; working went ahead, the planner read <em>context unavailable</em>, replied with an empty plan, and the card closed DONE as <code>0 created, 0 linked, 0 refused</code> without calling the QA tool. Every dispatch path now waits for the context and says <code>&hellip;&rsquo;s context is not built yet; it is rebuilt within a minute, then start it again</code>. TC-447 amended.</li>
+        <li><span class="chg fix">Fixed</span> The static files carried <code>?v=0.84.3</code> after v0.84.4; they now carry the product version.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-84-4">v0.84.4 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>An interim shared account for GitHub.</strong> The GitHub bot account page gains a section on using an organisation account that already exists until a dedicated bot does: what to check first (people who use it, its reach, its tokens&rsquo; expiry), what it costs, and how to move to the dedicated bot later. D-126 amends D-125 for the interim. Documentation only; no change to GAOS.</li>
