@@ -444,7 +444,8 @@ func (p *fixPRPoller) recordRow(ctx context.Context, r PullRequest, gs ghPRState
 			p.logf("pull requests: the template of %s#%d could not be recorded: %v", r.Repo, r.Number, err)
 		}
 	}
-	f := PRFields{State: prRowStateOf(gs), Title: gs.Title, Author: gs.Author, HeadRef: gs.Head, BaseRef: gs.Base, CheckedAt: now.Unix(), HeadSHA: gs.HeadSHA}
+	f := PRFields{State: prRowStateOf(gs), Title: gs.Title, Author: gs.Author, HeadRef: gs.Head, BaseRef: gs.Base, CheckedAt: now.Unix(), HeadSHA: gs.HeadSHA,
+		CodeBefore: r.TaskCode} // D-132 §4.1: the code as read before this poll's template read
 	res, err := p.st.AdvancePullRequest(ctx, r.ProductID, r.Key, f)
 	if err != nil {
 		if !errors.Is(err, ErrNotFound) {

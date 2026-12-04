@@ -74,6 +74,8 @@ const (
 	trPathListPeople = "/" + trService + "/ListPeople"
 	trPathGetTask    = "/" + trService + "/GetTask"
 	trPathAddComment = "/" + trService + "/AddComment"
+	// D-132: the merge write-back.
+	trPathRecordMerge = "/" + trService + "/RecordMerge"
 
 	fListPeopleReqPage     = 1 // int32
 	fListPeopleReqPageSize = 2 // int32
@@ -97,6 +99,28 @@ const (
 	fTaskProductCode = 2 // string
 	fTaskState       = 3 // TaskState
 	fTaskQAPersonID  = 4 // string
+	fTaskURL         = 5 // string (D-132)
+	fTaskTitle       = 6 // string (D-132)
+	fTaskAssignees   = 7 // repeated string (D-132)
+
+	fRecordMergeReqCode    = 1 // string
+	fRecordMergeReqProduct = 2 // string
+	fRecordMergeReqPRURL   = 3 // string
+	fRecordMergeReqPerson  = 4 // string
+	fRecordMergeReqDevDone = 5 // bool
+	fRecordMergeReqNonce   = 6 // string
+
+	fRecordMergeRespOutcome = 1 // MergeOutcome
+	fRecordMergeRespTask    = 2 // Task
+	fRecordMergeRespReason  = 3 // string
+	fRecordMergeRespLabel   = 4 // string
+	fRecordMergeRespNonce   = 5 // string
+
+	mergeOutcomeUnspecified  = 0
+	mergeOutcomeRecorded     = 1
+	mergeOutcomeAlready      = 2
+	mergeOutcomeNeedsDevDone = 3
+	mergeOutcomeRefused      = 4
 
 	fAddCommentReqCode = 1 // string
 	fAddCommentReqText = 2 // string
@@ -115,6 +139,10 @@ var (
 	errTrackerUnavailable = errors.New("tracker: unavailable")
 	errTrackerPaused      = errors.New("tracker: calls are paused after failures")
 	errTrackerUnchecked   = errors.New("tracker: the answer named no task state GAOS knows")
+	// D-132 §4.6: RecordMerge only. The tracker does not offer the method (or did not grant it), or
+	// does not grant its development-done half.
+	errTrackerNoMerge   = errors.New("tracker: RecordMerge is not offered to GAOS")
+	errTrackerNoDevDone = errors.New("tracker: confirmations from GAOS are not granted")
 )
 
 // trErrorClass is a log- and page-safe name for an error.
@@ -132,6 +160,10 @@ func trErrorClass(err error) string {
 		return "paused"
 	case errors.Is(err, errTrackerUnchecked):
 		return "unchecked"
+	case errors.Is(err, errTrackerNoMerge):
+		return "nomerge"
+	case errors.Is(err, errTrackerNoDevDone):
+		return "nodevdone"
 	}
 	return "unavailable"
 }
@@ -155,6 +187,11 @@ type trackerConfig struct {
 	products map[string]string // GAOS product id -> tracker code, or "*"
 	off      string            // why it is off (an empty credential file)
 	why      string            // non-empty: unusable
+	// web is the tracker's web base from the optional web file (D-132 §4.7): task links are shown
+	// only under it. webWhy is a fixed reason when the file is there but malformed; it never makes
+	// the profile unusable and never echoes the file.
+	web    *url.URL
+	webWhy string
 }
 
 func (c trackerConfig) on() bool { return c.addr != "" && c.why == "" && c.off == "" }
@@ -294,6 +331,7 @@ func loadTrackerProfile(dir, name string) trackerConfig {
 		c.why = why
 		return c
 	}
+	c.web, c.webWhy = readTrackerWeb(filepath.Join(dir, "web"))
 	u, p, why := readTrackerAuth(c.authPath)
 	switch {
 	case why != "":
@@ -304,6 +342,50 @@ func loadTrackerProfile(dir, name string) trackerConfig {
 		c.user, c.pass = u, p
 	}
 	return c
+}
+
+// trWebWhy is the one reason a web file is refused (D-132 §4.7): it names the rule, never the content.
+const trWebWhy = "the web file is not an https base ending in /"
+
+// readTrackerWeb reads the optional web file: one https://host[:port]/[path/] line. A missing file
+// answers (nil, ""): no task links, nothing wrong.
+func readTrackerWeb(path string) (*url.URL, string) {
+	b, why := readProfileFile(path)
+	if strings.HasSuffix(why, "is missing") {
+		return nil, ""
+	}
+	if why != "" {
+		return nil, trWebWhy
+	}
+	line := strings.TrimSpace(string(b))
+	u, err := url.Parse(line)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		!strings.HasSuffix(u.Path, "/") || strings.ContainsAny(line, " \t\r\n") {
+		return nil, trWebWhy
+	}
+	return u, ""
+}
+
+// trMaxTaskURL bounds a task link (D-132 §4.7).
+const trMaxTaskURL = 300
+
+// taskLink is raw when it lies under the web base: the same scheme and host, a path under the base's
+// path, at most trMaxTaskURL bytes, no space or control character. Anything else answers "".
+func (c trackerConfig) taskLink(raw string) string {
+	if c.web == nil || raw == "" || len(raw) > trMaxTaskURL {
+		return ""
+	}
+	for _, r := range raw {
+		if r <= ' ' || r == 0x7f {
+			return ""
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != c.web.Scheme || u.Host != c.web.Host || u.User != nil ||
+		!strings.HasPrefix(u.Path, c.web.Path) {
+		return ""
+	}
+	return raw
 }
 
 // loadTrackerProfiles reads every profile under dir, in name order. none is why there are none.
@@ -357,6 +439,14 @@ type trackerClient struct {
 	backoff   time.Duration
 	openUntil time.Time
 	last      string // the last failure's class
+
+	// D-132 §4.6: RecordMerge's own pause. callMerge never feeds the breaker above, so a tracker that
+	// refuses or lacks the method cannot switch off the directory, the code checks or the comments.
+	mergeMu         sync.Mutex
+	mergePauseUntil time.Time
+	mergePauseWhy   string
+	mergeBackoff    time.Duration
+	devDoneOffUntil time.Time
 }
 
 // newTrackerClient builds the client; nil when the profile is off or unusable.
@@ -478,8 +568,102 @@ func (c *trackerClient) call(ctx context.Context, path string, req []byte, timeo
 	c.mu.Lock()
 	user, pass := c.user, c.pass
 	c.mu.Unlock()
-	m, err := c.do(ctx, path, req, timeout, user, pass)
+	m, err := c.do(ctx, path, req, timeout, user, pass, trMapCall)
 	c.record(err)
+	return m, err
+}
+
+// Merge pause lengths (D-132 §4.6).
+const (
+	trMergeNoMergePause = time.Hour
+	trMergeAuthPause    = 5 * time.Minute
+	trMergeBackoffFirst = time.Minute
+	trMergeBackoffCap   = 30 * time.Minute
+)
+
+// mergePaused reports whether RecordMerge may not be called now, and why ("" when it may).
+func (c *trackerClient) mergePaused(now time.Time) (bool, string) {
+	if c == nil {
+		return true, "unavailable"
+	}
+	c.mergeMu.Lock()
+	defer c.mergeMu.Unlock()
+	if now.Before(c.mergePauseUntil) {
+		return true, c.mergePauseWhy
+	}
+	return false, ""
+}
+
+// devDoneOff reports whether the tracker refused confirmations from GAOS within the last hour.
+func (c *trackerClient) devDoneOff(now time.Time) bool {
+	if c == nil {
+		return true
+	}
+	c.mergeMu.Lock()
+	defer c.mergeMu.Unlock()
+	return now.Before(c.devDoneOffUntil)
+}
+
+// mergeState is the connection's merge state for the Integrations row: "" when nothing holds it.
+func (c *trackerClient) mergeState() string {
+	if c == nil {
+		return ""
+	}
+	now := c.now()
+	if paused, why := c.mergePaused(now); paused {
+		return why
+	}
+	if c.devDoneOff(now) {
+		return "confirmations not granted"
+	}
+	return ""
+}
+
+// recordMerge pauses RecordMerge after an answer, per §4.6's table; a good answer resets the backoff.
+func (c *trackerClient) recordMergeAnswer(err error) {
+	c.mergeMu.Lock()
+	defer c.mergeMu.Unlock()
+	now := c.now()
+	pause := func(d time.Duration, why string) { c.mergePauseUntil, c.mergePauseWhy = now.Add(d), why }
+	switch {
+	case err == nil, errors.Is(err, errTrackerNotFound), errors.Is(err, errTrackerInvalid):
+		c.mergeBackoff = 0
+	case errors.Is(err, errTrackerNoDevDone):
+		c.devDoneOffUntil = now.Add(trMergeNoMergePause)
+	case errors.Is(err, errTrackerNoMerge):
+		pause(trMergeNoMergePause, "nomerge")
+	case errors.Is(err, errTrackerPaused):
+		pause(trMergeNoMergePause, "asked to stop")
+	case errors.Is(err, errTrackerAuth):
+		pause(trMergeAuthPause, "credential refused")
+	default:
+		if c.mergeBackoff == 0 {
+			c.mergeBackoff = trMergeBackoffFirst
+		} else {
+			c.mergeBackoff = min(2*c.mergeBackoff, trMergeBackoffCap)
+		}
+		pause(c.mergeBackoff, "unavailable")
+	}
+}
+
+// callMerge is RecordMerge's call (D-132 §4.6): the same transport as call, but it never touches the
+// shared breaker or the auth latch, and it keeps its own pause.
+func (c *trackerClient) callMerge(ctx context.Context, req []byte, devDone bool, timeout time.Duration) (pbMsg, error) {
+	if c == nil {
+		return nil, errTrackerUnavailable
+	}
+	if paused, _ := c.mergePaused(c.now()); paused {
+		return nil, errTrackerPaused
+	}
+	c.mu.Lock()
+	user, pass := c.user, c.pass
+	c.mu.Unlock()
+	mode := trMapMerge
+	if devDone {
+		mode = trMapDevDone
+	}
+	m, err := c.do(ctx, trPathRecordMerge, req, timeout, user, pass, mode)
+	c.recordMergeAnswer(err)
 	return m, err
 }
 
@@ -495,11 +679,65 @@ func trOutcome(err error) string {
 		return "invalid"
 	case errors.Is(err, errTrackerAuth):
 		return "auth"
+	case errors.Is(err, errTrackerNoMerge):
+		return "nomerge"
+	case errors.Is(err, errTrackerNoDevDone):
+		return "nodevdone"
+	case errors.Is(err, errTrackerPaused):
+		return "paused"
 	}
 	return "unavailable"
 }
 
-func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout time.Duration, user, pass string) (m pbMsg, err error) {
+// trMap selects how do turns an answer's status into an error: the shared mapping of ListPeople,
+// GetTask and AddComment, or RecordMerge's own (D-132 §4.6).
+type trMap int
+
+const (
+	trMapCall    trMap = iota // today's mapping (§3.2 of the contract design)
+	trMapMerge                // RecordMerge, plain
+	trMapDevDone              // RecordMerge with mark_dev_done
+)
+
+// mapStatus turns an HTTP status and a grpc-status into the call's error; nil for a good answer.
+func (mode trMap) mapStatus(httpStatus int, code string) error {
+	if mode != trMapCall && (httpStatus == http.StatusNotFound || httpStatus == http.StatusNotImplemented) {
+		return errTrackerNoMerge // a tracker (or a proxy) that does not know the path
+	}
+	if httpStatus != http.StatusOK {
+		return errTrackerUnavailable
+	}
+	switch code {
+	case "0":
+		return nil
+	case "5":
+		return errTrackerNotFound
+	case "3":
+		return errTrackerInvalid
+	}
+	if mode == trMapCall {
+		if code == "7" || code == "8" || code == "16" {
+			return errTrackerAuth
+		}
+		return errTrackerUnavailable
+	}
+	switch code {
+	case "12":
+		return errTrackerNoMerge
+	case "7":
+		if mode == trMapDevDone {
+			return errTrackerNoDevDone
+		}
+		return errTrackerNoMerge
+	case "8":
+		return errTrackerPaused
+	case "16":
+		return errTrackerAuth
+	}
+	return errTrackerUnavailable
+}
+
+func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout time.Duration, user, pass string, mode trMap) (m pbMsg, err error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	frame := make([]byte, 5, 5+len(req))
@@ -538,8 +776,11 @@ func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout
 		trace.status, trace.rb = resp.StatusCode, resp.ContentLength
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, trMaxAnswer+1))
-	if err != nil || len(body) > trMaxAnswer || resp.StatusCode != http.StatusOK {
+	if err != nil || len(body) > trMaxAnswer {
 		return nil, errTrackerUnavailable
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, mode.mapStatus(resp.StatusCode, "")
 	}
 	code := resp.Trailer.Get("grpc-status")
 	if code == "" {
@@ -548,16 +789,8 @@ func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout
 	if n, cerr := strconv.Atoi(code); cerr == nil && trace != nil && n >= 0 {
 		trace.grpc = n
 	}
-	switch code {
-	case "0":
-	case "5":
-		return nil, errTrackerNotFound
-	case "7", "8", "16":
-		return nil, errTrackerAuth
-	case "3":
-		return nil, errTrackerInvalid
-	default:
-		return nil, errTrackerUnavailable
+	if err := mode.mapStatus(http.StatusOK, code); err != nil {
+		return nil, err
 	}
 	// Exactly one uncompressed frame, or nothing is decoded.
 	if len(body) < 5 || body[0] != 0 || int(binary.BigEndian.Uint32(body[1:5])) != len(body)-5 {
@@ -609,6 +842,16 @@ func (c *trackerClient) listPeople(ctx context.Context, page int) ([]trPerson, i
 type trTaskRow struct {
 	Code, ProductCode, QAID string
 	State                   int
+	// D-132: the task's page, its title and its assignees' person ids. A tracker on the older v1
+	// answers none of them.
+	URL, Title string
+	Assignees  []string
+}
+
+// trTaskOf decodes a Task message.
+func trTaskOf(t pbMsg) trTaskRow {
+	return trTaskRow{Code: t.str(fTaskCode), ProductCode: t.str(fTaskProductCode), State: int(t.uint(fTaskState)),
+		QAID: t.str(fTaskQAPersonID), URL: t.str(fTaskURL), Title: t.str(fTaskTitle), Assignees: t.strs(fTaskAssignees)}
 }
 
 // getTask reads one task. A missing task, or a state outside the enum, is errTrackerUnchecked:
@@ -627,12 +870,53 @@ func (c *trackerClient) getTask(ctx context.Context, code string, timeout time.D
 	if err != nil {
 		return trTaskRow{}, errTrackerUnavailable
 	}
-	row := trTaskRow{Code: t.str(fTaskCode), ProductCode: t.str(fTaskProductCode), State: int(t.uint(fTaskState)),
-		QAID: t.str(fTaskQAPersonID)}
+	row := trTaskOf(t)
 	if row.State < taskStateActive || row.State > taskStateDeleted {
 		return row, errTrackerUnchecked
 	}
 	return row, nil
+}
+
+// trMergeAnswer is a RecordMerge answer (D-132 §3.1).
+type trMergeAnswer struct {
+	Outcome int
+	Task    trTaskRow
+	Reason  string
+	Label   string
+	Nonce   string
+}
+
+// trMaxNonce bounds the tracker's confirmation nonce (D-132 §5.1).
+const trMaxNonce = 128
+
+// recordMerge is one RecordMerge (D-132). An answer with no outcome, or one GAOS does not know, is
+// errTrackerUnchecked (D-118 (1)).
+func (c *trackerClient) recordMerge(ctx context.Context, code, productCode, prURL, personID string, devDone bool,
+	nonce string, timeout time.Duration) (trMergeAnswer, error) {
+	var w pbWriter
+	w.str(fRecordMergeReqCode, code)
+	w.str(fRecordMergeReqProduct, productCode)
+	w.str(fRecordMergeReqPRURL, prURL)
+	w.str(fRecordMergeReqPerson, personID)
+	if devDone {
+		w.boolean(fRecordMergeReqDevDone, true)
+	}
+	if nonce != "" {
+		w.str(fRecordMergeReqNonce, nonce)
+	}
+	m, err := c.callMerge(ctx, w.b, devDone, timeout)
+	if err != nil {
+		return trMergeAnswer{}, err
+	}
+	a := trMergeAnswer{Outcome: int(m.uint(fRecordMergeRespOutcome)), Reason: m.str(fRecordMergeRespReason),
+		Label: m.str(fRecordMergeRespLabel), Nonce: m.str(fRecordMergeRespNonce)}
+	if t, err := m.msg(fRecordMergeRespTask); err == nil {
+		a.Task = trTaskOf(t)
+	}
+	if a.Outcome < mergeOutcomeRecorded || a.Outcome > mergeOutcomeRefused {
+		return a, errTrackerUnchecked
+	}
+	return a, nil
 }
 
 func (c *trackerClient) addComment(ctx context.Context, code, text string) error {
@@ -810,6 +1094,9 @@ type taskCheck struct {
 	Result string // "ok" | "unknown" | "unchecked"
 	QAID   string
 	At     time.Time
+	// D-132: what the merge write-back needs from the same GetTask.
+	URL, Title string
+	Assignees  []string
 }
 
 // fresh is how long a result stands: an unchecked one is asked again sooner.
@@ -1058,7 +1345,7 @@ func (l *trackerLink) check(ctx context.Context, c *trackerConn, b ThirdPartyLin
 	case t.State == taskStateArchived || t.State == taskStateDeleted || t.ProductCode != b.ProductCode:
 		v = taskCheck{Result: "unknown", At: now}
 	default:
-		v = taskCheck{Result: "ok", QAID: t.QAID, At: now}
+		v = taskCheck{Result: "ok", QAID: t.QAID, At: now, URL: t.URL, Title: t.Title, Assignees: t.Assignees}
 	}
 	c.note(v.Result == "unchecked")
 	l.checks.put(key, v)

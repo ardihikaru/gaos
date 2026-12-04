@@ -39,6 +39,24 @@ type fakeTracker struct {
 	forceMsg string
 	mode     string // "", "trailers-only-ok", "big", "two-frames", "slow", "no-task"
 	fail     error  // a page of ListPeople answers 14 when set
+	// D-132: RecordMerge. merges records each request; merge answers it (nil: RECORDED); mergeHTTP
+	// answers a bare HTTP status instead; mergeForce a grpc-status.
+	merges     []trMergeReq
+	merge      func(trMergeReq) trMergeAnswer
+	mergeHTTP  int
+	mergeForce string
+}
+
+// trMergeReq is one RecordMerge as the fake received it.
+type trMergeReq struct {
+	Code, Product, PRURL, Person, Nonce string
+	DevDone                             bool
+}
+
+func (f *fakeTracker) mergeCalls() []trMergeReq {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]trMergeReq(nil), f.merges...)
 }
 
 func (f *fakeTracker) calls() int {
@@ -73,6 +91,15 @@ func encTask(t trTaskRow) []byte {
 	w.str(fTaskProductCode, t.ProductCode)
 	w.uvarint(fTaskState, uint64(t.State))
 	w.str(fTaskQAPersonID, t.QAID)
+	if t.URL != "" {
+		w.str(fTaskURL, t.URL)
+	}
+	if t.Title != "" {
+		w.str(fTaskTitle, t.Title)
+	}
+	for _, a := range t.Assignees {
+		w.str(fTaskAssignees, a)
+	}
 	return w.b
 }
 
@@ -108,6 +135,19 @@ func (f *fakeTracker) handler(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 	if mode == "slow" {
 		time.Sleep(300 * time.Millisecond)
+	}
+	if r.URL.Path == trPathRecordMerge {
+		f.mu.Lock()
+		mh, mf := f.mergeHTTP, f.mergeForce
+		f.mu.Unlock()
+		if mh != 0 {
+			w.WriteHeader(mh)
+			return
+		}
+		if mf != "" {
+			writeGRPCStatus(w, mf, "merge refused")
+			return
+		}
 	}
 	if force != "" {
 		writeGRPCStatus(w, force, fmsg)
@@ -152,6 +192,32 @@ func (f *fakeTracker) handler(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.comments = append(f.comments, req.str(fAddCommentReqCode)+"|"+req.str(fAddCommentReqText))
 		f.mu.Unlock()
+	case trPathRecordMerge:
+		mr := trMergeReq{Code: req.str(fRecordMergeReqCode), Product: req.str(fRecordMergeReqProduct),
+			PRURL: req.str(fRecordMergeReqPRURL), Person: req.str(fRecordMergeReqPerson),
+			DevDone: req.boolean(fRecordMergeReqDevDone), Nonce: req.str(fRecordMergeReqNonce)}
+		f.mu.Lock()
+		f.merges = append(f.merges, mr)
+		fn := f.merge
+		t := f.tasks[mr.Code]
+		f.mu.Unlock()
+		a := trMergeAnswer{Outcome: mergeOutcomeRecorded, Task: t}
+		if fn != nil {
+			a = fn(mr)
+		}
+		if a.Outcome != 0 {
+			out.uvarint(fRecordMergeRespOutcome, uint64(a.Outcome))
+		}
+		out.bytes(fRecordMergeRespTask, encTask(a.Task))
+		if a.Reason != "" {
+			out.str(fRecordMergeRespReason, a.Reason)
+		}
+		if a.Label != "" {
+			out.str(fRecordMergeRespLabel, a.Label)
+		}
+		if a.Nonce != "" {
+			out.str(fRecordMergeRespNonce, a.Nonce)
+		}
 	default:
 		writeGRPCStatus(w, "12", "unimplemented")
 		return
@@ -243,7 +309,8 @@ func TestTheTrackerCodecMatchesTheContract(t *testing.T) {
 		trService != "gaos.tasktracker.v1.TaskTracker" {
 		t.Fatalf("the codec's service is %s, the contract names another", trService)
 	}
-	for _, rpc := range []struct{ path, name string }{{trPathListPeople, "ListPeople"}, {trPathGetTask, "GetTask"}, {trPathAddComment, "AddComment"}} {
+	for _, rpc := range []struct{ path, name string }{{trPathListPeople, "ListPeople"}, {trPathGetTask, "GetTask"},
+		{trPathAddComment, "AddComment"}, {trPathRecordMerge, "RecordMerge"}} {
 		if rpc.path != "/"+trService+"/"+rpc.name || !strings.Contains(src, "rpc "+rpc.name+"(") {
 			t.Errorf("the codec's %s is %s, the contract says rpc %s", rpc.name, rpc.path, rpc.name)
 		}
@@ -281,6 +348,21 @@ func TestTheTrackerCodecMatchesTheContract(t *testing.T) {
 		{"Task", "qa_person_id", "string", fTaskQAPersonID},
 		{"AddCommentRequest", "task_code", "string", fAddCommentReqCode},
 		{"AddCommentRequest", "text", "string", fAddCommentReqText},
+		// D-132
+		{"Task", "url", "string", fTaskURL},
+		{"Task", "title", "string", fTaskTitle},
+		{"Task", "assignee_ids", "repeated string", fTaskAssignees},
+		{"RecordMergeRequest", "task_code", "string", fRecordMergeReqCode},
+		{"RecordMergeRequest", "product_code", "string", fRecordMergeReqProduct},
+		{"RecordMergeRequest", "pr_url", "string", fRecordMergeReqPRURL},
+		{"RecordMergeRequest", "person_id", "string", fRecordMergeReqPerson},
+		{"RecordMergeRequest", "mark_dev_done", "bool", fRecordMergeReqDevDone},
+		{"RecordMergeRequest", "confirm_nonce", "string", fRecordMergeReqNonce},
+		{"RecordMergeResponse", "outcome", "MergeOutcome", fRecordMergeRespOutcome},
+		{"RecordMergeResponse", "task", "Task", fRecordMergeRespTask},
+		{"RecordMergeResponse", "reason", "string", fRecordMergeRespReason},
+		{"RecordMergeResponse", "release_label", "string", fRecordMergeRespLabel},
+		{"RecordMergeResponse", "confirm_nonce", "string", fRecordMergeRespNonce},
 	} {
 		found := false
 		for _, m := range field.FindAllStringSubmatch(block("message", w.msg), -1) {
@@ -307,6 +389,17 @@ func TestTheTrackerCodecMatchesTheContract(t *testing.T) {
 	}
 	if strings.Count(enum, "TASK_STATE_") != 4 {
 		t.Errorf("the contract's TaskState has values the codec does not know")
+	}
+	merge := block("enum", "MergeOutcome")
+	for name, n := range map[string]int{"MERGE_OUTCOME_UNSPECIFIED": mergeOutcomeUnspecified, "MERGE_OUTCOME_RECORDED": mergeOutcomeRecorded,
+		"MERGE_OUTCOME_ALREADY": mergeOutcomeAlready, "MERGE_OUTCOME_NEEDS_DEV_DONE": mergeOutcomeNeedsDevDone,
+		"MERGE_OUTCOME_REFUSED": mergeOutcomeRefused} {
+		if !regexp.MustCompile(`\b` + name + ` = ` + strconv.Itoa(n) + `;`).MatchString(merge) {
+			t.Errorf("the codec's %s is %d, the contract says otherwise", name, n)
+		}
+	}
+	if strings.Count(merge, "MERGE_OUTCOME_") != 5 {
+		t.Errorf("the contract's MergeOutcome has values the codec does not know")
 	}
 }
 
@@ -806,5 +899,146 @@ func TestTrackerPeopleDirectory(t *testing.T) {
 	<-done
 	if s := d.snapshot(); s.Loaded || len(s.People) != 0 || f.calls() != before {
 		t.Errorf("with no binding the directory must be empty and nothing called: %d people, %d call(s)", len(s.People), f.calls()-before)
+	}
+}
+
+// ---------------------------------------------------------------- D-132: RecordMerge
+
+func TestTrackerRecordMergeCodec(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeTracker{tasks: map[string]trTaskRow{"DEMO-FEATURE-00001": {Code: "DEMO-FEATURE-00001", ProductCode: "DEMO",
+		State: taskStateActive, URL: "https://tracker.example/tasks/DEMO-FEATURE-00001", Title: "Export the ledger",
+		Assignees: []string{"u-1", "u-2"}}}}
+	f.merge = func(r trMergeReq) trMergeAnswer {
+		return trMergeAnswer{Outcome: mergeOutcomeNeedsDevDone, Task: f.tasks[r.Code], Nonce: "nonce-1"}
+	}
+	l := trTestLink(t, nil, f)
+	c, _ := l.conn("acme")
+	task, err := c.cl.getTask(ctx, "DEMO-FEATURE-00001", trPollTimeout)
+	if err != nil || task.URL != "https://tracker.example/tasks/DEMO-FEATURE-00001" || task.Title != "Export the ledger" ||
+		len(task.Assignees) != 2 || task.Assignees[1] != "u-2" {
+		t.Fatalf("GetTask answered %+v %v, want the url, the title and both assignees", task, err)
+	}
+	a, err := c.cl.recordMerge(ctx, "DEMO-FEATURE-00001", "DEMO", "https://github.com/acme/shop/pull/7", "u-1", false, "", trCallTimeout)
+	if err != nil || a.Outcome != mergeOutcomeNeedsDevDone || a.Nonce != "nonce-1" || a.Task.Title != "Export the ledger" {
+		t.Fatalf("RecordMerge answered %+v %v, want NEEDS_DEV_DONE with the nonce and the task", a, err)
+	}
+	got := f.mergeCalls()
+	if len(got) != 1 || got[0] != (trMergeReq{Code: "DEMO-FEATURE-00001", Product: "DEMO", PRURL: "https://github.com/acme/shop/pull/7", Person: "u-1"}) {
+		t.Errorf("the tracker received %+v, want the code, the product code, the PR URL and the person, no nonce", got)
+	}
+	f.set(func(f *fakeTracker) {
+		f.merge = func(r trMergeReq) trMergeAnswer { return trMergeAnswer{Outcome: mergeOutcomeRecorded} }
+	})
+	if _, err := c.cl.recordMerge(ctx, "DEMO-FEATURE-00001", "DEMO", "u", "u-1", true, "nonce-1", trCallTimeout); err != nil {
+		t.Fatalf("the accept answered %v", err)
+	}
+	if got := f.mergeCalls(); !got[1].DevDone || got[1].Nonce != "nonce-1" {
+		t.Errorf("the accept sent %+v, want mark_dev_done with the nonce", got[1])
+	}
+	f.set(func(f *fakeTracker) {
+		f.merge = func(r trMergeReq) trMergeAnswer { return trMergeAnswer{Outcome: 9} }
+	})
+	if _, err := c.cl.recordMerge(ctx, "DEMO-FEATURE-00001", "DEMO", "u", "u-1", false, "", trCallTimeout); !errors.Is(err, errTrackerUnchecked) {
+		t.Errorf("an outcome GAOS does not know answered %v, want errTrackerUnchecked", err)
+	}
+}
+
+func TestTrackerRecordMergeNeverTripsTheBreaker(t *testing.T) {
+	ctx := context.Background()
+	for _, cs := range []struct {
+		name          string
+		http          int
+		force         string
+		devDone, slow bool
+		want          error
+		pause         string
+		devDoneOff    bool
+	}{
+		{name: "unimplemented", force: "12", want: errTrackerNoMerge, pause: "nomerge"},
+		{name: "not granted", force: "7", want: errTrackerNoMerge, pause: "nomerge"},
+		{name: "http 404", http: http.StatusNotFound, want: errTrackerNoMerge, pause: "nomerge"},
+		{name: "http 501", http: http.StatusNotImplemented, want: errTrackerNoMerge, pause: "nomerge"},
+		{name: "stop calling", force: "8", want: errTrackerPaused, pause: "asked to stop"},
+		{name: "credential", force: "16", want: errTrackerAuth, pause: "credential refused"},
+		{name: "unavailable", force: "14", want: errTrackerUnavailable, pause: "unavailable"},
+		{name: "timeout", slow: true, want: errTrackerUnavailable, pause: "unavailable"},
+		{name: "dev-done not granted", force: "7", devDone: true, want: errTrackerNoDevDone, devDoneOff: true},
+		{name: "not found", force: "5", want: errTrackerNotFound},
+	} {
+		f := &fakeTracker{}
+		cfg := trTestConfig(t, startFakeTracker(t, f))
+		cl := newTrackerClient(cfg)
+		now := time.Unix(2_000_000, 0)
+		cl.now = func() time.Time { return now }
+		f.set(func(f *fakeTracker) {
+			f.mergeHTTP, f.mergeForce = cs.http, cs.force
+			if cs.slow {
+				f.mode = "slow"
+			}
+		})
+		timeout := trCallTimeout
+		if cs.slow {
+			timeout = 50 * time.Millisecond
+		}
+		_, err := cl.recordMerge(ctx, "X-1", "X", "u", "p", cs.devDone, "n", timeout)
+		if !errors.Is(err, cs.want) {
+			t.Errorf("%s: RecordMerge answered %v, want %v", cs.name, err, cs.want)
+		}
+		if b := cl.breaker(); b != "" {
+			t.Errorf("%s: RecordMerge moved the shared breaker to %q", cs.name, b)
+		}
+		paused, why := cl.mergePaused(now)
+		if paused != (cs.pause != "") || why != cs.pause {
+			t.Errorf("%s: the merge pause is %v %q, want %q", cs.name, paused, why, cs.pause)
+		}
+		if cl.devDoneOff(now) != cs.devDoneOff {
+			t.Errorf("%s: confirmations off is %v, want %v", cs.name, cl.devDoneOff(now), cs.devDoneOff)
+		}
+	}
+	// The shared mapping is unchanged: 7 from GetTask still latches the breaker.
+	f := &fakeTracker{force: "7"}
+	cl := newTrackerClient(trTestConfig(t, startFakeTracker(t, f)))
+	if _, err := cl.getTask(ctx, "X-1", trPollTimeout); !errors.Is(err, errTrackerAuth) || cl.breaker() != "auth" {
+		t.Errorf("PERMISSION_DENIED from GetTask answered %v with breaker %q, want the auth latch", err, cl.breaker())
+	}
+}
+
+func TestTrackerWebBase(t *testing.T) {
+	root := t.TempDir()
+	files := trProfileFiles("127.0.0.1:1", "p-1 *\n")
+	files["web"] = "https://tracker.example/app/\n"
+	writeProfile(t, root, "acme", files)
+	bad := trProfileFiles("127.0.0.1:1", "p-1 *\n")
+	bad["web"] = "http://tracker.example/app"
+	writeProfile(t, root, "bent", bad)
+	ps, _ := loadTrackerProfiles(root, func(string, ...any) {})
+	if len(ps) != 2 {
+		t.Fatalf("fixture: %d profiles loaded", len(ps))
+	}
+	good, bent := ps[0], ps[1]
+	if good.web == nil || good.webWhy != "" {
+		t.Fatalf("a valid web file was refused: %q", good.webWhy)
+	}
+	if bent.webWhy != trWebWhy || bent.web != nil || bent.why != "" || !bent.on() {
+		t.Errorf("a malformed web file gave web %v, webWhy %q, why %q; want the fixed reason and a usable profile", bent.web, bent.webWhy, bent.why)
+	}
+	if strings.Contains(bent.webWhy, "tracker.example") {
+		t.Errorf("webWhy echoes the file: %q", bent.webWhy)
+	}
+	for raw, want := range map[string]string{
+		"https://tracker.example/app/tasks/X-1":                   "https://tracker.example/app/tasks/X-1",
+		"https://tracker.example.evil.test/app/tasks/1":           "",
+		"https://tracker.example/other/X-1":                       "",
+		"http://tracker.example/app/tasks/X-1":                    "",
+		"https://tracker.example/app/tasks/X 1":                   "",
+		"https://tracker.example/app/" + strings.Repeat("a", 300): "",
+	} {
+		if got := good.taskLink(raw); got != want {
+			t.Errorf("taskLink(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	if got := bent.taskLink("https://tracker.example/app/x"); got != "" {
+		t.Errorf("a profile without a web base showed a task link: %q", got)
 	}
 }

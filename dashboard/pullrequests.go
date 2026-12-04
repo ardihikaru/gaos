@@ -67,6 +67,21 @@ type PullRequest struct {
 	// CapSkippedAt is when GAOS_PR_MAX_OPEN first refused this pull request's cards (D-120,
 	// schema/25); 0 when it is not waiting for room. replanCapped plans it once room frees up.
 	CapSkippedAt int64
+	// The merge write-back (D-132, schema/26, mergewriteback.go): MergeNote is the row's state in
+	// it (a closed vocabulary, mergeNotes), MergeCode the task code frozen at the merge. The
+	// Confirm fields belong to the one carrier row that holds a confirmation link: the SHA-256 of
+	// the token (never the token), the tracker person it acts for (cleared once the link is
+	// finished), when it expires, when it was used and how, and a JSON snapshot of the task
+	// (code, product, connection, the tracker's nonce until finished, title, url). None of them is
+	// rendered on a page or returned by an API.
+	MergeNote      string
+	MergeCode      string
+	ConfirmHash    string
+	ConfirmPerson  string
+	ConfirmExpires int64
+	ConfirmUsedAt  int64
+	ConfirmOutcome string
+	ConfirmTask    string
 }
 
 // PRFields are the fields the poller fills from GitHub.
@@ -79,6 +94,9 @@ type PRFields struct {
 	CheckedAt int64
 	// HeadSHA is the pull request's head commit (D-103 §4.2).
 	HeadSHA string
+	// CodeBefore is the row's task code as read before this poll's template read (D-132 §4.1): a
+	// code that changed at the very read that saw the merge is not written back.
+	CodeBefore string
 }
 
 // pullRequestKey is the vertex id of a row.
@@ -240,6 +258,15 @@ func (s *MemStore) AdvancePullRequest(ctx context.Context, productID, key string
 	res := Result{}
 	if !wasFinal && prFinal(cur.State) {
 		cur.FinalAt = autoFixNow()
+		// D-132 §4.1: a merged review row of a GitHub repository that names a task is marked for the
+		// merge write-back, its code frozen, in this same write.
+		if cur.Kind == PRKindReview && cur.State == PRStateMerged && cur.TaskCode != "" && cur.MergeNote == "" &&
+			forgeOfEntry(cur.Repo) == forgeGitHub {
+			cur.MergeCode, cur.MergeNote = cur.TaskCode, MergePending
+			if f.CodeBefore != "" && f.CodeBefore != cur.TaskCode {
+				cur.MergeNote = MergeCodeChanged
+			}
+		}
 		// A merged QA spec runs its case (D-103 §4.2).
 		if cur.Kind == PRKindQA && cur.State == PRStateMerged {
 			s.pullRequests[key] = cur
@@ -270,6 +297,9 @@ func (s *MemStore) PrunePullRequests(ctx context.Context, finalBefore int64) (Re
 		// A member of a bundle not yet planned is kept (D-100 §7.2).
 		if prFinal(p.State) && p.CheckedAt > 0 && p.CheckedAt < finalBefore && !s.pruneKeepLocked(p) {
 			delete(s.pullRequests, k)
+			if p.ConfirmHash != "" {
+				delete(s.confirmByHash, p.ConfirmHash)
+			}
 			res.PullRequestDeletes = append(res.PullRequestDeletes, k)
 		}
 	}
@@ -289,6 +319,9 @@ func (s *MemStore) restorePullRequests(ps []PullRequest) {
 	defer s.mu.Unlock()
 	for _, p := range ps {
 		s.pullRequests[p.Key] = p
+		if p.ConfirmHash != "" {
+			s.confirmByHash[p.ConfirmHash] = p.Key
+		}
 	}
 }
 

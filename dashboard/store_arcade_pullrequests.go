@@ -18,6 +18,10 @@ func (s *ArcadeStore) writePullRequest(ctx context.Context, tx *ArcadeTx, p Pull
 		"bundledAt": p.BundledAt, "alerted": p.Alerted, "templateSeen": p.TemplateSeen,
 		"qaSha": p.QASha, "qaNote": p.QANote, "finalAt": p.FinalAt, // D-103, schema/20
 		"capSkippedAt": p.CapSkippedAt, // D-120, schema/25
+		// D-132, schema/26
+		"mergeNote": p.MergeNote, "mergeCode": p.MergeCode, "confirmHash": p.ConfirmHash,
+		"confirmPerson": p.ConfirmPerson, "confirmExpires": p.ConfirmExpires, "confirmUsedAt": p.ConfirmUsedAt,
+		"confirmOutcome": p.ConfirmOutcome, "confirmTask": p.ConfirmTask,
 	})
 }
 
@@ -54,11 +58,21 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 		QANote    string `json:"qaNote"`
 		FinalAt   int64  `json:"finalAt"`
 		CapAt     int64  `json:"capSkippedAt"`
+		MergeNote string `json:"mergeNote"`
+		MergeCode string `json:"mergeCode"`
+		CHash     string `json:"confirmHash"`
+		CPerson   string `json:"confirmPerson"`
+		CExpires  int64  `json:"confirmExpires"`
+		CUsedAt   int64  `json:"confirmUsedAt"`
+		COutcome  string `json:"confirmOutcome"`
+		CTask     string `json:"confirmTask"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, repo, number, kind, state, title, author, headRef, baseRef, taskId,
 		        qaJob, qaCase, qaLink, openedAt, checkedAt, taskCode, links, bundleKey, bundledAt,
-		        alerted, templateSeen, qaSha, qaNote, finalAt, capSkippedAt
+		        alerted, templateSeen, qaSha, qaNote, finalAt, capSkippedAt,
+		        mergeNote, mergeCode, confirmHash, confirmPerson, confirmExpires, confirmUsedAt,
+		        confirmOutcome, confirmTask
 		 FROM PullRequest WHERE tenantId = :t ORDER BY id`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -70,7 +84,9 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 			BaseRef: r.BaseRef, TaskID: r.TaskID, QAJob: r.QAJob, QACase: r.QACase, QALink: r.QALink,
 			OpenedAt: r.OpenedAt, CheckedAt: r.CheckedAt, TaskCode: r.TaskCode, BundleKey: r.BundleKey,
 			BundledAt: r.BundledAt, Alerted: r.Alerted, TemplateSeen: r.Seen,
-			QASha: r.QASha, QANote: r.QANote, FinalAt: r.FinalAt, CapSkippedAt: r.CapAt})
+			QASha: r.QASha, QANote: r.QANote, FinalAt: r.FinalAt, CapSkippedAt: r.CapAt,
+			MergeNote: r.MergeNote, MergeCode: r.MergeCode, ConfirmHash: r.CHash, ConfirmPerson: r.CPerson,
+			ConfirmExpires: r.CExpires, ConfirmUsedAt: r.CUsedAt, ConfirmOutcome: r.COutcome, ConfirmTask: r.CTask})
 		if r.Links != "" {
 			_ = json.Unmarshal([]byte(r.Links), &out[len(out)-1].Links)
 		}

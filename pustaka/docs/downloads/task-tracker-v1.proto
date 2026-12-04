@@ -3,9 +3,10 @@
 //
 // Rules (integrations/task-tracker.html): gRPC over HTTP/2 with TLS 1.3 to a certificate GAOS pins;
 // HTTP Basic on every call; a task outside the credential's products answers NOT_FOUND exactly as
-// a missing one; UNAUTHENTICATED or PERMISSION_DENIED refuse the credential; RESOURCE_EXHAUSTED
-// means stop calling (a lock-out or a rate limit); one uncompressed answer of at most 1 MiB.
-// v1 may gain new fields, never new enum values.
+// a missing one; UNAUTHENTICATED or PERMISSION_DENIED refuse the credential, except on RecordMerge,
+// where PERMISSION_DENIED or UNIMPLEMENTED means the method (or, with mark_dev_done, that half of it)
+// is not granted; RESOURCE_EXHAUSTED means stop calling; one uncompressed answer of at most 1 MiB.
+// v1 may gain new fields, methods and enum types; a published enum never gains a value.
 
 syntax = "proto3";
 
@@ -18,6 +19,9 @@ service TaskTracker {
   // GetTask answers NOT_FOUND for a missing or out-of-scope task; never OK without a task.
   rpc GetTask(GetTaskRequest) returns (GetTaskResponse);
   rpc AddComment(AddCommentRequest) returns (AddCommentResponse);
+  // RecordMerge: the pull request(s) naming the task merged. Idempotent; never moves the release
+  // status past merged. Rules: integrations/task-tracker.html#record-merge.
+  rpc RecordMerge(RecordMergeRequest) returns (RecordMergeResponse);
 }
 
 message ListPeopleRequest {
@@ -58,6 +62,9 @@ message Task {
   string product_code = 2;   // the tracker's product; compared exactly, case-sensitive
   TaskState state = 3;
   string qa_person_id = 4;   // a Person.id, "" when none
+  string url = 5;            // the task's page for a person; "" when none
+  string title = 6;          // one line; "" when none
+  repeated string assignee_ids = 7;  // Person.id of every assignee; empty when the tracker does not say
 }
 
 message GetTaskResponse {
@@ -70,3 +77,28 @@ message AddCommentRequest {
 }
 
 message AddCommentResponse {}
+
+message RecordMergeRequest {
+  string task_code = 1;
+  string product_code = 2;   // the binding's tracker product; a task of another product is NOT_FOUND
+  string pr_url = 3;         // https://github.com/<owner>/<repo>/pull/<n>, for the tracker's history
+  string person_id = 4;      // the Person.id of the pull request's author; required
+  bool mark_dev_done = 5;    // only with confirm_nonce
+  string confirm_nonce = 6;  // with mark_dev_done: redeem it; without: void it (a Reject)
+}
+
+enum MergeOutcome {
+  MERGE_OUTCOME_UNSPECIFIED = 0;
+  MERGE_OUTCOME_RECORDED = 1;        // the task is now at merged (and development-done, if asked)
+  MERGE_OUTCOME_ALREADY = 2;         // it was at merged or later; nothing written
+  MERGE_OUTCOME_NEEDS_DEV_DONE = 3;  // it is in development; nothing written; confirm_nonce issued
+  MERGE_OUTCOME_REFUSED = 4;         // nothing written; reason says why
+}
+
+message RecordMergeResponse {
+  MergeOutcome outcome = 1;
+  Task task = 2;             // the task as it now stands
+  string reason = 3;         // one line for a person; "" unless REFUSED
+  string release_label = 4;  // the release status now, as the tracker names it; for ALREADY
+  string confirm_nonce = 5;  // for NEEDS_DEV_DONE: one use, 24 hours, bound to task and person
+}

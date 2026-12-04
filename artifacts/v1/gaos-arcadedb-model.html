@@ -1739,6 +1739,19 @@ CREATE PROPERTY FixPR.reviseDone     IF NOT EXISTS BOOLEAN;
 -- 25 - The pull-request card cap (D-120; docs/designs/pr-card-cap.md §2.2): when GAOS_PR_MAX_OPEN first
 -- refused an opened pull request's cards (epoch seconds, 0 = not waiting); planned oldest first once there is room.
 CREATE PROPERTY PullRequest.capSkippedAt IF NOT EXISTS LONG;
+
+-- 26 - The merge write-back (D-132; docs/designs/merged-pr-task-status.md §4-§5): mergeNote is the row's
+-- state in it (a closed vocabulary), mergeCode the task code frozen at the merge; the confirm* properties
+-- belong to the one row holding a confirmation link: the token's SHA-256 (never the token), the tracker
+-- person (cleared once finished), expiry and use (epoch seconds), the outcome and a JSON task snapshot.
+CREATE PROPERTY PullRequest.mergeNote      IF NOT EXISTS STRING;
+CREATE PROPERTY PullRequest.mergeCode      IF NOT EXISTS STRING;
+CREATE PROPERTY PullRequest.confirmHash    IF NOT EXISTS STRING;
+CREATE PROPERTY PullRequest.confirmPerson  IF NOT EXISTS STRING;
+CREATE PROPERTY PullRequest.confirmExpires IF NOT EXISTS LONG;
+CREATE PROPERTY PullRequest.confirmUsedAt  IF NOT EXISTS LONG;
+CREATE PROPERTY PullRequest.confirmOutcome IF NOT EXISTS STRING;
+CREATE PROPERTY PullRequest.confirmTask    IF NOT EXISTS STRING;
 </pre>
   </div>
 </section>

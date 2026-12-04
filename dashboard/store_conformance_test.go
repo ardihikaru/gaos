@@ -177,7 +177,63 @@ var storeContract = []storeCase{
 	{"ConversationArchiveRoundTrip", caseConversationArchiveRoundTrip},
 	{"ASendBackRoundTrips", caseSendBackRoundTrips},
 	{"ADefectReportRoundTrips", caseDefectReportRoundTrips},
-	{"NoticesRoundTrip", caseNoticesRoundTrip}, // D-128
+	{"NoticesRoundTrip", caseNoticesRoundTrip},           // D-128
+	{"TheMergeWriteBackStateRoundTrips", caseMergeState}, // D-132
+}
+
+// caseMergeState: the merge mark, the compare-and-set patch, the confirmation lookup and its one
+// use behave alike in both stores (D-132 §5.3).
+func caseMergeState(t *testing.T, s Store) {
+	ctx := context.Background()
+	ms, err := s.Masters(ctx)
+	if err != nil || len(ms) == 0 || len(ms[0].Repos) == 0 {
+		t.Fatalf("fixture: masters %v", err)
+	}
+	m := ms[0]
+	if _, err := s.UpsertPullRequest(ctx, PullRequest{ProductID: m.ID, Repo: m.Repos[0], Number: 41, Kind: PRKindReview, TaskCode: "SHOP-FEATURE-00042"}); err != nil {
+		t.Fatalf("UpsertPullRequest: %v", err)
+	}
+	key := pullRequestKey(m.ID, m.Repos[0], 41)
+	res, err := s.AdvancePullRequest(ctx, m.ID, key, PRFields{State: PRStateMerged, CheckedAt: 1, CodeBefore: "SHOP-FEATURE-00042"})
+	if err != nil || len(res.PullRequests) != 1 || res.PullRequests[0].MergeNote != MergePending || res.PullRequests[0].MergeCode != "SHOP-FEATURE-00042" {
+		t.Fatalf("the merge step answered %+v %v, want the row pending with its code frozen", res.PullRequests, err)
+	}
+	if _, err := s.SetMergeState(ctx, m.ID, key, MergePatch{IfNote: MergeConfirm, Note: MergeOff}); !errors.Is(err, errMergeConflict) {
+		t.Errorf("a patch from a stale read answered %v, want errMergeConflict", err)
+	}
+	if _, err := s.SetMergeState(ctx, m.ID, key, MergePatch{IfNote: MergePending, Note: "nonsense"}); !errors.Is(err, errMergeNote) {
+		t.Errorf("a state outside the vocabulary answered %v, want errMergeNote", err)
+	}
+	now := time.Unix(5_000_000, 0)
+	task := confirmTask{Code: "SHOP-FEATURE-00042", Product: "SHOP", Conn: "acme", Nonce: "n-1", Title: "Export"}.json()
+	if _, err := s.SetMergeState(ctx, m.ID, key, MergePatch{IfNote: MergePending, Note: MergeConfirm, Hash: "h-1", Person: "u-1",
+		Expires: now.Add(confirmTTL).Unix(), Task: task}); err != nil {
+		t.Fatalf("storing a confirmation: %v", err)
+	}
+	row, err := s.MergeConfirmByHash(ctx, "h-1")
+	if err != nil || row.Key != key || row.ConfirmPerson != "u-1" || confirmTaskOf(row.ConfirmTask).Nonce != "n-1" {
+		t.Fatalf("the lookup answered %+v %v", row, err)
+	}
+	if _, err := s.MergeConfirmByHash(ctx, "h-other"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an unknown hash answered %v, want ErrNotFound", err)
+	}
+	if got := confirmStateOf(row, now); got != ConfirmValid {
+		t.Errorf("a fresh confirmation is in state %d, want valid", got)
+	}
+	used, st, _, err := s.UseMergeConfirm(ctx, "h-1", "reject", now)
+	if err != nil || st != ConfirmValid || used.MergeNote != MergeRefused || used.ConfirmPerson != "" ||
+		confirmTaskOf(used.ConfirmTask).Nonce != "" || used.ConfirmOutcome != confirmRejected || confirmTaskOf(used.ConfirmTask).Code == "" {
+		t.Errorf("a reject left %+v (%d, %v); want refused, no person, no nonce, the code kept", used, st, err)
+	}
+	if _, st, _, _ := s.UseMergeConfirm(ctx, "h-1", "accept", now); st != ConfirmUsed {
+		t.Errorf("a second use is in state %d, want used", st)
+	}
+	if _, err := s.SetMergeState(ctx, m.ID, key, MergePatch{IfNote: MergeRefused, ClearConfirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MergeConfirmByHash(ctx, "h-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a cleared confirmation is still found: %v", err)
+	}
 }
 
 // caseNoticesRoundTrip: two notices raised are read back newest first, counted
