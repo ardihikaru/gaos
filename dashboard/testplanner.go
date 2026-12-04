@@ -281,7 +281,8 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 	out, err := p.qa.proposeCases(ctx, caseProposalIn{Product: productID, BundleKey: bundleKey, TaskCode: taskCode, PRURLs: urls, Cases: keep})
 	if err != nil {
 		p.logf("testplanner: the QA tool refused the plan: %v", err)
-		fail("qa-tool-error")
+		// The card and the line say why, so a refusal is read on the card, not in the log.
+		fail(capRunes("qa-tool-error: "+err.Error(), 200))
 		return
 	}
 	created, linked, refused := 0, 0, dropped
