@@ -5,7 +5,9 @@
       "Read(**/*.api-*)",
       "Read(**/*.aim-*)",
       "Read(**/*.env)",
-      "Read(//**/deploy/local/**)"
+      "Read(//**/deploy/local/**)",
+      "Read(**/deploy/stacks/prod.*)",
+      "Read(**/deploy/stacks/prod.*/**)"
     ]
   }
 }

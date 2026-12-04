@@ -17,6 +17,7 @@
 #      digest its SOURCE.md records
 #   7  no tracked or untracked-not-ignored file names a private instance: the
 #      patterns come from a git-ignored list (D-085), never from this script
+#   9  the agents' deny-list covers every prod secret under deploy/stacks/ (D-118)
 #
 # WHO RUNS IT.  The product owner, by hand, like every other check.  D-025 makes
 # the product owner the runner for every acceptance test and this repository has
@@ -410,6 +411,17 @@ if command -v node >/dev/null 2>&1; then
   [ "$toc_bad" -eq 0 ] && ok "every ToC part is valid JavaScript"
 else
   info "skip ToC syntax: node not installed"
+fi
+
+# ------------------------------------------------------- 9. deny-list ---
+# D-118 (TC-1024): the agents' deny-list covers every prod secret class under deploy/stacks/,
+# the task-tracker profiles included. GAOS_SETTINGS_FILE points the check at another file (a test).
+settings="${GAOS_SETTINGS_FILE:-.claude/settings.json}"
+if grep -qF '"Read(**/deploy/stacks/prod.*)"' "$settings" 2>/dev/null \
+   && grep -qF '"Read(**/deploy/stacks/prod.*/**)"' "$settings" 2>/dev/null; then
+  ok "the deny-list covers deploy/stacks/prod.*"
+else
+  bad "the deny-list does not cover deploy/stacks/prod.*"
 fi
 
 # --------------------------------------------------------------------- done ---
