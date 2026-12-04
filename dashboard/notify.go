@@ -85,6 +85,10 @@ func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest,
 	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
 		return
 	}
+	if quietNotice(kind) {
+		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
+		return
+	}
 	if dest == "" {
 		alias = "group"
 	}
@@ -248,6 +252,10 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
 		return // off, or the group is not linked to this product
 	}
+	if quietNotice(kind) {
+		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
+		return
+	}
 	dest, alias := n.route(ctx, t, kind)
 	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
 	outcome := "accepted"
@@ -267,6 +275,10 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 // line; a caller with no repository (a unit notice) keeps "· card <cardID>" or "· PR #<n>".
 func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, num int, kind, text, cardID string) {
 	if n == nil || n.wa == nil || !n.wa.covers(productID) {
+		return
+	}
+	if quietNotice(kind) {
+		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
 		return
 	}
 	login := ""

@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and twenty-one entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and twenty-two entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2259,6 +2259,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-123">
+        <td>D-123</td><td>2026-12-04</td>
+        <td><strong>No news is good news: GAOS sends a WhatsApp line only for an error, a need-you or an important warning; a routine outcome is never sent, and no contact can opt into it.</strong>
+        Context: every automation-planner decision was sent as an <code>automation:planned</code> line, including <code>none</code> (&ldquo;no new or changed spec is needed&rdquo;) and <code>automate</code>, which ask nothing of anyone; the operator found the noise annoying. Decision (the operator&rsquo;s ruling of 2026-12-04): (1) a new kind <code>automation:routine</code> carries the planner&rsquo;s <code>none</code> and <code>automate</code> decisions; (2) the notifier drops a quiet kind before routing, in every send path, logs <code>wa: quiet &lt;kind&gt; not sent</code> and records no <code>ContactNotified</code> event; (3) a quiet kind is not on the Contacts page and a contact naming one is refused, so there is no opt-in; (4) <code>automation:planned</code> now means a catalog pull request waits for a person&rsquo;s review, or the planner could not plan; (5) <code>bundle:planned</code>, <code>fix:pr</code>, every failure, review of medium or worse, manual review, approval, defect and template alert stay sent. The decision stays on the planner card and the e2e card. Outcome: v0.83.0.</td>
+        <td><a href="brd.html#rules-gateway">BR-75</a>; <a href="qa-test-plan.html#go-quiet-notices">TC-1035, TC-1036</a>, TC-931 amended; <a href="../integrations/pr-agents.html#quiet-notices">Pull-request agents</a></td>
       </tr>
       <tr id="d-122">
         <td>D-122</td><td>2026-12-04</td>

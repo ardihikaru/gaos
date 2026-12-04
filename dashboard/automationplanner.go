@@ -848,7 +848,11 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 		if catalogURL != "" {
 			text += "\n" + catalogURL
 		}
-		a.notify(ctx, t, KindAutomationPlanned, text)
+		kind := KindAutomationRoutine // D-123: none and automate need nobody
+		if plan.Decision == "catalog" {
+			kind = KindAutomationPlanned // a catalog pull request waits for a person's review
+		}
+		a.notify(ctx, t, kind, text)
 	}
 }
 

@@ -240,11 +240,12 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 		wantPlan   string
 		wantE2E    string
 		wantStatus string
+		wantKind   string
 	}{
-		{"```" + AutomationPlanFence + "\n" + `{"decision":"none","summary":"covered"}` + "\n```", "none: nothing to automate", "found nothing to automate", StatusDone},
-		{"```" + AutomationPlanFence + "\n" + `{"decision":"automate","automate":{"caseCode":"TC-OUTREG-004","mode":"create"},"summary":"s"}` + "\n```", "automate: TC-OUTREG-004 create", "qa-planned case:TC-OUTREG-004 mode:create", StatusDone},
-		{"```" + AutomationPlanFence + "\n" + `{"decision":"catalog","epic":{"code":"PKGPPO","title":"P","path":"docs/test-catalog/route-backend/p.md","content":"# P"},"summary":"s"}` + "\n```", "catalog: catalog-no-writer", "the automation planner failed (catalog: catalog-no-writer)", StatusFailed},
-		{"no block at all", "automation-plan-unreadable", "the automation planner failed", StatusFailed},
+		{"```" + AutomationPlanFence + "\n" + `{"decision":"none","summary":"covered"}` + "\n```", "none: nothing to automate", "found nothing to automate", StatusDone, KindAutomationRoutine},
+		{"```" + AutomationPlanFence + "\n" + `{"decision":"automate","automate":{"caseCode":"TC-OUTREG-004","mode":"create"},"summary":"s"}` + "\n```", "automate: TC-OUTREG-004 create", "qa-planned case:TC-OUTREG-004 mode:create", StatusDone, KindAutomationRoutine},
+		{"```" + AutomationPlanFence + "\n" + `{"decision":"catalog","epic":{"code":"PKGPPO","title":"P","path":"docs/test-catalog/route-backend/p.md","content":"# P"},"summary":"s"}` + "\n```", "catalog: catalog-no-writer", "the automation planner failed (catalog: catalog-no-writer)", StatusFailed, KindAutomationPlanned},
+		{"no block at all", "automation-plan-unreadable", "the automation planner failed", StatusFailed, ""},
 	} {
 		qa := &fakeQAJobs{statuses: []string{"succeeded"}}
 		r, st, _, e2e := e2eFixture(t, qa, "no case named here")
@@ -269,8 +270,8 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 		if card.Status != StatusBlocked || !strings.Contains(card.BlockReason, c.wantE2E) {
 			t.Errorf("reply %.40q: the e2e card is %s %q; want BLOCKED with %q", c.reply, card.Status, card.BlockReason, c.wantE2E)
 		}
-		if c.reply != "no block at all" && (len(lines) != 1 || !strings.HasPrefix(lines[0], KindAutomationPlanned)) {
-			t.Errorf("reply %.40q: want one automation:planned line, got %v", c.reply, lines)
+		if c.wantKind != "" && (len(lines) != 1 || !strings.HasPrefix(lines[0], c.wantKind+" ")) {
+			t.Errorf("reply %.40q: want one %s line, got %v", c.reply, c.wantKind, lines)
 		}
 	}
 	// The test planner hands a bundle over.
