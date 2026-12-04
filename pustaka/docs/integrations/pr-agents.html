@@ -401,7 +401,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
       slot is free; GAOS checks every 15 seconds and plans the oldest waiting one, one per product at a time.</li>
     <li><strong>Re-checked first.</strong> Before planning, GAOS reads the pull request again; one that closed, merged,
       became a draft or comes from a stranger stops waiting.</li>
-    <li><strong>A merge is never refused.</strong> Its unit-test card or review at merge is planned whatever the count.</li>
+    <li><strong>A merge is never refused.</strong> Its unit-test card or review at merge is planned whatever the count. A merge in an automation repository (the QA specs) plans no unit-test card at all (<a href="../product/decision-log.html#d-121">D-121</a>).</li>
     <li><strong>A merge frees its slots.</strong> Pending review and e2e cards are canceled as before, and now so is a
       <em>blocked</em> e2e card &mdash; unless a catalog pull request is in review, a planned case waits to be moved to Ready,
       or an automation planner is still at work.</li>

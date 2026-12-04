@@ -19,7 +19,7 @@ window.DOCS = {
   },
   product: {
     name: "GAOS",
-    semver: "0.82.0",
+    semver: "0.82.1",
     repo: "https://github.com/ardihikaru/gaos"
   },
   parts: [

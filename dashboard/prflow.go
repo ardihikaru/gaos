@@ -32,6 +32,10 @@ import (
 //     plans nothing. The store IS the record, so a restart forgets nothing.
 //   - A draft, a fork and a burst are refused before they cost a model turn.
 
+// skippedAutomationRepo is Result.Skipped when an automation repository's merge planned no
+// unit-test card (D-121).
+const skippedAutomationRepo = "automation-repo"
+
 // ErrPRSkipped says an event was understood and deliberately not acted on. The
 // message names the class and nothing the author controls.
 var ErrPRSkipped = errors.New("pull request skipped")
@@ -251,10 +255,14 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// A fix-target repository of a product with unit checks on gets a watch instead of
 	// the agent unit-test card, whatever the base (D-105 §4.2): that card ran nothing.
 	unitDropped := ev.Type == prTypeMerged && m.UnitChecks.Enabled && unitFixTarget(*m, ev.Org+"/"+ev.Repo)
+	// An automation repository holds the QA specs, not application code: its merge plans no
+	// unit-test card, which no agent would run and which only filled the card cap (D-121). A
+	// monorepo with an automation directory keeps it.
+	automationMerge := ev.Type == prTypeMerged && automationOnly(m.AutoFix, ev.Org+"/"+ev.Repo)
 	// Which of the cards already exist.
 	var fresh []prCardSpec
 	for _, spec := range specs {
-		if unitDropped && spec.Job == prJobUnitTest {
+		if (unitDropped || automationMerge) && spec.Job == prJobUnitTest {
 			continue
 		}
 		if t := s.taskByDedupKeyLocked(ev.Key(spec.Job)); t != nil {
@@ -331,6 +339,9 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	fresh, skipped := gateUnassigned(*m, fresh)
 	if unitDropped {
 		skipped = joinSkipped(skipped, skippedUnitChecks)
+	}
+	if automationMerge {
+		skipped = joinSkipped(skipped, skippedAutomationRepo)
 	}
 	if len(fresh) == 0 && len(events) == 0 {
 		return nil, existing, Result{PullRequests: rows, Skipped: skipped}, nil

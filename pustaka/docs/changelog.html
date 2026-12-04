@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-82-1">v0.82.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>Unit-test cards of the automation repository filled the card cap.</strong> A merge in an automation repository (the QA specs, no automation directory) plans no unit-test card any more; no agent ran them. Application repositories and monorepos with an automation directory keep theirs (<a href="product/decision-log.html#d-121">D-121</a>, <a href="product/brd.html#rules-gateway">BR-74</a>). TC-1033; TC-856 amended.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-82-0">v0.82.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Unit tests from a GitLab pipeline</strong> (<a href="product/decision-log.html#d-117">D-117</a>; PR 5 of <code>docs/designs/gitlab-forge.md</code>). The unit source <code>gitlab-pipeline</code> reads the job named as the check in the newest branch or merge request pipeline of the merge request&rsquo;s last head commit, and on a failure its JUnit report; each failed case&rsquo;s output is cut to 4 KiB and screened. A pass after a retried or superseded failure is said in the group. <a href="product/brd.html#br-65">BR-65</a> amended; extends <a href="product/decision-log.html#d-106">D-106</a>.</li>
