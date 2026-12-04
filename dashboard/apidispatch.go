@@ -32,7 +32,8 @@ func autorunProducts() map[string]bool {
 func autorunDaily() int { return envPosInt("GAOS_API_AUTORUN_DAILY", 20) }
 
 // apiContextReady says whether a card's packet context is in hand; a test-planner card's is
-// built outside the lock (D-100, bundles.go). The default admits every card.
+// built outside the lock (D-100, bundles.go). Every dispatch path asks it, the board's included
+// (board.go, dispatch). The default admits every card.
 var apiContextReady = func(t *TaskRecord) bool { return true }
 
 // apiClaimLocked is the claim of the unattended path. s.mu is held.

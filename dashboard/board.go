@@ -563,6 +563,14 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 			"%s waits on %s, and a task whose prerequisite is not done is not dispatched.",
 			taskID, strings.Join(waiting, ", ")))
 	}
+	// A card whose packet context is built outside the lock (a test planner's bundle, a reviewer's
+	// pull request, an automation planner's change) waits for it on every path, the board's too:
+	// the cache is in memory, so after a restart the poller rebuilds it on its next tick, and a
+	// card started before that ran on the "context unavailable" fallback and closed DONE empty.
+	if t := s.taskPtr(taskID); t != nil && !apiContextReady(t) {
+		s.mu.Unlock()
+		return Result{}, reject(taskID + "'s context is not built yet; it is rebuilt within a minute, then start it again")
+	}
 	attempt := s.nextAttemptLocked(taskID)
 	s.mu.Unlock()
 

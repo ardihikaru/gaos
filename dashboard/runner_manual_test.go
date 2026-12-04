@@ -234,6 +234,23 @@ func TestTheBoardDispatchRefusesWithoutPermission(t *testing.T) {
 			t.Fatal("a dispatch below the readiness floor reached the gateway")
 		}
 	})
+	t.Run("context not built", func(t *testing.T) {
+		t.Setenv("GAOS_RUNNER", "manual")
+		_, s, desk := plannedProduct(t)
+		f, _ := gatewayOn(t, s)
+		id := readyRoot(t, s, desk)
+		key := "bundle/" + desk + "/task:CTX-9:test-planner"
+		s.mu.Lock()
+		s.taskPtr(id).Role, s.taskPtr(id).DedupKey = "test-planner", key
+		s.mu.Unlock()
+		saved := bundleCtx
+		defer func() { bundleCtx = saved }()
+		bundleCtx = &bundleCtxCache{} // a restart emptied the cache
+		refused(t, s, desk, id, "'s context is not built yet")
+		if chatPosts(f) != 0 {
+			t.Fatal("a test planner started on an empty packet")
+		}
+	})
 	t.Run("desk route under manual", func(t *testing.T) {
 		t.Setenv("GAOS_RUNNER", "manual")
 		s := NewMemStore(20260807)
