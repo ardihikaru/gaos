@@ -123,7 +123,7 @@ type fixPRPoller struct {
 	alert prAlerter
 	// ghSrc replaces gh for the bundle pass in tests.
 	ghSrc bundleSource
-	// tm is the TaskMgr link (D-104): it validates a row's task-manager code. nil: no check.
+	// tracker is the task-tracker link (D-104, D-118): it validates a row's task code. nil: no check.
 	tracker *trackerLink
 	// The unit checks (D-105, unitpoll.go): the pass counter, the product the last unit
 	// pass served, the context builds tried, and the group notice (nil: none is sent).

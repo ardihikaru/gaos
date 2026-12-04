@@ -29,8 +29,9 @@ type notifier struct {
 	wa   *waNotifier
 	gh   authorSource // nil: every message goes to the group
 	logf func(string, ...any)
-	// tm is the TaskMgr link (D-104 §5.3): a login with no contact reaches the TaskMgr person with
-	// that checked GitHub login before the group. nil: contacts only.
+	// tracker is the task-tracker link (D-104 §5.3, D-118): a login with no contact reaches the
+	// person of the product's bound tracker with that checked GitHub login before the group.
+	// nil: contacts only.
 	tracker *trackerLink
 	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
 	publicURL string
@@ -68,11 +69,12 @@ func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, 
 	if err != nil {
 		return dest, alias
 	}
-	if _, ok := n.tracker.ready(m); !ok {
+	c := n.tracker.connFor(m)
+	if c == nil {
 		return dest, alias
 	}
-	if p, ok := n.tracker.people.login(login); ok && p.usable() {
-		return p.jid(), "tm:" + sanitizeIDPart(p.Username)
+	if p, ok := c.people.login(login); ok && p.usable() {
+		return p.jid(), "ext:" + sanitizeIDPart(p.Username)
 	}
 	return dest, alias
 }
@@ -184,11 +186,18 @@ func (n *notifier) contactBook(ctx context.Context) ContactBook {
 	return book
 }
 
-// destFor turns a contact's destination into a gateway destination. "taskmgr" is the person's
-// number in the bound TaskMgr, read at send time and never kept (BR-63, D-110); with no usable
-// person it answers "" -- the group.
+// destFor turns a contact's destination into a gateway destination. "tracker" is the person's
+// number in the product's bound task tracker, read at send time and never kept (BR-63, D-110,
+// D-118); with no usable person it answers "" -- the group. Any other destination must still be a
+// valid one (D-118 §7): a stored word GAOS no longer knows goes to the group, never to the gateway.
 func (n *notifier) destFor(ctx context.Context, productID, login, dest string) string {
 	if dest != DestTracker {
+		if dest == "" {
+			return ""
+		}
+		if _, err := normalizeDestination(dest); err != nil {
+			return ""
+		}
 		return dest
 	}
 	if n.tracker == nil || login == "" {
@@ -198,10 +207,11 @@ func (n *notifier) destFor(ctx context.Context, productID, login, dest string) s
 	if err != nil {
 		return ""
 	}
-	if _, ok := n.tracker.ready(m); !ok {
+	c := n.tracker.connFor(m)
+	if c == nil {
 		return ""
 	}
-	if p, ok := n.tracker.people.login(login); ok && p.usable() {
+	if p, ok := c.people.login(login); ok && p.usable() {
 		return p.jid()
 	}
 	return ""

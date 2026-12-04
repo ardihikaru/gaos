@@ -61,7 +61,7 @@ func TestAnE2ECardWithNoCaseHandsOverToThePlanner(t *testing.T) {
 	// The open-card cap is Brain Town's, not the planner's (v0.74.2): a full GAOS_PR_MAX_OPEN refuses
 	// nothing here.
 	t.Setenv("GAOS_PR_MAX_OPEN", "1")
-	if _, created, res, _ := NewMemStore(1).PlanAutomationPlanner(ctx, "p-1", "taskmgr:RUN-9", "", 1); !created {
+	if _, created, res, _ := NewMemStore(1).PlanAutomationPlanner(ctx, "p-1", "task:RUN-9", "", 1); !created {
 		t.Errorf("a full open-card cap must not refuse the planner, got skipped=%q", res.Skipped)
 	}
 	// The daily cap.
@@ -264,7 +264,7 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 	// The test planner hands a bundle over.
 	st := bundleStore(t, "loop/laundry-api#1")
 	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-api#1"), prTemplate{Present: true, TaskCode: "RUN-1"}, 1)
-	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:RUN-1", 1)
+	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "task:RUN-1", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestTheAutomationPlannerAfterRun(t *testing.T) {
 	}
 	var handed TaskRecord
 	for _, tk := range st.tasks {
-		if tk.DedupKey == plannerKey("p-1", "taskmgr:RUN-1") {
+		if tk.DedupKey == plannerKey("p-1", "task:RUN-1") {
 			handed = tk
 		}
 	}

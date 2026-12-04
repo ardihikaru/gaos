@@ -62,6 +62,9 @@ type trafficPlatform struct {
 }
 
 // trafficPlatforms is the closed set, in the page's order.
+// trafficTracker is the task tracker's traffic label (D-118).
+const trafficTracker = "task-tracker"
+
 var trafficPlatforms = []trafficPlatform{
 	{"qa-tool", "QA tool", 5000},
 	{"ai-manager", "AI manager", 5000},
@@ -70,7 +73,7 @@ var trafficPlatforms = []trafficPlatform{
 	{"github", "GitHub", 3000},
 	{"github-write", "GitHub (auto-fix)", 1000},
 	{"whatsapp", "WhatsApp gateway", 1000},
-	{"taskmgr", "TaskMgr", 1000},
+	{trafficTracker, "Task tracker", 1000},
 }
 
 // The inbound streams (§5.1, §8.1).
@@ -298,8 +301,8 @@ type trafficOut struct {
 	qb, rb  int64
 	status  int
 	errCls  string
-	grpc    int    // taskmgr only: the raw code, -1 when none
-	outcome string // taskmgr only
+	grpc    int    // the task tracker only: the raw code, -1 when none
+	outcome string // the task tracker only
 }
 
 func (t *trafficRecorder) out(o trafficOut) {
@@ -317,13 +320,13 @@ func (t *trafficRecorder) out(o trafficOut) {
 		"u", o.path,
 		"e", o.errCls,
 	}
-	if o.label == "taskmgr" {
+	if o.label == trafficTracker {
 		f = append(f, "g", strconv.Itoa(o.grpc), "x", o.outcome)
 	}
 	t.enqueue(trafficRecord{stream: "out:" + o.label, fields: f})
 }
 
-// trFailed is the rule for a failed TaskMgr call (§7.6): the outcomes the
+// trFailed is the rule for a failed task-tracker call (§7.6): the outcomes the
 // client itself treats as failures. notfound and invalid are answers.
 func trFailed(outcome string) bool { return outcome == "auth" || outcome == "unavailable" }
 

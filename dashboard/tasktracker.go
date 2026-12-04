@@ -1,21 +1,26 @@
 package main
 
-// TaskMgr, the team's task manager, as a product-bound third-party platform (D-104,
-// docs/designs/gaos-third-party-taskmgr.md §3.3-§6).
+// A task tracker as a product-bound third-party platform (D-104, D-118,
+// docs/designs/task-tracker-contract.md).
 //
-// GAOS calls four methods of TaskMgr's gRPC API: UserService/ListUsers, TaskService/GetTask and
-// TaskService/AddComment (ListComments is granted but unused). The client is hand-written over
-// net/http's HTTP/2 because the dashboard is stdlib-only: gRPC is a POST of one length-prefixed
-// protobuf frame, answered by one frame and a grpc-status trailer.
+// GAOS speaks one contract, gaos.tasktracker.v1.TaskTracker, which it publishes as
+// pustaka/docs/downloads/task-tracker-v1.proto: ListPeople, GetTask and AddComment. Any tracker
+// that implements it can be connected. The client is hand-written over net/http's HTTP/2 because
+// the dashboard is stdlib-only: gRPC is a POST of one length-prefixed protobuf frame, answered by
+// one frame and a grpc-status trailer.
 //
-// The channel is TLS 1.3 to a pinned self-signed certificate, to the configured IP only: the VPN
-// relays through a hub, so a plaintext call would expose the credential and the staff numbers
-// there. Plaintext h2c is allowed to a loopback address only, which is what the tests use.
+// A connection is a profile folder the deployer installs under GAOS_TRACKERS_DIR (design §4):
+// endpoint, ca.pem, credentials and products. The back office only chooses among them, so no admin
+// can point GAOS at another host or make it send another file as a credential.
 //
-// BR-63: the people directory lives in this process's memory. A number is never stored, logged,
+// The channel is TLS 1.3 to a pinned certificate, to the configured IP only. Plaintext h2c is
+// allowed to a loopback address only, which is what the tests use.
+//
+// BR-63: a people directory lives in this process's memory. A number is never stored, logged,
 // put in a packet, sent to Brain Town or written into an event.
 
 import (
+	"bufio"
 	"bytes"
 	"container/list"
 	"context"
@@ -24,16 +29,19 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -43,6 +51,7 @@ const (
 	trMaxAnswer      = 1 << 20          // one answer, whole
 	trRefreshEvery   = 15 * time.Minute
 	trCheckFresh     = 30 * time.Minute
+	trUncheckedFresh = 5 * time.Minute // an answer GAOS cannot read is asked again soon (§3.2)
 	trCheckEntries   = 512
 	trAuthLatch      = time.Hour
 	trOpenAfter      = 3 // consecutive unavailable answers
@@ -50,19 +59,62 @@ const (
 	trBackoffCap     = 30 * time.Minute
 	trPageSize       = 100
 	trMaxPages       = 20
-	trCommentRunes   = 1500 // TaskMgr's AddComment limit
+	trCommentRunes   = 1500 // the contract's AddComment limit
 	trCommentURLs    = 10
 	trCommentCodes   = 20
+	trRecentLookups  = 10 // the unchecked window the chip reads (§8)
+	trMaxFile        = 64 << 10
 	alertUnknownTask = "unknown-task-code"
 )
 
-// The error classes of a call. None carries TaskMgr's own message (grpc-message is never read).
+// The contract (pustaka/docs/downloads/task-tracker-v1.proto). TC-1004 holds every value here to
+// the proto file.
+const (
+	trService        = "gaos.tasktracker.v1.TaskTracker"
+	trPathListPeople = "/" + trService + "/ListPeople"
+	trPathGetTask    = "/" + trService + "/GetTask"
+	trPathAddComment = "/" + trService + "/AddComment"
+
+	fListPeopleReqPage     = 1 // int32
+	fListPeopleReqPageSize = 2 // int32
+
+	fPersonID             = 1 // string
+	fPersonUsername       = 2 // string
+	fPersonDisplayName    = 3 // string
+	fPersonRole           = 4 // string
+	fPersonGitHubLogin    = 5 // string
+	fPersonGitHubVerified = 6 // bool
+	fPersonWhatsApp       = 7 // string
+	fPersonWhatsAppActive = 8 // bool
+
+	fListPeopleRespPeople = 1 // repeated Person
+	fListPeopleRespTotal  = 2 // int32
+
+	fGetTaskReqCode  = 1 // string
+	fGetTaskRespTask = 1 // Task
+
+	fTaskCode        = 1 // string
+	fTaskProductCode = 2 // string
+	fTaskState       = 3 // TaskState
+	fTaskQAPersonID  = 4 // string
+
+	fAddCommentReqCode = 1 // string
+	fAddCommentReqText = 2 // string
+
+	taskStateUnspecified = 0
+	taskStateActive      = 1
+	taskStateArchived    = 2
+	taskStateDeleted     = 3
+)
+
+// The error classes of a call. None carries the tracker's own message (grpc-message is never read).
 var (
-	errTrackerNotFound    = errors.New("taskmgr: not found")
-	errTrackerAuth        = errors.New("taskmgr: the credential was refused")
-	errTrackerInvalid     = errors.New("taskmgr: the request was refused as invalid")
-	errTrackerUnavailable = errors.New("taskmgr: unavailable")
-	errTrackerPaused      = errors.New("taskmgr: calls are paused after failures")
+	errTrackerNotFound    = errors.New("tracker: not found")
+	errTrackerAuth        = errors.New("tracker: the credential was refused")
+	errTrackerInvalid     = errors.New("tracker: the request was refused as invalid")
+	errTrackerUnavailable = errors.New("tracker: unavailable")
+	errTrackerPaused      = errors.New("tracker: calls are paused after failures")
+	errTrackerUnchecked   = errors.New("tracker: the answer named no task state GAOS knows")
 )
 
 // trErrorClass is a log- and page-safe name for an error.
@@ -78,14 +130,21 @@ func trErrorClass(err error) string {
 		return "invalid"
 	case errors.Is(err, errTrackerPaused):
 		return "paused"
+	case errors.Is(err, errTrackerUnchecked):
+		return "unchecked"
 	}
 	return "unavailable"
 }
 
-// ---------------------------------------------------------------- settings (§3.3)
+// ---------------------------------------------------------------- profiles (§4.1)
 
+// trProfileName is a profile folder's name.
+var trProfileName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// trackerConfig is one profile's settings.
 type trackerConfig struct {
-	addr     string // ip:port; "" is off
+	name     string
+	addr     string // ip:port as written
 	ip       net.IP
 	port     string
 	plain    bool // loopback without a CA: h2c, tests only
@@ -93,25 +152,61 @@ type trackerConfig struct {
 	authPath string
 	user     string
 	pass     string
-	off      string // why it is off although an address is set (an empty credential file)
-	why      string // non-empty: set but unusable
+	products map[string]string // GAOS product id -> tracker code, or "*"
+	off      string            // why it is off (an empty credential file)
+	why      string            // non-empty: unusable
 }
 
 func (c trackerConfig) on() bool { return c.addr != "" && c.why == "" && c.off == "" }
 
-// readTrackerAuth reads the credential file: a regular file, no group or other bits, one line
-// user:password. An empty file answers ("", "", "") and means off.
-func readTrackerAuth(path string) (user, pass, why string) {
-	st, err := os.Stat(path)
+// state is the profile's state as the Integrations view shows it.
+func (c trackerConfig) state() string {
+	switch {
+	case c.why != "":
+		return "unusable: " + c.why
+	case c.off != "":
+		return "off (" + c.off + ")"
+	}
+	return "on"
+}
+
+// readProfileFile reads one profile file: opened without following a link, then checked on the
+// open descriptor (a regular file, no group or other bits), so nothing changes between the check
+// and the read (§4.1). why names the file and the rule, never its content.
+func readProfileFile(path string) (b []byte, why string) {
+	name := filepath.Base(path)
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		if errors.Is(err, syscall.ELOOP) {
+			return nil, name + " is a symbolic link"
+		}
+		if errors.Is(err, syscall.ENOENT) {
+			return nil, name + " is missing"
+		}
+		return nil, name + " cannot be read"
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
-		return "", "", "the TaskMgr credential file cannot be read"
+		return nil, name + " is not a regular file"
 	}
 	if st.Mode().Perm()&0o077 != 0 {
-		return "", "", "the TaskMgr credential file is readable by group or others; it must be mode 0600"
+		return nil, name + " must be mode 600"
 	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", "", "the TaskMgr credential file cannot be read"
+	b, err = io.ReadAll(io.LimitReader(f, trMaxFile+1))
+	if err != nil || len(b) > trMaxFile {
+		return nil, name + " cannot be read"
+	}
+	return b, ""
+}
+
+// readTrackerAuth reads the credentials file: one line client-id:secret. An empty file answers
+// ("", "", "") and means off.
+func readTrackerAuth(path string) (user, pass, why string) {
+	b, why := readProfileFile(path)
+	if why != "" {
+		return "", "", why
 	}
 	line := strings.TrimSpace(string(b))
 	if line == "" {
@@ -119,53 +214,84 @@ func readTrackerAuth(path string) (user, pass, why string) {
 	}
 	u, p, ok := strings.Cut(line, ":")
 	if !ok || u == "" || p == "" || strings.ContainsAny(line, "\r\n") {
-		return "", "", "the TaskMgr credential file holds no user:password line"
+		return "", "", "credentials holds no client-id:secret line"
 	}
 	return u, p, ""
 }
 
+// parseTrackerProducts reads the products file: "<product-id> <code>" or "<product-id> *" per line.
+func parseTrackerProducts(b []byte) (map[string]string, string) {
+	out := map[string]string{}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for n := 1; sc.Scan(); n++ {
+		line, _, _ := strings.Cut(sc.Text(), "#")
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) != 2 || (f[1] != "*" && !thirdPartyCodePattern.MatchString(f[1])) {
+			return nil, fmt.Sprintf("products line %d is not <product-id> <code|*>", n)
+		}
+		out[f[0]] = f[1]
+	}
+	return out, ""
+}
+
 func fileMod(path string) time.Time {
-	if st, err := os.Stat(path); err == nil {
+	if st, err := os.Lstat(path); err == nil {
 		return st.ModTime()
 	}
 	return time.Time{}
 }
 
-func trackerConfigFromEnv() trackerConfig {
-	c := trackerConfig{addr: strings.TrimSpace(os.Getenv("GAOS_TASKMGR_GRPC_ADDR"))}
-	if c.addr == "" {
+// loadTrackerProfile reads one profile folder.
+func loadTrackerProfile(dir, name string) trackerConfig {
+	c := trackerConfig{name: name, authPath: filepath.Join(dir, "credentials")}
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		c.why = "the profile folder cannot be read"
+		return c
+	} else if st.Mode().Perm()&0o077 != 0 {
+		c.why = "the profile folder must be mode 700"
 		return c
 	}
+	b, why := readProfileFile(filepath.Join(dir, "endpoint"))
+	if why != "" {
+		c.why = why
+		return c
+	}
+	c.addr = strings.TrimSpace(string(b))
 	host, port, err := net.SplitHostPort(c.addr)
 	if n, perr := strconv.Atoi(port); err != nil || perr != nil || n <= 0 || n > 65535 {
-		c.why = "GAOS_TASKMGR_GRPC_ADDR must be ip:port"
+		c.why = "endpoint must be ip:port"
 		return c
 	}
 	c.ip, c.port = net.ParseIP(host), port
 	if c.ip == nil {
-		c.why = "GAOS_TASKMGR_GRPC_ADDR must be an IP literal, not a host name"
+		c.why = "endpoint must be an IP literal, not a host name"
 		return c
 	}
-	if ca := strings.TrimSpace(os.Getenv("GAOS_TASKMGR_CA_FILE")); ca != "" {
-		pem, err := os.ReadFile(ca)
-		if err != nil {
-			c.why = "the TaskMgr certificate file cannot be read"
-			return c
-		}
+	if pem, why := readProfileFile(filepath.Join(dir, "ca.pem")); why == "" {
 		c.pool = x509.NewCertPool()
 		if !c.pool.AppendCertsFromPEM(pem) {
-			c.why = "the TaskMgr certificate file holds no PEM certificate"
+			c.why = "ca.pem holds no PEM certificate"
 			return c
 		}
-	} else if c.ip.IsLoopback() {
+	} else if strings.HasSuffix(why, "is missing") && c.ip.IsLoopback() {
 		c.plain = true
+	} else if strings.HasSuffix(why, "is missing") {
+		c.why = "a tracker is reached over TLS only: add ca.pem"
+		return c
 	} else {
-		c.why = "TaskMgr is reached over TLS only: set GAOS_TASKMGR_CA_FILE"
+		c.why = why
 		return c
 	}
-	c.authPath = strings.TrimSpace(os.Getenv("GAOS_TASKMGR_AUTH_FILE"))
-	if c.authPath == "" {
-		c.why = "GAOS_TASKMGR_AUTH_FILE is not set"
+	pb, why := readProfileFile(filepath.Join(dir, "products"))
+	if why != "" {
+		c.why = why
+		return c
+	}
+	if c.products, why = parseTrackerProducts(pb); why != "" {
+		c.why = why
 		return c
 	}
 	u, p, why := readTrackerAuth(c.authPath)
@@ -173,14 +299,46 @@ func trackerConfigFromEnv() trackerConfig {
 	case why != "":
 		c.why = why
 	case u == "":
-		c.off = "the TaskMgr credential file is empty"
+		c.off = "credentials is empty"
 	default:
 		c.user, c.pass = u, p
 	}
 	return c
 }
 
-// ---------------------------------------------------------------- the client (§4)
+// loadTrackerProfiles reads every profile under dir, in name order. none is why there are none.
+func loadTrackerProfiles(dir string, logf func(string, ...any)) (out []trackerConfig, none string) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return nil, "GAOS_TRACKERS_DIR is not set"
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		logf("tracker: GAOS_TRACKERS_DIR cannot be read; no tracker is reachable")
+		return nil, "GAOS_TRACKERS_DIR cannot be read"
+	}
+	for _, e := range ents {
+		name := e.Name()
+		switch {
+		case !trProfileName.MatchString(name):
+			logf("tracker: skipped %q: not a profile name", name)
+			continue
+		case e.Type()&os.ModeSymlink != 0:
+			logf("tracker: skipped %s: a profile folder may not be a symbolic link", name)
+			continue
+		case !e.IsDir():
+			logf("tracker: skipped %s: not a folder", name)
+			continue
+		}
+		out = append(out, loadTrackerProfile(filepath.Join(dir, name), name))
+	}
+	if len(out) == 0 {
+		return nil, "no profile under GAOS_TRACKERS_DIR"
+	}
+	return out, ""
+}
+
+// ---------------------------------------------------------------- the client (§6.2)
 
 type trackerClient struct {
 	cfg  trackerConfig
@@ -201,7 +359,7 @@ type trackerClient struct {
 	last      string // the last failure's class
 }
 
-// newTrackerClient builds the client; nil when the settings are off or unusable.
+// newTrackerClient builds the client; nil when the profile is off or unusable.
 func newTrackerClient(cfg trackerConfig) *trackerClient {
 	if !cfg.on() {
 		return nil
@@ -213,7 +371,7 @@ func newTrackerClient(cfg trackerConfig) *trackerClient {
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil || !net.ParseIP(host).Equal(cfg.ip) || port != cfg.port {
-				return nil, errors.New("taskmgr: refused to dial an address other than the configured one")
+				return nil, errors.New("tracker: refused to dial an address other than the configured one")
 			}
 			return d.DialContext(ctx, network, want)
 		},
@@ -232,11 +390,11 @@ func newTrackerClient(cfg trackerConfig) *trackerClient {
 	return &trackerClient{cfg: cfg, base: scheme + "://" + want, now: time.Now, user: cfg.user, pass: cfg.pass,
 		credMod: fileMod(cfg.authPath),
 		hc: &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error {
-			return errors.New("taskmgr: redirects are refused")
+			return errors.New("tracker: redirects are refused")
 		}}}
 }
 
-// allow is the circuit breaker (§4.3): closed, or open on auth until the credential file
+// allow is the circuit breaker (§3.2): closed, or open on auth until the credential file
 // changes or an hour passes, or open on unavailability for the backoff.
 func (c *trackerClient) allow() bool {
 	c.mu.Lock()
@@ -249,8 +407,9 @@ func (c *trackerClient) allow() bool {
 }
 
 // authClearLocked closes the auth latch once the credential file differs from the one that
-// failed, or the latch has run an hour; it reloads the credential then. It reports whether the
-// latch is closed. Callers hold c.mu.
+// failed, or the latch has run an hour; it reloads the credential then, through the same reader
+// as the load, so a link is refused here too. It reports whether the latch is closed. Callers
+// hold c.mu.
 func (c *trackerClient) authClearLocked(now time.Time) bool {
 	if !c.authOpen {
 		return true
@@ -350,7 +509,7 @@ func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout
 	// read (-1 when none) and the outcome mapped from the error do returns.
 	var trace *trafficOut
 	if rec := trafficRec(); rec.on() {
-		trace = &trafficOut{label: "taskmgr", start: time.Now(), method: http.MethodPost, grpc: -1, rb: -1,
+		trace = &trafficOut{label: trafficTracker, start: time.Now(), method: http.MethodPost, grpc: -1, rb: -1,
 			qb: int64(len(frame))}
 		if u, perr := url.Parse(c.base + path); perr == nil {
 			trace.host, trace.path = u.Host, trafficPath("", u.EscapedPath())
@@ -411,10 +570,10 @@ func (c *trackerClient) do(ctx context.Context, path string, req []byte, timeout
 	return m, nil
 }
 
-// trPerson is a cached TaskMgr user.
+// trPerson is a cached tracker person. The contract returns active people only.
 type trPerson struct {
 	ID, Username, Name, Role, GitHub, WhatsApp string
-	Active, WAActive, Checked                  bool
+	WAActive, Checked                          bool
 }
 
 var trNumberPattern = regexp.MustCompile(`^[1-9][0-9]{6,14}$`)
@@ -424,66 +583,67 @@ func (p trPerson) usable() bool { return p.WAActive && trNumberPattern.MatchStri
 
 func (p trPerson) jid() string { return p.WhatsApp + "@s.whatsapp.net" }
 
-// listUsers reads one page of active users and the total.
-func (c *trackerClient) listUsers(ctx context.Context, page int) ([]trPerson, int, error) {
-	var pg, w pbWriter
-	pg.uvarint(1, uint64(page))
-	pg.uvarint(2, trPageSize)
-	w.boolean(2, true)
-	w.bytes(4, pg.b)
-	m, err := c.call(ctx, "/taskmgr.v1.UserService/ListUsers", w.b, trCallTimeout)
+// listPeople reads one page of active people and the total.
+func (c *trackerClient) listPeople(ctx context.Context, page int) ([]trPerson, int, error) {
+	var w pbWriter
+	w.uvarint(fListPeopleReqPage, uint64(page))
+	w.uvarint(fListPeopleReqPageSize, trPageSize)
+	m, err := c.call(ctx, trPathListPeople, w.b, trCallTimeout)
 	if err != nil {
 		return nil, 0, err
 	}
-	us, err := m.msgs(1)
-	if err != nil {
-		return nil, 0, errTrackerUnavailable
-	}
-	info, err := m.msg(2)
+	us, err := m.msgs(fListPeopleRespPeople)
 	if err != nil {
 		return nil, 0, errTrackerUnavailable
 	}
 	out := make([]trPerson, 0, len(us))
 	for _, u := range us {
-		out = append(out, trPerson{ID: u.str(1), Username: u.str(2), Name: u.str(3), Role: u.str(4),
-			Active: u.boolean(11), WhatsApp: u.str(14), WAActive: u.boolean(15), GitHub: u.str(16), Checked: u.boolean(19)})
+		out = append(out, trPerson{ID: u.str(fPersonID), Username: u.str(fPersonUsername), Name: u.str(fPersonDisplayName),
+			Role: u.str(fPersonRole), GitHub: u.str(fPersonGitHubLogin), Checked: u.boolean(fPersonGitHubVerified),
+			WhatsApp: u.str(fPersonWhatsApp), WAActive: u.boolean(fPersonWhatsAppActive)})
 	}
-	return out, int(info.uint(3)), nil
+	return out, int(m.uint(fListPeopleRespTotal)), nil
 }
 
-// trTaskRow is the part of a TaskMgr task GAOS reads.
+// trTaskRow is the part of a task GAOS reads.
 type trTaskRow struct {
-	ID, Status, ProductCode, QAID string
-	Deleted                       bool
+	Code, ProductCode, QAID string
+	State                   int
 }
 
+// getTask reads one task. A missing task, or a state outside the enum, is errTrackerUnchecked:
+// the call succeeded (the breaker resets), but GAOS cannot tell whether the code is valid.
 func (c *trackerClient) getTask(ctx context.Context, code string, timeout time.Duration) (trTaskRow, error) {
 	var w pbWriter
-	w.str(1, code)
-	m, err := c.call(ctx, "/taskmgr.v1.TaskService/GetTask", w.b, timeout)
+	w.str(fGetTaskReqCode, code)
+	m, err := c.call(ctx, trPathGetTask, w.b, timeout)
 	if err != nil {
 		return trTaskRow{}, err
 	}
-	t, err := m.msg(1)
+	if _, ok := m.last(fGetTaskRespTask); !ok {
+		return trTaskRow{}, errTrackerUnchecked
+	}
+	t, err := m.msg(fGetTaskRespTask)
 	if err != nil {
 		return trTaskRow{}, errTrackerUnavailable
 	}
-	qa, err := t.msg(21)
-	if err != nil {
-		return trTaskRow{}, errTrackerUnavailable
+	row := trTaskRow{Code: t.str(fTaskCode), ProductCode: t.str(fTaskProductCode), State: int(t.uint(fTaskState)),
+		QAID: t.str(fTaskQAPersonID)}
+	if row.State < taskStateActive || row.State > taskStateDeleted {
+		return row, errTrackerUnchecked
 	}
-	return trTaskRow{ID: t.str(1), Status: t.str(5), ProductCode: t.str(10), QAID: qa.str(1), Deleted: t.boolean(37)}, nil
+	return row, nil
 }
 
 func (c *trackerClient) addComment(ctx context.Context, code, text string) error {
 	var w pbWriter
-	w.str(1, code)
-	w.str(2, text)
-	_, err := c.call(ctx, "/taskmgr.v1.TaskService/AddComment", w.b, trCallTimeout)
+	w.str(fAddCommentReqCode, code)
+	w.str(fAddCommentReqText, text)
+	_, err := c.call(ctx, trPathAddComment, w.b, trCallTimeout)
 	return err
 }
 
-// ---------------------------------------------------------------- the directory (§6)
+// ---------------------------------------------------------------- the people directory
 
 type trCounts struct{ People, Linked, Usable, Conflicts int }
 
@@ -492,12 +652,14 @@ type trackerPeople struct {
 	enabled func(ctx context.Context) bool
 	now     func() time.Time
 	logf    func(string, ...any)
+	name    string
 	kick    chan struct{}
 
 	mu      sync.RWMutex
 	byID    map[string]trPerson
 	byLogin map[string]trPerson
 	counts  trCounts
+	capped  bool
 	lastOK  time.Time
 	lastErr string
 	loaded  bool
@@ -510,14 +672,20 @@ func newTrackerPeople(cl *trackerClient, enabled func(context.Context) bool) *tr
 // refresh reads every page. A failure keeps the directory it had.
 func (d *trackerPeople) refresh(ctx context.Context) error {
 	var all []trPerson
-	for page := 1; page <= trMaxPages; page++ {
-		ps, total, err := d.cl.listUsers(ctx, page)
+	total, capped := 0, false
+	for page := 1; ; page++ {
+		if page > trMaxPages {
+			capped = len(all) < total
+			break
+		}
+		ps, t, err := d.cl.listPeople(ctx, page)
 		if err != nil {
 			d.mu.Lock()
 			d.lastErr = trErrorClass(err)
 			d.mu.Unlock()
 			return err
 		}
+		total = t
 		all = append(all, ps...)
 		if len(ps) == 0 || len(all) >= total {
 			break
@@ -527,7 +695,7 @@ func (d *trackerPeople) refresh(ctx context.Context) error {
 	holders := map[string]int{}
 	var n trCounts
 	for _, p := range all {
-		if !p.Active || p.ID == "" {
+		if p.ID == "" {
 			continue
 		}
 		byID[p.ID] = p
@@ -548,15 +716,15 @@ func (d *trackerPeople) refresh(ctx context.Context) error {
 		}
 	}
 	d.mu.Lock()
-	d.byID, d.byLogin, d.counts, d.lastOK, d.lastErr, d.loaded = byID, byLogin, n, d.now(), "", true
+	d.byID, d.byLogin, d.counts, d.capped, d.lastOK, d.lastErr, d.loaded = byID, byLogin, n, capped, d.now(), "", true
 	d.mu.Unlock()
 	return nil
 }
 
-// clear forgets every person: no binding is enabled.
+// clear forgets every person: no binding names this profile.
 func (d *trackerPeople) clear() {
 	d.mu.Lock()
-	d.byID, d.byLogin, d.counts, d.lastOK, d.lastErr, d.loaded = nil, nil, trCounts{}, time.Time{}, "", false
+	d.byID, d.byLogin, d.counts, d.capped, d.lastOK, d.lastErr, d.loaded = nil, nil, trCounts{}, false, time.Time{}, "", false
 	d.mu.Unlock()
 }
 
@@ -571,14 +739,14 @@ func (d *trackerPeople) Kick() {
 	}
 }
 
-// Run refreshes every 15 minutes while a binding is enabled.
+// Run refreshes every 15 minutes while a binding names this profile.
 func (d *trackerPeople) Run(ctx context.Context) {
 	t := time.NewTicker(trRefreshEvery)
 	defer t.Stop()
 	for {
 		if d.enabled(ctx) {
 			if err := d.refresh(ctx); err != nil {
-				d.logf("taskmgr: the people directory could not be refreshed: %s", trErrorClass(err))
+				d.logf("tracker: %s: the people directory could not be refreshed: %s", d.name, trErrorClass(err))
 			}
 		} else {
 			d.clear()
@@ -612,9 +780,10 @@ func (d *trackerPeople) login(l string) (trPerson, bool) {
 	return p, ok
 }
 
-// trSnapshot is the directory as the Integrations view reads it.
+// trSnapshot is a directory as the Integrations view reads it.
 type trSnapshot struct {
 	Counts  trCounts
+	Capped  bool
 	LastOK  time.Time
 	LastErr string
 	Loaded  bool
@@ -627,7 +796,7 @@ func (d *trackerPeople) snapshot() trSnapshot {
 	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	s := trSnapshot{Counts: d.counts, LastOK: d.lastOK, LastErr: d.lastErr, Loaded: d.loaded}
+	s := trSnapshot{Counts: d.counts, Capped: d.capped, LastOK: d.lastOK, LastErr: d.lastErr, Loaded: d.loaded}
 	for _, p := range d.byID {
 		s.People = append(s.People, p)
 	}
@@ -635,12 +804,20 @@ func (d *trackerPeople) snapshot() trSnapshot {
 	return s
 }
 
-// ---------------------------------------------------------------- the validation cache (§5.1)
+// ---------------------------------------------------------------- the validation cache
 
 type taskCheck struct {
-	Result string // "ok" | "unknown"
+	Result string // "ok" | "unknown" | "unchecked"
 	QAID   string
 	At     time.Time
+}
+
+// fresh is how long a result stands: an unchecked one is asked again sooner.
+func (v taskCheck) fresh() time.Duration {
+	if v.Result == "unchecked" {
+		return trUncheckedFresh
+	}
+	return trCheckFresh
 }
 
 type taskChecks struct {
@@ -659,7 +836,9 @@ func newTaskChecks(max int) *taskChecks {
 	return &taskChecks{max: max, ll: list.New(), m: map[string]*list.Element{}}
 }
 
-func taskCheckKey(productCode, code string) string { return productCode + "|" + code }
+func taskCheckKey(conn, productCode, code string) string {
+	return conn + "|" + strings.ToLower(productCode) + "|" + code
+}
 
 func (c *taskChecks) get(key string, now time.Time) (taskCheck, bool) {
 	c.mu.Lock()
@@ -669,7 +848,7 @@ func (c *taskChecks) get(key string, now time.Time) (taskCheck, bool) {
 		return taskCheck{}, false
 	}
 	v := e.Value.(*taskCheckEntry).v
-	if now.Sub(v.At) >= trCheckFresh {
+	if now.Sub(v.At) >= v.fresh() {
 		c.ll.Remove(e)
 		delete(c.m, key)
 		return taskCheck{}, false
@@ -707,66 +886,156 @@ func (c *taskChecks) len() int {
 	return c.ll.Len()
 }
 
-// ---------------------------------------------------------------- the link
+// ---------------------------------------------------------------- the link (§6.3)
 
-// trackerLink is everything the uses share: the settings, the client, the directory, the cache.
+// trackerConn is one installed profile: its settings, client, people and recent lookups.
+type trackerConn struct {
+	name   string
+	cfg    trackerConfig
+	cl     *trackerClient // nil unless the state is "on"
+	people *trackerPeople
+
+	mu     sync.Mutex
+	recent []bool // the last lookups, true when unchecked
+}
+
+// allows reports whether the profile's products file lets productID bind code.
+func (c *trackerConn) allows(productID, code string) bool {
+	if c == nil {
+		return false
+	}
+	want, ok := c.cfg.products[productID]
+	return ok && (want == "*" || strings.EqualFold(want, code))
+}
+
+func (c *trackerConn) note(unchecked bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.recent = append(c.recent, unchecked)
+	if len(c.recent) > trRecentLookups {
+		c.recent = c.recent[len(c.recent)-trRecentLookups:]
+	}
+}
+
+// uncheckedRecent is how many of the last lookups were unchecked, and whether all of a full window were.
+func (c *trackerConn) uncheckedRecent() (n int, all bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, u := range c.recent {
+		if u {
+			n++
+		}
+	}
+	return n, len(c.recent) == trRecentLookups && n == trRecentLookups
+}
+
+// trackerLink is everything the uses share: the profiles and the validation cache.
 type trackerLink struct {
 	st     Store
-	cfg    trackerConfig
-	cl     *trackerClient // nil: the settings are off or unusable
-	people *trackerPeople
+	conns  map[string]*trackerConn
+	names  []string // sorted
 	checks *taskChecks
 	now    func() time.Time
 }
 
-func newTrackerLink(st Store, cfg trackerConfig) *trackerLink {
-	l := &trackerLink{st: st, cfg: cfg, cl: newTrackerClient(cfg), checks: newTaskChecks(trCheckEntries), now: time.Now}
-	l.people = newTrackerPeople(l.cl, func(ctx context.Context) bool { _, _, ok := l.anyBinding(ctx); return ok })
+func newTrackerLink(st Store, profiles []trackerConfig) *trackerLink {
+	l := &trackerLink{st: st, conns: map[string]*trackerConn{}, checks: newTaskChecks(trCheckEntries), now: time.Now}
+	for _, cfg := range profiles {
+		c := &trackerConn{name: cfg.name, cfg: cfg, cl: newTrackerClient(cfg)}
+		name := cfg.name
+		c.people = newTrackerPeople(c.cl, func(ctx context.Context) bool { return l.named(ctx, name) })
+		c.people.name = name
+		l.conns[name] = c
+		l.names = append(l.names, name)
+	}
+	sort.Strings(l.names)
 	return l
 }
 
-// binding is the product's enabled TaskMgr binding.
-func (l *trackerLink) binding(m Master) (ThirdPartyLink, bool) {
-	b, ok := thirdPartyOf(m, ThirdPartyTaskTracker)
-	return b, ok && b.Enabled
+// sortedNames is the installed profiles' names, sorted; none for a nil link.
+func (l *trackerLink) sortedNames() []string {
+	if l == nil {
+		return nil
+	}
+	return l.names
 }
 
-// anyBinding is the instance's enabled binding, if one exists.
-func (l *trackerLink) anyBinding(ctx context.Context) (Master, ThirdPartyLink, bool) {
+// conn is an installed profile by name.
+func (l *trackerLink) conn(name string) (*trackerConn, bool) {
+	if l == nil {
+		return nil, false
+	}
+	c, ok := l.conns[name]
+	return c, ok
+}
+
+// installed reports whether a profile of that name was loaded, whatever its state.
+func (l *trackerLink) installed(name string) bool {
+	_, ok := l.conn(name)
+	return ok
+}
+
+// binding is the product's enabled task-tracker binding.
+func (l *trackerLink) binding(m Master) (ThirdPartyLink, bool) {
+	b, ok := thirdPartyOf(m, ThirdPartyTaskTracker)
+	return b, ok && b.Enabled && b.Connection != ""
+}
+
+// named reports whether some product has an enabled binding naming the profile.
+func (l *trackerLink) named(ctx context.Context, name string) bool {
 	if l == nil || l.st == nil {
-		return Master{}, ThirdPartyLink{}, false
+		return false
 	}
 	ps, err := l.st.Products(ctx)
 	if err != nil {
-		return Master{}, ThirdPartyLink{}, false
+		return false
 	}
 	for _, p := range ps {
 		if m, err := l.st.Master(ctx, p.ID); err == nil {
-			if b, ok := l.binding(m); ok {
-				return m, b, true
+			if b, ok := l.binding(m); ok && b.Connection == name {
+				return true
 			}
 		}
 	}
-	return Master{}, ThirdPartyLink{}, false
+	return false
 }
 
-// ready is trackerReady (§2.1): usable settings, a closed breaker, an enabled binding, and the
-// product listed in GAOS_PR_TEMPLATE_PRODUCTS.
-func (l *trackerLink) ready(m Master) (ThirdPartyLink, bool) {
-	if l == nil || l.cl == nil || l.cl.breaker() != "" {
-		return ThirdPartyLink{}, false
+// kick wakes every profile's people directory.
+func (l *trackerLink) kick() {
+	if l == nil {
+		return
 	}
+	for _, c := range l.conns {
+		c.people.Kick()
+	}
+}
+
+// ready is trackerReady (§6.3): an enabled binding, its profile installed with a client and
+// allowing the product and code, a closed breaker, and the product in GAOS_PR_TEMPLATE_PRODUCTS.
+func (l *trackerLink) ready(m Master) (ThirdPartyLink, *trackerConn, bool) {
 	b, ok := l.binding(m)
-	if !ok || !templateProducts()[m.ID] {
-		return ThirdPartyLink{}, false
+	if !ok {
+		return ThirdPartyLink{}, nil, false
 	}
-	return b, true
+	c, ok := l.conn(b.Connection)
+	if !ok || c.cl == nil || !c.allows(m.ID, b.ProductCode) || c.cl.breaker() != "" || !templateProducts()[m.ID] {
+		return ThirdPartyLink{}, nil, false
+	}
+	return b, c, true
+}
+
+// connFor is the product's bound profile when the product is ready; nil otherwise.
+func (l *trackerLink) connFor(m Master) *trackerConn {
+	if _, c, ok := l.ready(m); ok {
+		return c
+	}
+	return nil
 }
 
 // check looks a code up: from the cache unless fresh, else one GetTask. An error leaves the code
 // unchecked; it is never assumed valid.
-func (l *trackerLink) check(ctx context.Context, b ThirdPartyLink, code string, fresh bool) (taskCheck, error) {
-	key := taskCheckKey(b.ProductCode, code)
+func (l *trackerLink) check(ctx context.Context, c *trackerConn, b ThirdPartyLink, code string, fresh bool) (taskCheck, error) {
+	key := taskCheckKey(c.name, b.ProductCode, code)
 	now := l.now()
 	if !fresh {
 		if v, ok := l.checks.get(key, now); ok {
@@ -777,19 +1046,34 @@ func (l *trackerLink) check(ctx context.Context, b ThirdPartyLink, code string, 
 	if fresh {
 		timeout = trCallTimeout
 	}
-	t, err := l.cl.getTask(ctx, code, timeout)
+	t, err := c.cl.getTask(ctx, code, timeout)
 	var v taskCheck
 	switch {
 	case errors.Is(err, errTrackerNotFound):
 		v = taskCheck{Result: "unknown", At: now}
+	case errors.Is(err, errTrackerUnchecked):
+		v = taskCheck{Result: "unchecked", At: now}
 	case err != nil:
 		return taskCheck{}, err
-	case t.Deleted || strings.EqualFold(t.Status, "DELETED") || strings.EqualFold(t.Status, "ARCHIVED") ||
-		t.ProductCode != b.ProductCode:
+	case t.State == taskStateArchived || t.State == taskStateDeleted || t.ProductCode != b.ProductCode:
 		v = taskCheck{Result: "unknown", At: now}
 	default:
 		v = taskCheck{Result: "ok", QAID: t.QAID, At: now}
 	}
+	c.note(v.Result == "unchecked")
 	l.checks.put(key, v)
 	return v, nil
+}
+
+// bundleTaskCode is the task code a bundle key carries (§6.4): everything after the first ":" of
+// a key that is not a pr: key. Task codes never contain ":".
+func bundleTaskCode(bundleKey string) string {
+	if strings.HasPrefix(bundleKey, "pr:") {
+		return ""
+	}
+	_, code, ok := strings.Cut(bundleKey, ":")
+	if !ok {
+		return ""
+	}
+	return code
 }

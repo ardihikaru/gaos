@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,13 +22,13 @@ import (
 	"time"
 )
 
-// TaskMgr as a product-bound third-party platform (D-104): the codec, the client, the settings,
-// the breaker and the people directory. TC-839 to TC-843.
+// A task tracker behind GAOS's contract (D-104, D-118): the codec, the client, the profiles, the
+// breaker and the people directory. TC-839 to TC-843, TC-1004 to TC-1008.
 
-// ---------------------------------------------------------------- a fake TaskMgr
+// ---------------------------------------------------------------- a fake tracker
 
-// fakeTM is TaskMgr's gRPC API as far as GAOS calls it, over h2c on loopback.
-type fakeTM struct {
+// fakeTracker is the task-tracker contract as far as GAOS calls it, over h2c on loopback.
+type fakeTracker struct {
 	mu       sync.Mutex
 	paths    []string
 	headers  []http.Header
@@ -36,46 +37,42 @@ type fakeTM struct {
 	comments []string // "code|text"
 	force    string   // a grpc-status every call answers, trailers-only
 	forceMsg string
-	mode     string // "", "trailers-only-ok", "big", "two-frames", "slow"
-	fail     error  // a page of ListUsers answers 14 when set
+	mode     string // "", "trailers-only-ok", "big", "two-frames", "slow", "no-task"
+	fail     error  // a page of ListPeople answers 14 when set
 }
 
-func (f *fakeTM) calls() int {
+func (f *fakeTracker) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.paths)
 }
 
-func (f *fakeTM) set(fn func(f *fakeTM)) {
+func (f *fakeTracker) set(fn func(f *fakeTracker)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fn(f)
 }
 
-func encTMUser(p trPerson) []byte {
+func encPerson(p trPerson) []byte {
 	var w pbWriter
-	w.str(1, p.ID)
-	w.str(2, p.Username)
-	w.str(3, p.Name)
-	w.str(4, p.Role)
-	w.boolean(11, p.Active)
-	w.str(14, p.WhatsApp)
-	w.boolean(15, p.WAActive)
-	w.str(16, p.GitHub)
-	w.boolean(19, p.Checked)
+	w.str(fPersonID, p.ID)
+	w.str(fPersonUsername, p.Username)
+	w.str(fPersonDisplayName, p.Name)
+	w.str(fPersonRole, p.Role)
+	w.str(fPersonGitHubLogin, p.GitHub)
+	w.boolean(fPersonGitHubVerified, p.Checked)
+	w.str(fPersonWhatsApp, p.WhatsApp)
+	w.boolean(fPersonWhatsAppActive, p.WAActive)
 	w.str(99, "a field GAOS does not know")
 	return w.b
 }
 
-func encTMTask(t trTaskRow) []byte {
-	var qa, w pbWriter
-	qa.str(1, t.QAID)
-	qa.str(2, "qa-login")
-	w.str(1, t.ID)
-	w.str(5, t.Status)
-	w.str(10, t.ProductCode)
-	w.bytes(21, qa.b)
-	w.boolean(37, t.Deleted)
+func encTask(t trTaskRow) []byte {
+	var w pbWriter
+	w.str(fTaskCode, t.Code)
+	w.str(fTaskProductCode, t.ProductCode)
+	w.uvarint(fTaskState, uint64(t.State))
+	w.str(fTaskQAPersonID, t.QAID)
 	return w.b
 }
 
@@ -102,7 +99,7 @@ func writeGRPCStatus(w http.ResponseWriter, code, msg string) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (f *fakeTM) handler(w http.ResponseWriter, r *http.Request) {
+func (f *fakeTracker) handler(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.paths = append(f.paths, r.URL.Path)
@@ -127,37 +124,34 @@ func (f *fakeTM) handler(w http.ResponseWriter, r *http.Request) {
 	}
 	var out pbWriter
 	switch r.URL.Path {
-	case "/taskmgr.v1.UserService/ListUsers":
+	case trPathListPeople:
 		if fail != nil {
 			writeGRPCStatus(w, "14", "down")
 			return
 		}
-		pg, _ := req.msg(4)
-		page, size := int(pg.uint(1)), int(pg.uint(2))
+		page, size := int(req.uint(fListPeopleReqPage)), int(req.uint(fListPeopleReqPageSize))
 		f.mu.Lock()
 		users := append([]trPerson(nil), f.users...)
 		f.mu.Unlock()
 		for i := (page - 1) * size; i < len(users) && i < page*size; i++ {
-			out.bytes(1, encTMUser(users[i]))
+			out.bytes(fListPeopleRespPeople, encPerson(users[i]))
 		}
-		var info pbWriter
-		info.uvarint(1, uint64(page))
-		info.uvarint(3, uint64(len(users)))
-		out.bytes(2, info.b)
-	case "/taskmgr.v1.TaskService/GetTask":
+		out.uvarint(fListPeopleRespTotal, uint64(len(users)))
+	case trPathGetTask:
 		f.mu.Lock()
-		t, ok := f.tasks[req.str(1)]
+		t, ok := f.tasks[req.str(fGetTaskReqCode)]
 		f.mu.Unlock()
 		if !ok {
 			writeGRPCStatus(w, "5", "task not found")
 			return
 		}
-		out.bytes(1, encTMTask(t))
-	case "/taskmgr.v1.TaskService/AddComment":
+		if mode != "no-task" {
+			out.bytes(fGetTaskRespTask, encTask(t))
+		}
+	case trPathAddComment:
 		f.mu.Lock()
-		f.comments = append(f.comments, req.str(1)+"|"+req.str(2))
+		f.comments = append(f.comments, req.str(fAddCommentReqCode)+"|"+req.str(fAddCommentReqText))
 		f.mu.Unlock()
-		out.str(4, req.str(2))
 	default:
 		writeGRPCStatus(w, "12", "unimplemented")
 		return
@@ -174,8 +168,8 @@ func (f *fakeTM) handler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// startFakeTM serves f over h2c on a loopback port.
-func startFakeTM(t *testing.T, f *fakeTM) string {
+// startFakeTracker serves f over h2c on a loopback port.
+func startFakeTracker(t *testing.T, f *fakeTracker) string {
 	t.Helper()
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
@@ -191,28 +185,129 @@ func startFakeTM(t *testing.T, f *fakeTM) string {
 
 const trTestSecret = "s3cret-for-tests"
 
-// trTestEnv points the settings at addr with a fresh credential file, and answers its path.
-func trTestEnv(t *testing.T, addr string) string {
+// writeProfile writes one profile folder under root, every file mode 600, the folder 700. A file
+// whose content is "-" is left out.
+func writeProfile(t *testing.T, root, name string, files map[string]string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "taskmgr-auth")
-	if err := os.WriteFile(p, []byte("gaos:"+trTestSecret+"\n"), 0o600); err != nil {
+	dir := filepath.Join(root, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GAOS_TASKMGR_GRPC_ADDR", addr)
-	t.Setenv("GAOS_TASKMGR_AUTH_FILE", p)
-	t.Setenv("GAOS_TASKMGR_CA_FILE", "")
-	return p
+	for f, body := range files {
+		if body == "-" {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }
 
-// trTestLink is a link to a fresh fake TaskMgr.
-func trTestLink(t *testing.T, st Store, f *fakeTM) *trackerLink {
+// trProfileFiles is a valid loopback profile for addr.
+func trProfileFiles(addr, products string) map[string]string {
+	return map[string]string{"endpoint": addr + "\n", "credentials": "gaos:" + trTestSecret + "\n", "products": products}
+}
+
+// trTestConfig loads a one-profile folder pointing at addr.
+func trTestConfig(t *testing.T, addr string) trackerConfig {
 	t.Helper()
-	trTestEnv(t, startFakeTM(t, f))
-	l := newTrackerLink(st, trackerConfigFromEnv())
-	if l.cl == nil {
-		t.Fatalf("fixture: the TaskMgr client is off: %+v", l.cfg.why)
+	root := t.TempDir()
+	writeProfile(t, root, "acme", trProfileFiles(addr, "p-1 *\np-2 *\n"))
+	ps, none := loadTrackerProfiles(root, func(string, ...any) {})
+	if none != "" || len(ps) != 1 {
+		t.Fatalf("fixture: no profile loaded: %s", none)
+	}
+	return ps[0]
+}
+
+// trTestLink is a link with one profile, "acme", to a fresh fake tracker; p-1 and p-2 may bind any code.
+func trTestLink(t *testing.T, st Store, f *fakeTracker) *trackerLink {
+	t.Helper()
+	l := newTrackerLink(st, []trackerConfig{trTestConfig(t, startFakeTracker(t, f))})
+	if c, _ := l.conn("acme"); c == nil || c.cl == nil {
+		t.Fatalf("fixture: the tracker client is off")
 	}
 	return l
+}
+
+// ---------------------------------------------------------------- TC-1004
+
+func TestTheTrackerCodecMatchesTheContract(t *testing.T) {
+	raw, err := os.ReadFile("../pustaka/docs/downloads/task-tracker-v1.proto")
+	if err != nil {
+		t.Fatalf("the contract cannot be read: %v", err)
+	}
+	src := string(raw)
+	if !strings.Contains(src, "package gaos.tasktracker.v1;") || !strings.Contains(src, "service TaskTracker {") ||
+		trService != "gaos.tasktracker.v1.TaskTracker" {
+		t.Fatalf("the codec's service is %s, the contract names another", trService)
+	}
+	for _, rpc := range []struct{ path, name string }{{trPathListPeople, "ListPeople"}, {trPathGetTask, "GetTask"}, {trPathAddComment, "AddComment"}} {
+		if rpc.path != "/"+trService+"/"+rpc.name || !strings.Contains(src, "rpc "+rpc.name+"(") {
+			t.Errorf("the codec's %s is %s, the contract says rpc %s", rpc.name, rpc.path, rpc.name)
+		}
+	}
+	block := func(kind, name string) string {
+		m := regexp.MustCompile(`(?s)` + kind + ` ` + name + ` \{(.*?)\n\}`).FindStringSubmatch(src)
+		if m == nil {
+			t.Fatalf("the contract has no %s %s", kind, name)
+		}
+		return m[1]
+	}
+	field := regexp.MustCompile(`(?m)^\s*(repeated )?(\w+) (\w+) = (\d+);`)
+	type want struct {
+		msg, name, typ string
+		n              int
+	}
+	for _, w := range []want{
+		{"ListPeopleRequest", "page", "int32", fListPeopleReqPage},
+		{"ListPeopleRequest", "page_size", "int32", fListPeopleReqPageSize},
+		{"Person", "id", "string", fPersonID},
+		{"Person", "username", "string", fPersonUsername},
+		{"Person", "display_name", "string", fPersonDisplayName},
+		{"Person", "role", "string", fPersonRole},
+		{"Person", "github_login", "string", fPersonGitHubLogin},
+		{"Person", "github_verified", "bool", fPersonGitHubVerified},
+		{"Person", "whatsapp", "string", fPersonWhatsApp},
+		{"Person", "whatsapp_active", "bool", fPersonWhatsAppActive},
+		{"ListPeopleResponse", "people", "repeated Person", fListPeopleRespPeople},
+		{"ListPeopleResponse", "total", "int32", fListPeopleRespTotal},
+		{"GetTaskRequest", "task_code", "string", fGetTaskReqCode},
+		{"GetTaskResponse", "task", "Task", fGetTaskRespTask},
+		{"Task", "code", "string", fTaskCode},
+		{"Task", "product_code", "string", fTaskProductCode},
+		{"Task", "state", "TaskState", fTaskState},
+		{"Task", "qa_person_id", "string", fTaskQAPersonID},
+		{"AddCommentRequest", "task_code", "string", fAddCommentReqCode},
+		{"AddCommentRequest", "text", "string", fAddCommentReqText},
+	} {
+		found := false
+		for _, m := range field.FindAllStringSubmatch(block("message", w.msg), -1) {
+			if m[3] != w.name {
+				continue
+			}
+			found = true
+			n, _ := strconv.Atoi(m[4])
+			typ := m[1] + m[2]
+			if n != w.n || typ != w.typ {
+				t.Errorf("the codec's %s.%s is %s = %d, the contract says %s = %d", w.msg, w.name, w.typ, w.n, typ, n)
+			}
+		}
+		if !found {
+			t.Errorf("the codec's %s.%s is not in the contract", w.msg, w.name)
+		}
+	}
+	enum := block("enum", "TaskState")
+	for name, n := range map[string]int{"TASK_STATE_UNSPECIFIED": taskStateUnspecified, "TASK_STATE_ACTIVE": taskStateActive,
+		"TASK_STATE_ARCHIVED": taskStateArchived, "TASK_STATE_DELETED": taskStateDeleted} {
+		if !regexp.MustCompile(`\b` + name + ` = ` + strconv.Itoa(n) + `;`).MatchString(enum) {
+			t.Errorf("the codec's %s is %d, the contract says otherwise", name, n)
+		}
+	}
+	if strings.Count(enum, "TASK_STATE_") != 4 {
+		t.Errorf("the contract's TaskState has values the codec does not know")
+	}
 }
 
 // ---------------------------------------------------------------- TC-839
@@ -283,23 +378,24 @@ func TestTrackerClientCalls(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	f := &fakeTM{tasks: map[string]trTaskRow{"DEMO-FEATURE-00001": {ID: "DEMO-FEATURE-00001", Status: "IN_PROGRESS", ProductCode: "DEMO", QAID: "u-qa"}},
-		users: []trPerson{{ID: "u-1", Username: "dev.one", Name: "Dev One", Role: "Developer", Active: true, WhatsApp: "6281234567890", WAActive: true, GitHub: "dev-one", Checked: true}}}
+	f := &fakeTracker{tasks: map[string]trTaskRow{"DEMO-FEATURE-00001": {Code: "DEMO-FEATURE-00001", State: taskStateActive, ProductCode: "DEMO", QAID: "u-qa"}},
+		users: []trPerson{{ID: "u-1", Username: "dev.one", Name: "Dev One", Role: "Developer", WhatsApp: "6281234567890", WAActive: true, GitHub: "dev-one", Checked: true}}}
 	l := trTestLink(t, nil, f)
-	cl := l.cl
+	c, _ := l.conn("acme")
+	cl := c.cl
 
 	task, err := cl.getTask(ctx, "DEMO-FEATURE-00001", trPollTimeout)
-	if err != nil || task.ProductCode != "DEMO" || task.QAID != "u-qa" || task.Status != "IN_PROGRESS" || task.Deleted {
+	if err != nil || task.ProductCode != "DEMO" || task.QAID != "u-qa" || task.State != taskStateActive {
 		t.Fatalf("GetTask answered %+v %v, want the task with its product and QA", task, err)
 	}
 	h := f.headers[0]
-	if f.paths[0] != "/taskmgr.v1.TaskService/GetTask" || h.Get("Content-Type") != "application/grpc" ||
+	if f.paths[0] != "/gaos.tasktracker.v1.TaskTracker/GetTask" || h.Get("Content-Type") != "application/grpc" ||
 		h.Get("Te") != "trailers" || h.Get("Authorization") != "Basic "+base64.StdEncoding.EncodeToString([]byte("gaos:"+trTestSecret)) {
-		t.Errorf("the call went to %s with headers %v; want the gRPC path, application/grpc, te: trailers and the Basic credential", f.paths[0], h)
+		t.Errorf("the call went to %s with headers %v; want the contract's path, application/grpc, te: trailers and the Basic credential", f.paths[0], h)
 	}
-	ps, total, err := cl.listUsers(ctx, 1)
+	ps, total, err := cl.listPeople(ctx, 1)
 	if err != nil || total != 1 || len(ps) != 1 || ps[0].WhatsApp != "6281234567890" || !ps[0].Checked || ps[0].GitHub != "dev-one" || ps[0].Role != "Developer" {
-		t.Errorf("ListUsers answered %+v total %d %v", ps, total, err)
+		t.Errorf("ListPeople answered %+v total %d %v", ps, total, err)
 	}
 	if err := cl.addComment(ctx, "DEMO-FEATURE-00001", "a note"); err != nil || len(f.comments) != 1 || f.comments[0] != "DEMO-FEATURE-00001|a note" {
 		t.Errorf("AddComment sent %v %v", f.comments, err)
@@ -310,100 +406,64 @@ func TestTrackerClientCalls(t *testing.T) {
 
 	// Each status class, on a fresh client so the breaker of one case does not hide the next.
 	sentinel := "grpc-message-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	for _, c := range []struct {
+	for _, cs := range []struct {
 		force, mode string
 		want        error
 	}{
 		{"5", "", errTrackerNotFound}, {"7", "", errTrackerAuth}, {"8", "", errTrackerAuth}, {"16", "", errTrackerAuth},
 		{"3", "", errTrackerInvalid}, {"14", "", errTrackerUnavailable}, {"13", "", errTrackerUnavailable},
+		{"12", "", errTrackerUnavailable},
 		{"", "trailers-only-ok", errTrackerUnavailable}, {"", "big", errTrackerUnavailable}, {"", "two-frames", errTrackerUnavailable},
 	} {
-		f.set(func(f *fakeTM) { f.force, f.forceMsg, f.mode = c.force, sentinel, c.mode })
-		fresh := newTrackerClient(l.cfg)
+		f.set(func(f *fakeTracker) { f.force, f.forceMsg, f.mode = cs.force, sentinel, cs.mode })
+		fresh := newTrackerClient(c.cfg)
 		_, err := fresh.getTask(ctx, "DEMO-FEATURE-00001", trPollTimeout)
-		if !errors.Is(err, c.want) {
-			t.Errorf("status %q mode %q answered %v, want %v", c.force, c.mode, err, c.want)
+		if !errors.Is(err, cs.want) {
+			t.Errorf("status %q mode %q answered %v, want %v", cs.force, cs.mode, err, cs.want)
 		}
 		if err != nil && strings.Contains(err.Error(), sentinel) {
-			t.Errorf("an error carries TaskMgr's grpc-message: %v", err)
+			t.Errorf("an error carries the tracker's grpc-message: %v", err)
 		}
 	}
-	f.set(func(f *fakeTM) { f.force, f.mode = "", "slow" })
-	if _, err := newTrackerClient(l.cfg).getTask(ctx, "DEMO-FEATURE-00001", 50*time.Millisecond); !errors.Is(err, errTrackerUnavailable) {
+	f.set(func(f *fakeTracker) { f.force, f.mode = "", "slow" })
+	if _, err := newTrackerClient(c.cfg).getTask(ctx, "DEMO-FEATURE-00001", 50*time.Millisecond); !errors.Is(err, errTrackerUnavailable) {
 		t.Errorf("a call past its deadline answered %v, want errTrackerUnavailable", err)
 	}
 	if strings.Contains(logs.String(), sentinel) || strings.Contains(logs.String(), trTestSecret) {
-		t.Errorf("the log carries TaskMgr's message or the credential: %s", logs.String())
+		t.Errorf("the log carries the tracker's message or the credential: %s", logs.String())
 	}
 }
 
 // ---------------------------------------------------------------- TC-841
 
 func TestTrackerConfig(t *testing.T) {
-	auth := trTestEnv(t, "")
-	if c := trackerConfigFromEnv(); c.on() || c.why != "" || newTrackerClient(c) != nil {
-		t.Errorf("no address must be off with no reason, got %+v", c.why)
-	}
-	for addr, want := range map[string]string{
-		"10.0.0.5:9095":          "TLS only",
-		"taskmgr.example.org:95": "IP literal",
-		"10.0.0.5":               "ip:port",
-		"10.0.0.5:99999":         "ip:port",
-	} {
-		t.Setenv("GAOS_TASKMGR_GRPC_ADDR", addr)
-		if c := trackerConfigFromEnv(); c.on() || !strings.Contains(c.why, want) {
-			t.Errorf("%s gave %q, want a refusal naming %q", addr, c.why, want)
-		}
-	}
-	t.Setenv("GAOS_TASKMGR_GRPC_ADDR", "127.0.0.1:9095")
-	if err := os.Chmod(auth, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if c := trackerConfigFromEnv(); c.on() || !strings.Contains(c.why, "0600") {
-		t.Errorf("a credential file readable by others gave %q, want a refusal", c.why)
-	}
-	_ = os.Chmod(auth, 0o600)
-	_ = os.WriteFile(auth, []byte("\n"), 0o600)
-	if c := trackerConfigFromEnv(); c.on() || c.why != "" || c.off == "" {
-		t.Errorf("an empty credential file must be off, not unusable: why %q off %q", c.why, c.off)
-	}
-	_ = os.WriteFile(auth, []byte("no-colon\n"), 0o600)
-	if c := trackerConfigFromEnv(); c.on() || !strings.Contains(c.why, "user:password") {
-		t.Errorf("a credential with no colon gave %q", c.why)
-	}
-	t.Setenv("GAOS_TASKMGR_AUTH_FILE", "")
-	if c := trackerConfigFromEnv(); c.on() || !strings.Contains(c.why, "GAOS_TASKMGR_AUTH_FILE") {
-		t.Errorf("no credential file gave %q", c.why)
-	}
-	_ = os.WriteFile(auth, []byte("gaos:"+trTestSecret), 0o600)
-	t.Setenv("GAOS_TASKMGR_AUTH_FILE", auth)
-
-	// TLS to a pinned certificate: a loopback server with a CA file is reached over TLS 1.3 and h2.
-	f := &fakeTM{tasks: map[string]trTaskRow{"DEMO-FEATURE-00001": {ID: "DEMO-FEATURE-00001", ProductCode: "DEMO"}}}
+	// TLS to a pinned certificate: a loopback server with ca.pem is reached over TLS 1.3 and h2.
+	f := &fakeTracker{tasks: map[string]trTaskRow{"DEMO-FEATURE-00001": {Code: "DEMO-FEATURE-00001", ProductCode: "DEMO", State: taskStateActive}}}
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(f.handler))
 	ts.EnableHTTP2 = true
 	ts.StartTLS()
 	t.Cleanup(ts.Close)
-	ca := filepath.Join(t.TempDir(), "ca.pem")
-	_ = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw}), 0o644)
-	t.Setenv("GAOS_TASKMGR_CA_FILE", ca)
-	t.Setenv("GAOS_TASKMGR_GRPC_ADDR", strings.TrimPrefix(ts.URL, "https://"))
-	c := trackerConfigFromEnv()
+	root := t.TempDir()
+	files := trProfileFiles(strings.TrimPrefix(ts.URL, "https://"), "p-1 DEMO\n")
+	files["ca.pem"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw}))
+	writeProfile(t, root, "acme", files)
+	ps, _ := loadTrackerProfiles(root, func(string, ...any) {})
+	if len(ps) != 1 {
+		t.Fatal("the profile did not load")
+	}
+	c := ps[0]
 	cl := newTrackerClient(c)
 	if cl == nil || c.plain || !strings.HasPrefix(cl.base, "https://") {
-		t.Fatalf("a CA file must give a TLS client: %+v", c.why)
+		t.Fatalf("ca.pem must give a TLS client: %+v", c.why)
 	}
 	if task, err := cl.getTask(context.Background(), "DEMO-FEATURE-00001", trCallTimeout); err != nil || task.ProductCode != "DEMO" {
 		t.Errorf("the call over TLS to the pinned certificate answered %+v %v", task, err)
 	}
-	_ = os.WriteFile(ca, []byte("not a certificate"), 0o644)
-	if c := trackerConfigFromEnv(); c.on() || !strings.Contains(c.why, "PEM") {
-		t.Errorf("a CA file with no certificate gave %q", c.why)
-	}
-	_ = os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ts.Certificate().Raw}), 0o644)
-	t.Setenv("GAOS_TASKMGR_GRPC_ADDR", "10.0.0.5:9095")
-	if c := trackerConfigFromEnv(); !c.on() || c.plain {
-		t.Errorf("a private address with a CA file must be on over TLS: %q", c.why)
+	// A private address with ca.pem is on over TLS.
+	files["endpoint"] = "10.0.0.5:9095"
+	writeProfile(t, root, "acme", files)
+	if ps, _ := loadTrackerProfiles(root, func(string, ...any) {}); !ps[0].on() || ps[0].plain {
+		t.Errorf("a private address with ca.pem must be on over TLS: %q", ps[0].why)
 	}
 	// Only the configured address is dialled.
 	tr := cl.hc.Transport.(*http.Transport)
@@ -415,14 +475,181 @@ func TestTrackerConfig(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------- TC-1005, TC-1006, TC-1007
+
+func TestTrackerProfilesLoad(t *testing.T) {
+	root := t.TempDir()
+	writeProfile(t, root, "acme", trProfileFiles("127.0.0.1:9095", "# who may bind\np-1 DEMO   # the main one\n\np-2 *\n"))
+	writeProfile(t, root, "beta", trProfileFiles("127.0.0.1:9096", "p-3 BETA\n"))
+	ps, none := loadTrackerProfiles(root, func(string, ...any) {})
+	if none != "" || len(ps) != 2 || ps[0].name != "acme" || ps[1].name != "beta" {
+		t.Fatalf("two valid profiles gave %d (%s)", len(ps), none)
+	}
+	for _, p := range ps {
+		if !p.on() || p.state() != "on" {
+			t.Errorf("profile %s is %q, want on", p.name, p.state())
+		}
+	}
+	if ps[0].products["p-1"] != "DEMO" || ps[0].products["p-2"] != "*" || len(ps[0].products) != 2 {
+		t.Errorf("the products lines read as %v", ps[0].products)
+	}
+	l := newTrackerLink(nil, ps)
+	a, _ := l.conn("acme")
+	if !a.allows("p-1", "demo") || a.allows("p-1", "OTHER") || !a.allows("p-2", "ANY") || a.allows("p-3", "BETA") {
+		t.Error("allows must follow the products lines, the code without regard to case")
+	}
+}
+
+func TestTrackerProfileSkips(t *testing.T) {
+	var logs []string
+	logf := func(f string, a ...any) { logs = append(logs, f) }
+	if ps, none := loadTrackerProfiles("", logf); ps != nil || !strings.Contains(none, "not set") {
+		t.Errorf("an unset GAOS_TRACKERS_DIR gave %d profile(s), %q", len(ps), none)
+	}
+	if ps, none := loadTrackerProfiles(filepath.Join(t.TempDir(), "missing"), logf); ps != nil || none == "" || len(logs) != 1 {
+		t.Errorf("a missing GAOS_TRACKERS_DIR gave %d profile(s), %q, %d log line(s)", len(ps), none, len(logs))
+	}
+	root := t.TempDir()
+	real := writeProfile(t, t.TempDir(), "real", trProfileFiles("127.0.0.1:9095", "p-1 *\n"))
+	if err := os.Symlink(real, filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	writeProfile(t, root, "Bad_Name", trProfileFiles("127.0.0.1:9095", "p-1 *\n"))
+	_ = os.WriteFile(filepath.Join(root, "stray"), []byte("x"), 0o600)
+	logs = nil
+	if ps, _ := loadTrackerProfiles(root, logf); len(ps) != 0 || len(logs) != 3 {
+		t.Errorf("a linked folder, a bad name and a plain file gave %d profile(s) and %d log line(s): %v", len(ps), len(logs), logs)
+	}
+}
+
+func TestTrackerProfileRefusals(t *testing.T) {
+	base := func() map[string]string { return trProfileFiles("127.0.0.1:9095", "p-1 *\n") }
+	load := func(files map[string]string, tweak func(dir string)) trackerConfig {
+		t.Helper()
+		root := t.TempDir()
+		dir := writeProfile(t, root, "acme", files)
+		if tweak != nil {
+			tweak(dir)
+		}
+		ps, _ := loadTrackerProfiles(root, func(string, ...any) {})
+		if len(ps) != 1 {
+			t.Fatal("the profile was not loaded at all")
+		}
+		return ps[0]
+	}
+	with := func(k, v string) map[string]string { f := base(); f[k] = v; return f }
+	other := filepath.Join(t.TempDir(), "other-secret")
+	_ = os.WriteFile(other, []byte("someone:else"), 0o600)
+	for name, cs := range map[string]struct {
+		files map[string]string
+		tweak func(string)
+		want  string
+	}{
+		"no endpoint":            {with("endpoint", "-"), nil, "endpoint is missing"},
+		"a host name":            {with("endpoint", "tracker.example.org:9095"), nil, "IP literal"},
+		"no port":                {with("endpoint", "10.0.0.5"), nil, "ip:port"},
+		"no ca.pem off loopback": {with("endpoint", "10.0.0.5:9095"), nil, "TLS only"},
+		"a ca.pem with no PEM":   {with("ca.pem", "not a certificate"), nil, "no PEM"},
+		"credentials at 0644": {base(), func(d string) { _ = os.Chmod(filepath.Join(d, "credentials"), 0o644) },
+			"credentials must be mode 600"},
+		"a linked credentials": {with("credentials", "-"), func(d string) { _ = os.Symlink(other, filepath.Join(d, "credentials")) },
+			"credentials is a symbolic link"},
+		"a group-writable endpoint": {base(), func(d string) { _ = os.Chmod(filepath.Join(d, "endpoint"), 0o620) },
+			"endpoint must be mode 600"},
+		"no products":             {with("products", "-"), nil, "products is missing"},
+		"a bad products line":     {with("products", "p-1\n"), nil, "products line 1"},
+		"an id-only credential":   {with("credentials", "gaos\n"), nil, "client-id:secret"},
+		"a folder open to others": {base(), func(d string) { _ = os.Chmod(d, 0o755) }, "mode 700"},
+	} {
+		c := load(cs.files, cs.tweak)
+		if c.on() || !strings.Contains(c.why, cs.want) || !strings.HasPrefix(c.state(), "unusable: ") {
+			t.Errorf("%s gave %q, want unusable naming %q", name, c.state(), cs.want)
+		}
+		if strings.Contains(c.why, trTestSecret) || strings.Contains(c.why, "someone") {
+			t.Errorf("%s: the reason carries a file's content: %q", name, c.why)
+		}
+	}
+	if c := load(with("credentials", "\n"), nil); c.on() || c.why != "" || c.off == "" || !strings.HasPrefix(c.state(), "off") {
+		t.Errorf("an empty credentials must be off, not unusable: %q", c.state())
+	}
+
+	// A credentials replaced by a link after load is refused on the reload.
+	root := t.TempDir()
+	dir := writeProfile(t, root, "acme", base())
+	ps, _ := loadTrackerProfiles(root, func(string, ...any) {})
+	cl := newTrackerClient(ps[0])
+	cl.mu.Lock()
+	cl.authOpen, cl.authAt, cl.authMod = true, time.Unix(0, 0), time.Time{}
+	cl.mu.Unlock()
+	_ = os.Remove(filepath.Join(dir, "credentials"))
+	_ = os.Symlink(other, filepath.Join(dir, "credentials"))
+	cl.allow()
+	if cl.user == "someone" {
+		t.Error("the reload followed a link to another file")
+	}
+}
+
+// ---------------------------------------------------------------- TC-1008
+
+func TestTrackerUncheckedState(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeTracker{tasks: map[string]trTaskRow{
+		"DEMO-FEATURE-00001": {Code: "DEMO-FEATURE-00001", ProductCode: "DEMO", State: taskStateUnspecified},
+		"DEMO-FEATURE-00002": {Code: "DEMO-FEATURE-00002", ProductCode: "DEMO", State: 9},
+		"DEMO-FEATURE-00003": {Code: "DEMO-FEATURE-00003", ProductCode: "DEMO", State: taskStateActive},
+	}}
+	l := trTestLink(t, nil, f)
+	c, _ := l.conn("acme")
+	b := ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, Connection: "acme", ProductCode: "DEMO"}
+	now := time.Unix(1_000_000, 0)
+	l.now = func() time.Time { return now }
+	for i := 0; i < 5; i++ {
+		for _, code := range []string{"DEMO-FEATURE-00001", "DEMO-FEATURE-00002"} {
+			v, err := l.check(ctx, c, b, code, true)
+			if err != nil || v.Result != "unchecked" {
+				t.Fatalf("%s answered %+v %v, want unchecked", code, v, err)
+			}
+		}
+	}
+	if c.cl.breaker() != "" {
+		t.Errorf("unchecked answers opened the breaker: %q", c.cl.breaker())
+	}
+	f.set(func(f *fakeTracker) { f.mode = "no-task" })
+	if v, err := l.check(ctx, c, b, "DEMO-FEATURE-00003", false); err != nil || v.Result != "unchecked" {
+		t.Errorf("OK without a task answered %+v %v, want unchecked", v, err)
+	}
+	f.set(func(f *fakeTracker) { f.mode = "" })
+	calls := f.calls()
+	if v, _ := l.check(ctx, c, b, "DEMO-FEATURE-00003", false); v.Result != "unchecked" || f.calls() != calls {
+		t.Error("an unchecked result must stand from the cache inside 5 minutes")
+	}
+	now = now.Add(trUncheckedFresh)
+	if v, _ := l.check(ctx, c, b, "DEMO-FEATURE-00003", false); v.Result != "ok" || f.calls() != calls+1 {
+		t.Errorf("after 5 minutes an unchecked code must be asked again: %+v", v)
+	}
+	if n, all := c.uncheckedRecent(); n != 9 || all {
+		t.Errorf("the window holds %d unchecked (all %t), want 9 of 10", n, all)
+	}
+	_, _ = l.check(ctx, c, b, "DEMO-FEATURE-00001", true)
+	if n, all := c.uncheckedRecent(); n != 9 || all {
+		t.Errorf("after one more the window holds %d unchecked, want 9", n)
+	}
+	for i := 0; i < trRecentLookups; i++ {
+		_, _ = l.check(ctx, c, b, "DEMO-FEATURE-00001", true)
+	}
+	if _, all := c.uncheckedRecent(); !all {
+		t.Error("ten unchecked lookups in a row must mark the window all-unchecked")
+	}
+}
+
 // ---------------------------------------------------------------- TC-842
 
 func TestTrackerBreaker(t *testing.T) {
 	ctx := context.Background()
-	f := &fakeTM{force: "16"}
-	addr := startFakeTM(t, f)
-	auth := trTestEnv(t, addr)
-	cl := newTrackerClient(trackerConfigFromEnv())
+	f := &fakeTracker{force: "16"}
+	cfg := trTestConfig(t, startFakeTracker(t, f))
+	auth := cfg.authPath
+	cl := newTrackerClient(cfg)
 	now := time.Unix(1_000_000, 0)
 	cl.now = func() time.Time { return now }
 
@@ -432,7 +659,7 @@ func TestTrackerBreaker(t *testing.T) {
 	if _, err := cl.getTask(ctx, "X-1", trPollTimeout); !errors.Is(err, errTrackerPaused) || f.calls() != 1 || cl.breaker() != "auth" {
 		t.Errorf("after an auth failure the next call answered %v after %d call(s), breaker %q; want paused with no call", err, f.calls(), cl.breaker())
 	}
-	f.set(func(f *fakeTM) { f.force = "" })
+	f.set(func(f *fakeTracker) { f.force = "" })
 	_ = os.WriteFile(auth, []byte("gaos:rotated"), 0o600)
 	later := time.Now().Add(time.Minute)
 	_ = os.Chtimes(auth, later, later)
@@ -442,7 +669,7 @@ func TestTrackerBreaker(t *testing.T) {
 	if h := f.headers[1].Get("Authorization"); h != "Basic "+base64.StdEncoding.EncodeToString([]byte("gaos:rotated")) {
 		t.Errorf("the call after the change did not use the new credential: %s", h)
 	}
-	f.set(func(f *fakeTM) { f.force = "8" })
+	f.set(func(f *fakeTracker) { f.force = "8" })
 	_, _ = cl.getTask(ctx, "X-1", trPollTimeout)
 	now = now.Add(59 * time.Minute)
 	if cl.allow() {
@@ -458,14 +685,14 @@ func TestTrackerBreaker(t *testing.T) {
 	_ = os.WriteFile(auth, []byte("gaos:third"), 0o600)
 	later2 := later.Add(time.Minute)
 	_ = os.Chtimes(auth, later2, later2)
-	f.set(func(f *fakeTM) { f.force = "16" })
+	f.set(func(f *fakeTracker) { f.force = "16" })
 	if _, err := cl.getTask(ctx, "X-1", trPollTimeout); !errors.Is(err, errTrackerAuth) {
 		t.Fatalf("the stale credential answered %v", err)
 	}
 	if b := cl.breaker(); b != "" {
 		t.Errorf("a credential file rewritten before the failure must clear the latch, breaker %q", b)
 	}
-	f.set(func(f *fakeTM) { f.force = "5" })
+	f.set(func(f *fakeTracker) { f.force = "5" })
 	k := f.calls()
 	if _, err := cl.getTask(ctx, "X-1", trPollTimeout); !errors.Is(err, errTrackerNotFound) || f.calls() != k+1 {
 		t.Errorf("the call after the rotation did not go through: %v", err)
@@ -475,7 +702,7 @@ func TestTrackerBreaker(t *testing.T) {
 	}
 
 	// Unavailable: three in a row open it for a minute, then each failure doubles the wait.
-	f.set(func(f *fakeTM) { f.force = "14" })
+	f.set(func(f *fakeTracker) { f.force = "14" })
 	for i := 0; i < 3; i++ {
 		_, _ = cl.getTask(ctx, "X-1", trPollTimeout)
 	}
@@ -502,7 +729,7 @@ func TestTrackerBreaker(t *testing.T) {
 	if cl.backoff != trBackoffCap {
 		t.Errorf("the backoff grew to %s, want the 30-minute cap", cl.backoff)
 	}
-	f.set(func(f *fakeTM) { f.force = "5" })
+	f.set(func(f *fakeTracker) { f.force = "5" })
 	now = now.Add(time.Hour)
 	if _, err := cl.getTask(ctx, "X-1", trPollTimeout); !errors.Is(err, errTrackerNotFound) || cl.breaker() != "" || cl.backoff != 0 {
 		t.Errorf("an answer must close the breaker: %v, breaker %q", err, cl.breaker())
@@ -513,27 +740,28 @@ func TestTrackerBreaker(t *testing.T) {
 
 func TestTrackerPeopleDirectory(t *testing.T) {
 	ctx := context.Background()
-	f := &fakeTM{}
+	f := &fakeTracker{}
 	for i := 0; i < 150; i++ {
-		f.users = append(f.users, trPerson{ID: "u-" + itoa(i), Username: "user" + itoa(i), Name: "User " + itoa(i), Role: "Developer", Active: true})
+		f.users = append(f.users, trPerson{ID: "u-" + itoa(i), Username: "user" + itoa(i), Name: "User " + itoa(i), Role: "Developer"})
 	}
-	f.users[0] = trPerson{ID: "u-0", Username: "dev.one", Name: "Dev One", Role: "Developer", Active: true, WhatsApp: "6281234567890", WAActive: true, GitHub: "Dev-One", Checked: true}
-	f.users[1] = trPerson{ID: "u-1", Username: "qa.one", Name: "QA One", Role: "QA", Active: true, WhatsApp: "6289876543210", WAActive: false, GitHub: "qa-one", Checked: true}
-	f.users[2] = trPerson{ID: "u-2", Username: "twin.a", Active: true, GitHub: "twin", Checked: true, WhatsApp: "0812345", WAActive: true}
-	f.users[3] = trPerson{ID: "u-3", Username: "twin.b", Active: true, GitHub: "TWIN", Checked: true}
-	f.users[4] = trPerson{ID: "u-4", Username: "unchecked", Active: true, GitHub: "unchecked", Checked: false, WhatsApp: "6280000000001", WAActive: true}
-	f.users[149] = trPerson{ID: "u-149", Username: "gone", Active: false, WhatsApp: "6280000000002", WAActive: true}
+	f.users[0] = trPerson{ID: "u-0", Username: "dev.one", Name: "Dev One", Role: "Developer", WhatsApp: "6281234567890", WAActive: true, GitHub: "Dev-One", Checked: true}
+	f.users[1] = trPerson{ID: "u-1", Username: "qa.one", Name: "QA One", Role: "QA", WhatsApp: "6289876543210", WAActive: false, GitHub: "qa-one", Checked: true}
+	f.users[2] = trPerson{ID: "u-2", Username: "twin.a", GitHub: "twin", Checked: true, WhatsApp: "0812345", WAActive: true}
+	f.users[3] = trPerson{ID: "u-3", Username: "twin.b", GitHub: "TWIN", Checked: true}
+	f.users[4] = trPerson{ID: "u-4", Username: "unchecked", GitHub: "unchecked", Checked: false, WhatsApp: "6280000000001", WAActive: true}
+	f.users[149] = trPerson{ID: "", Username: "no-id"}
 	l := trTestLink(t, nil, f)
-	d := l.people
+	c, _ := l.conn("acme")
+	d := c.people
 	if err := d.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.calls(); got != 2 {
-		t.Errorf("150 people took %d ListUsers call(s), want 2 pages of 100", got)
+		t.Errorf("150 people took %d ListPeople call(s), want 2 pages of 100", got)
 	}
 	s := d.snapshot()
-	if s.Counts != (trCounts{People: 149, Linked: 4, Usable: 2, Conflicts: 1}) {
-		t.Errorf("the counts are %+v, want 149 people, 4 GitHub-linked, 2 usable numbers, 1 login conflict", s.Counts)
+	if s.Counts != (trCounts{People: 149, Linked: 4, Usable: 2, Conflicts: 1}) || s.Capped {
+		t.Errorf("the counts are %+v (capped %t), want 149 people, 4 GitHub-linked, 2 usable numbers, 1 login conflict", s.Counts, s.Capped)
 	}
 	if p, ok := d.login("dev-one"); !ok || p.ID != "u-0" || !p.usable() || p.jid() != "6281234567890@s.whatsapp.net" {
 		t.Errorf("a checked login, matched without case, must find its person and number: %+v %t", p, ok)
@@ -547,15 +775,12 @@ func TestTrackerPeopleDirectory(t *testing.T) {
 	if _, ok := d.login("unchecked"); ok {
 		t.Error("an unchecked GitHub login must not route")
 	}
-	if _, ok := d.person("u-149"); ok {
-		t.Error("an inactive person is in the directory")
-	}
 	if p, ok := d.person("u-1"); !ok || p.Role != "QA" {
 		t.Error("a person must be found by id")
 	}
 
 	// A failed refresh keeps the directory, marked stale.
-	f.set(func(f *fakeTM) { f.fail = errors.New("down") })
+	f.set(func(f *fakeTracker) { f.fail = errors.New("down") })
 	if err := d.refresh(ctx); err == nil {
 		t.Fatal("a failed page did not fail the refresh")
 	}
@@ -567,7 +792,7 @@ func TestTrackerPeopleDirectory(t *testing.T) {
 	}
 
 	// Run with no enabled binding empties it, and calls nothing.
-	f.set(func(f *fakeTM) { f.fail = nil })
+	f.set(func(f *fakeTracker) { f.fail = nil })
 	before := f.calls()
 	d.enabled = func(context.Context) bool { return false }
 	ctx2, cancel := context.WithCancel(ctx)

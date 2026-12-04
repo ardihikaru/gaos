@@ -199,6 +199,9 @@ type Store interface {
 	PrunePullRequests(ctx context.Context, finalBefore int64) (Result, error)
 	// BackfillReviewRows writes the rows of review cards that already exist (once, at boot).
 	BackfillReviewRows(ctx context.Context) (Result, error)
+	// MigrateBundleKeys moves unplanned bundles off a key prefix GAOS no longer issues (D-118 §7);
+	// skipped are the keys whose task: target is already planned. Once, at boot.
+	MigrateBundleKeys(ctx context.Context) (res Result, skipped []string, err error)
 	// RetargetFixPR changes the base of an open fix pull request by raising the defect's generation
 	// and planning a fix card against the new base (retarget.go, D-092).
 	RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor, tokenKind string) (Result, error)

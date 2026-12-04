@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -285,7 +286,7 @@ func integBlocks(sec string) map[string]string {
 	return out
 }
 
-var integNames = []string{"ai-manager", "Brain Town", "Brain Town reader", "Pull-request flow", "TaskMgr", "QA tools", "Machine API"}
+var integNames = []string{"ai-manager", "Brain Town", "Brain Town reader", "Pull-request flow", "Task tracker", "QA tools", "Machine API"}
 
 func TestTheIntegrationsViewColoursEveryHeading(t *testing.T) {
 	f := newIntegrationsFixture(t)
@@ -396,7 +397,7 @@ var (
 	regexpPopTarget = regexp.MustCompile(`popovertarget="([^"]+)"`)
 )
 
-// TC-848: the TaskMgr block (D-104 §7): its status in order of precedence, the counts for every
+// TC-848: the task-tracker block (D-104 §7, D-118 §8): the profiles and their counts for every
 // signed-in account, and the people table and the binding form for an auto-fix admin only.
 func TestIntegrationsShowTracker(t *testing.T) {
 	ctx := context.Background()
@@ -407,63 +408,140 @@ func TestIntegrationsShowTracker(t *testing.T) {
 	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
 	block := func() string {
 		t.Helper()
-		b, ok := integBlocks(integrationsSection(do(t, f.srv, "GET", "/ui/bo/integrations", nil, boCookies()...).Body.String()))["TaskMgr"]
+		b, ok := integBlocks(integrationsSection(do(t, f.srv, "GET", "/ui/bo/integrations", nil, boCookies()...).Body.String()))["Task tracker"]
 		if !ok {
-			t.Fatal("the integrations view has no TaskMgr block")
+			t.Fatal("the integrations view has no Task tracker block")
 		}
 		return b
 	}
 	if b := block(); !strings.Contains(b, `<span class="chip st-bad">Off</span>`) || !strings.Contains(b, `class="chip third-party">Third-party<`) ||
-		!strings.Contains(b, "GAOS_TASKMGR_GRPC_ADDR is not set") {
-		t.Errorf("with no settings the block must read Off and carry the Third-party mark: %s", b)
+		!strings.Contains(b, "no task-tracker profile is installed") {
+		t.Errorf("with no profile the block must read Off and carry the Third-party mark: %s", b)
 	}
 
 	f.srv.tracker = trTestLink(t, st, trFlowFake())
 	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", pid)
-	if _, err := st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.srv.tracker.people.refresh(ctx); err != nil {
+	trBindOn(t, st, pid)
+	if err := f.srv.tracker.conns["acme"].people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	b := block()
-	if !strings.Contains(b, `<span class="chip st-ok">Connected</span>`) || !strings.Contains(b, pid+" &middot; DEMO") ||
-		!strings.Contains(b, `<td class="mono">2 &middot; 2 &middot; 2 &middot; 0</td>`) {
-		t.Errorf("a bound, refreshed product must read Connected with its code and the counts: %s", b)
+	if !strings.Contains(b, `<span class="chip st-ok">Connected</span>`) || !strings.Contains(b, `<td class="mono">acme</td>`) ||
+		!strings.Contains(b, `2 &middot; 2 &middot; 2 &middot; 0`) {
+		t.Errorf("a bound, refreshed product must read Connected with its profile and the counts: %s", b)
 	}
-	for _, leak := range []string{"Dev One", "dev.one", maskDestination(trNumberDev), trNumberDev, trNumberQA, "third-party\" hx-target", "/third-party"} {
+	for _, leak := range []string{"Dev One", "dev.one", maskDestination(trNumberDev), trNumberDev, trNumberQA, "/third-party"} {
 		if strings.Contains(b, leak) {
 			t.Errorf("an account that is not an admin sees %q", leak)
 		}
 	}
 	autoFixAdminsFile(t, 0o600, testEmail)
 	b = block()
-	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(trNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) {
-		t.Errorf("an admin must see the people, masked, and the binding form: %s", b)
+	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(trNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) ||
+		!strings.Contains(b, `<option value="acme" selected>acme</option>`) {
+		t.Errorf("an admin must see the people, masked, and the binding form with its profile: %s", b)
 	}
 	if strings.Contains(b, trNumberDev) || strings.Contains(b, trNumberQA) || strings.Contains(b, trTestSecret) {
 		t.Error("the block renders a whole number or the credential")
 	}
+}
 
-	// The status, in order of precedence.
+// TC-1016: the task-tracker chip, one case per rule of D-118 §8, read from the real block.
+func TestTrackerChip(t *testing.T) {
+	ctx := context.Background()
 	for _, c := range []struct {
-		name string
-		row  TrackerRow
-		want string
+		name  string
+		setup func(t *testing.T, st *MemStore, l *trackerLink, pid string)
+		want  string
 	}{
-		{"unusable settings", TrackerRow{State: "unusable: x", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
-		{"auth latch", TrackerRow{State: "on", Breaker: "auth", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
-		{"unavailable", TrackerRow{State: "on", Breaker: "unavailable", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
-		{"stale", TrackerRow{State: "on", Stale: true, Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
-		{"not in the template list", TrackerRow{State: "on", Product: "p-1", Refreshed: "1m ago"}, "Degraded"},
-		{"connected", TrackerRow{State: "on", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Connected"},
-		{"never refreshed", TrackerRow{State: "on", Product: "p-1", InTemplates: true}, "Off"},
-		{"no binding", TrackerRow{State: "on", Refreshed: "1m ago"}, "Off"},
+		{"no binding", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {}, "Off"},
+		{"never refreshed", func(t *testing.T, st *MemStore, l *trackerLink, pid string) { trBindOn(t, st, pid) }, "Off"},
+		{"connected", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			_ = l.conns["acme"].people.refresh(ctx)
+		}, "Connected"},
+		{"not installed", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, Connection: "gone", ProductCode: "DEMO"}, testEmail)
+		}, "Unusable"},
+		{"not allowed", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			delete(l.conns["acme"].cfg.products, pid)
+		}, "Unusable"},
+		{"auth latch", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			cl := l.conns["acme"].cl
+			cl.authOpen, cl.authAt, cl.authMod = true, time.Now(), fileMod(cl.cfg.authPath)
+		}, "Unusable"},
+		{"off", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			l.conns["acme"].cfg.off = "credentials is empty"
+		}, "Degraded"},
+		{"stale", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			d := l.conns["acme"].people
+			_ = d.refresh(ctx)
+			d.mu.Lock()
+			d.lastErr = "unavailable"
+			d.mu.Unlock()
+		}, "Degraded"},
+		{"unchecked x10", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			_ = l.conns["acme"].people.refresh(ctx)
+			for i := 0; i < trRecentLookups; i++ {
+				l.conns["acme"].note(true)
+			}
+		}, "Degraded"},
+		{"not in GAOS_PR_TEMPLATE_PRODUCTS", func(t *testing.T, st *MemStore, l *trackerLink, pid string) {
+			trBindOn(t, st, pid)
+			_ = l.conns["acme"].people.refresh(ctx)
+			t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", "p-404")
+		}, "Degraded"},
 	} {
-		p := &IntegrationsPage{Tracker: c.row}
-		integChips(p)
-		if p.TrackerChip.Label != c.want || !chipLabels[p.TrackerChip.Label] {
-			t.Errorf("%s reads %q, want %q", c.name, p.TrackerChip.Label, c.want)
+		t.Run(c.name, func(t *testing.T) {
+			f := newIntegrationsFixture(t)
+			st := f.srv.store.(*MemStore)
+			ps, _ := st.Products(ctx)
+			pid := ps[0].ID
+			t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", pid)
+			f.srv.tracker = trTestLink(t, st, trFlowFake())
+			c.setup(t, st, f.srv.tracker, pid)
+			p := &IntegrationsPage{Tracker: f.srv.trackerRow(ctx, ps, time.Now(), false)}
+			integChips(p)
+			if p.TrackerChip.Label != c.want || !chipLabels[p.TrackerChip.Label] {
+				t.Errorf("%s reads %q, want %q", c.name, p.TrackerChip.Label, c.want)
+			}
+		})
+	}
+}
+
+// TC-1017: the endpoint, the unusable reason and the products lines are an auto-fix admin's only.
+func TestTrackerEndpointIsAdminOnly(t *testing.T) {
+	ctx := context.Background()
+	f := newIntegrationsFixture(t)
+	st := f.srv.store.(*MemStore)
+	ps, _ := st.Products(ctx)
+	root := t.TempDir()
+	writeProfile(t, root, "acme", trProfileFiles("127.0.0.1:9095", "p-1 DEMO\n"))
+	writeProfile(t, root, "broken", map[string]string{"endpoint": "10.9.8.7:9095", "credentials": "x:y", "products": "p-1 *"})
+	profiles, _ := loadTrackerProfiles(root, func(string, ...any) {})
+	f.srv.tracker = newTrackerLink(st, profiles)
+	for _, admin := range []bool{false, true} {
+		r := f.srv.trackerRow(ctx, ps, time.Now(), admin)
+		var all strings.Builder
+		for _, c := range r.Conns {
+			fmt.Fprintf(&all, "%+v\n", c)
+		}
+		got := all.String()
+		has := strings.Contains(got, "127.0.0.1:9095") && strings.Contains(got, "TLS only") && strings.Contains(got, "p-1 DEMO")
+		none := !strings.Contains(got, "127.0.0.1") && !strings.Contains(got, "10.9.8.7") && !strings.Contains(got, "TLS only") && !strings.Contains(got, "p-1 DEMO")
+		if admin && !has {
+			t.Errorf("an admin's rows lack the endpoint, the reason or the products: %s", got)
+		}
+		if !admin && !none {
+			t.Errorf("a non-admin's rows carry an endpoint, a reason or a products line: %s", got)
+		}
+		if strings.Contains(got, trTestSecret) {
+			t.Error("a row carries the credential")
 		}
 	}
 }

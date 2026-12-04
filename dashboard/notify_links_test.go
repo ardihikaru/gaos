@@ -237,7 +237,7 @@ func TestTheDefaultRecipientTakesOnlyPersonlessLines(t *testing.T) {
 	}
 }
 
-// TC-925: a taskmgr destination is the person's TaskMgr number, read at send time.
+// TC-925: a tracker destination is the person's number in the bound tracker, read at send time.
 func TestATrackerDestinationResolvesAtSendTime(t *testing.T) {
 	ctx := context.Background()
 	n, st, _ := notifyFixture(t, 200)
@@ -245,13 +245,13 @@ func TestATrackerDestinationResolvesAtSendTime(t *testing.T) {
 		t.Errorf("a plain destination is kept, got %q", got)
 	}
 	if got := n.destFor(ctx, "p-1", "dev", DestTracker); got != "" {
-		t.Errorf("with no TaskMgr link a taskmgr destination is the group, got %q", got)
+		t.Errorf("with no tracker link a tracker destination is the group, got %q", got)
 	}
 	if err := ValidContact(Contact{GitHubLogin: DefaultRecipient, Destination: DestTracker}); err == nil {
-		t.Error("the default recipient has no TaskMgr number: taskmgr must be refused on it")
+		t.Error("the default recipient has no tracker number: tracker must be refused on it")
 	}
 	if err := ValidContact(Contact{GitHubLogin: "dev", Destination: DestTracker}); err != nil {
-		t.Errorf("taskmgr is a valid destination for a person: %v", err)
+		t.Errorf("tracker is a valid destination for a person: %v", err)
 	}
 	_ = st
 }
@@ -265,7 +265,7 @@ func TestContactDestinationsAreNormalised(t *testing.T) {
 		"120363000000000000@g.us":       "120363000000000000@g.us",
 		"6281234567890-1600000000@g.us": "6281234567890-1600000000@g.us",
 		"6281234567890@s.whatsapp.net":  "6281234567890@s.whatsapp.net",
-		"taskmgr":                       "taskmgr",
+		"tracker":                       "tracker",
 		"081234567890":                  "",
 		"12345":                         "",
 		"abc@g.us":                      "",
@@ -276,5 +276,31 @@ func TestContactDestinationsAreNormalised(t *testing.T) {
 		if got != want || (err == nil) != (want != "") {
 			t.Errorf("normalizeDestination(%q) = %q, %v; want %q", in, got, err, want)
 		}
+	}
+}
+
+// TC-1009: a stored destination GAOS no longer knows (a bare word other than "tracker") goes to
+// the group, never to the gateway as a literal (D-118 §7).
+func TestDestForRefusesAnInvalidDestination(t *testing.T) {
+	ctx := context.Background()
+	n, st, phones := notifyFixture(t, 200)
+	for _, bad := range []string{"oldword", "someone@example.com", "081234567890"} {
+		if got := n.destFor(ctx, "p-1", "dev", bad); got != "" {
+			t.Errorf("destFor(%q) = %q, want the group", bad, got)
+		}
+	}
+	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "6281200000555"}, "o@x.y"); err != nil {
+		t.Fatal(err)
+	}
+	st.mu.Lock()
+	for i := range st.contacts.contacts {
+		if st.contacts.contacts[i].GitHubLogin == "dev" {
+			st.contacts.contacts[i].Destination = "oldword"
+		}
+	}
+	st.mu.Unlock()
+	n.Notify(ctx, TaskRecord{ID: "wf-pr-p-1-x-1-pr-reviewer", DeskID: "p-1", DedupKey: "loop/laundry-api#9:pr-reviewer"}, "review:high", "review held")
+	if len(*phones) != 1 || strings.Contains((*phones)[0], "oldword") || !strings.Contains((*phones)[0], testGroup) {
+		t.Errorf("a contact holding an unknown word sent %v, want one line to the group", *phones)
 	}
 }

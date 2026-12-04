@@ -48,10 +48,10 @@ func (r tRec) out() bool { return strings.HasPrefix(r.Kind, "out:") }
 
 func (r tRec) platform() string { return strings.TrimPrefix(r.Kind, "out:") }
 
-// failed is the Failed rule (§10.2): s ≥ 500, no response, or a TaskMgr call
+// failed is the Failed rule (§10.2): s ≥ 500, no response, or a task-tracker call
 // whose outcome the client counts as a failure.
 func (r tRec) failed() bool {
-	return r.S >= 500 || r.S <= 0 || (r.platform() == "taskmgr" && r.out() && trFailed(r.X))
+	return r.S >= 500 || r.S <= 0 || (r.platform() == trafficTracker && r.out() && trFailed(r.X))
 }
 
 func (r tRec) is4xx() bool { return r.S >= 400 && r.S < 500 }
@@ -705,7 +705,7 @@ func trafficPage(rec *trafficRecorder, q url.Values, now time.Time, admin bool) 
 // trafficStatus is a call's status chip: its code or word, never colour alone.
 func trafficStatus(r tRec) (string, string) {
 	switch {
-	case r.out() && r.platform() == "taskmgr" && r.G >= 0:
+	case r.out() && r.platform() == trafficTracker && r.G >= 0:
 		chip := "st-ok"
 		if trFailed(r.X) {
 			chip = "st-bad"
@@ -717,7 +717,7 @@ func trafficStatus(r tRec) (string, string) {
 			e = "no answer"
 		}
 		return e, "st-bad"
-	case r.S >= 500 || (r.out() && r.platform() == "taskmgr" && trFailed(r.X)):
+	case r.S >= 500 || (r.out() && r.platform() == trafficTracker && trFailed(r.X)):
 		return strconv.Itoa(r.S), "st-bad"
 	case r.S >= 400:
 		return strconv.Itoa(r.S), "st-warn"
@@ -726,7 +726,7 @@ func trafficStatus(r tRec) (string, string) {
 }
 
 func trafficTiles(outCalls, outFailed, inAPI, unknown int) []AFTile {
-	failed := AFTile{Label: "Outbound failed", Value: thousands(outFailed), Note: "5xx, no answer, or a TaskMgr failure", Zero: outFailed == 0}
+	failed := AFTile{Label: "Outbound failed", Value: thousands(outFailed), Note: "5xx, no answer, or a task-tracker failure", Zero: outFailed == 0}
 	if outFailed > 0 {
 		failed.Tone = "block"
 	}

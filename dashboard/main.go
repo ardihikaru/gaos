@@ -111,7 +111,7 @@ type server struct {
 	flow *prFlow
 	// nt sends the manual-review notices of an operator's relabel (D-101); nil sends nothing.
 	nt *notifier
-	// tm is the TaskMgr link (D-104, taskmgr.go); nil in tests that do not set it.
+	// tracker is the task-tracker link (D-104, D-118, tasktracker.go); nil in tests that do not set it.
 	tracker *trackerLink
 
 	// inbox delivers the operator's answers to the QA tool's questions
@@ -434,17 +434,23 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	case wcfg.why != "":
 		log.Printf("whatsapp: notifier off (%s)", wcfg.why)
 	}
-	tmcfg := trackerConfigFromEnv()
-	tm := newTrackerLink(store, tmcfg)
-	switch {
-	case tm.cl != nil:
-		tm.people.logf = log.Printf
-		go tm.people.Run(ctx)
-		log.Printf("taskmgr: client on (%s)", tmcfg.addr)
-	case tmcfg.why != "":
-		log.Printf("taskmgr: client off (%s)", tmcfg.why)
-	case tmcfg.off != "":
-		log.Printf("taskmgr: client off (%s)", tmcfg.off)
+	profiles, none := loadTrackerProfiles(os.Getenv("GAOS_TRACKERS_DIR"), log.Printf)
+	tm := newTrackerLink(store, profiles)
+	if none != "" {
+		log.Printf("tracker: no connections (%s)", none)
+	}
+	for _, name := range tm.sortedNames() {
+		c := tm.conns[name]
+		switch {
+		case c.cl != nil:
+			c.people.logf = log.Printf
+			go c.people.Run(ctx)
+			log.Printf("tracker: %s on (%s)", name, c.cfg.addr)
+		case c.cfg.why != "":
+			log.Printf("tracker: %s unusable (%s)", name, c.cfg.why)
+		default:
+			log.Printf("tracker: %s off (%s)", name, c.cfg.off)
+		}
 	}
 	srv.tracker = tm
 	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tracker: tm}
@@ -463,6 +469,18 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		log.Printf("pull requests: the review rows could not be back-filled: %v", err)
 	} else if n := len(res.PullRequests); n > 0 {
 		log.Printf("pull requests: %d review row(s) back-filled", n)
+	}
+	// D-118 §7: unplanned bundles move off a key prefix GAOS no longer issues; idempotent. A
+	// failure is logged and the next start retries.
+	if res, skipped, err := store.MigrateBundleKeys(ctx); err != nil {
+		log.Printf("bundles: the key migration failed: %v", err)
+	} else {
+		if n := len(res.PullRequests); n > 0 {
+			log.Printf("bundles: %d row(s) moved to task: keys", n)
+		}
+		for _, k := range skipped {
+			log.Printf("bundles: %s not moved: its task: key is already planned", k)
+		}
 	}
 	// The QA tool writes and runs the e2e specs; GAOS only asks and polls.
 	if srv.qaOut.usable() {

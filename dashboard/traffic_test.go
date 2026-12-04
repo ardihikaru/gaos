@@ -129,7 +129,7 @@ func TestTrafficSettings(t *testing.T) {
 	}
 	// The caps and the window are the §5 constants.
 	want := map[string]int{"out:qa-tool": 5000, "out:ai-manager": 5000, "out:github": 3000, "out:github-write": 1000,
-		"out:whatsapp": 1000, "out:brain-town": 1000, "out:brain-town-reader": 1000, "out:taskmgr": 1000,
+		"out:whatsapp": 1000, "out:brain-town": 1000, "out:brain-town-reader": 1000, "out:task-tracker": 1000,
 		"in:direct:auth": 2000, "in:direct:other": 2000, "in:auth": 2000, "in:anon": 1000}
 	total := 0
 	for _, s := range trafficStreams() {
@@ -164,7 +164,7 @@ func TestOutboundPathIsTemplated(t *testing.T) {
 		{"", "/send/+6281234567890", "/send/{id}"},
 		{"", "/v1/products/p-12/qa/cases", "/v1/products/p-12/qa/cases"},
 		{"", "/v1/products/p-1234/qa/cases", "/v1/products/{id}/qa/cases"},
-		{"", "/taskmgr.v1.TaskService/GetTask", "/taskmgr.v1.TaskService/GetTask"},
+		{"", "/gaos.tasktracker.v1.TaskTracker/GetTask", "/gaos.tasktracker.v1.TaskTracker/GetTask"},
 		{"", "/a/" + strings.Repeat("x", 41), "/a/{id}"},
 		{"", "/abc1234", "/{id}"},
 		{"", "", "/"},
@@ -247,7 +247,7 @@ func TestRecordingTransportKeepsNoSecret(t *testing.T) {
 
 // ---------------------------------------------------------------- TC-889
 
-// trTrafficServer is an h2c TaskMgr that answers by mode.
+// trTrafficServer is an h2c tracker that answers by mode.
 func trTrafficServer(t *testing.T, mode *string, mu *sync.Mutex) string {
 	t.Helper()
 	var p http.Protocols
@@ -362,27 +362,26 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 		t.Errorf("a DNS error is class %q, want dns", c)
 	}
 
-	// TaskMgr: one record per call through trackerClient.do, with its gRPC
-	// outcome.
+	// The task tracker: one record per call through trackerClient.do, with its
+	// gRPC outcome.
 	var mu sync.Mutex
 	mode := "16"
-	trTestEnv(t, trTrafficServer(t, &mode, &mu))
-	cl := newTrackerClient(trackerConfigFromEnv())
+	cl := newTrackerClient(trTestConfig(t, trTrafficServer(t, &mode, &mu)))
 	if cl == nil {
-		t.Fatal("fixture: the TaskMgr client is off")
+		t.Fatal("fixture: the tracker client is off")
 	}
 	trCase := func(m, wantS, wantG, wantX string, failed bool) {
 		t.Helper()
 		mu.Lock()
 		mode = m
 		mu.Unlock()
-		_, _ = cl.do(context.Background(), "/taskmgr.v1.TaskService/GetTask", []byte{}, 2*time.Second, "gaos", trTestSecret)
+		_, _ = cl.do(context.Background(), trPathGetTask, []byte{}, 2*time.Second, "gaos", trTestSecret)
 		rs := drain(rec)
-		if len(rs) != 1 || rs[0].stream != "out:taskmgr" {
-			t.Fatalf("mode %s made %d records, want exactly one on out:taskmgr", m, len(rs))
+		if len(rs) != 1 || rs[0].stream != "out:task-tracker" {
+			t.Fatalf("mode %s made %d records, want exactly one on out:task-tracker", m, len(rs))
 		}
 		f := fieldsOf(rs[0])
-		if f["s"] != wantS || f["g"] != wantG || f["x"] != wantX || f["u"] != "/taskmgr.v1.TaskService/GetTask" || f["m"] != "POST" {
+		if f["s"] != wantS || f["g"] != wantG || f["x"] != wantX || f["u"] != trPathGetTask || f["m"] != "POST" {
 			t.Errorf("mode %s recorded s=%s g=%s x=%s u=%s, want s=%s g=%s x=%s", m, f["s"], f["g"], f["x"], f["u"], wantS, wantG, wantX)
 		}
 		if got := trFailed(f["x"]); got != failed {
@@ -390,7 +389,7 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 		}
 		for _, v := range rs[0].fields {
 			if strings.Contains(v, trTestSecret) {
-				t.Errorf("a TaskMgr record holds the credential")
+				t.Errorf("a tracker record holds the credential")
 			}
 		}
 	}
@@ -398,9 +397,8 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 	trCase("5", "200", "5", "notfound", false)
 	trCase("3", "200", "3", "invalid", false)
 	trCase("big", "200", "-1", "unavailable", true)
-	trTestEnv(t, dead)
-	down := newTrackerClient(trackerConfigFromEnv())
-	_, _ = down.do(context.Background(), "/taskmgr.v1.TaskService/GetTask", nil, time.Second, "gaos", trTestSecret)
+	down := newTrackerClient(trTestConfig(t, dead))
+	_, _ = down.do(context.Background(), trPathGetTask, nil, time.Second, "gaos", trTestSecret)
 	rs := drain(rec)
 	if len(rs) != 1 || fieldsOf(rs[0])["s"] != "0" || fieldsOf(rs[0])["x"] != "unavailable" || fieldsOf(rs[0])["e"] != "refused" {
 		t.Errorf("a transport error recorded %v, want one record s=0 x=unavailable e=refused", rs)
@@ -501,7 +499,7 @@ func TestTrafficWriterTrimsByLengthAndAge(t *testing.T) {
 		{stream: "out:github", fields: []string{"t", "1", "h", "api.github.com"}},
 		{stream: "in:anon", fields: []string{"t", "1"}},
 		{stream: "out:qa-tool", fields: []string{"t", "1", "h", "oom"}},
-		{stream: "out:taskmgr", fields: []string{"t", "1", "h", "noperm"}},
+		{stream: "out:task-tracker", fields: []string{"t", "1", "h", "noperm"}},
 	}
 	w.write(batch)
 	adds := f.commands()[13:]
@@ -666,11 +664,10 @@ func TestEveryExternalClientIsRecorded(t *testing.T) {
 	if got := (&AIMClient{Base: "https://aim.example", HTTP: injected}).client(); got != injected {
 		t.Error("an injected AI-manager client was not returned as is")
 	}
-	trTestEnv(t, "127.0.0.1:1")
-	if cl := newTrackerClient(trackerConfigFromEnv()); cl == nil {
-		t.Fatal("fixture: the TaskMgr client is off")
+	if cl := newTrackerClient(trTestConfig(t, "127.0.0.1:1")); cl == nil {
+		t.Fatal("fixture: the tracker client is off")
 	} else if _, ok := cl.hc.Transport.(*http.Transport); !ok {
-		t.Errorf("TaskMgr's transport is %T, want the plain *http.Transport (it records in do)", cl.hc.Transport)
+		t.Errorf("the tracker's transport is %T, want the plain *http.Transport (it records in do)", cl.hc.Transport)
 	}
 	a := ArcadeFromEnv()
 	if _, ok := a.client.Transport.(*http.Transport); !ok {
