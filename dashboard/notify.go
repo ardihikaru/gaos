@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -528,4 +529,122 @@ func (n *notifier) NotifyReviewAlert(ctx context.Context, t TaskRecord, severity
 		return
 	}
 	n.sendCard(ctx, t.DeskID, kind, text, c.Destination, c.Alias(), waMaxAlertText)
+}
+
+// ---------------------------------------------------------------- the merge write-back's route (D-132 §4.5)
+
+// KindPRMerged is the merge write-back's notice (D-132): sent to the pull request's author only,
+// never to a group. It is not in notifyKindDocs, so the Contacts page offers no box for it.
+const KindPRMerged = "pr:merged"
+
+// isPersonDest reports whether a destination is one person's WhatsApp: a number or a person JID.
+// "", a group id and anything else are not.
+func isPersonDest(d string) bool {
+	if local, ok := strings.CutSuffix(d, "@s.whatsapp.net"); ok {
+		return waNumberLocal.MatchString(local)
+	}
+	return trNumberPattern.MatchString(d)
+}
+
+// prRefSuffix is NotifyPR's suffix and bell reference for a named pull request (D-109).
+func (n *notifier) prRefSuffix(owner, repo string, num int, cardID string) (bellSuffix, ref, waSuffix string) {
+	ref = owner + "/" + repo + "#" + strconv.Itoa(num)
+	waSuffix = " · " + ref + "\n" + githubPRURL(owner, repo, num)
+	if u := cardURL(n.publicURL, cardID); u != "" {
+		waSuffix += "\n" + u
+	}
+	return " · " + ref, ref, waSuffix
+}
+
+// notifyPRCore records the bell entry first; then, only when WhatsApp covers the product, the kind
+// is neither quiet nor bell-only, and dest is a person, it sends one line. It answers the send's
+// error, nil when nothing was sent. It never sends to "" (which the gateway turns into the group)
+// or to a group id.
+func (n *notifier) notifyPRCore(ctx context.Context, productID, owner, repo string, num int, kind, cardID,
+	bellText, waText, dest, alias string) error {
+	if n == nil {
+		return nil
+	}
+	bellSuffix, ref, waSuffix := n.prRefSuffix(owner, repo, num, cardID)
+	n.raise(ctx, productID, kind, bellText, bellSuffix, ref, cardID)
+	if n.wa == nil || !n.wa.covers(productID) || quietNotice(kind) || bellOnlyNotice(kind) {
+		return nil
+	}
+	if !isPersonDest(dest) {
+		n.logf("wa: %s kept in GAOS only: no person to send it to", kind)
+		return nil
+	}
+	err := n.wa.Send(ctx, dest, waText+waSuffix)
+	outcome := "accepted"
+	if err != nil {
+		outcome = "failed"
+	}
+	n.logf("wa: notify %s %s", alias, map[bool]string{true: "sent", false: "failed"}[err == nil])
+	if _, rerr := n.st.RecordNotification(ctx, productID, alias, kind, outcome); rerr != nil {
+		n.logf("wa: the notification could not be recorded")
+	}
+	return err
+}
+
+// NotifyMerged is the author-only route of kind pr:merged (§4.5). login is the carrier's author,
+// read from the row: no GitHub call. A Contact decides when there is one (its destination must
+// resolve to a person, else the bell keeps the line); otherwise the author's usable tracker person;
+// otherwise the bell only.
+func (n *notifier) NotifyMerged(ctx context.Context, productID, owner, repo string, num int, login, cardID,
+	bellText, waText string) error {
+	if n == nil {
+		return nil
+	}
+	dest, alias := "", "bell"
+	book := n.contactBook(ctx)
+	if c, ok := book.Find(productID, login); ok && login != "" && login != DefaultRecipient {
+		if d := n.destFor(ctx, productID, login, c.Destination); isPersonDest(d) {
+			dest, alias = d, c.Alias()
+		}
+	} else if p, ok := n.trackerPerson(ctx, productID, login); ok {
+		dest, alias = p.jid(), "ext:"+sanitizeIDPart(p.Username)
+	}
+	return n.notifyPRCore(ctx, productID, owner, repo, num, KindPRMerged, cardID, bellText, waText, dest, alias)
+}
+
+// trackerPerson is the usable person of the product's bound tracker with that checked login.
+func (n *notifier) trackerPerson(ctx context.Context, productID, login string) (trPerson, bool) {
+	if n.tracker == nil || login == "" {
+		return trPerson{}, false
+	}
+	m, err := n.st.Master(ctx, productID)
+	if err != nil {
+		return trPerson{}, false
+	}
+	b, ok := n.tracker.binding(m)
+	if !ok {
+		return trPerson{}, false
+	}
+	c, ok := n.tracker.conn(b.Connection)
+	if !ok {
+		return trPerson{}, false
+	}
+	if p, ok := c.people.login(login); ok && p.usable() {
+		return p, true
+	}
+	return trPerson{}, false
+}
+
+// NotifyPRLink sends a line that holds a capability (the merge confirmation link) to exactly dest,
+// which must be a person; the bell keeps bellText, never the link (§5.1 step 9).
+func (n *notifier) NotifyPRLink(ctx context.Context, productID, owner, repo string, num int, cardID,
+	bellText, waText, dest, alias string) error {
+	if !isPersonDest(dest) {
+		return errors.New("the confirmation link has no person to go to")
+	}
+	return n.notifyPRCore(ctx, productID, owner, repo, num, KindPRMerged, cardID, bellText, waText, dest, alias)
+}
+
+// RaiseMerged records a pr:merged bell entry only.
+func (n *notifier) RaiseMerged(ctx context.Context, productID, owner, repo string, num int, cardID, bellText string) {
+	if n == nil {
+		return
+	}
+	bellSuffix, ref, _ := n.prRefSuffix(owner, repo, num, cardID)
+	n.raise(ctx, productID, KindPRMerged, bellText, bellSuffix, ref, cardID)
 }

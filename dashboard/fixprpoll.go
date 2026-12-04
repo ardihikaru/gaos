@@ -129,6 +129,9 @@ type fixPRPoller struct {
 	ghSrc bundleSource
 	// tracker is the task-tracker link (D-104, D-118): it validates a row's task code. nil: no check.
 	tracker *trackerLink
+	// mergeMemo is the merge write-back's memory of each wait (D-132 §4.2): when to try again and
+	// why it is still pending. Lost on restart.
+	mergeMemo map[string]mergeWaitMem
 	// The unit checks (D-105, unitpoll.go): the pass counter, the product the last unit
 	// pass served, the context builds tried, and the group notice (nil: none is sent).
 	unitN      int
@@ -252,6 +255,12 @@ func (p *fixPRPoller) Pass(ctx context.Context) {
 		p.status.LastPoll, p.status.Polled = now, polled
 		p.mu.Unlock()
 	}
+	// D-132: the merge write-back, after the polls that mark merged rows.
+	var products []string
+	for _, d := range f.Desks {
+		products = append(products, d.ID)
+	}
+	p.mergeSweep(ctx, products, now)
 	p.bundlePass(ctx, now)
 	p.plannerPass(ctx) // D-111 §7.3: the planners' contexts, after the bundles'
 	// The unit checks (D-105 §5.1): every fourth pass, 2 minutes at the 30 s tick.

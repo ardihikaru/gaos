@@ -80,6 +80,9 @@ type waConfig struct {
 	// critical review alert carry its findings over a public-http gateway too. Off, such a gateway
 	// gets the alert's line alone (D-130).
 	alertFindingsHTTP bool
+	// confirmLinkHTTP is GAOS_WA_CONFIRM_LINK_OVER_HTTP=1 with a public-http gateway (D-132 §5.1): the
+	// one-time merge confirmation link may then cross it in clear, the operator's accepted risk.
+	confirmLinkHTTP bool
 	// products are the products whose cards may notify (GAOS_WA_PRODUCTS, a
 	// comma list of ids). Empty means none: the group is linked to products by
 	// name, never to all of them by default.
@@ -108,6 +111,8 @@ func waConfigFromEnv() waConfig {
 	case u.Scheme == "http" && (allowHTTP == "1" || allowHTTP == "any"):
 		c.clearText, c.publicHTTP = true, allowHTTP == "any"
 		c.alertFindingsHTTP = c.publicHTTP && strings.TrimSpace(os.Getenv("GAOS_WA_ALERT_FINDINGS_OVER_HTTP")) == "1"
+		// D-132 (ruling f): the merge confirmation link may cross that gateway only by opt-in.
+		c.confirmLinkHTTP = c.publicHTTP && strings.TrimSpace(os.Getenv("GAOS_WA_CONFIRM_LINK_OVER_HTTP")) == "1"
 	case u.Scheme == "http":
 		c.why = "GAOS_WA_URL must be https: the credential and the message must not cross a network in clear (GAOS_WA_ALLOW_HTTP=1 allows http to a private address, =any to any address)"
 		return c
