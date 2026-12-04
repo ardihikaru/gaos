@@ -926,6 +926,7 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"AddDiagram":    func() (Result, error) { return ro.AddDiagram(ctx, "p-1", Diagram{Title: "t", Src: "s"}) },
 		"AddDecision":   func() (Result, error) { return ro.AddDecision(ctx, "p-1", Decision{Title: "t"}) },
 		"Inject":        func() (Result, error) { return ro.Inject(ctx, "p-1") },
+		"SetRepoLinked": func() (Result, error) { return ro.SetRepoLinked(ctx, "p-1", "acme/x", true, 0, "x@example.test") }, // D-127
 		"SavePolicy": func() (Result, error) {
 			return ro.SavePolicy(ctx, "p-1", Policy{Key: "k", Kind: PolicyCoding, Title: "t"})
 		},

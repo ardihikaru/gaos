@@ -116,3 +116,23 @@ func writePermission(p string) bool {
 	}
 	return false
 }
+
+// ghRepoFacts is what the link check reads of a repository (D-127). Permissions describe the
+// token's ACCOUNT on the repository; absent means the answer is not a repository the token sees.
+type ghRepoFacts struct {
+	FullName    string `json:"full_name"`
+	Private     bool   `json:"private"`
+	Permissions *struct {
+		Push bool `json:"push"`
+	} `json:"permissions"`
+}
+
+// repoFacts reads GET /repos/{owner}/{repo}, each part escaped.
+func (c *ghClient) repoFacts(ctx context.Context, owner, repo string) (ghRepoFacts, error) {
+	var out ghRepoFacts
+	u := c.base + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+	if err := c.get(ctx, u, &out); err != nil {
+		return ghRepoFacts{}, err
+	}
+	return out, nil
+}

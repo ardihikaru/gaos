@@ -105,9 +105,9 @@
   </table>
   <p>Each of those lists <em>switches something on</em>, so an operator adds a repository to it only when GAOS should
   start acting there. The bot&rsquo;s access is wider on purpose: when the operator adds a repository to a list,
-  the bot can already read and write it, and nothing fails at the moment the feature is switched on. GAOS has no
-  inactive &ldquo;known repositories&rdquo; list yet; a later release may add one, with a page that checks the
-  bot&rsquo;s access to each.</p>
+  the bot can already read and write it, and nothing fails at the moment the feature is switched on. An auto-fix
+  admin links a repository from the product page&rsquo;s <em>Repositories</em> block, which checks GAOS&rsquo;s access
+  first (<a href="pr-agents.html#linked-repos">Linked repositories</a>): linking there is what turns GAOS on for it.</p>
   <h3 id="sibling-list">Building the list</h3>
   <p>Start from the product&rsquo;s own record of its repositories, for example an index file in its workspace,
   and check every name against the organisation before you grant anything:</p>

@@ -131,6 +131,8 @@ type server struct {
 	// btConsumer is the Brain Town reader (braintown_consumer.go); nil when off.
 	btConsumer    *btConsumer
 	btConsumerOff BrainTownRow
+	// repoLinkState is the link rate window of POST /products/{id}/repos (D-127).
+	repoLinkState
 
 	// adapter is nil unless GAOS_MODEL_MODE names one. Held for /healthz and
 	// the boot log only -- the dispatch path reaches it through the store,
@@ -776,6 +778,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/board/cards/{taskId}/label", s.handleSetLabel)     // D-088
 	handle("POST /products/{id}/third-party", s.handleSaveThirdParty)              // D-104
 	handle("POST /products/{id}/autofix", s.handleSaveAutoFix)                     // D-091
+	handle("POST /products/{id}/repos", s.handleRepoLink)                          // D-127
 	handle("POST /products/{id}/autofix/unit", s.handleSaveUnitChecks)             // D-105
 	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)         // D-091
 	handle("POST /agents/assign", s.handleAssign)                                  // D-102

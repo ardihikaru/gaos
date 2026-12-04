@@ -62,7 +62,7 @@
   <p>A GitLab repository is written with its host, for example <code>gitlab.example.com/acme/route-api</code>;
   nested groups are allowed. The first time GAOS needs it, it resolves the path to its project id and pins that
   id on every product that lists the entry. If the path later names another project &mdash; a rename or a
-  transfer &mdash; the entry is refused (<code>project-id-changed</code>) until an operator clears the pin. A
+  transfer &mdash; the entry is refused (<code>project-id-changed</code>) until an auto-fix admin unlinks the entry and links it again from the product page, which pins the new id (<a href="../product/decision-log.html#d-127">D-127</a>). A
   project the token cannot read is refused as <code>token-cannot-read</code>. A project access token reads one
   project; a group access token serves a group&rsquo;s projects with no change in GAOS.</p>
 
@@ -109,7 +109,7 @@
       <tr><td><em>Unusable</em>: GitLab older than 15.7</td><td>Upgrade GitLab; the merge-request diffs need 15.7.</td></tr>
       <tr><td><em>Unusable</em>: the token file</td><td>The file is missing, empty, not mode 600, or holds another kind of token.</td></tr>
       <tr><td>A merge request plans nothing</td><td>The repository is not listed, the reader&rsquo;s kinds lack <code>gitlab</code>, the frame has no <code>data.gitlab</code>, or the project id does not match the pin.</td></tr>
-      <tr><td><code>project-id-changed</code> in the log</td><td>The path now names another project. Check it; then clear the product&rsquo;s pin for that entry with the dashboard stopped.</td></tr>
+      <tr><td><code>project-id-changed</code> in the log</td><td>The path now names another project. Check it; then unlink the entry and link it again from the product&rsquo;s <em>Repositories</em> block.</td></tr>
     </tbody>
   </table>
 

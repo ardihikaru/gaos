@@ -218,7 +218,8 @@
     <div><label for="npName">Product name</label><input id="npName" name="name" placeholder="Route Planner"></div>
     <div><label for="npOwner">Owner</label><input id="npOwner" name="owner" placeholder="team-b"></div>
   </div>
-  <div class="field"><label for="npRepo">Repository</label><input id="npRepo" name="repo" placeholder="loop/route-planner"></div>
+  <div class="field"><label for="npRepo">Repository</label><input id="npRepo" name="repo" placeholder="owner/repo">
+    <p class="help">Auto-fix admins only. Leave empty to link later.</p></div>
   <div class="field"><label for="npGoal">Objective</label><input id="npGoal" name="goal" placeholder="Plan driver runs by district"></div>
   <button class="btn btn-primary" type="submit">Create record</button>
   <button class="btn" type="button" hx-get="products" hx-target="#sink" hx-swap="innerHTML">Cancel</button>
@@ -268,6 +269,37 @@
        on every other tab. */}}
   {{if ne .Tab "board"}}
   <aside class="inject">
+    {{/* D-127: the linked repositories. Only their pull requests start GAOS's flows.
+         Inside {{with .Detail}} the dot is the ProductDetail and $ the BOView, hence $d. */}}
+    {{$d := .}}
+    <div class="block" id="repoBlock">
+      <h4>Repositories <span class="sp"><a class="info-btn info-link" href="../docs/integrations/pr-agents.html#linked-repos" target="_blank" rel="noopener" aria-label="Linked repositories: open the docs" title="Linked repositories: open the docs">i</a></span></h4>
+      {{if $d.Master.Repos}}
+      {{/* The panel is sticky: a long list scrolls inside the block, so the blocks below stay reachable. */}}
+      <div style="max-height:320px;overflow-y:auto;overscroll-behavior:contain">
+      {{range $i, $r := $d.Master.Repos}}
+      <div class="proj" style="align-items:flex-start;gap:8px">
+        <span class="mono" style="color:var(--ink);overflow-wrap:anywhere;min-width:0">{{$r}}{{if eq $i 0}} <span style="color:var(--ink-3)">· primary</span>{{end}}{{with index $d.RepoNotes $r}}<span style="display:block;color:var(--ink-3)">{{.}}</span>{{end}}</span>
+        {{if $d.RepoAdmin}}<form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
+              hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}}">
+          <input type="hidden" name="action" value="unlink"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
+          <button class="btn" type="submit" style="padding:3px 9px;font-size:11px">Unlink</button>
+        </form>{{end}}
+      </div>
+      {{end}}
+      </div>
+      <p class="tm-line" style="margin:8px 0 0">Only pull requests in these repositories start GAOS&rsquo;s flows.</p>
+      {{else}}
+      <p class="tm-line" style="margin:0">No repository linked: GAOS acts on no pull request of this product.</p>
+      {{end}}
+      {{if $d.RepoAdmin}}
+      <form class="field" style="margin:10px 0 0;display:flex;gap:6px" hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="action" value="link"><input type="hidden" name="tab" value="{{$d.Tab}}">
+        <input name="entry" placeholder="owner/repo" aria-label="Repository to link" required maxlength="200" style="min-width:0;flex:1">
+        <button class="btn btn-primary" type="submit">Link</button>
+      </form>
+      {{end}}
+    </div>
     <div class="block">
       <h4>Graph projection</h4>
       <div class="proj"><span>Requirement</span><b>{{.Projection.Req}}</b></div>

@@ -732,6 +732,14 @@ func (c *btConsumer) ownsRepo(pair string) bool {
 	return owned
 }
 
+// forgetRepos drops the ownership cache, so the next frame re-reads the products (D-127): a frame
+// answered "not owned" from a stale cache is skipped for good.
+func (c *btConsumer) forgetRepos() {
+	c.reposMu.Lock()
+	c.repos = nil
+	c.reposMu.Unlock()
+}
+
 // ownsRepoKnown is ownsRepo plus whether the answer is known: a failed read of
 // the products is not cached, and answers known=false (design §3.2).
 func (c *btConsumer) ownsRepoKnown(pair string) (owned, known bool) {

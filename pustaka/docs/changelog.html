@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-85-0">v0.85.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Linked repositories on the product page.</strong> A <em>Repositories</em> block lists the repositories whose pull requests start GAOS&rsquo;s flows. An auto-fix admin links one by name &mdash; GAOS first checks that its review token can read it, then reports whether the write token can push and warns on a public repository, a different owner or another product&rsquo;s auto-fix repository &mdash; and unlinks one with a confirmation. A link or unlink clears the Brain Town reader&rsquo;s cache, so no pull request opened just after is lost. <a href="product/decision-log.html#d-127">D-127</a>; <a href="integrations/pr-agents.html#linked-repos">Linked repositories</a>. TC-1049&hellip;TC-1056.</li>
+        <li><span class="chg change">Changed</span> <strong>Only an auto-fix admin names a repository when creating a product.</strong> Anyone else leaves Repository empty and an admin links it afterwards; a repository another product links is refused. The product header shows the number of repositories; the block holds the list.</li>
+        <li><span class="chg change">Changed</span> <strong>A GitLab pin is cleared by an unlink.</strong> Unlinking and linking again is how an admin accepts a project now at the path (amends D-114); no database edit is needed.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-84-5">v0.84.5 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A test planner started from the board right after a restart ran on an empty packet.</strong> Its bundle context is kept in memory and rebuilt by the poller within a minute of a restart, and only the unattended start waited for it. A board move ready &rarr; working went ahead, the planner read <em>context unavailable</em>, replied with an empty plan, and the card closed DONE as <code>0 created, 0 linked, 0 refused</code> without calling the QA tool. Every dispatch path now waits for the context and says <code>&hellip;&rsquo;s context is not built yet; it is rebuilt within a minute, then start it again</code>. TC-447 amended.</li>

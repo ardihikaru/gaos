@@ -62,6 +62,8 @@
   owner does not match, and a bare name never matches. So a scope that is broader than GAOS's products still
   cannot make GAOS act on a repository it does not own &mdash; and the repository GAOS acts on is always the
   <em>product's</em>, never the event's.</p>
+  <p>So a repository linked to a product in GAOS (<a href="pr-agents.html#linked-repos">Linked repositories</a>)
+  must also be inside this scope; otherwise Brain Town never sends its events.</p>
   <p>One scope per GAOS instance. GAOS runs a second instance with its own database; two instances pointing
   at one scope would each open the same cards.</p>
 
