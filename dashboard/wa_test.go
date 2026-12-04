@@ -178,6 +178,20 @@ func TestAnHTTPGatewayNeedsTheExplicitSwitchAndIsSaidToBeUnencrypted(t *testing.
 	if c := waConfigFromEnv(); c.alertFindingsHTTP {
 		t.Error("the findings-over-http switch is on by default (D-131)")
 	}
+	// D-132: the confirmation-link switch, read only with =any, off by default.
+	if c := waConfigFromEnv(); c.confirmLinkHTTP {
+		t.Error("the confirmation-link-over-http switch is on by default (D-132)")
+	}
+	t.Setenv("GAOS_WA_CONFIRM_LINK_OVER_HTTP", "1")
+	if c := waConfigFromEnv(); !c.confirmLinkHTTP {
+		t.Error("GAOS_WA_CONFIRM_LINK_OVER_HTTP=1 with =any was not read (D-132)")
+	}
+	t.Setenv("GAOS_WA_ALLOW_HTTP", "1")
+	if c := waConfigFromEnv(); c.confirmLinkHTTP {
+		t.Error("the confirmation-link switch must mean nothing on a private http gateway (D-132)")
+	}
+	t.Setenv("GAOS_WA_CONFIRM_LINK_OVER_HTTP", "")
+	t.Setenv("GAOS_WA_ALLOW_HTTP", "any")
 	t.Setenv("GAOS_WA_ALLOW_HTTP", "1")
 	st := newWANotifier(c).Status()
 	if !strings.Contains(st.State, "unencrypted") {

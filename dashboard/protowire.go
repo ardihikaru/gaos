@@ -188,6 +188,17 @@ func (m pbMsg) msg(n int) (pbMsg, error) {
 	return pbMsg{}, nil
 }
 
+// strs is every occurrence of a repeated string field.
+func (m pbMsg) strs(n int) []string {
+	var out []string
+	for _, f := range m[n] {
+		if f.Type == pbLen {
+			out = append(out, string(f.B))
+		}
+	}
+	return out
+}
+
 // msgs is every occurrence of a repeated message field.
 func (m pbMsg) msgs(n int) ([]pbMsg, error) {
 	var out []pbMsg

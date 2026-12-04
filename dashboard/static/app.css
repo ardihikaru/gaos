@@ -2207,3 +2207,114 @@ a.info-btn.info-link{display:inline-grid;place-items:center;text-decoration:none
 #ctKinds label > span{min-width:0;overflow-wrap:anywhere}
 #ctKinds code{font-family:var(--font-mono);font-size:11.5px;color:var(--ink);margin-right:4px}
 @media (hover:hover) and (pointer:fine){ #ctKinds label:hover{color:var(--ink)} }
+
+/* ============================================================
+   The merge confirmation page (D-132 §5.4, templates/confirm.html).
+   Public, phone-first, one decision. A single centred column on the
+   page's own scroll (the console's body is overflow:hidden; this one
+   is not). Accept is the brass primary, Reject the plain .btn, both
+   full width, each with its consequence printed directly beneath, so
+   the two outcomes read apart before either is pressed. Long values
+   (a 200-character title, a 64-character task code) wrap, never
+   truncate: this page is the only place the reader sees them before
+   deciding. Motion: an opacity fade when a fragment arrives, and the
+   press scale. Nothing moves on the page by itself.
+   ============================================================ */
+.mc-body{height:auto;min-height:100%;overflow:auto;overflow-x:hidden;-webkit-text-size-adjust:100%}
+.mc{
+  max-width:480px;margin:0 auto;
+  padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right))
+          max(32px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+}
+.mc-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 14px}
+.mc-brand{font-family:var(--font-display);font-size:15px;font-weight:600;letter-spacing:.12em;color:var(--brass)}
+.mc-kicker{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mc-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);
+  padding:22px 18px 20px;box-shadow:var(--shadow);min-width:0;
+}
+/* a fragment fades in when it replaces the last one; opacity only, so the
+   reduced-motion kill switch has nothing to drop but the fade itself */
+#mc-frag > *{animation:mc-in 180ms var(--ease-out)}
+@keyframes mc-in{from{opacity:0}to{opacity:1}}
+
+.mc-title{
+  font-family:var(--font-display);font-size:22px;line-height:1.25;font-weight:600;
+  margin:0 0 8px;color:var(--ink);overflow-wrap:anywhere;
+}
+.mc-title:focus{outline:none}
+.mc-title:focus-visible{outline:2px solid var(--brass);outline-offset:4px}
+/* the outcome mark: a ringed glyph in the state's ink, never colour alone */
+.mc-title--ok,.mc-title--warn,.mc-title--wait,.mc-title--neutral{position:relative;padding-left:36px}
+.mc-title--ok::before,.mc-title--warn::before,.mc-title--wait::before,.mc-title--neutral::before{
+  position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;
+  border:1.5px solid currentColor;display:grid;place-items:center;
+  font-family:var(--font-mono);font-size:14px;font-weight:700;line-height:1;
+}
+.mc-title--ok::before{content:"\2713";color:var(--done)}
+.mc-title--warn::before{content:"!";color:var(--block)}
+.mc-title--wait::before{content:"\2026";color:var(--run)}
+.mc-title--neutral::before{content:"\2013";color:var(--ink-3)}
+.mc-code{font-family:var(--font-mono);font-size:.86em;font-weight:500;overflow-wrap:anywhere}
+.mc-title .mc-code{color:var(--brass)}
+
+.mc-lede,.mc-msg{margin:0 0 4px;font-size:15px;line-height:1.55;color:var(--ink-2);overflow-wrap:anywhere}
+.mc-msg--wait{color:var(--ink-3)}
+
+.mc-facts{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 16px;
+  margin:18px 0 0;padding:16px 0 0;border-top:1px solid var(--line-soft);
+}
+.mc-fact{grid-column:1 / -1;min-width:0}
+.mc-fact--half{grid-column:auto}
+.mc-facts dt{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--ink-3);margin:0 0 3px;
+}
+.mc-facts dd{margin:0;font-size:15px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.mc-facts a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--brass-soft);text-underline-offset:3px}
+.mc-sub{display:block;margin-top:2px;font-size:14px;line-height:1.45;color:var(--ink-2);overflow-wrap:anywhere}
+
+.mc-choices{display:flex;flex-direction:column;gap:12px;margin:22px 0 0}
+.mc-choice{border:1px solid var(--line-soft);border-radius:var(--r-m);padding:12px;background:var(--panel-2)}
+.mc-choice--go{border-color:var(--brass-soft)}
+.mc-explain{margin:10px 2px 0;font-size:13.5px;line-height:1.5;color:var(--ink-2);overflow-wrap:anywhere}
+
+/* .btn / .btn-primary give the colours and the busy spinner (app.js's busy
+   guard look); .mc-btn makes them a thumb-sized, full-width target */
+.mc-btn{
+  display:block;width:100%;min-height:48px;padding:12px 16px;border-radius:var(--r-m);
+  font-size:16px;font-weight:600;white-space:normal;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+  transition:border-color 150ms ease,color 150ms ease,background-color 150ms ease,opacity 150ms ease,transform 120ms var(--ease-out);
+}
+.mc-btn:not(.btn-primary){color:var(--ink);background:var(--panel)}
+.mc-btn:active:not([disabled]){transform:scale(.97)}
+.mc-btn[disabled]:not(.is-busy){opacity:.45}
+.mc-btn.is-busy{opacity:1}
+@media (hover:hover) and (pointer:fine){
+  .mc-btn:not(.btn-primary):hover:not([disabled]){border-color:var(--brass-soft);background:var(--panel-3)}
+}
+.mc-retry{margin:18px 0 0}
+
+.mc-foot{
+  margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--line-soft);
+  font-size:13px;line-height:1.5;color:var(--ink-3);overflow-wrap:anywhere;
+}
+.mc-foot a{color:var(--brass);text-underline-offset:3px}
+.mc-foot .mc-code{font-size:12.5px;color:var(--ink-2)}
+@media (min-width:420px){
+  .mc{padding-top:max(40px,env(safe-area-inset-top))}
+  .mc-card{padding:26px 24px 22px}
+}
+/* the generic .btn.is-busy:not(.qa-btn)::after outranks .btn-primary.is-busy::after,
+   so the spinner on the brass button is pinned here, per theme */
+.mc-btn.btn-primary.is-busy::after{border-color:#211B0C;border-right-color:transparent}
+[data-theme="light"] .mc-btn.btn-primary.is-busy::after{border-color:#FDF6E6;border-right-color:transparent}
+@media (prefers-reduced-motion:reduce){
+  .mc-btn.btn-primary.is-busy::after{background:#211B0C}
+  [data-theme="light"] .mc-btn.btn-primary.is-busy::after{background:#FDF6E6}
+}

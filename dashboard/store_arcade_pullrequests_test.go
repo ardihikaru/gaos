@@ -95,3 +95,33 @@ func assertABaseOverrideIsWritten(t *testing.T) {
 		t.Error("the Defect upsert does not carry baseOverride")
 	}
 }
+
+// D-132 §5.2: the eight merge properties and the confirmation index survive a reopen.
+func TestMergeConfirmSurvivesARestart(t *testing.T) {
+	arc := arcadeTestTarget(t)
+	ctx := t.Context()
+	tenant := "conf-merge-confirm"
+	first := newArcadeTestStore(t, arc, tenant)
+	ms, _ := first.Masters(ctx)
+	m := ms[0]
+	if _, err := first.UpsertPullRequest(ctx, PullRequest{ProductID: m.ID, Repo: m.Repos[0], Number: 8, Kind: PRKindReview, TaskCode: "SHOP-FEATURE-00042"}); err != nil {
+		t.Fatal(err)
+	}
+	key := pullRequestKey(m.ID, m.Repos[0], 8)
+	if _, err := first.AdvancePullRequest(ctx, m.ID, key, PRFields{State: PRStateMerged, CheckedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.SetMergeState(ctx, m.ID, key, MergePatch{IfNote: MergePending, Note: MergeConfirm, Hash: "h-restart",
+		Person: "u-9", Expires: 99, UsedAt: 7, Outcome: "accepting", Task: `{"code":"SHOP-FEATURE-00042"}`}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewArcadeStoreFor(ctx, arc, 1, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := second.MergeConfirmByHash(ctx, "h-restart")
+	if err != nil || row.MergeNote != MergeConfirm || row.MergeCode != "SHOP-FEATURE-00042" || row.ConfirmPerson != "u-9" ||
+		row.ConfirmExpires != 99 || row.ConfirmUsedAt != 7 || row.ConfirmOutcome != "accepting" || row.ConfirmTask != `{"code":"SHOP-FEATURE-00042"}` {
+		t.Errorf("after a reopen the confirmation reads %+v (%v)", row, err)
+	}
+}

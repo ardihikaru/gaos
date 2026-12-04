@@ -236,3 +236,65 @@ func TestQAPullRequestIsRecordedOnceOnTheFinalPoll(t *testing.T) {
 		t.Errorf("the job id is %q", row.QAJob)
 	}
 }
+
+// D-132 §4.1: the open→merged step marks a review row that names a task, freezing its code; nothing
+// else is marked, and a later re-read of the body never moves the frozen code.
+func TestMergeMarkOnTransition(t *testing.T) {
+	s := NewMemStore(1)
+	ctx := context.Background()
+	put := func(n int, kind, state, code string) string {
+		t.Helper()
+		repo := prRepoOwned
+		if _, err := s.UpsertPullRequest(ctx, PullRequest{ProductID: "p-1", Repo: repo, Number: n, Kind: kind, State: state, TaskCode: code}); err != nil {
+			t.Fatal(err)
+		}
+		return pullRequestKey("p-1", repo, n)
+	}
+	advance := func(key, state, before string) PullRequest {
+		t.Helper()
+		if _, err := s.AdvancePullRequest(ctx, "p-1", key, PRFields{State: state, CheckedAt: 1, CodeBefore: before}); err != nil {
+			t.Fatal(err)
+		}
+		row, _ := rowOf(t, s, key)
+		return row
+	}
+	if r := advance(put(1, PRKindReview, PRStateOpen, "SHOP-FEATURE-00042"), PRStateMerged, "SHOP-FEATURE-00042"); r.MergeNote != MergePending || r.MergeCode != "SHOP-FEATURE-00042" {
+		t.Errorf("a merged review row with a code is %q/%q, want pending with the code frozen", r.MergeNote, r.MergeCode)
+	}
+	if r := advance(put(2, PRKindReview, PRStateOpen, "SHOP-FEATURE-00043"), PRStateMerged, "SHOP-FEATURE-00099"); r.MergeNote != MergeCodeChanged {
+		t.Errorf("a code that changed at the merge read is %q, want codechanged", r.MergeNote)
+	}
+	for _, cs := range []struct {
+		name              string
+		n                 int
+		kind, state, code string
+		to                string
+	}{
+		{"a row with no code", 4, PRKindReview, PRStateOpen, "", PRStateMerged},
+		{"a row closed unmerged", 5, PRKindReview, PRStateOpen, "SHOP-FEATURE-00045", PRStateClosed},
+		{"a row already merged at load", 6, PRKindReview, PRStateMerged, "SHOP-FEATURE-00046", PRStateMerged},
+	} {
+		if r := advance(put(cs.n, cs.kind, cs.state, cs.code), cs.to, cs.code); r.MergeNote != "" {
+			t.Errorf("%s was marked %q, want nothing", cs.name, r.MergeNote)
+		}
+	}
+	// A GitLab row is never marked (GitLab is a non-goal of D-132).
+	s.mu.Lock()
+	m := s.masterPtr("p-1")
+	m.Repos = append(m.Repos, "gitlab.example.com/group/app")
+	s.mu.Unlock()
+	if _, err := s.UpsertPullRequest(ctx, PullRequest{ProductID: "p-1", Repo: "gitlab.example.com/group/app", Number: 7, Kind: PRKindReview, TaskCode: "SHOP-FEATURE-00047"}); err == nil {
+		key := pullRequestKey("p-1", "gitlab.example.com/group/app", 7)
+		if r := advance(key, PRStateMerged, "SHOP-FEATURE-00047"); r.MergeNote != "" {
+			t.Errorf("a GitLab row was marked %q, want nothing", r.MergeNote)
+		}
+	}
+	// The body is edited after the merge and re-read (a re-sync): TaskCode moves, MergeCode does not.
+	key := pullRequestKey("p-1", prRepoOwned, 1)
+	if _, _, err := s.ApplyBundleLinks(ctx, "p-1", key, prTemplate{Present: true, TaskCode: "SHOP-FEATURE-00900"}, 2); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := rowOf(t, s, key); r.MergeCode != "SHOP-FEATURE-00042" || r.MergeNote != MergePending {
+		t.Errorf("after a re-read the row is %q/%q, want the frozen code and pending", r.MergeCode, r.MergeNote)
+	}
+}

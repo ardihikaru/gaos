@@ -545,3 +545,30 @@ func TestTrackerEndpointIsAdminOnly(t *testing.T) {
 		}
 	}
 }
+
+// D-132 §4.6-§4.7: the connection row shows the merge write-back's state and the web file's reason.
+func TestIntegrationsShowsMergeState(t *testing.T) {
+	ctx := context.Background()
+	f := newIntegrationsFixture(t)
+	st := f.srv.store.(*MemStore)
+	ps, _ := st.Products(ctx)
+	root := t.TempDir()
+	files := trProfileFiles("127.0.0.1:9095", "p-1 DEMO\n")
+	files["web"] = "ftp://tracker.example/"
+	writeProfile(t, root, "acme", files)
+	profiles, _ := loadTrackerProfiles(root, func(string, ...any) {})
+	f.srv.tracker = newTrackerLink(st, profiles)
+	c, _ := f.srv.tracker.conn("acme")
+	c.cl.mergeMu.Lock()
+	c.cl.mergePauseUntil, c.cl.mergePauseWhy = time.Now().Add(time.Hour), "nomerge"
+	c.cl.mergeMu.Unlock()
+	r := f.srv.trackerRow(ctx, ps, time.Now(), false)
+	if len(r.Conns) != 1 || r.Conns[0].MergeState != "nomerge" || r.Conns[0].WebWhy != trWebWhy {
+		t.Fatalf("the row is %+v, want the merge state and the web reason", r.Conns)
+	}
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	body := do(t, f.srv, "GET", "/ui/bo/integrations", nil, boCookies()...).Body.String()
+	if !strings.Contains(body, "merge write-back: nomerge") || !strings.Contains(body, trWebWhy) {
+		t.Errorf("the Integrations view does not show the merge state and the web reason")
+	}
+}

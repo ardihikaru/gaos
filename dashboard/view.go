@@ -580,6 +580,11 @@ type TrackerConnRow struct {
 	Counts    trCounts
 	Capped    bool
 	Unchecked int // of the last 10 lookups
+	// D-132 §4.6-§4.7: the merge write-back's state on this connection ("" when nothing holds it:
+	// nomerge, asked to stop, credential refused, unavailable, confirmations not granted) and the
+	// web file's fixed reason when it is malformed.
+	MergeState string
+	WebWhy     string
 }
 
 // TrackerPersonRow is one tracker person, the number masked.

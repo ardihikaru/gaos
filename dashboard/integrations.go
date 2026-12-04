@@ -383,7 +383,7 @@ func (s *server) trackerRow(ctx context.Context, products []Product, now time.Ti
 	}
 	for _, name := range l.sortedNames() {
 		c := l.conns[name]
-		row := TrackerConnRow{Name: name, State: "on", Breaker: c.cl.breaker()}
+		row := TrackerConnRow{Name: name, State: "on", Breaker: c.cl.breaker(), MergeState: c.cl.mergeState(), WebWhy: c.cfg.webWhy}
 		switch {
 		case c.cfg.why != "":
 			row.State = "unusable"

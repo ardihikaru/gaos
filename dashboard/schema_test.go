@@ -40,7 +40,8 @@ const schemaDir = "schema"
 // D-088 adds Contact (30) and D-091 (17-defects.sql) adds Defect and FixPR (32).
 // D-092 (18-pull-requests.sql) adds PullRequest (33).
 // D-105 (21-unit-checks.sql) adds UnitWatch (34); D-106 (22-unit-results.sql) adds
-// properties only, and so do D-112 (24-revisions.sql) and D-120 (25-pr-cap.sql).
+// properties only, and so do D-112 (24-revisions.sql), D-120 (25-pr-cap.sql) and D-132
+// (26-merge-confirm.sql).
 // GaosVertex and GaosEdge are supertypes that everything else EXTENDS and are
 // deliberately outside those numbers.
 const (

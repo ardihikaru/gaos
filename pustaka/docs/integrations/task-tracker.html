@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Task tracker — GAOS</title>
-<meta name="description" content="A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the three methods, the rules a tracker follows, the status classes, the connection profiles, the people directory and the Integrations block.">
+<meta name="description" content="A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the four methods, the rules a tracker follows, the merge write-back, the status classes, the connection profiles, the people directory and the Integrations block.">
 <link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
 <link rel="stylesheet" href="../assets/site.css">
 </head>
@@ -19,7 +19,7 @@
   product, state and QA, and each person&rsquo;s role, WhatsApp number and checked GitHub login. GAOS reaches it only
   through a small gRPC contract that GAOS publishes, <code>gaos.tasktracker.v1.TaskTracker</code>, so any tracker,
   private or public, can be connected (<a href="../product/decision-log.html#d-104">D-104</a>,
-  <a href="../product/decision-log.html#d-118">D-118</a>). To connect one, follow
+  <a href="../product/decision-log.html#d-118">D-118</a>, <a href="../product/decision-log.html#d-132">D-132</a>). To connect one, follow
   <a href="../guide/connect-a-task-tracker.html">Connect a task tracker</a>.</p>
 
   <div class="page-meta"
@@ -38,10 +38,15 @@
       <tr><td>Test plan ready</td><td>One notice, <code>bundle:planned</code>, on GAOS&rsquo;s Notifications page: how many draft cases and links the test plan made. Since v0.87.0 it is GAOS-only and is not sent to WhatsApp, neither to the task&rsquo;s QA nor to the group (<a href="../product/decision-log.html#d-129">D-129</a>).</td><td>A bundle&rsquo;s test-planner card ends DONE</td></tr>
       <tr><td>Routing by login</td><td>A notice whose GitHub login has no GAOS contact goes to the tracker&rsquo;s person with that verified login, before the group.</td><td>Every notice of the product</td></tr>
       <tr><td>Write-back</td><td>One comment on the task: the finished pull requests (merged and closed counted apart), the test plan&rsquo;s counts and case codes.</td><td>Once per DONE test plan</td></tr>
+      <tr><td>Merge write-back</td><td>One <code>RecordMerge</code> per task: the release status moves to merged, or, for a task still in development, the author gets a one-time link to confirm development-done first (<a href="#record-merge">below</a>). The author is told the outcome on their own number; a group never is.</td><td>Once no open pull request names the task, after a GitHub review pull request naming it merged (since v0.89.0, <a href="../product/decision-log.html#d-132">D-132</a>)</td></tr>
       <tr><td>Directory</td><td>The Integrations view shows each connection&rsquo;s counts to everyone and the per-person table to auto-fix admins.</td><td>Refreshed every 15 minutes while a binding names the connection</td></tr>
     </tbody>
   </table>
-  <p>GAOS never changes a task&rsquo;s state, never creates a task and never writes a person into the tracker.</p>
+  <p>GAOS changes a task in two ways only, both through <code>RecordMerge</code>: it moves the release status to its
+  first step, merged, and no further; and, after the task&rsquo;s assignee accepted on the one-time link, it asks the tracker
+  to mark the task development-done on that person&rsquo;s behalf, which the tracker may refuse to grant at all
+  (<a href="../product/brd.html#rules-gateway">BR-63</a>). GAOS never creates a task, never moves any other state and never
+  writes a person into the tracker.</p>
 
   <h2 id="contract">The contract</h2>
   <p>The contract is one proto3 file, <a href="../downloads/task-tracker-v1.proto" download><code>task-tracker-v1.proto</code></a>.
@@ -50,8 +55,9 @@
     <thead><tr><th>Method</th><th>GAOS sends</th><th>GAOS reads</th></tr></thead>
     <tbody>
       <tr><td><code>ListPeople</code></td><td><code>page</code> (from 1), <code>page_size</code> (100)</td><td>Active people only, in a stable order: <code>id</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>github_login</code>, <code>github_verified</code>, <code>whatsapp</code>, <code>whatsapp_active</code>; and <code>total</code></td></tr>
-      <tr><td><code>GetTask</code></td><td><code>task_code</code>, exactly as written in the pull request</td><td><code>code</code>, <code>product_code</code>, <code>state</code> (<code>ACTIVE</code>, <code>ARCHIVED</code>, <code>DELETED</code>), <code>qa_person_id</code></td></tr>
+      <tr><td><code>GetTask</code></td><td><code>task_code</code>, exactly as written in the pull request</td><td><code>code</code>, <code>product_code</code>, <code>state</code> (<code>ACTIVE</code>, <code>ARCHIVED</code>, <code>DELETED</code>), <code>qa_person_id</code>; since v0.89.0 <code>url</code>, <code>title</code> and <code>assignee_ids</code></td></tr>
       <tr><td><code>AddComment</code></td><td><code>task_code</code>, <code>text</code> (at most 1500 characters)</td><td>The status only</td></tr>
+      <tr><td><code>RecordMerge</code></td><td><code>task_code</code>, <code>product_code</code> (the binding&rsquo;s), <code>pr_url</code>, <code>person_id</code> (the author&rsquo;s); on an accept also <code>mark_dev_done</code> and <code>confirm_nonce</code></td><td><code>outcome</code> (<code>RECORDED</code>, <code>ALREADY</code>, <code>NEEDS_DEV_DONE</code>, <code>REFUSED</code>), <code>task</code>, <code>reason</code>, <code>release_label</code>, <code>confirm_nonce</code></td></tr>
     </tbody>
   </table>
   <p><code>Person</code> fields 9 to 19 are reserved for logins on other forges.</p>
@@ -63,12 +69,12 @@
       <tr><td>Transport</td><td>gRPC over HTTP/2 with TLS 1.3, to a certificate GAOS pins. Plaintext only towards a loopback address: tests, or a local tunnel.</td></tr>
       <tr><td>Credential</td><td>HTTP Basic, <code>authorization: Basic base64(client-id:secret)</code>, on every call.</td></tr>
       <tr><td>Scope</td><td>The credential sees only the tracker products it is granted. A task outside them answers <code>NOT_FOUND</code>, exactly like a missing one, so the tracker&rsquo;s answer never reveals that a task exists. GAOS&rsquo;s own alert does tell a pull request&rsquo;s author whether a code is an open task of the bound product; that is accepted.</td></tr>
-      <tr><td>Status codes</td><td><code>OK</code>; <code>NOT_FOUND</code> for no such task or one out of scope; <code>UNAUTHENTICATED</code> or <code>PERMISSION_DENIED</code> when the credential is refused; <code>RESOURCE_EXHAUSTED</code> means <strong>stop calling</strong> (a lock-out after failed logins, or a rate limit); <code>INVALID_ARGUMENT</code> for a malformed request. Anything else counts as unavailable.</td></tr>
+      <tr><td>Status codes</td><td><code>OK</code>; <code>NOT_FOUND</code> for no such task or one out of scope; <code>UNAUTHENTICATED</code> or <code>PERMISSION_DENIED</code> when the credential is refused, except on <code>RecordMerge</code>, where <code>PERMISSION_DENIED</code> or <code>UNIMPLEMENTED</code> means the method (or, with <code>mark_dev_done</code>, that half of it) is not granted; <code>RESOURCE_EXHAUSTED</code> means <strong>stop calling</strong> (a lock-out after failed logins, or a rate limit); <code>INVALID_ARGUMENT</code> for a malformed request. Anything else counts as unavailable.</td></tr>
       <tr><td>Answers</td><td>One uncompressed message per call, at most 1 MiB. <code>GetTask</code> never answers <code>OK</code> without a <code>task</code>.</td></tr>
       <tr><td>Paging</td><td>GAOS reads at most 20 pages of 100 &mdash; 2,000 people. A tracker honours any <code>page_size</code> up to 100.</td></tr>
       <tr><td>Comment</td><td>At most 1500 characters. GAOS writes at most one comment per finished bundle.</td></tr>
-      <tr><td>Evolution</td><td>v1 may gain new fields, never new enum values. A change that needs a new enum value is v2.</td></tr>
-      <tr><td>Trust</td><td>A bound tracker is GAOS&rsquo;s <strong>authority</strong> on which person a GitHub login belongs to (<code>github_verified</code>) and where that person&rsquo;s WhatsApp messages go. Bind only your own tracker, or one you have vetted. GAOS sends it task codes and, in the write-back, the URLs of merged pull requests, including those of private repositories.</td></tr>
+      <tr><td>Evolution</td><td>v1 may gain new fields, methods and enum types; a published enum never gains a value. A change that needs a new value in an existing enum is v2 (amended by <a href="../product/decision-log.html#d-132">D-132</a>).</td></tr>
+      <tr><td>Trust</td><td>A bound tracker is GAOS&rsquo;s <strong>authority</strong> on which person a GitHub login belongs to (<code>github_verified</code>) and where that person&rsquo;s WhatsApp messages go. Bind only your own tracker, or one you have vetted. GAOS sends it task codes, person ids and, in the write-back and <code>RecordMerge</code>, the URLs of merged pull requests, including those of private repositories.</td></tr>
     </tbody>
   </table>
 
@@ -88,6 +94,9 @@
   that connection and no other; keeping one profile per tracker credential keeps that blast radius small. While
   calls are paused, every use falls back to its off behaviour: the contact or the group, no validation, no note.
   A lookup on the poll path waits at most three seconds.</p>
+  <p><code>RecordMerge</code> never moves this breaker or the auth latch. It has its own pause per connection
+  (<a href="#record-merge">below</a>), so a tracker that has not implemented it, or has not granted it, never stops
+  validation, routing or the note.</p>
 
   <h2 id="profiles">Connection profiles</h2>
   <p>A connection is a <strong>profile folder</strong> the deployer installs under <code>GAOS_TRACKERS_DIR</code>
@@ -101,6 +110,7 @@
       <tr><td><code>ca.pem</code></td><td>The tracker&rsquo;s certificate, pinned as the only root; the server name checked is the IP. Required unless the IP is loopback.</td></tr>
       <tr><td><code>credentials</code></td><td>One line, <code>client-id:secret</code>. Empty at start-up means the profile is <em>off</em>.</td></tr>
       <tr><td><code>products</code></td><td>One line per GAOS product that may use the profile: <code>&lt;product-id&gt; &lt;tracker-code&gt;</code>, or <code>&lt;product-id&gt; *</code> for any code. <code>#</code> starts a comment.</td></tr>
+      <tr><td><code>web</code></td><td>Optional, since v0.89.0: one line, the tracker&rsquo;s web base, <code>https://host[:port]/[path/]</code> &mdash; https, a host, and a trailing <code>/</code>. A task&rsquo;s <code>url</code> is shown in a notice or on the confirmation page only when its scheme and host equal the base&rsquo;s, its path starts with the base&rsquo;s path, and it is at most 300 bytes with no whitespace. A malformed file shows <code>the web file is not an https base ending in /</code> on the connection&rsquo;s row and drops every task link; the profile stays usable. Missing: no task links.</td></tr>
     </tbody>
   </table>
   <p>The endpoint and the credential are never set from the back office. Otherwise an admin could point GAOS at any
@@ -153,9 +163,84 @@ Test plan: 3 draft case(s) created, 1 linked, 0 refused: TC-DEMO-001, TC-DEMO-00
   edited after planning cannot redirect the note. It is written only after a fresh lookup confirms the task belongs
   to the bound product. A failure is logged and never retried.</p>
 
+  <h2 id="record-merge">Recording the merge</h2>
+  <p>Since v0.89.0 (<a href="../product/decision-log.html#d-132">D-132</a>, design <code>docs/designs/merged-pr-task-status.md</code>) GAOS tells the tracker
+  when the pull requests naming a task have merged. When a GitHub review pull request of a bound product merges, GAOS
+  freezes the task code its body names at that moment. Once no other pull request naming the task is open, it confirms
+  the task with a fresh <code>GetTask</code> and makes one plain <code>RecordMerge</code> for the newest merged pull request,
+  naming its author&rsquo;s person. GAOS&rsquo;s side is described on <a href="pull-requests.html#merge-write-back">Pull
+  requests</a>; this section is the tracker&rsquo;s side.</p>
+  <h3 id="record-merge-rules">The rules a tracker follows for <code>RecordMerge</code></h3>
+  <ol>
+    <li><strong>Scope.</strong> A task outside the credential&rsquo;s products, <strong>or whose product is not
+    <code>product_code</code></strong>, answers <code>NOT_FOUND</code>.</li>
+    <li><strong>The person.</strong> <code>person_id</code> must name an active person who is an <strong>assignee</strong> of
+    the task, on every call; otherwise the answer is <code>REFUSED</code> (&ldquo;the author is not assigned to the
+    task&rdquo;). GAOS also checks it whenever <code>GetTask</code> reports assignees; for a tracker that reports none, this
+    rule is the only check.</li>
+    <li><strong>Merged only, and a separate grant.</strong> A plain call sets the release status to its first step and to
+    nothing else. <code>mark_dev_done=true</code> is a <strong>separate</strong> permission, which the tracker may withhold;
+    without it the answer is <code>PERMISSION_DENIED</code>. Neither grant gives any other way to change a release status
+    or a work state. These are requirements on the tracker; GAOS cannot enforce them.</li>
+    <li><strong>A plain call</strong> (<code>mark_dev_done=false</code>) answers by the task&rsquo;s work state, in the
+    table below. A tracker with no separate development-done step treats &ldquo;finished&rdquo; as development-done,
+    answers <code>REFUSED</code> for an unfinished task, and never answers <code>NEEDS_DEV_DONE</code>. A plain call that
+    carries a <code>confirm_nonce</code> <strong>voids</strong> that nonce: GAOS sends one when the author rejects.</li>
+    <li><strong>An accept</strong> (<code>mark_dev_done=true</code>) needs a <code>confirm_nonce</code> the tracker issued for
+    this task and this <code>person_id</code>, no older than 24 hours. The tracker uses it up <strong>atomically</strong>:
+    of two concurrent calls with one nonce, at most one writes. It moves the task from in development to
+    development-done on the person&rsquo;s behalf, under every rule it applies to that person, then records merged, and
+    answers <code>RECORDED</code>. A nonce already redeemed successfully, presented again for the same task and person,
+    answers <code>RECORDED</code> (or <code>ALREADY</code>) and writes nothing; GAOS relies on this when it retries an
+    accept that timed out. A voided, expired or unknown nonce answers <code>REFUSED</code> (&ldquo;the confirmation is not
+    valid&rdquo;). The call is GAOS&rsquo;s claim that the person accepted on its page; it is not proof of consent.</li>
+    <li><strong>History.</strong> Every write is recorded in the tracker&rsquo;s own history as made &ldquo;through the GAOS
+    integration&rdquo;, with the <code>pr_url</code>. A <code>mark_dev_done</code> write adds &ldquo;accepted through a
+    one-time link sent to &lt;person&gt;; the holder was not authenticated&rdquo;. No write is ever recorded as a session
+    of the person.</li>
+    <li><strong>Idempotence.</strong> The same plain request twice writes at most once.</li>
+    <li><strong>Not granted.</strong> A tracker that does not implement the method, or a credential not granted it,
+    answers <code>UNIMPLEMENTED</code> or <code>PERMISSION_DENIED</code>. <code>RESOURCE_EXHAUSTED</code> means stop
+    calling.</li>
+  </ol>
+  <table class="tbl">
+    <thead><tr><th>The task, on a plain call</th><th>The answer</th></tr></thead>
+    <tbody>
+      <tr><td>development-done, release status below merged</td><td><code>RECORDED</code></td></tr>
+      <tr><td>release status at merged or later</td><td><code>ALREADY</code>, with <code>release_label</code></td></tr>
+      <tr><td>in development</td><td><code>NEEDS_DEV_DONE</code>; nothing written; <code>confirm_nonce</code> issued (one use, 24 hours, bound to the task and the person)</td></tr>
+      <tr><td>not started, on hold</td><td><code>REFUSED</code>, with a one-line <code>reason</code></td></tr>
+    </tbody>
+  </table>
+  <p>The work states are contract terms every tracker maps its own onto: <em>in development</em> is started and not yet
+  declared finished; <em>development-done</em> is declared finished, including any later review step; <em>not
+  started</em> and <em>on hold</em> are everything else still active. The release status is the tracker&rsquo;s ordered
+  record of how far finished work has travelled; GAOS asks only for its first step.</p>
+  <h3 id="record-merge-reading">How GAOS reads a <code>RecordMerge</code> answer</h3>
+  <table class="tbl">
+    <thead><tr><th>Answer</th><th>A plain call</th><th>An accept</th></tr></thead>
+    <tbody>
+      <tr><td>code 0</td><td>the outcome; resets the backoff</td><td>the outcome</td></tr>
+      <tr><td>code 12, or HTTP 404 or 501</td><td><code>nomerge</code>: paused for 1 hour</td><td>paused; the accept is refused</td></tr>
+      <tr><td>code 7</td><td><code>nomerge</code>: paused for 1 hour</td><td>confirmations off for 1 hour (<em>confirmations not granted</em>); the accept is refused; plain calls go on</td></tr>
+      <tr><td>code 8</td><td>paused for 1 hour (<em>asked to stop</em>)</td><td>paused; the token is released for a retry</td></tr>
+      <tr><td>code 16</td><td>paused for 5 minutes (<em>credential refused</em>)</td><td>paused; the accept is refused</td></tr>
+      <tr><td>code 5</td><td>not found: the task is <em>unknown</em></td><td>refused</td></tr>
+      <tr><td>code 3</td><td>invalid: refused</td><td>refused</td></tr>
+      <tr><td>anything else, or a timeout</td><td><em>unavailable</em>: backoff from 1 minute, doubling up to 30</td><td>the token is released for a retry</td></tr>
+      <tr><td>code 0 with no outcome, or one GAOS does not know</td><td><em>unchecked</em>: nothing is written or sent; a log line</td><td>refused</td></tr>
+    </tbody>
+  </table>
+  <p>A <code>reason</code>, a <code>release_label</code> and a task <code>title</code> are free text from the tracker: GAOS keeps
+  them to one line of at most 200 characters and defangs every address in them before they reach WhatsApp. A task
+  <code>url</code> is shown only under the profile&rsquo;s <a href="#profiles"><code>web</code></a> base.</p>
+
   <h2 id="integrations">The Integrations block</h2>
   <p>The <em>Task tracker</em> block lists every installed connection (name, state, breaker, last refresh, the people
-  counts, and how many of its last 10 lookups were unchecked) and every product&rsquo;s binding. Endpoints,
+  counts, and how many of its last 10 lookups were unchecked) and every product&rsquo;s binding. Since v0.89.0 a
+  connection&rsquo;s state also reads <code>merge write-back: &lt;state&gt;</code> while <code>RecordMerge</code> is paused
+  (<code>nomerge</code>, <code>asked to stop</code>, <code>credential refused</code>, <code>unavailable</code>) or confirmations
+  are off (<code>confirmations not granted</code>), and names a malformed <code>web</code> file. Endpoints,
   <code>unusable:</code> reasons and <code>products</code> lines are shown to auto-fix admins only. The chip takes the
   first rule that matches:</p>
   <table class="tbl">

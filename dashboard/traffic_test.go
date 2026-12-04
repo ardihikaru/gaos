@@ -377,7 +377,7 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 		mu.Lock()
 		mode = m
 		mu.Unlock()
-		_, _ = cl.do(context.Background(), trPathGetTask, []byte{}, 2*time.Second, "gaos", trTestSecret)
+		_, _ = cl.do(context.Background(), trPathGetTask, []byte{}, 2*time.Second, "gaos", trTestSecret, trMapCall)
 		rs := drain(rec)
 		if len(rs) != 1 || rs[0].stream != "out:task-tracker" {
 			t.Fatalf("mode %s made %d records, want exactly one on out:task-tracker", m, len(rs))
@@ -400,7 +400,7 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 	trCase("3", "200", "3", "invalid", false)
 	trCase("big", "200", "-1", "unavailable", true)
 	down := newTrackerClient(trTestConfig(t, dead))
-	_, _ = down.do(context.Background(), trPathGetTask, nil, time.Second, "gaos", trTestSecret)
+	_, _ = down.do(context.Background(), trPathGetTask, nil, time.Second, "gaos", trTestSecret, trMapCall)
 	rs := drain(rec)
 	if len(rs) != 1 || fieldsOf(rs[0])["s"] != "0" || fieldsOf(rs[0])["x"] != "unavailable" || fieldsOf(rs[0])["e"] != "refused" {
 		t.Errorf("a transport error recorded %v, want one record s=0 x=unavailable e=refused", rs)

@@ -218,6 +218,9 @@ type MemStore struct {
 	fixPRs  map[string]FixPR
 	// pullRequests are the review and QA-tool pull-request rows (pullrequests.go), by key.
 	pullRequests map[string]PullRequest
+	// confirmByHash maps a merge confirmation's token hash to its row's key (D-132 §5.2). A lookup
+	// re-checks the row, so an entry left behind by a write that cleared the hash answers nothing.
+	confirmByHash map[string]string
 	// unitWatches are the merge commits whose unit-test check is awaited (D-105), by key.
 	unitWatches map[string]UnitWatch
 	// emitActor, when set, is the actor of every event emitted without one: the
@@ -303,18 +306,19 @@ func newProjection() *MemStore {
 		// Fixed seed: a projection's randomness only ever picks a display task
 		// title and reseats an agent, and a deterministic pick is easier to
 		// replay than an arbitrary one.
-		rng:          rand.New(rand.NewPCG(projectionSeed, projectionSeed^0x9E3779B97F4A7C15)),
-		replayAtSeq:  liveMode,
-		meetingIdx:   -1,
-		speed:        1,
-		pending:      map[string][]LogLine{},
-		slices:       map[string]SliceRecord{},
-		artifacts:    map[string]ArtifactRecord{},
-		qa:           map[string]map[string]QaCase{},
-		defects:      map[string]*Defect{},
-		fixPRs:       map[string]FixPR{},
-		pullRequests: map[string]PullRequest{},
-		unitWatches:  map[string]UnitWatch{},
+		rng:           rand.New(rand.NewPCG(projectionSeed, projectionSeed^0x9E3779B97F4A7C15)),
+		replayAtSeq:   liveMode,
+		meetingIdx:    -1,
+		speed:         1,
+		pending:       map[string][]LogLine{},
+		slices:        map[string]SliceRecord{},
+		artifacts:     map[string]ArtifactRecord{},
+		qa:            map[string]map[string]QaCase{},
+		defects:       map[string]*Defect{},
+		fixPRs:        map[string]FixPR{},
+		pullRequests:  map[string]PullRequest{},
+		confirmByHash: map[string]string{},
+		unitWatches:   map[string]UnitWatch{},
 
 		// The documented defaults of §7.6.1, so a store built without a
 		// configuration still screens. An egress policy that defaulted to

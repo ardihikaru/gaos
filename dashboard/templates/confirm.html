@@ -1,0 +1,103 @@
+{{define "confirm"}}<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Confirm a merged pull request · GAOS</title>
+<meta name="color-scheme" content="dark light">
+{{/* D-132 §5.4: the merge confirmation page. Standalone: no top bar, no navigation, no htmx.
+     The token is in the URL fragment, which no request ever carries; confirm.js reads it, drops
+     it from the address bar and posts it in a body. The base is the mount point, as page.html.
+     confirm.js is not deferred: it sets data-theme from prefers-color-scheme before the body
+     paints, so a light-mode phone never flashes dark. It waits for DOMContentLoaded itself. */}}
+<base href="{{.Prefix}}/">
+<link rel="icon" href="static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/fonts.css">
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "confirm.js"}}"></script>
+</head>
+<body class="mc-body">
+<main class="mc">
+  <header class="mc-head">
+    <span class="mc-brand">GAOS</span>
+    <span class="mc-kicker">Merged pull request</span>
+  </header>
+  <section id="mc-frag" class="mc-card" aria-live="polite">
+    <p class="mc-msg mc-msg--wait">Opening the confirmation…</p>
+  </section>
+  <noscript><section class="mc-card"><p class="mc-msg">This page needs JavaScript to read its one-time link.</p></section></noscript>
+</main>
+</body>
+</html>{{end}}
+
+{{/* One branch per state (§5.5). Every h1 carries tabindex="-1" so confirm.js can move focus to
+     the outcome after an answer replaces the buttons. A state that asks the reader to wait has a
+     data-retry button: the token lives only in the page's memory once the address bar is
+     cleaned, so reloading the page would lose it, and "Check again" re-asks with the same token. */}}
+{{define "confirm-frag"}}{{if eq .State "valid"}}
+<h1 class="mc-title" tabindex="-1">Mark {{if .TaskCode}}<span class="mc-code">{{.TaskCode}}</span>{{else}}this task{{end}} development-done?</h1>
+<p class="mc-lede">Your pull request merged while its task is still in development.</p>
+<dl class="mc-facts">
+  <div class="mc-fact"><dt>Pull request</dt><dd><a class="mc-code" href="{{.PRURL}}" rel="noreferrer noopener" target="_blank">{{.PRRef}}</a>{{if .PRTitle}}<span class="mc-sub">{{.PRTitle}}</span>{{end}}</dd></div>
+  <div class="mc-fact"><dt>Task</dt><dd>{{if .TaskURL}}<a class="mc-code" href="{{.TaskURL}}" rel="noreferrer noopener" target="_blank">{{.TaskCode}}</a>{{else}}<span class="mc-code">{{.TaskCode}}</span>{{end}}{{if .TaskTitle}}<span class="mc-sub">{{.TaskTitle}}</span>{{end}}</dd></div>
+  {{if .PRAuthor}}<div class="mc-fact mc-fact--half"><dt>Author</dt><dd>{{.PRAuthor}}</dd></div>{{end}}
+  {{if .MergedAt}}<div class="mc-fact mc-fact--half"><dt>Merged</dt><dd>{{.MergedAt}}</dd></div>{{end}}
+  <div class="mc-fact"><dt>Confirming as</dt><dd>{{.PersonName}}</dd></div>
+</dl>
+<div class="mc-choices">
+  <div class="mc-choice mc-choice--go">
+    <button type="button" class="btn btn-primary mc-btn" data-action="accept" aria-describedby="mc-why-accept">Accept</button>
+    <p class="mc-explain" id="mc-why-accept">The task tracker marks {{if .TaskCode}}{{.TaskCode}}{{else}}the task{{end}} development-done on your behalf, then sets its deployment status to MERGED.</p>
+  </div>
+  <div class="mc-choice">
+    <button type="button" class="btn mc-btn" data-action="reject" aria-describedby="mc-why-reject">Reject</button>
+    <p class="mc-explain" id="mc-why-reject">Nothing changes in the task tracker. This link stops working.</p>
+  </div>
+</div>
+<p class="mc-foot">One use only.{{if .ValidUntil}} Valid until {{.ValidUntil}}.{{end}}</p>
+{{else if eq .State "done"}}
+<h1 class="mc-title mc-title--ok" tabindex="-1">Done</h1>
+<p class="mc-msg">{{.Message}}</p>
+{{if .TaskURL}}<p class="mc-foot"><a href="{{.TaskURL}}" rel="noreferrer noopener" target="_blank">Open {{.TaskCode}} in the task tracker</a></p>{{else}}<p class="mc-foot">You can close this page.</p>{{end}}
+{{else if eq .State "rejected"}}
+<h1 class="mc-title mc-title--neutral" tabindex="-1">Rejected</h1>
+<p class="mc-msg">Nothing was changed in the task tracker. This link no longer works.</p>
+<p class="mc-foot">You can close this page.</p>
+{{else if eq .State "refused"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">Not changed</h1>
+<p class="mc-msg">{{.Message}}</p>
+<p class="mc-foot">Nothing was changed. Update the task in the task tracker yourself.</p>
+{{else if eq .State "released"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">The task tracker did not answer</h1>
+<p class="mc-msg">Nothing changed. Try again in a minute.</p>
+<div class="mc-retry"><button type="button" class="btn mc-btn" data-retry>Check again</button></div>
+{{else if eq .State "cooling"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">The task tracker did not answer</h1>
+<p class="mc-msg">Nothing changed. Try again in a minute.</p>
+<div class="mc-retry"><button type="button" class="btn mc-btn" data-retry>Check again</button></div>
+{{else if eq .State "busy"}}
+<h1 class="mc-title mc-title--wait" tabindex="-1">Sending your answer</h1>
+<p class="mc-msg">Your answer is being sent to the task tracker. Check again in a moment.</p>
+<div class="mc-retry"><button type="button" class="btn mc-btn" data-retry>Check again</button></div>
+{{else if eq .State "used"}}
+<h1 class="mc-title mc-title--neutral" tabindex="-1">Already answered</h1>
+<p class="mc-msg">{{.Message}}</p>
+{{if .When}}<p class="mc-foot">Answered {{.When}}.</p>{{end}}
+{{else if eq .State "expired"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">This link expired</h1>
+<p class="mc-msg">{{if .When}}It expired on {{.When}}.{{else}}Nobody answered it in time.{{end}} Nothing was changed.</p>
+{{if .TaskCode}}<p class="mc-foot"><span class="mc-code">{{.TaskCode}}</span>{{if .PRRef}} · <span class="mc-code">{{.PRRef}}</span>{{end}}</p>{{end}}
+{{else if eq .State "replay"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">GAOS is restarting</h1>
+<p class="mc-msg">Nothing changed. Try again in a minute.</p>
+<div class="mc-retry"><button type="button" class="btn mc-btn" data-retry>Check again</button></div>
+{{else if eq .State "limited"}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">Too many requests</h1>
+<p class="mc-msg">Wait a minute, then check again.</p>
+<div class="mc-retry"><button type="button" class="btn mc-btn" data-retry>Check again</button></div>
+{{else}}
+<h1 class="mc-title mc-title--warn" tabindex="-1">This link is not valid</h1>
+<p class="mc-msg">Open it again from your WhatsApp message, exactly as it was sent.</p>
+{{end}}{{end}}

@@ -213,6 +213,9 @@ services:
       # any (a public one); the products the notifier serves are listed by id.
       GAOS_WA_ALLOW_HTTP: "${GAOS_WA_ALLOW_HTTP:-}"
       GAOS_WA_ALERT_FINDINGS_OVER_HTTP: "${GAOS_WA_ALERT_FINDINGS_OVER_HTTP:-}"
+      # D-132 (ruling f): the one-time merge confirmation link may cross a public-http gateway only by
+      # opt-in, set in the deploy shell; empty by default.
+      GAOS_WA_CONFIRM_LINK_OVER_HTTP: "${GAOS_WA_CONFIRM_LINK_OVER_HTTP:-}"
       GAOS_WA_PRODUCTS: "${GAOS_WA_PRODUCTS:-}"
       # D-109: the dashboard's public origin and base path; a notification line links to a card under it.
       GAOS_PUBLIC_URL: "${GAOS_PUBLIC_URL:-}"

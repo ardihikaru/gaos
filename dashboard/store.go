@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Store is the entire surface the handlers use. Two implementations: MemStore
@@ -202,6 +203,11 @@ type Store interface {
 	UpsertPullRequest(ctx context.Context, p PullRequest) (Result, error)
 	AdvancePullRequest(ctx context.Context, productID, key string, f PRFields) (Result, error)
 	PrunePullRequests(ctx context.Context, finalBefore int64) (Result, error)
+	// The merge write-back (D-132 §5.3, mergewriteback.go): a compare-and-set patch of one review
+	// row's merge state, the confirmation lookup by token hash, and the one use of a confirmation.
+	SetMergeState(ctx context.Context, productID, key string, p MergePatch) (Result, error)
+	MergeConfirmByHash(ctx context.Context, hash string) (PullRequest, error)
+	UseMergeConfirm(ctx context.Context, hash, action string, now time.Time) (PullRequest, ConfirmState, Result, error)
 	// BackfillReviewRows writes the rows of review cards that already exist (once, at boot).
 	BackfillReviewRows(ctx context.Context) (Result, error)
 	// MigrateBundleKeys moves unplanned bundles off a key prefix GAOS no longer issues (D-118 §7);
