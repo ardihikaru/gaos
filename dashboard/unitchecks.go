@@ -71,7 +71,7 @@ type UnitWatch struct {
 	ProductID string
 	Repo      string // owner/repo, lower-cased
 	PR        int
-	SHA       string // the merge commit, 40 hex
+	SHA       string // the merge commit, 40 hex; under gitlab-pipeline the MR's last head commit (D-117)
 	Base      string
 	MergedAt  int64
 	FirstSeen int64
@@ -134,8 +134,8 @@ func unitIsExtraBase(u UnitChecks, base string) bool {
 // validateUnitChecks is SetUnitChecks's refusals that need no product (§4.1).
 func validateUnitChecks(u UnitChecks) error {
 	switch {
-	case u.Source != "" && u.Source != unitSourceGitHub && u.Source != unitSourceJenkins:
-		return reject("The source is GitHub Actions or Jenkins.")
+	case u.Source != "" && u.Source != unitSourceGitHub && u.Source != unitSourceJenkins && u.Source != unitSourceGitLab:
+		return reject("The source is GitHub Actions, Jenkins or a GitLab pipeline.")
 	case u.DailyCap < 0 || u.DailyCap > unitCapMax:
 		return reject("The daily cap is 1 to 20.")
 	case len(u.Bases) > unitMaxBases:
@@ -149,6 +149,33 @@ func validateUnitChecks(u UnitChecks) error {
 		if !baseBranchRe.MatchString(b) || strings.Contains(b, "..") {
 			return reject("A unit-test base is a branch name.")
 		}
+	}
+	return nil
+}
+
+// unitSourceForge is D-117's forge rule, checked where the product is known: every
+// fix-target repository is on the source's forge -- GitLab for gitlab-pipeline,
+// GitHub for github-actions. Jenkins has no forge. A product whose targets span both
+// forges can therefore use only Jenkins.
+func unitSourceForge(m Master, u UnitChecks) error {
+	want := ""
+	switch u.SourceName() {
+	case unitSourceGitLab:
+		want = forgeGitLab
+	case unitSourceGitHub:
+		want = forgeGitHub
+	default:
+		return nil
+	}
+	for _, r := range m.AutoFix.TargetRepos {
+		ref, ok := parseRepo(strings.ToLower(r))
+		if !ok || ref.Forge == want {
+			continue
+		}
+		if want == forgeGitLab {
+			return reject("A GitLab pipeline reads GitLab repositories only; every fix-target repository must be on GitLab.")
+		}
+		return reject("GitHub Actions reads GitHub repositories only; every fix-target repository must be on GitHub.")
 	}
 	return nil
 }
@@ -189,11 +216,18 @@ func (s *MemStore) SetUnitChecks(ctx context.Context, productID string, u UnitCh
 			return Result{}, reject("List a fix-target repository first.")
 		}
 	}
+	if err := unitSourceForge(*m, u); err != nil {
+		return Result{}, err
+	}
 	u.LastNoCINoticeDay = m.UnitChecks.LastNoCINoticeDay
 	m.UnitChecks = u
 	alias := actorAlias(actor)
 	text := fmt.Sprintf("%s: unit checks %s (%s, %s, bases %s, cap %d)", s.productName(productID), onOff(u.Enabled),
 		u.WorkflowPath(), u.Name(), reasonList(u.Bases), u.Cap())
+	if u.SourceName() == unitSourceGitLab {
+		text = fmt.Sprintf("%s: unit checks %s (gitlab-pipeline, job %s, bases %s, cap %d)", s.productName(productID),
+			onOff(u.Enabled), u.Name(), reasonList(u.Bases), u.Cap())
+	}
 	if u.SourceName() == unitSourceJenkins {
 		// The workflow and the check are kept, but not in force (D-106).
 		text = fmt.Sprintf("%s: unit checks %s (jenkins, bases %s, cap %d)", s.productName(productID), onOff(u.Enabled),
@@ -504,6 +538,11 @@ func (f *prFlow) plantUnitWatch(ctx context.Context, m Master, ev PREvent, got g
 	now := autoFixNow()
 	base := got.Base.Ref
 	sha := strings.ToLower(got.MergeCommitSHA)
+	if m.UnitChecks.SourceName() == unitSourceGitLab {
+		// D-117: a merge pushed with -o ci.skip has no pipeline; the MR's last head
+		// commit has its branch (or MR) pipeline, which tested the same tree.
+		sha = strings.ToLower(got.Head.SHA)
+	}
 	skip := func(class string) {
 		w := UnitWatch{Key: unitSkippedKey(m.ID, repo, ev.PRNumber), Repo: repo, PR: ev.PRNumber, SHA: unitZeroSHA,
 			Base: unitBaseUnknown, State: UnitWatchDone, Outcome: "skipped:" + class, DoneAt: now}

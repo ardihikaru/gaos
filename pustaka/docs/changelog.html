@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-82-0">v0.82.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Unit tests from a GitLab pipeline</strong> (<a href="product/decision-log.html#d-117">D-117</a>; PR 5 of <code>docs/designs/gitlab-forge.md</code>). The unit source <code>gitlab-pipeline</code> reads the job named as the check in the newest branch or merge request pipeline of the merge request&rsquo;s last head commit, and on a failure its JUnit report; each failed case&rsquo;s output is cut to 4 KiB and screened. A pass after a retried or superseded failure is said in the group. <a href="product/brd.html#br-65">BR-65</a> amended; extends <a href="product/decision-log.html#d-106">D-106</a>.</li>
+        <li><span class="chg change">Changed</span> <strong>The unit source must match the forge.</strong> Every fix-target repository must be on the source&rsquo;s forge (GitLab for <code>gitlab-pipeline</code>, GitHub for <code>github-actions</code>); a product whose targets span both can use only Jenkins. The source refusal now reads &ldquo;The source is GitHub Actions, Jenkins or a GitLab pipeline.&rdquo; TC-989&hellip;TC-994.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-81-0">v0.81.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The card cap is visible.</strong> The Pull requests page shows each product&rsquo;s open pull-request cards against <code>GAOS_PR_MAX_OPEN</code>, the waiting count and the oldest&rsquo;s age, and what happens at the cap; a refused row carries <em>waiting for room</em> (<a href="integrations/pr-agents.html#card-cap">When the card cap is full</a>, <a href="product/brd.html#rules-gateway">BR-74</a>, <a href="product/decision-log.html#d-120">D-120</a>).</li>

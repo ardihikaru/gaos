@@ -36,7 +36,7 @@
       <tr><td>Reviewer</td><td>Yes. A note, or an unresolved thread for a medium or worse finding.</td></tr>
       <tr><td>Triager, test planner, e2e cards</td><td>Yes: they read the merge request, its files and its code.</td></tr>
       <tr><td>Fixer and automation planner</td><td>Yes, with the GitLab write token (v0.80.0, D-115): a draft merge request on a <code>gaos/fix-</code> or <code>gaos/catalog-</code> branch, never into a CI file. See <a href="autofix.html#config">auto-fix settings</a>.</td></tr>
-      <tr><td>Unit-test watcher</td><td>Not yet: a GitLab repository&rsquo;s watch ends inconclusive until the GitLab pipeline source exists.</td></tr>
+      <tr><td>Unit-test watcher</td><td>Yes, with the source <em>GitLab pipeline</em> (v0.82.0, D-117): the job you name, in the newest pipeline that ran the merge request&rsquo;s last head commit. See <a href="#unit">Unit tests</a>.</td></tr>
       <tr><td>Revision loop</td><td>No. A GitLab review event does not start it.</td></tr>
     </tbody>
   </table>
@@ -91,6 +91,15 @@
   project id must be the pinned one. A frame without the three fields is skipped as
   <code>gitlab-frame-incomplete</code>; the owner and name fields of the frame are never used for GitLab. See
   <a href="brain-town-consumer.html">the Brain Town reader</a>.</p>
+
+  <h2 id="unit">Unit tests from a GitLab pipeline</h2>
+  <p>A merge that is pushed with <code>-o ci.skip</code> has no pipeline, so GAOS does not test the merge commit. It reads the newest pipeline that ran the merge request&rsquo;s last head commit: the branch pipeline, or the merge request pipeline if the project runs only those. Both test the same tree. The branch is tested before the merge, so a conflict that only the merge produces is not seen.</p>
+  <ul>
+    <li>Set the unit source to <em>GitLab pipeline</em> and the check name to the job that runs the tests (for example <code>server</code>). Every fix-target repository must be on GitLab.</li>
+    <li>The job publishes a JUnit report: <code>artifacts:reports:junit</code> with <code>when: always</code>. A failed job with no report files nothing and sends the daily line.</li>
+    <li>The job&rsquo;s latest attempt decides. A pass after an earlier failure (a retry, or a newer pipeline) is said once in the group as <code>retried-after-failure</code> or <code>superseded-after-failure</code>.</li>
+    <li>A failed case&rsquo;s output is cut to 4 KiB and withheld whole when a secret detector fires.</li>
+  </ul>
 
   <h2 id="troubleshooting">Troubleshooting</h2>
   <table class="tbl">
