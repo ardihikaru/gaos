@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The notification service (D-088, docs/designs/gaos-pr-agent-flows.md §8.3-8.4).
@@ -13,6 +15,10 @@ import (
 // findings stay on the card, and no code is pasted into a chat. The destination
 // is the contact of the right account (the pull request's author for a review,
 // the last committer for a failure), else the pinned group.
+//
+// One exception (D-130): a high or critical review alert goes to the product's
+// default recipient, whatever its opt-in, and a single-number recipient also gets
+// the review's high and critical findings, defanged and quoted (NotifyReviewAlert).
 //
 // A failed send never fails the work: the card already holds the finding, so
 // the failure is recorded on the stream and the card's status is untouched.
@@ -98,16 +104,23 @@ func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest,
 		n.logf("wa: %s kept in GAOS only, not sent", kind) // D-129: the bell holds it
 		return
 	}
+	n.sendCard(ctx, t.DeskID, kind, text+" · card "+t.ID+n.cardLines(t), dest, alias, waMaxText)
+}
+
+// sendCard sends a fully composed text and records the outcome (D-130 §3.6). "" is the group. It
+// filters nothing: the bell, covers, the quiet and bell-only checks and the routing stay with each
+// caller, in that order.
+func (n *notifier) sendCard(ctx context.Context, productID, kind, text, dest, alias string, max int) {
 	if dest == "" {
 		alias = "group"
 	}
-	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
+	err := n.wa.sendMax(ctx, dest, text, max)
 	outcome := "accepted"
 	if err != nil {
 		outcome = "failed"
 	}
 	n.logf("wa: notify %s %s", alias, map[bool]string{true: "sent", false: "failed"}[err == nil])
-	if _, rerr := n.st.RecordNotification(ctx, t.DeskID, alias, kind, outcome); rerr != nil {
+	if _, rerr := n.st.RecordNotification(ctx, productID, alias, kind, outcome); rerr != nil {
 		n.logf("wa: the notification could not be recorded")
 	}
 }
@@ -243,7 +256,7 @@ func (n *notifier) route(ctx context.Context, t TaskRecord, kind string) (dest, 
 		}
 		dest, alias = n.viaTracker(ctx, book, t.DeskID, login, kind, dest, alias)
 	case personless:
-		if c, ok := book.Find(t.DeskID, DefaultRecipient); ok && notifyOnWants(c, kind) {
+		if c, ok := defaultRecipientOf(book, t.DeskID); ok && notifyOnWants(c, kind) {
 			if dest = c.Destination; dest != "" {
 				alias = c.Alias()
 			}
@@ -271,15 +284,7 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 		return
 	}
 	dest, alias := n.route(ctx, t, kind)
-	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
-	outcome := "accepted"
-	if err != nil {
-		outcome = "failed"
-	}
-	n.logf("wa: notify %s %s", alias, map[bool]string{true: "sent", false: "failed"}[err == nil])
-	if _, rerr := n.st.RecordNotification(ctx, t.DeskID, alias, kind, outcome); rerr != nil {
-		n.logf("wa: the notification could not be recorded")
-	}
+	n.sendCard(ctx, t.DeskID, kind, text+" · card "+t.ID+n.cardLines(t), dest, alias, waMaxText)
 }
 
 // NotifyPR sends one line about owner/repo#n on productID, for a fact with no card (D-100): a
@@ -349,4 +354,178 @@ func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, 
 	if _, rerr := n.st.RecordNotification(ctx, productID, alias, kind, outcome); rerr != nil {
 		n.logf("wa: the notification could not be recorded")
 	}
+}
+
+// alertCaveat introduces the findings of a review alert (D-130 §3.3): the text below was written by
+// the reviewer from an untrusted pull request.
+const alertCaveat = "Findings, written by the reviewer from the pull request. Addresses are defanged; do not open or call anything in them:"
+
+// alertScheme is any URI scheme followed by "://", defanged once (D-130 §3.3 step 2).
+var alertScheme = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.\-]*://`)
+
+// alertLines is step 1 of §3.3: every Unicode line break becomes a break, every other control or
+// format rune (zero-width, bidi override) is dropped, and the entry is split into its non-empty,
+// trimmed lines. The raw-findings screen (§3.4 step 5) runs on this, before anything is defanged.
+func alertLines(entry string) []string {
+	var b strings.Builder
+	for _, r := range entry {
+		switch {
+		case r == '\n' || r == '\r' || r == '\u0085' || r == '\u2028' || r == '\u2029':
+			b.WriteRune('\n')
+		case unicode.Is(unicode.Cc, r), unicode.Is(unicode.Cf, r):
+		default:
+			b.WriteRune(r)
+		}
+	}
+	var out []string
+	for _, l := range strings.Split(b.String(), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// defangDots turns every "." that has a letter, a digit or "-" before it and a letter after it into
+// "[.]" (§3.3 step 3): evil.example, wa.me and charge.go stop being links; 1.5 and a sentence's end
+// are left alone.
+func defangDots(l string) string {
+	r := []rune(l)
+	var b strings.Builder
+	for i, c := range r {
+		if c == '.' && i > 0 && i+1 < len(r) &&
+			(unicode.IsLetter(r[i-1]) || unicode.IsDigit(r[i-1]) || r[i-1] == '-') && unicode.IsLetter(r[i+1]) {
+			b.WriteString("[.]")
+			continue
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
+}
+
+// alertSafeText makes one finding safe to send (D-130 §3.3): invisible runes dropped and line breaks
+// normalised, every scheme and every address dot defanged, "@" broken, and every line quoted, so no
+// line can pass for a GAOS headline or link.
+func alertSafeText(entry string) string {
+	lines := alertLines(entry)
+	for i, l := range lines {
+		l = alertScheme.ReplaceAllStringFunc(l, func(m string) string {
+			scheme := m[:len(m)-3]
+			switch strings.ToLower(scheme) {
+			case "http":
+				scheme = "hxxp"
+			case "https":
+				scheme = "hxxps"
+			}
+			return scheme + "[:]//"
+		})
+		l = defangDots(l)
+		l = strings.ReplaceAll(l, "@", "＠")
+		lines[i] = "> " + l
+	}
+	return strings.Join(lines, "\n")
+}
+
+// alertMore is the line that counts the findings left out.
+func alertMore(k int) string {
+	if k == 1 {
+		return "> … and 1 more finding on the pull request"
+	}
+	return "> … and " + strconv.Itoa(k) + " more findings on the pull request"
+}
+
+// fitAlert joins whole entries while they fit in budget runes, every "\n" counted, then a count of
+// the rest (D-130 §3.4). An entry that does not fit alone is clipped. The result never exceeds budget.
+func fitAlert(entries []string, budget int) string {
+	reserve := 1 + len([]rune(alertMore(len(entries))))
+	room := budget - reserve
+	var b strings.Builder
+	used, added := 0, 0
+	for _, e := range entries {
+		n := len([]rune(e))
+		if added > 0 {
+			n++ // the joining \n
+		}
+		if used+n > room {
+			break
+		}
+		if added > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(e)
+		used += n
+		added++
+	}
+	if added == 0 && len(entries) > 0 && room > 1 {
+		b.WriteString(clipEllipsis(entries[0], room-1))
+		added = 1
+	}
+	if k := len(entries) - added; k > 0 {
+		if added > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(alertMore(k))
+	}
+	return b.String()
+}
+
+// defaultRecipientOf is a product's default recipient (D-110), the product's own before one for all
+// products. It never consults NotifyOn: a caller that honours the opt-in applies it itself.
+func defaultRecipientOf(book ContactBook, productID string) (Contact, bool) {
+	return book.Find(productID, DefaultRecipient)
+}
+
+// NotifyReviewAlert is the high or critical review alert (D-130, docs/designs/review-alert-detail.md
+// §3.4). It goes to the product's default recipient whatever its NotifyOn says, never to the author.
+// A default recipient that is a single number gets the line, its links and the review's high and
+// critical findings, defanged and quoted, at most waMaxAlertText runes. No default recipient (the
+// group), a group-id default recipient, a public-http gateway and findings that trip a detector get
+// the line alone. The bell keeps the headline only.
+func (n *notifier) NotifyReviewAlert(ctx context.Context, t TaskRecord, severity, body string) {
+	kind := "review:" + severity
+	headline := "Review posted (" + severity + "): a person must take over"
+	n.raise(ctx, t.DeskID, kind, headline, " · card "+t.ID, noticeRefOf(t), t.ID) // D-128: the bell first
+	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
+		return
+	}
+	if quietNotice(kind) {
+		n.logf("wa: quiet %s not sent", kind)
+		return
+	}
+	if bellOnlyNotice(kind) {
+		n.logf("wa: %s kept in GAOS only, not sent", kind)
+		return
+	}
+	line := headline + " · card " + t.ID + n.cardLines(t)
+	c, ok := defaultRecipientOf(n.contactBook(ctx), t.DeskID)
+	bare := func(dest, alias, why string) {
+		n.logf("wa: %s", why)
+		n.sendCard(ctx, t.DeskID, kind, line, dest, alias, waMaxText)
+	}
+	switch {
+	case !ok:
+		bare("", "group", "no default recipient for "+t.DeskID+"; the review alert went to the group without findings")
+		return
+	case strings.HasSuffix(c.Destination, "@g.us"):
+		bare(c.Destination, c.Alias(), "the default recipient is a group; the review alert was sent without findings")
+		return
+	case n.wa.cfg.publicHTTP:
+		bare(c.Destination, c.Alias(), "the gateway is public http; the review alert was sent without findings")
+		return
+	}
+	var safe []string
+	for _, e := range reviewAlertFindings(body) {
+		if screenBody(strings.Join(alertLines(e), "\n")) {
+			bare(c.Destination, c.Alias(), "the review alert tripped a detector; sent without findings")
+			return
+		}
+		safe = append(safe, alertSafeText(e))
+	}
+	head := line + "\n" + alertCaveat
+	text := head + "\n" + fitAlert(safe, waMaxAlertText-len([]rune(head))-1)
+	if screenBody(text) {
+		bare(c.Destination, c.Alias(), "the review alert tripped a detector; sent without findings")
+		return
+	}
+	n.sendCard(ctx, t.DeskID, kind, text, c.Destination, c.Alias(), waMaxAlertText)
 }

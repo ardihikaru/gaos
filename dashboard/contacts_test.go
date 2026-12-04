@@ -72,6 +72,15 @@ func TestAContactIsValidated(t *testing.T) {
 			t.Errorf("%s was accepted", name)
 		}
 	}
+	// D-130: review:high is retired. An old opt-in still validates, and the page no longer offers it.
+	if err := ValidContact(Contact{GitHubLogin: "dev", Destination: "1@g.us", NotifyOn: []string{"review:high"}}); err != nil {
+		t.Errorf("a contact that opted into review:high before D-130 is refused: %v", err)
+	}
+	for _, d := range notifyKindDocs {
+		if d.Kind == "review:high" {
+			t.Error("review:high is still a Notify-on box on the Contacts page")
+		}
+	}
 }
 
 func TestTheRegistryNeverReachesAnEventTheBlueprintOrAPacket(t *testing.T) {

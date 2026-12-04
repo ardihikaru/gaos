@@ -138,12 +138,12 @@ func TestReviewerSkipsAPostItsMarkerShows(t *testing.T) {
 		fp := &fakePoster{}
 		var notes []string
 		rv := &prReviewer{st: st, gh: fp, rd: rd, logf: func(string, ...any) {},
-			notify: func(_ context.Context, _ TaskRecord, kind, _ string) { notes = append(notes, kind) }}
+			alert: func(_ context.Context, _ TaskRecord, sev, _ string) { notes = append(notes, sev) }}
 		rv.afterRun(ctx, card, sevReply("high"))
 		if len(fp.posted) != tc.posts {
 			t.Errorf("%s: %d post(s), want %d", tc.name, len(fp.posted), tc.posts)
 		}
-		// The severity branch runs either way: a high finding is a person's.
+		// The severity branch runs either way: a high finding is a person's, and its alert (D-130).
 		if c := cardByKey(st, card.DedupKey); !hasLabel(c.Labels, LabelPRReviewNeedsManual) || len(notes) != 1 {
 			t.Errorf("%s: needs-manual %v notes %v", tc.name, c.Labels, notes)
 		}

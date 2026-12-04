@@ -310,7 +310,9 @@ Content-Type: application/json
   person, and a card a person must review &mdash; an operator&rsquo;s <code>pr-review:manual</code> or
   <code>pr-review:needs-manual</code> (<a href="../product/decision-log.html#d-101">D-101</a>) &mdash; send <strong>one line
   and its links</strong>. A client that asks the API for a manual review is announced to the group, naming the client. The
-  findings stay on the card; no code is pasted into a chat.</p>
+  findings stay on the card; no code is pasted into a chat. A <code>high</code> or <code>critical</code> review is the exception
+  (since v0.88.0, <a href="../product/decision-log.html#d-130">D-130</a>): it goes to the product&rsquo;s default recipient with its
+  findings, as <a href="#review-alert">below</a>.</p>
 
   <h3 id="notifications-page">The Notifications page</h3>
   <p>Since v0.86.0 (<a href="../product/decision-log.html#d-128">D-128</a>) every line above is also kept in GAOS, whether or
@@ -331,7 +333,7 @@ Content-Type: application/json
     <tbody>
       <tr><td>Automation plan <code>none</code> or <code>automate</code> (<code>automation:routine</code>)</td><td>Never</td><td>Nothing for a person to do: the decision is on the planner card and the e2e card.</td></tr>
       <tr><td>Automation plan <code>catalog</code>, or the planner could not plan (<code>automation:planned</code>)</td><td>Yes</td><td>A catalog pull request waits for a person&rsquo;s review, or something failed.</td></tr>
-      <tr><td>Review <code>medium</code> or worse, manual review, held review</td><td>Yes</td><td>A person must read or take over the review. A <code>low</code> finding was never sent.</td></tr>
+      <tr><td>Review <code>medium</code> (to the author), <code>high</code> or <code>critical</code> (to the default recipient, <a href="../product/decision-log.html#d-130">D-130</a>), manual review, held review</td><td>Yes</td><td>A person must read or take over the review. A <code>low</code> finding was never sent.</td></tr>
       <tr><td>e2e, unit or test-plan failure; <code>defect:complex</code></td><td>Yes</td><td>An error, or a defect too hard to fix automatically.</td></tr>
       <tr><td><code>e2e:approval</code>, <code>fix:pr</code></td><td>Yes</td><td>A spec or a draft fix waits for a person.</td></tr>
       <tr><td>A test plan is ready (<code>bundle:planned</code>)</td><td>GAOS only</td><td>Kept on the <a href="#notifications-page">Notifications page</a> and counted by the bell; never sent to WhatsApp, neither to the task&rsquo;s QA nor to the group (<a href="../product/decision-log.html#d-129">D-129</a>).</td></tr>
@@ -364,6 +366,24 @@ Content-Type: application/json
 https://github.com/acme/route-backend/pull/4
 https://gaos.example/app/c/wf-pr-p-6-c</pre>
   </div>
+  <h3 id="review-alert">The high or critical review alert</h3>
+  <p>Since v0.88.0 (<a href="../product/decision-log.html#d-130">D-130</a>) a <code>high</code> or <code>critical</code> review is the one
+  exception to the rule above. It goes to the product&rsquo;s <strong>default recipient</strong> whatever its <em>Notify on</em> says, and never
+  to the author. When the default recipient is a number, the line and its links are followed by a caveat line and the review&rsquo;s high and
+  critical findings, at most 3500 characters in all, with a count of the rest; when no finding is tagged, the whole review, clipped. The
+  findings are text the reviewer wrote from the pull request, so every line is quoted, invisible characters are removed, every address is
+  defanged (<code>hxxps[:]//</code>, <code>[.]</code>) and <code>@</code> is broken: the only live links stay the two above. The line alone,
+  without findings, is sent when the product has no default recipient (to the group), when the default recipient is a group id, when the
+  findings trip a secret detector, and over a gateway that is plain HTTP to a public address. The bell keeps the line only. For example,
+  with the invented product <em>Route Planner</em>:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
+    <pre>Review posted (critical): a person must take over &middot; card wf-pr-p-6-route-backend-4-pr-reviewer
+https://github.com/acme/route-backend/pull/4
+https://gaos.example/app/c/wf-pr-p-6-route-backend-4-pr-reviewer
+Findings, written by the reviewer from the pull request. Addresses are defanged; do not open or call anything in them:
+&gt; 1. internal/pay/charge[.]go:88 &mdash; the retry loop has no upper bound (critical). Reason: a failing gateway holds the request open forever.</pre>
+  </div>
   <p><strong>The card link</strong> is <code>&lt;GAOS_PUBLIC_URL&gt;/c/&lt;card id&gt;</code>. It needs a signed-in back-office
   session (a signed-out browser gets the sign-in page) and redirects to the page where the card&rsquo;s action is: the
   <em>Inbox</em> for a card waiting on an answer, the Auto-fix page&rsquo;s <em>Cards waiting</em> for a held or pending
@@ -388,7 +408,9 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
   </table>
   <p>A lookup that fails &mdash; GitHub does not answer, the defect cannot be read &mdash; goes to the group, never to the
   default recipient. <code>e2e:approval</code> and the bundle kinds keep the group; <code>bundle:planned</code> is GAOS-only since
-  <a href="../product/decision-log.html#d-129">D-129</a> and reaches nobody on WhatsApp; a unit notice and a template alert never reach the default recipient.</p>
+  <a href="../product/decision-log.html#d-129">D-129</a> and reaches nobody on WhatsApp; a unit notice and a template alert never reach the default recipient.
+  A <code>high</code> or <code>critical</code> review goes to the default recipient whatever its <em>Notify on</em>, never to the author
+  (<a href="#review-alert">D-130</a>).</p>
   <ul>
     <li>A <code>200</code> whose <code>code</code> is not <code>SUCCESS</code> is a failure. A <code>200</code> means
     WhatsApp <em>accepted</em> the message, never that it was delivered.</li>
@@ -415,7 +437,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
       <tr><td>GitHub account</td><td>The account that opens pull requests. An admin can pick from the bound trackers&rsquo; people linked to a GitHub account (logins and names only), which also fills the name.</td></tr>
       <tr><td>Name</td><td>Shown on the page and in logs; never sent to a model.</td></tr>
       <tr><td>Destination</td><td>A WhatsApp number in international form (<code>62812&hellip;</code>; spaces, dashes, brackets and a leading <code>+</code> are removed, a leading <code>0</code> is refused), a group id (<code>&hellip;@g.us</code>), or <code>tracker</code>. <code>tracker</code> uses the number the person has in the product&rsquo;s bound task tracker, read when the line is sent and never stored, logged or shown (<a href="../product/brd.html#rules-gateway">BR-63</a>); a person the tracker does not have, or an inactive number, sends the line to the group. It is refused on the default recipient.</td></tr>
-      <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:high</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves. <em>Everything</em> means every kind in this list; a <a href="#quiet-notices">quiet or GAOS-only notice</a> is not in it and is never sent (a contact that ticked <code>bundle:planned</code> before v0.87.0 keeps the tick, which no longer sends anything).</td></tr>
+      <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves. <em>Everything</em> means every kind in this list; a <a href="#quiet-notices">quiet or GAOS-only notice</a> is not in it and is never sent (a contact that ticked <code>bundle:planned</code> before v0.87.0 keeps the tick, which no longer sends anything). <code>review:high</code> is retired since v0.88.0 (<a href="../product/decision-log.html#d-130">D-130</a>): a high or critical review goes to the default recipient whatever its opt-in, and an old tick is kept and does nothing.</td></tr>
     </tbody>
   </table>
   <p>The registry is its own <code>Contact</code> record: it is not part of the product, so it is never rendered into a

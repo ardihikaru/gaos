@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,43 @@ func TestTheReviewerContractNamesTheBlockAndTheHandoff(t *testing.T) {
 	}
 	if strings.Contains(contractsFor(TaskKindImplement, "t-1", "r", "backend"), PRReviewFence) {
 		t.Error("another role must not owe a review block")
+	}
+	if !strings.Contains(c, "severity in parentheses") {
+		t.Error("the contract must ask for each finding's severity in parentheses (D-130)")
+	}
+}
+
+// TC-1073 (D-130 §3.2): the alert keeps the high and critical findings, else the whole body.
+func TestReviewAlertFindings(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"high and critical only, in order",
+			"Summary first.\n1. a.go:1 — x (medium). Reason: m.\n2. b.go:2 — y (critical). Reason: c.\n3. c.go:3 — z (high). Reason: h.",
+			[]string{"2. b.go:2 — y (critical). Reason: c.", "3. c.go:3 — z (high). Reason: h."}},
+		{"the tag before Reason wins over a later one",
+			"1. a.go:1 — x (critical). Reason: unlike the (low) path.\n2. b.go:2 — y (low). Reason: (critical) elsewhere.",
+			[]string{"1. a.go:1 — x (critical). Reason: unlike the (low) path."}},
+		{"a capital tag counts",
+			"1) a.go:1 — x (High). Reason: r.",
+			[]string{"1) a.go:1 — x (High). Reason: r."}},
+		{"an indented sub-list stays in its item and blank lines drop",
+			"1. a.go:1 — x (high). Reason: steps:\n\n   1. open\n   2. close\n2. b.go:2 — y (low). Reason: r.",
+			[]string{"1. a.go:1 — x (high). Reason: steps:\n1. open\n2. close"}},
+		{"no tag high or worse: the whole body",
+			"1. a.go:1 — x (major). Reason: r.\n2. b.go:2 — y (medium). Reason: s.",
+			[]string{"1. a.go:1 — x (major). Reason: r.\n2. b.go:2 — y (medium). Reason: s."}},
+		{"no items: the whole body",
+			"The retry loop in a.go:1 never ends.\nReason: r.",
+			[]string{"The retry loop in a.go:1 never ends.\nReason: r."}},
+		{"markers are stripped",
+			"1. a.go:1 — x (high). Reason: r.\n" + reviewMarker("t-1", "high"),
+			[]string{"1. a.go:1 — x (high). Reason: r."}},
+	} {
+		if got := reviewAlertFindings(tc.body); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -184,5 +222,29 @@ func TestPRKeyParts(t *testing.T) {
 	}
 	if _, _, _, ok := prKeyParts("loop/api@abc:e2e-run"); ok {
 		t.Error("a staging key has no pull request")
+	}
+}
+
+// TC-1079 (D-130): a high or critical review calls the alert and never tells the author; a medium one
+// still does.
+func TestAHighReviewNoLongerTellsTheAuthor(t *testing.T) {
+	for _, tc := range []struct {
+		sev            string
+		notify, alerts int
+	}{{"critical", 0, 1}, {"medium", 1, 0}} {
+		st, card := prReviewFixture(t)
+		var notes []string
+		var alerts [][2]string
+		rv := &prReviewer{st: st, gh: &fakePoster{}, logf: func(string, ...any) {},
+			notify: func(_ context.Context, _ TaskRecord, kind, _ string) { notes = append(notes, kind) },
+			alert:  func(_ context.Context, _ TaskRecord, sev, body string) { alerts = append(alerts, [2]string{sev, body}) }}
+		body := "1. a.go:1 — x (" + tc.sev + "). Reason: y."
+		rv.afterRun(context.Background(), card, prReplyOf(tc.sev, body))
+		if len(notes) != tc.notify || len(alerts) != tc.alerts {
+			t.Errorf("%s: notify %v alert %v, want %d and %d", tc.sev, notes, alerts, tc.notify, tc.alerts)
+		}
+		if len(alerts) == 1 && (alerts[0][0] != tc.sev || !strings.Contains(alerts[0][1], "a.go:1")) {
+			t.Errorf("%s: the alert got %q, want the severity and the body", tc.sev, alerts[0])
+		}
 	}
 }

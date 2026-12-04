@@ -515,3 +515,18 @@ func TestBellOnlyNoticeIsKeptNotSent(t *testing.T) {
 		t.Errorf("a contact that opted into bundle:planned before D-129 is refused: %v", err)
 	}
 }
+
+// TC-1080 (D-130): the bell keeps the alert's headline, never its findings.
+func TestTheBellKeepsOnlyTheAlertsHeadline(t *testing.T) {
+	ctx := context.Background()
+	n, st, _ := notifyFixtureFull(t)
+	st.UpsertContact(ctx, Contact{ProductID: "p-1", GitHubLogin: DefaultRecipient, Destination: "6281200000777"}, "o@x.y")
+	n.NotifyReviewAlert(ctx, alertTask, "critical", alertBody)
+	ns, _ := st.Notices(ctx, 10)
+	if len(ns) != 1 || ns[0].Text != "Review posted (critical): a person must take over · card "+alertTask.ID || ns[0].Kind != "review:critical" {
+		t.Fatalf("notices %+v, want the headline alone", ns)
+	}
+	if strings.Contains(ns[0].Text, "charge") || strings.Contains(ns[0].Text, "\n") {
+		t.Errorf("the notice carries a finding: %q", ns[0].Text)
+	}
+}

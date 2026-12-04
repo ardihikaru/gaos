@@ -212,7 +212,7 @@ func TestWhoForFindsThePersonBehindALine(t *testing.T) {
 }
 
 // TC-924: the default recipient takes only the lines with nobody behind them.
-func TestTheDefaultRecipientTakesOnlyPersonlessLines(t *testing.T) {
+func TestRouteGivesTheDefaultRecipientOnlyPersonlessLines(t *testing.T) {
 	ctx := context.Background()
 	n, st, phones := notifyFixture(t, 200)
 	st.UpsertContact(ctx, Contact{ProductID: "p-1", GitHubLogin: DefaultRecipient, Destination: "6281200000777"}, "o@x.y")

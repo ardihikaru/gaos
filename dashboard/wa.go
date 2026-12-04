@@ -44,10 +44,13 @@ import (
 // Unset GAOS_WA_URL means the notifier is off; there is no separate switch.
 
 const (
-	waTimeout  = 10 * time.Second
-	waMaxBody  = 64 << 10
-	waMaxText  = 1000
-	waRetryGap = 2 * time.Second
+	waTimeout = 10 * time.Second
+	waMaxBody = 64 << 10
+	waMaxText = 1000
+	// waMaxAlertText caps the high or critical review alert, the one message that carries
+	// findings (D-130).
+	waMaxAlertText = 3500
+	waRetryGap     = 2 * time.Second
 )
 
 // waAnswer is GoWA's answer to a send.
@@ -324,6 +327,12 @@ func (w *waNotifier) group() string { return w.cfg.group }
 // and a 429 (WhatsApp's anti-spam lockout) are never retried, and neither is
 // any answer the gateway gave.
 func (w *waNotifier) Send(ctx context.Context, destination, text string) error {
+	return w.sendMax(ctx, destination, text, waMaxText)
+}
+
+// sendMax is Send with a caller's cap on the text, in runes. Only the review alert (D-130) passes
+// more than waMaxText.
+func (w *waNotifier) sendMax(ctx context.Context, destination, text string, max int) error {
 	if w == nil {
 		return errNoWhatsApp
 	}
@@ -336,7 +345,7 @@ func (w *waNotifier) Send(ctx context.Context, destination, text string) error {
 	if destination == "" {
 		destination = w.cfg.group
 	}
-	text = trimLines(text, waMaxText)
+	text = trimLines(text, max)
 	if text == "" {
 		return errors.New("the message is empty")
 	}
