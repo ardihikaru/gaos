@@ -719,6 +719,9 @@ pipeline {
   </div>
   <p>GAOS never writes the Jenkinsfile or the report job. Review of the merged pull request does not guard branch builds; the credential&rsquo;s scope does.</p>
 
+  <h4 id="release-b-unit-gitlab">A GitLab pipeline</h4>
+  <p>With <em>Results come from: GitLab pipeline</em> (<a href="../product/decision-log.html#d-117">D-117</a>), GAOS reads the job named as the check in the newest pipeline that ran the merge request&rsquo;s last head commit, and on a failure the pipeline&rsquo;s JUnit report. Every fix-target repository must be on GitLab. The details are on the <a href="gitlab.html#unit">GitLab</a> page.</p>
+
   <h4 id="release-b-unit-short">Tests that need a database or the network skip under <code>-short</code></h4>
   <p>Both sources run <code>go test -short</code>. A unit base whose suite needs a live database, the network or another service is red on every clean merge, and every merge would file a defect. So <strong>before the switch is turned on</strong>, make each such test skip under <code>-short</code>:</p>
   <div class="codeblock">

@@ -556,8 +556,8 @@ func TestUnitSourceIsSavedAndValidated(t *testing.T) {
 	s, pid := unitStore(t)
 	// Only the two sources, or empty.
 	for _, src := range []string{"gitlab", "Jenkins", "github"} {
-		if _, err := s.SetUnitChecks(ctx, pid, UnitChecks{Source: src}, testEmail); err == nil || err.Error() != "The source is GitHub Actions or Jenkins." {
-			t.Errorf("the source %q answered %v; want The source is GitHub Actions or Jenkins.", src, err)
+		if _, err := s.SetUnitChecks(ctx, pid, UnitChecks{Source: src}, testEmail); err == nil || err.Error() != "The source is GitHub Actions, Jenkins or a GitLab pipeline." {
+			t.Errorf("the source %q answered %v; want The source is GitHub Actions, Jenkins or a GitLab pipeline.", src, err)
 		}
 	}
 	// Empty reads as github-actions, and the event names the workflow and the check.

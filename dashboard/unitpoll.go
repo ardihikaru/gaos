@@ -153,9 +153,13 @@ func (p *fixPRPoller) unitCheck(ctx context.Context, m Master, w UnitWatch, now 
 		p.unitFinish(ctx, m, w, UnitInconclusive, nil, nil)
 		return
 	}
+	if m.UnitChecks.SourceName() == unitSourceGitLab {
+		p.unitCheckGitLab(ctx, m, w, age, now) // D-117, gitlabunit.go
+		return
+	}
 	owner, repo, ok := ghOwnerRepo(w.Repo)
-	// A GitLab repository has no GitHub Actions run: its source (gitlab-pipeline) is
-	// PR 5 of the GitLab design; until then the watch ends inconclusive (D-114).
+	// A GitLab repository has no GitHub Actions run: under github-actions its watch
+	// ends inconclusive (SetUnitChecks refuses that pairing, D-117).
 	if !ok || forgeOf(owner, repo) != forgeGitHub || p.fg.github() == nil {
 		p.unitFinish(ctx, m, w, UnitInconclusive, nil, nil)
 		return

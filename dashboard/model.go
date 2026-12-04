@@ -451,10 +451,11 @@ type Master struct {
 type UnitChecks struct {
 	Enabled bool `json:"enabled"`
 	// Source is where the result comes from (D-106, §4.1): "" or "github-actions"
-	// (GAOS reads the workflow's check) or "jenkins" (Jenkins posts the result).
+	// (GAOS reads the workflow's check), "jenkins" (Jenkins posts the result) or
+	// "gitlab-pipeline" (GAOS reads the GitLab pipeline job named CheckName, D-117).
 	Source    string   `json:"source"`
 	Workflow  string   `json:"workflow"`  // "" = .github/workflows/unit-tests.yml
-	CheckName string   `json:"checkName"` // "" = unit-tests
+	CheckName string   `json:"checkName"` // "" = unit-tests; the job name under gitlab-pipeline
 	Bases     []string `json:"bases"`     // extra unit bases beside the effective base, at most 8
 	DailyCap  int      `json:"dailyCap"`  // 0 = 5; 1..20
 	// LastNoCINoticeDay is the UTC day ("2006-01-02") of the last "no unit-tests
@@ -476,12 +477,15 @@ const (
 const (
 	unitSourceGitHub  = "github-actions"
 	unitSourceJenkins = "jenkins"
+	unitSourceGitLab  = "gitlab-pipeline" // D-117
 )
 
-// SourceName is the source in force: "jenkins", or "github-actions" (also for "").
+// SourceName is the source in force: "jenkins", "gitlab-pipeline", or
+// "github-actions" (also for "").
 func (u UnitChecks) SourceName() string {
-	if u.Source == unitSourceJenkins {
-		return unitSourceJenkins
+	switch u.Source {
+	case unitSourceJenkins, unitSourceGitLab:
+		return u.Source
 	}
 	return unitSourceGitHub
 }
