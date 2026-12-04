@@ -163,7 +163,7 @@ func newAutoEnv(t *testing.T, defects ...string) *autoEnv {
 	idleFleet(s)
 	af := fixAF()
 	af.TriageCap = 1
-	if _, err := s.SetAutoFix(context.Background(), pid, af, "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), pid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	for i, id := range defects {
@@ -238,7 +238,7 @@ func TestAutoFixAutoDispatchPersistsUnderArcade(t *testing.T) {
 	importCases(t, ms, pid, false, qaCase(defCase1))
 	f, _ := gatewayOn(t, ms)
 	idleFleet(ms)
-	if _, err := ms.SetAutoFix(context.Background(), pid, fixAF(), "ops", tokenKindFine); err != nil {
+	if _, err := ms.SetAutoFix(context.Background(), pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	report(t, ms, pid, defItem(DefectKindXfail, "DEF-101", defCase1))
@@ -364,7 +364,7 @@ func TestAutoFixEachGateIsApplied(t *testing.T) {
 
 func TestAutoFixSwitchOffLeavesReady(t *testing.T) {
 	e := newAutoEnv(t, "DEF-101")
-	if _, err := e.s.SetAutoFix(context.Background(), e.pid, AutoFix{}, "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(context.Background(), e.pid, AutoFix{}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	c := e.triage("DEF-101")
@@ -379,7 +379,7 @@ func TestAutoFixSwitchOffLeavesReady(t *testing.T) {
 		}
 	}
 	// Switching it on is all it takes: nothing had to be released.
-	if _, err := e.s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if n := autoFixPass(context.Background(), e.s, nil); n != 1 {
@@ -451,7 +451,7 @@ func TestAutoFixHandMovedMediumEndsInReviewWithoutPR(t *testing.T) {
 	}
 	// An easy card of a product whose switch is off ends the same way.
 	easy := newFixEnv(t)
-	if _, err := easy.s.SetAutoFix(context.Background(), easy.pid, AutoFix{}, "ops", tokenKindFine); err != nil {
+	if _, err := easy.s.SetAutoFix(context.Background(), easy.pid, AutoFix{}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	easy.run(fixReplyText(goodFix()))
@@ -506,7 +506,7 @@ func TestAutoFixBaseBranchIsUsedAndValidated(t *testing.T) {
 		t.Errorf("the refs read were %v, want develop then staging", refs)
 	}
 	good := AutoFix{AllowedGlobs: []string{"pkg/**"}, TestGlobs: []string{"**/*_test.go"}, CIConfirmed: true, BaseBranch: "staging"}
-	if err := autoFixPreconditions(good, "fine-grained"); err != nil {
+	if err := autoFixPreconditions(good, forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Errorf("a valid base branch was refused: %v", err)
 	}
 	// The application repositories the settings list count as the product's for defects.
@@ -515,13 +515,13 @@ func TestAutoFixBaseBranchIsUsedAndValidated(t *testing.T) {
 		t.Errorf("owned targets = %v, want the two the product or its settings own", got)
 	}
 	good.TargetRepos = []string{"not-a-pair"}
-	if err := autoFixPreconditions(good, "fine-grained"); err == nil {
+	if err := autoFixPreconditions(good, forgeTokens{GitHub: "fine-grained"}); err == nil {
 		t.Error("a target repository that is not owner/repo was accepted")
 	}
 	good.TargetRepos = nil
 	for _, bad := range []string{"-x", "a b", "../x", "x;y", strings.Repeat("a", 101)} {
 		good.BaseBranch = bad
-		if err := autoFixPreconditions(good, "fine-grained"); err == nil {
+		if err := autoFixPreconditions(good, forgeTokens{GitHub: "fine-grained"}); err == nil {
 			t.Errorf("the base branch %q was accepted", bad)
 		}
 	}

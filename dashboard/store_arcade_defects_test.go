@@ -51,7 +51,7 @@ func TestDefectRecordsAndAutoAtArePersisted(t *testing.T) {
 	if n := countPrefix(g.take(), "UPDATE Defect "); n != 1 {
 		t.Errorf("a stored context wrote %d Defect upserts, want 1", n)
 	}
-	if _, err := s.SetAutoFix(ctx, "p-1", AutoFix{AllowedGlobs: []string{"pkg/**"}}, "ops", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(ctx, "p-1", AutoFix{AllowedGlobs: []string{"pkg/**"}}, "ops", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(strings.Join(g.take(), "\n"), "autoFix") {
@@ -128,7 +128,7 @@ func TestARefusedDispatchDoesNotFreezeTheArcadeStore(t *testing.T) {
 		t.Errorf("a refused AutoDispatch gave %v, want a rejection", err)
 	}
 	within("a mutation after the refusal", func() {
-		_, err = s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", tokenKindFine)
+		_, err = s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine})
 	})
 	if err != nil {
 		t.Errorf("a mutation after the refusal gave %v", err)
@@ -152,7 +152,7 @@ func TestARefusedBoardMoveDoesNotFreezeTheArcadeStore(t *testing.T) {
 	go func() {
 		_, err := s.MoveCard(context.Background(), e.pid, c.ID, CardMove{Column: ColWorking, Index: -1})
 		if err == nil {
-			_, err = s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", tokenKindFine)
+			_, err = s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine})
 		}
 		done <- err
 	}()
@@ -164,7 +164,7 @@ func TestARefusedBoardMoveDoesNotFreezeTheArcadeStore(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("a refused board move did not return: the store is deadlocked on its own write lock")
 	}
-	if _, err := s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), e.pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Errorf("a mutation after the refused move gave %v", err)
 	}
 }

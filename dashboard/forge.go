@@ -4,10 +4,8 @@ package main
 //
 // Every holder of a forge client keeps its narrow interface type (prSource,
 // prPoster, codeSource, …). main.go fills those fields with a *forges router,
-// which sends each call to the client of the repository's forge. In this
-// release the only forge is GitHub: a GitLab entry cannot parse until a GitLab
-// host is configured (repoid.go), so every call reaches the GitHub client it
-// reached before.
+// which sends each call to the client of the repository's forge: GitHub, or
+// the one configured GitLab host (reads D-114, writes D-115).
 
 import (
 	"context"
@@ -24,7 +22,8 @@ var errFileAbsent = errors.New("the file is not there")
 type forges struct {
 	gh  *ghClient // the review token's client
 	ghw *ghWriter // the write token's client
-	gl  *glClient // the GitLab review token's client (D-114); writes are PR 4
+	gl  *glClient // the GitLab review token's client (D-114)
+	glw *glWriter // the GitLab write token's client (D-115)
 }
 
 // withGitLab adds the GitLab client; a nil router becomes one when gl is set.
@@ -39,16 +38,33 @@ func (f *forges) withGitLab(gl *glClient) *forges {
 	return f
 }
 
+// withGitLabWriter adds the GitLab write client (D-115); a nil router becomes one when glw is set.
+func (f *forges) withGitLabWriter(glw *glWriter) *forges {
+	if glw == nil {
+		return f
+	}
+	if f == nil {
+		return &forges{glw: glw}
+	}
+	f.glw = glw
+	return f
+}
+
 // glFor routes a GitLab entry: isGL is true for a GitLab entry, with
-// errNoForge when no GitLab client is configured.
+// errNoForge when no GitLab client is configured. The review client reads
+// first; a router that holds only the write client reads with it.
 func (f *forges) glFor(owner, repo string) (*glClient, bool, error) {
 	if forgeOf(owner, repo) != forgeGitLab {
 		return nil, false, nil
 	}
-	if f == nil || f.gl == nil {
-		return nil, true, errNoForge
+	switch {
+	case f == nil:
+	case f.gl != nil:
+		return f.gl, true, nil
+	case f.glw != nil:
+		return f.glw.c, true, nil
 	}
-	return f.gl, true, nil
+	return nil, true, errNoForge
 }
 
 // gitlab is the GitLab review client; nil when it is not configured.
@@ -91,7 +107,7 @@ func (f *forges) has(entry string) bool {
 		return false
 	}
 	if forgeOfEntry(entry) == forgeGitLab {
-		return f.gl != nil
+		return f.gl != nil || f.glw != nil
 	}
 	return f.gh != nil || f.ghw != nil
 }
@@ -101,7 +117,10 @@ func (f *forges) hasWrite(entry string) bool {
 	if f == nil {
 		return false
 	}
-	return forgeOfEntry(entry) == forgeGitHub && f.ghw != nil // GitLab writes are PR 4
+	if forgeOfEntry(entry) == forgeGitLab {
+		return f.glw != nil
+	}
+	return f.ghw != nil
 }
 
 // github is the GitHub review client, for calls that exist only there (the unit
@@ -152,6 +171,21 @@ func (f *forges) rc(owner, repo string) (*ghClient, error) {
 		return nil, errNoForge
 	}
 	return f.gh, nil
+}
+
+// wfor is the write client of the repository's forge, or errNoForge (D-115).
+func (f *forges) wfor(owner, repo string) (forgeWriter, error) {
+	if forgeOf(owner, repo) == forgeGitLab {
+		if f == nil || f.glw == nil {
+			return nil, errNoForge
+		}
+		return f.glw, nil
+	}
+	w, err := f.wc(owner, repo)
+	if err != nil {
+		return nil, err
+	}
+	return w, nil
 }
 
 // wc is the GitHub write client for a repository, or errNoForge.
@@ -499,7 +533,8 @@ type FileWrite struct {
 	Branch    string // "gaos/fix-…" | "gaos/catalog-…"
 	ParentSHA string
 	Message   string
-	Trailer   string // fix: the defect key the adoption check reads (hasTrailer)
+	Trailer   string // fix: the defect key the adoption check reads (hasTrailer); catalog: the epic code, on GitLab only
+	Dir       string // the repository's automation directory (D-116), "" for none: the step-0 guards read it
 	Files     []FileChange
 	Allowed   []string // catalog: the product's automation repositories (createCatalogRef)
 }
@@ -530,10 +565,11 @@ type forgeWriter interface {
 var (
 	_ forgeWriter = (*forges)(nil)
 	_ forgeWriter = (*ghWriter)(nil)
+	_ forgeWriter = (*glWriter)(nil)
 )
 
 func (f *forges) head(ctx context.Context, owner, repo, override string) (string, string, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return "", "", err
 	}
@@ -541,7 +577,7 @@ func (f *forges) head(ctx context.Context, owner, repo, override string) (string
 }
 
 func (f *forges) refSHA(ctx context.Context, owner, repo, branch string) (string, bool, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return "", false, err
 	}
@@ -549,7 +585,7 @@ func (f *forges) refSHA(ctx context.Context, owner, repo, branch string) (string
 }
 
 func (f *forges) repoPrivate(ctx context.Context, owner, repo string) (bool, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return false, err
 	}
@@ -557,7 +593,7 @@ func (f *forges) repoPrivate(ctx context.Context, owner, repo string) (bool, err
 }
 
 func (f *forges) fileEntry(ctx context.Context, owner, repo, sha, path string) (ghTreeEntry, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return ghTreeEntry{}, err
 	}
@@ -565,7 +601,7 @@ func (f *forges) fileEntry(ctx context.Context, owner, repo, sha, path string) (
 }
 
 func (f *forges) ciFiles(ctx context.Context, owner, repo, sha string) (string, map[string]string, []string, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -573,7 +609,7 @@ func (f *forges) ciFiles(ctx context.Context, owner, repo, sha string) (string, 
 }
 
 func (f *forges) commitFiles(ctx context.Context, owner, repo string, fw FileWrite) (string, bool, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return "", false, err
 	}
@@ -581,7 +617,7 @@ func (f *forges) commitFiles(ctx context.Context, owner, repo string, fw FileWri
 }
 
 func (f *forges) findPR(ctx context.Context, owner, repo, branch string) (int, string, bool, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return 0, "", false, err
 	}
@@ -589,7 +625,7 @@ func (f *forges) findPR(ctx context.Context, owner, repo, branch string) (int, s
 }
 
 func (f *forges) createPR(ctx context.Context, owner, repo, title, head, base, body string) (int, string, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return 0, "", err
 	}
@@ -597,7 +633,7 @@ func (f *forges) createPR(ctx context.Context, owner, repo, title, head, base, b
 }
 
 func (f *forges) addLabels(ctx context.Context, owner, repo string, n int, labels []string) error {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return err
 	}
@@ -605,7 +641,7 @@ func (f *forges) addLabels(ctx context.Context, owner, repo string, n int, label
 }
 
 func (f *forges) addComment(ctx context.Context, owner, repo string, n int, body string) error {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return err
 	}
@@ -613,7 +649,7 @@ func (f *forges) addComment(ctx context.Context, owner, repo string, n int, body
 }
 
 func (f *forges) closePR(ctx context.Context, owner, repo string, n int) error {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return err
 	}
@@ -621,7 +657,7 @@ func (f *forges) closePR(ctx context.Context, owner, repo string, n int) error {
 }
 
 func (f *forges) prState(ctx context.Context, owner, repo string, n int) (string, error) {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return "", err
 	}
@@ -629,7 +665,7 @@ func (f *forges) prState(ctx context.Context, owner, repo string, n int) (string
 }
 
 func (f *forges) deleteRef(ctx context.Context, owner, repo, branch string) error {
-	w, err := f.wc(owner, repo)
+	w, err := f.wfor(owner, repo)
 	if err != nil {
 		return err
 	}

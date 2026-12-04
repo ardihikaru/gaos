@@ -392,7 +392,7 @@ func TestUnitOutcomes(t *testing.T) {
 	key = e.watch(t, 1, 10*time.Minute)
 	a := unitAF()
 	a.AutomationRepos = []string{defRepo}
-	if _, err := e.s.SetAutoFix(ctx, e.pid, a, "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(ctx, e.pid, a, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	e.p.unitPass(ctx, ucNow)
@@ -434,7 +434,7 @@ func TestUnitOutcomes(t *testing.T) {
 	rr.s.mu.Lock()
 	rr.s.masterPtr("p-2").Repos = append(rr.s.masterPtr("p-2").Repos, defRepo)
 	rr.s.mu.Unlock()
-	if _, err := rr.s.SetAutoFix(ctx, "p-2", unitAF(), "ops", tokenKindFine); err != nil {
+	if _, err := rr.s.SetAutoFix(ctx, "p-2", unitAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := rr.s.SetUnitChecks(ctx, "p-2", UnitChecks{Enabled: true}, testEmail); err != nil {
@@ -705,7 +705,7 @@ func TestAJenkinsWatchEndsNoCIWithoutReadingGitHub(t *testing.T) {
 	e.s.mu.Lock()
 	e.s.masterPtr(j).Repos = append(e.s.masterPtr(j).Repos, defRepo)
 	e.s.mu.Unlock()
-	if _, err := e.s.SetAutoFix(ctx, j, unitAF(), "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(ctx, j, unitAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.s.SetAssigned(ctx, j, []string{"a-11", "a-12", "a-13"}, true, testEmail); err != nil {

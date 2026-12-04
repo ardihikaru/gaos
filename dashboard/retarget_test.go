@@ -299,12 +299,12 @@ func retargetedEnv(t *testing.T, base string) (*fixEnv, FixPR, TaskRecord) {
 	af := fixAF()
 	af.AllowedBases = []string{base}
 	af.TargetRepos = []string{defRepo}
-	if _, err := e.s.SetAutoFix(ctx, e.pid, af, "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(ctx, e.pid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	e.gh.refs[base] = "head2"
 	e.gh.commits["head2"] = ghCommit{Message: "base", Tree: "tree:"}
-	if _, err := e.s.RetargetFixPR(ctx, e.pid, old.ID, base, "ardi@example.test", tokenKindFine); err != nil {
+	if _, err := e.s.RetargetFixPR(ctx, e.pid, old.ID, base, "ardi@example.test", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	card := cardByKey(e.s, defectCardKey(e.key, 2, "fix"))
@@ -460,7 +460,7 @@ func TestARevokedRetargetBaseOpensNothing(t *testing.T) {
 	af := fixAF()
 	af.AllowedBases = []string{"develop"}
 	af.TargetRepos = []string{defRepo}
-	if _, err := e.s.SetAutoFix(ctx, e.pid, af, "ops", tokenKindFine); err != nil {
+	if _, err := e.s.SetAutoFix(ctx, e.pid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	prs := e.gh.count("POST /repos/acme-org/sample-service/pulls")

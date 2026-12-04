@@ -72,7 +72,8 @@ var trafficPlatforms = []trafficPlatform{
 	{"brain-town-reader", "Brain Town reader", 1000},
 	{"github", "GitHub", 3000},
 	{"github-write", "GitHub (auto-fix)", 1000},
-	{"gitlab", "GitLab", 3000}, // D-114; gitlab-write comes with the GitLab writes
+	{"gitlab", "GitLab", 3000},                  // D-114
+	{"gitlab-write", "GitLab (auto-fix)", 1000}, // D-115
 	{"whatsapp", "WhatsApp gateway", 1000},
 	{trafficTracker, "Task tracker", 1000},
 }

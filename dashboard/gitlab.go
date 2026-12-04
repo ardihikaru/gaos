@@ -98,20 +98,63 @@ func glConfigFromEnv() glConfig {
 		return c
 	}
 	c.token = tok
-	if p := strings.TrimSpace(os.Getenv("GAOS_GITLAB_CA_FILE")); p != "" {
-		pem, err := os.ReadFile(p)
-		if err == nil && len(bytes.TrimSpace(pem)) == 0 {
-			return c // an empty CA file (the deploy's placeholder) means the system roots
-		}
-		pool := x509.NewCertPool()
-		if err != nil || !pool.AppendCertsFromPEM(pem) {
-			c.why = "the GitLab CA file cannot be read as PEM certificates"
-			c.token = ""
-			return c
-		}
-		c.ca = pool
+	ca, why := glCAFromEnv()
+	if why != "" {
+		c.why = why
+		c.token = ""
+		return c
 	}
+	c.ca = ca
 	return c
+}
+
+// glWriteConfigFromEnv reads the host, the write token file (D-115) and the CA
+// bundle. The write token must be a token of its own, not the review token.
+func glWriteConfigFromEnv() glConfig {
+	host, why := glHostFromEnv()
+	if why != "" {
+		return glConfig{why: why}
+	}
+	if host == "" {
+		return glConfig{why: "GAOS_GITLAB_HOST is not set"}
+	}
+	c := glConfig{host: host}
+	tok, why := glTokenFromVar("GAOS_GITLAB_WRITE_TOKEN_FILE")
+	if why != "" {
+		c.why = why
+		return c
+	}
+	if other, _ := glTokenFromVar("GAOS_GITLAB_TOKEN_FILE"); other != "" && other == tok {
+		c.why = "the GitLab review and write tokens are the same token; each must be its own"
+		return c
+	}
+	c.token = tok
+	ca, why := glCAFromEnv()
+	if why != "" {
+		c.why = why
+		c.token = ""
+		return c
+	}
+	c.ca = ca
+	return c
+}
+
+// glCAFromEnv reads GAOS_GITLAB_CA_FILE: nil for none or an empty file (the
+// deploy's placeholder, meaning the system roots), else a pool or a reason.
+func glCAFromEnv() (*x509.CertPool, string) {
+	p := strings.TrimSpace(os.Getenv("GAOS_GITLAB_CA_FILE"))
+	if p == "" {
+		return nil, ""
+	}
+	pem, err := os.ReadFile(p)
+	if err == nil && len(bytes.TrimSpace(pem)) == 0 {
+		return nil, ""
+	}
+	pool := x509.NewCertPool()
+	if err != nil || !pool.AppendCertsFromPEM(pem) {
+		return nil, "the GitLab CA file cannot be read as PEM certificates"
+	}
+	return pool, ""
 }
 
 // glTokenFromVar is the GitLab loader: ghConfigFromVar's rules, the glpat-
@@ -168,14 +211,25 @@ type glClient struct {
 	logf  func(string, ...any)
 	st    glPinStore
 
+	role string // "review" or "write": the token the client holds, for the log
+
 	mu   sync.Mutex
 	ids  map[string]int64 // lower-cased entry → pinned project id (this process)
 	self string
+
+	ciMu    sync.Mutex
+	ciCache map[string]glCISetEntry // lower-cased entry → the CI file set last resolved (D-115)
 }
 
 // newGLClient builds the client; nil when the configuration is unusable. It
 // makes no call: startCheck does the version gate.
 func newGLClient(cfg glConfig, st glPinStore) *glClient {
+	return newGLClientAs(cfg, st, "gitlab", "review")
+}
+
+// newGLClientAs builds a client that records its calls under a traffic platform
+// ("gitlab" or "gitlab-write") and names its token's role in the log.
+func newGLClientAs(cfg glConfig, st glPinStore, platform, role string) *glClient {
 	if cfg.token == "" || cfg.host == "" {
 		return nil
 	}
@@ -184,10 +238,10 @@ func newGLClient(cfg glConfig, st glPinStore) *glClient {
 	if cfg.ca != nil {
 		tr.TLSClientConfig = &tls.Config{RootCAs: cfg.ca, MinVersion: tls.VersionTLS12}
 	}
-	return &glClient{host: cfg.host, base: base, token: cfg.token, logf: log.Printf, st: st,
-		ids: map[string]int64{},
+	return &glClient{host: cfg.host, base: base, token: cfg.token, logf: log.Printf, st: st, role: role,
+		ids: map[string]int64{}, ciCache: map[string]glCISetEntry{},
 		hc: &http.Client{Timeout: 20 * time.Second,
-			Transport:     trafficWrap("gitlab", base, tr),
+			Transport:     trafficWrap(platform, base, tr),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
@@ -211,7 +265,7 @@ func (c *glClient) startCheck(ctx context.Context) error {
 		if exp == "" {
 			exp = "never"
 		}
-		c.logf("gitlab: review token expires %s", exp)
+		c.logf("gitlab: %s token expires %s", c.role, exp)
 	}
 	return nil
 }

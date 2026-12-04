@@ -707,7 +707,7 @@ func (s *MemStore) AutoFixOf(ctx context.Context, productID string) (AutoFix, er
 // The event names the actor's alias, the new values (never the template text)
 // and the kind of GitHub token in use. The preconditions for turning it on are
 // checked by the route, not here.
-func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, actor, tokenKind string) (Result, error) {
+func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, actor string, tokens forgeTokens) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.masterPtr(productID)
@@ -724,10 +724,10 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 		tpl = "custom"
 	}
 	p := EventPayload{Actor: actorAlias(actor), Rule: "autofix-config", Reason: fmt.Sprintf(
-		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d reviseCap=%d dirs=%s",
-		a.Enabled, fix, triage, len(a.AllowedGlobs), len(a.ForbiddenGlobs), len(a.TestGlobs), tpl, a.CIConfirmed, tokenKind,
+		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d reviseCap=%d dirs=%s ciGitLab=%t",
+		a.Enabled, fix, triage, len(a.AllowedGlobs), len(a.ForbiddenGlobs), len(a.TestGlobs), tpl, a.CIConfirmed, tokens.reason(),
 		reasonList([]string{a.BaseBranch}), reasonList(a.AllowedBases), len(a.TargetRepos), reasonList(a.AutomationRepos),
-		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap, reasonList(automationDirPairs(a)))}
+		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap, reasonList(automationDirPairs(a)), a.CIConfirmedGitLab)}
 	ev := s.defectEventLocked(AutoFixConfigured, productID, "auto-fix configured by "+p.Actor, KindInfo, p)
 	c := m.Clone()
 	return Result{Master: &c, NewEvents: []Event{ev}, Toast: "Auto-fix settings saved."}, nil

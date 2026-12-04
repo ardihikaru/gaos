@@ -565,6 +565,27 @@ const catalogRefPrefix = "gaos/catalog-"
 // openCatalogPR is §7.6: one new catalog file, as a draft pull request, in the product's first
 // automation repository. It answers the pull request's URL.
 func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e automationEpic, summary string, sources []string) (string, error) {
+	return openCatalogPROpts(ctx, w, repos, e, summary, sources, catalogOpts{})
+}
+
+// catalogOpts is what the product adds to a catalog write: the automation
+// directory of the first repository (D-116) and the GitLab CI statement (D-115).
+type catalogOpts struct {
+	Dir               string
+	CIConfirmedGitLab bool
+}
+
+// catalogOptsFor reads the options from the product's auto-fix settings.
+func catalogOptsFor(af AutoFix) catalogOpts {
+	o := catalogOpts{CIConfirmedGitLab: af.CIConfirmedGitLab}
+	if len(af.AutomationRepos) > 0 {
+		o.Dir = automationDir(af, af.AutomationRepos[0])
+	}
+	return o
+}
+
+// openCatalogPROpts is openCatalogPR with the product's options.
+func openCatalogPROpts(ctx context.Context, w catalogWriter, repos []string, e automationEpic, summary string, sources []string, opts catalogOpts) (string, error) {
 	if w == nil {
 		return "", errCatalog{"catalog-no-writer"}
 	}
@@ -604,22 +625,34 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 	} else if ent.Exists {
 		return "", errCatalog{"catalog-file-exists"}
 	}
-	_, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
+	ciKind, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
 	if err != nil {
 		return "", class(err)
 	}
 	if len(unreadable) > 0 {
 		return "", errCatalog{"ci-secrets"}
 	}
-	// The catalog commit carries "[skip ci]": push and pull_request workflows do not run on it, so
-	// only a secret-using workflow on another trigger refuses the write (v0.74.3).
-	if _, risky := ciSecretsRiskSkipCI(wfs, branch, base, []string{e.Path}); risky {
-		return "", errCatalog{"ci-secrets"}
+	switch {
+	case ciKind == ciFileKindGitLab:
+		// GitLab (D-115): GAOS cannot read which triggers run with secrets; the operator's
+		// GitLab CI statement covers them (BR-67), and a CI file is never written.
+		if !opts.CIConfirmedGitLab {
+			return "", errCatalog{"ci-unconfirmed"}
+		}
+		if _, hit := glCIChanged(wfs, []string{e.Path}); hit {
+			return "", errCatalog{"ci-secrets"}
+		}
+	default:
+		// The catalog commit carries "[skip ci]": push and pull_request workflows do not run on it, so
+		// only a secret-using workflow on another trigger refuses the write (v0.74.3).
+		if _, risky := ciSecretsRiskSkipCI(wfs, branch, base, []string{e.Path}); risky {
+			return "", errCatalog{"ci-secrets"}
+		}
 	}
 	title := capRunes(stripBidi(stripBR53("test-catalog: "+e.Title)), plannerTitleMax)
 	if _, _, err := w.commitFiles(ctx, owner, repo, FileWrite{Kind: writeKindCatalog, Branch: branch, ParentSHA: head,
 		Message: title + " [skip ci]", Files: []FileChange{{Path: e.Path, Content: e.Content, Mode: "100644"}},
-		Allowed: repos}); err != nil {
+		Allowed: repos, Trailer: e.Code, Dir: opts.Dir}); err != nil {
 		return "", class(err)
 	}
 	var body strings.Builder
@@ -783,7 +816,7 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 			fail("automation-plan-no-product")
 			return
 		}
-		u, err := openCatalogPR(ctx, a.w, m.AutoFix.AutomationRepos, *plan.Epic, summary, sources)
+		u, err := openCatalogPROpts(ctx, a.w, m.AutoFix.AutomationRepos, *plan.Epic, summary, sources, catalogOptsFor(m.AutoFix))
 		if err != nil {
 			// FAILED, not DONE (v0.74.3): once the cause is fixed, Retry runs the planner again.
 			a.logf("planner: the catalog pull request was not opened: %v", err)

@@ -191,6 +191,10 @@ services:
       GAOS_GITLAB_HOST: "${GAOS_GITLAB_HOST:-}"
       GAOS_GITLAB_TOKEN_FILE: "/run/secrets/pr-gitlab-token"
       GAOS_GITLAB_CA_FILE: "/run/secrets/pr-gitlab-ca.pem"
+      # D-115: the GitLab write token (a glpat- project access token, Developer, scope api, its own
+      # token, never the review token), a FILE (deploy/stacks/prod.pr-gitlab-write-token, mode 600;
+      # empty = GitLab writes off).
+      GAOS_GITLAB_WRITE_TOKEN_FILE: "/run/secrets/pr-gitlab-write-token"
       GAOS_STAGING_BASIC_AUTH_FILE: "/run/secrets/pr-staging-auth"
       # D-106: Jenkins posts unit-test results with its own per-product credential (a password of
       # at least 32 characters; empty file = the route is off), and the optional https origin whose
@@ -242,6 +246,7 @@ services:
       - ./prod.pr-github-token:/run/secrets/pr-github-token:ro
       - ./prod.pr-gitlab-token:/run/secrets/pr-gitlab-token:ro
       - ./prod.pr-gitlab-ca.pem:/run/secrets/pr-gitlab-ca.pem:ro
+      - ./prod.pr-gitlab-write-token:/run/secrets/pr-gitlab-write-token:ro
       - ./prod.pr-staging-auth:/run/secrets/pr-staging-auth:ro
       - ./prod.pr-unit-results-auth:/run/secrets/pr-unit-results-auth:ro
       - ./prod.pr-wa-auth:/run/secrets/pr-wa-auth:ro

@@ -33,7 +33,7 @@ func TestAutomationDirValidation(t *testing.T) {
 	for _, c := range cases {
 		a := base
 		a.AutomationDirs, a.AllowedGlobs = c.dirs, c.glob
-		err := validateAutoFix(a, "")
+		err := validateAutoFix(a, forgeTokens{GitHub: ""})
 		got := ""
 		if err != nil {
 			got = err.Error()
@@ -59,7 +59,7 @@ func TestAutomationDirValidation(t *testing.T) {
 	}
 	// The AutoFixConfigured reason names the directories.
 	st := NewMemStore(1)
-	res, err := st.SetAutoFix(context.Background(), "p-1", a, "op@example.com", "")
+	res, err := st.SetAutoFix(context.Background(), "p-1", a, "op@example.com", forgeTokens{GitHub: ""})
 	if err != nil || len(res.NewEvents) == 0 || !strings.Contains(res.NewEvents[0].Payload.Reason, "dirs=loop/mono:automation") {
 		t.Errorf("the auto-fix event reason does not name the directory: %v %+v", err, res.NewEvents)
 	}
@@ -160,7 +160,7 @@ func TestQAMRClassification(t *testing.T) {
 		st := NewMemStore(1)
 		af := AutoFix{TargetRepos: []string{"loop/laundry-api"}, AutomationRepos: []string{"loop/laundry-api"},
 			AutomationDirs: map[string]string{"loop/laundry-api": "automation"}}
-		if _, err := st.SetAutoFix(ctx, "p-1", af, "op@example.com", ""); err != nil {
+		if _, err := st.SetAutoFix(ctx, "p-1", af, "op@example.com", forgeTokens{GitHub: ""}); err != nil {
 			t.Fatal(err)
 		}
 		return st

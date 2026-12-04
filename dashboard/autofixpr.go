@@ -78,7 +78,7 @@ func hasTrailer(message, key string) bool {
 // fixEligible is §5.3's record-based rule. The answer is "" when a pull request
 // may be opened, else why not. It looks at the record and the product's
 // configuration, never at a label, whoever dispatched the card.
-func fixEligible(d Defect, taskID string, gen int, af AutoFix, tokenKind string, uc UnitChecks, effectiveBase string) string {
+func fixEligible(d Defect, taskID string, gen int, af AutoFix, tokens forgeTokens, uc UnitChecks, effectiveBase string) string {
 	unit := d.Kind == DefectKindUnit
 	switch {
 	case d.FixTask != taskID:
@@ -99,7 +99,7 @@ func fixEligible(d Defect, taskID string, gen int, af AutoFix, tokenKind string,
 		return "the unit-test base is no longer allowed"
 	case !af.Enabled:
 		return "auto-fix is off"
-	case autoFixPreconditions(af, tokenKind) != nil:
+	case autoFixPreconditions(af, tokens) != nil:
 		return "the auto-fix preconditions do not hold"
 	}
 	for _, r := range d.TargetRepos {
@@ -125,9 +125,9 @@ type defectFixer struct {
 	review interface {
 		postComment(ctx context.Context, owner, repo string, number int, body string) error
 	}
-	tokenKind string
-	notify    func(ctx context.Context, t TaskRecord, kind, text string)
-	logf      func(string, ...any)
+	tokens forgeTokens
+	notify func(ctx context.Context, t TaskRecord, kind, text string)
+	logf   func(string, ...any)
 
 	mu   sync.Mutex
 	busy map[string]bool
@@ -201,7 +201,7 @@ func (p *defectFixer) afterRun(ctx context.Context, t TaskRecord, reply string) 
 		return
 	}
 	uc, eff := p.unitBases(ctx, d, af)
-	if why := fixEligible(d, t.ID, gen, af, p.tokenKind, uc, eff); why != "" || !forgeHasWrite(p.writer(), d.Repo) {
+	if why := fixEligible(d, t.ID, gen, af, p.tokens, uc, eff); why != "" || !forgeHasWrite(p.writer(), d.Repo) {
 		p.logf("autofix: %s ends in review without a pull request", t.ID)
 		return
 	}
@@ -323,7 +323,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		return
 	}
 	branch := fixBranch(d)
-	_, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
+	ciKind, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
 	if err != nil {
 		p.failed(ctx, t, rec, err)
 		return
@@ -336,7 +336,16 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 	for _, f := range plan.Files {
 		changed = append(changed, f.Path)
 	}
-	if wf, risky := ciSecretsRisk(wfs, branch, base, changed); risky {
+	// GitHub: a workflow that runs with secrets on the fix branch refuses the write. GitLab
+	// (D-115): GAOS cannot read the variables; the operator's statement covers them, and a
+	// change to one of the resolved CI files refuses the write.
+	risk := ciSecretsRisk
+	if ciKind == ciFileKindGitLab {
+		risk = func(files map[string]string, _, _ string, changed []string) (string, bool) {
+			return glCIChanged(files, changed)
+		}
+	}
+	if wf, risky := risk(wfs, branch, base, changed); risky {
 		p.block(ctx, t, rec, BlockCISecrets, wf)
 		return
 	}
@@ -390,7 +399,8 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		}
 		var commit string
 		commit, created, err = w.commitFiles(ctx, owner, repo, FileWrite{Kind: writeKindFix, Branch: branch,
-			ParentSHA: head, Message: fixCommitMessage(subject, d.Key), Trailer: d.Key, Files: files})
+			ParentSHA: head, Message: fixCommitMessage(subject, d.Key), Trailer: d.Key, Files: files,
+			Dir: automationDir(af, owner+"/"+repo)})
 		if err != nil {
 			p.failed(ctx, t, rec, err)
 			return
@@ -564,7 +574,7 @@ func (p *defectFixer) resumeOne(ctx context.Context, pid string, r FixPR) {
 	}
 	_, gen, _, _ := parseDefectCardKey(card.DedupKey)
 	uc, eff := p.unitBases(ctx, d, af)
-	if why := fixEligible(d, card.ID, gen, af, p.tokenKind, uc, eff); why != "" {
+	if why := fixEligible(d, card.ID, gen, af, p.tokens, uc, eff); why != "" {
 		p.logf("autofix: a stored fix of %s is no longer eligible", card.ID)
 		p.closeRecord(ctx, r)
 		return

@@ -95,8 +95,8 @@ func TestTrafficSummaries(t *testing.T) {
 	for _, r := range p.Platforms {
 		order = append(order, r.Label)
 	}
-	if strings.Join(order, " ") != "qa-tool ai-manager brain-town brain-town-reader github github-write gitlab whatsapp task-tracker" {
-		t.Errorf("the platforms are %v, want the nine in order", order)
+	if strings.Join(order, " ") != "qa-tool ai-manager brain-town brain-town-reader github github-write gitlab gitlab-write whatsapp task-tracker" {
+		t.Errorf("the platforms are %v, want the ten in order", order)
 	}
 	gh := platformRow(p, "github")
 	if gh.Calls != 13 || gh.Fourxx != 1 || gh.Failed != 2 || gh.P50 != "40 ms" || gh.P95 != "100 ms" || gh.Last != "1m ago" {

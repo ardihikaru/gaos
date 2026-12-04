@@ -231,17 +231,20 @@ if [ -z "$INSIDE" ]; then
     # mounted the same way;
     # each may be empty (that part stays off), but a missing one would be created
     # by Docker as a root-owned directory.
-    # D-114: the GitLab review token and CA bundle are optional; an absent one is created empty
-    # (mode 600, GitLab off) so an instance with no GitLab deploys unchanged.
-    if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-gitlab-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
-      for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem; do
+    # D-114, D-115: the GitLab review token, CA bundle and write token are optional; an absent one
+    # is created empty (mode 600, that part off) so an instance with no GitLab deploys unchanged.
+    # The inner pass repeats this for a checkout whose own script predates a file (see below).
+    if [ "$ENVIRON" = prod ]; then
+      for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token; do
+        grep -q "$f" "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null || continue
         if [ ! -e "deploy/stacks/$f" ]; then
-          (umask 077; : > "deploy/stacks/$f") && ok "created deploy/stacks/$f empty (mode 600): GitLab off until it is filled"
+          (umask 077; : > "deploy/stacks/$f") && ok "created deploy/stacks/$f empty (mode 600): that part stays off until it is filled"
         fi
       done
     fi
     if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-github-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
-      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins; do
+      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins; do
+        grep -q "$f" "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null || continue
         if [ ! -f "deploy/stacks/$f" ]; then
           bad "deploy/stacks/$f is missing (or is not a regular file)"
           info "create it, mode 600 (empty is fine: that part stays off) -- see compose.prod.yaml -- then re-run."
@@ -271,6 +274,13 @@ if [ -z "$INSIDE" ]; then
     for e in deploy/stacks/*.env deploy/stacks/*.aim-* deploy/stacks/*.api-* deploy/stacks/*.bo-* deploy/stacks/*.bt-* deploy/stacks/*.pr-* deploy/stacks/*.traffic-*; do
       [ -e "$e" ] || continue
       case "$e" in *.example) continue;; esac
+      # A directory in the worktree where a file belongs is what Docker leaves for a mount
+      # source that was missing at an earlier `up`; ln -sfn would link INSIDE it, so stop.
+      if [ -d "$WT/$e" ] && [ ! -L "$WT/$e" ] && [ ! -d "$e" ]; then
+        bad "$WT/$e is a directory (Docker created it for a missing mount source)"
+        info "remove it (it is empty and root-owned: sudo rmdir $PWD/$WT/$e), then re-run."
+        exit 1
+      fi
       ln -sfn "$PWD/$e" "$WT/$e"
     done
     ok "env files linked from the working tree (they are not in any commit)"
@@ -292,6 +302,30 @@ if [ -z "$INSIDE" ]; then
 else
   echo "== provenance =="
   ok "inside the worktree at $INSIDE ($(git rev-parse --short HEAD))"
+  # The outer pass ran the CHECKOUT's own copy of this script, which may predate a secret file
+  # this tag mounts (v0.77.0 met exactly that: the GitLab files were never created, Docker made
+  # them root-owned directories here, and the next deploy failed). This pass is the tag's own
+  # script, so it knows every optional file: create a missing one empty in the checkout and link
+  # it, and stop on a directory left in its place.
+  if [ "$ENVIRON" = prod ]; then
+    ORIGIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+    for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token; do
+      grep -q "$f" deploy/stacks/compose.prod.yaml 2>/dev/null || continue
+      if [ -d "deploy/stacks/$f" ] && [ ! -L "deploy/stacks/$f" ]; then
+        bad "deploy/stacks/$f in the worktree is a directory (Docker created it for a missing mount source)"
+        info "remove it (it is empty and root-owned: sudo rmdir $PWD/deploy/stacks/$f), then re-run."
+        exit 1
+      fi
+      if [ ! -e "deploy/stacks/$f" ]; then
+        if [ ! -e "$ORIGIN/deploy/stacks/$f" ]; then
+          (umask 077; : > "$ORIGIN/deploy/stacks/$f") || { bad "could not create $ORIGIN/deploy/stacks/$f"; exit 1; }
+          ok "created $ORIGIN/deploy/stacks/$f empty (mode 600): that part stays off until it is filled"
+        fi
+        ln -sfn "$ORIGIN/deploy/stacks/$f" "deploy/stacks/$f"
+        ok "linked deploy/stacks/$f from the checkout"
+      fi
+    done
+  fi
   echo
 fi
 

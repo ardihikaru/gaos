@@ -31,7 +31,7 @@ func reviewStore(t *testing.T) (*MemStore, string) {
 	t.Helper()
 	s, pid := qaFixtureRepo(t)
 	ctx := context.Background()
-	if _, err := s.SetAutoFix(ctx, pid, reviewAF(), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, reviewAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetAssigned(ctx, pid, []string{"a-10", "a-13"}, true, testEmail); err != nil {
@@ -94,17 +94,17 @@ func TestLowReviewPlansAReviewDefectOnlyWhenBounded(t *testing.T) {
 		"; auto-fix off": func(s *MemStore) {
 			a := reviewAF()
 			a.Enabled = false
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 		"; branch not allowed for review fixes": func(s *MemStore) {
 			a := reviewAF()
 			a.ReviewFixHeads = []string{"bugfix/*"}
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 		"; repository not a fix target": func(s *MemStore) {
 			a := reviewAF()
 			a.AutomationRepos = []string{defRepo}
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 	}
 	for want, mod := range cond {
@@ -136,7 +136,7 @@ func TestLowReviewPlansAReviewDefectOnlyWhenBounded(t *testing.T) {
 	}
 	a := reviewAF()
 	a.ReviewFixHeads = []string{"*"}
-	if err := validateAutoFix(a, tokenKindFine); err == nil {
+	if err := validateAutoFix(a, forgeTokens{GitHub: tokenKindFine}); err == nil {
 		t.Error("validateAutoFix accepted the pattern *")
 	}
 	// A review defect never arrives from the QA tool.
@@ -154,7 +154,7 @@ func TestReviewDefectSurvivesARestart(t *testing.T) {
 	first := newArcadeTestStore(t, arc, tenant)
 	ms, _ := first.Masters(ctx)
 	m := ms[0]
-	if _, err := first.SetAutoFix(ctx, m.ID, reviewAF(), "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, m.ID, reviewAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.SetAssigned(ctx, m.ID, []string{"a-13"}, true, testEmail); err != nil {
@@ -346,7 +346,7 @@ func reviewFixEnv(t *testing.T, mod func(f *fakeGHW)) (*fixEnv, Defect, *fakePos
 	}
 	rc := &fakePoster2{}
 	e := &fixEnv{s: s, pid: pid, key: d.Key, gh: f}
-	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, f), review: rc, tokenKind: tokenKindFine, logf: func(string, ...any) {}}
+	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, f), review: rc, tokens: forgeTokens{GitHub: tokenKindFine}, logf: func(string, ...any) {}}
 	e.card = *cardByKey(s, defectCardKey(d.Key, 1, "fix"))
 	return e, d, rc
 }
@@ -503,7 +503,7 @@ func TestReviewFixLifecycle(t *testing.T) {
 	fx.State = FixPRDraft
 	s3.fixPRs["fx-94"] = fx
 	s3.mu.Unlock()
-	if _, err := s3.RetargetFixPR(ctx, pid, "fx-94", "develop", testEmail, tokenKindFine); err == nil ||
+	if _, err := s3.RetargetFixPR(ctx, pid, "fx-94", "develop", testEmail, forgeTokens{GitHub: tokenKindFine}); err == nil ||
 		!strings.Contains(err.Error(), "cannot be retargeted") {
 		t.Errorf("a retarget answered %v", err)
 	}

@@ -497,7 +497,7 @@ func TestDefectEventsAreInTheCatalogAndCarryNoText(t *testing.T) {
 			t.Errorf("%s is not in the closed catalog", typ)
 		}
 	}
-	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{Enabled: true, PRTemplate: "SECRET-TEMPLATE-TEXT"}, "Ops@example.test", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{Enabled: true, PRTemplate: "SECRET-TEMPLATE-TEXT"}, "Ops@example.test", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := streamOf(s, AutoFixConfigured)
