@@ -75,7 +75,7 @@ var notifyKindDocs = []notifyKindDoc{
 	{KindReviewManual, "Pull request review", "A person asked for a manual review."},
 	{KindReviewNeedsManual, "Pull request review", "The reviewer could not finish and a person must review."},
 	{"pr:" + alertNoTaskCode, "Pull request template", "A pull request names no task-manager code, or does not use the template."},
-	{"pr:" + alertUnknownTask, "Pull request template", "A pull request names a code TaskMgr does not know."},
+	{"pr:" + alertUnknownTask, "Pull request template", "A pull request names a code the task tracker does not know."},
 	{"e2e:failure", "Tests", "An end-to-end run or automation failed."},
 	{"e2e:approval", "Tests", "A generated spec waits for approval in the QA tool."},
 	{"unit:failure", "Tests", "Unit tests failed after a merge."},
@@ -141,8 +141,8 @@ func ValidContact(c Contact) error {
 	if _, err := normalizeDestination(c.Destination); err != nil {
 		return err
 	}
-	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTaskMgr {
-		return fmt.Errorf("the default recipient has no TaskMgr number: give it a number or a group id")
+	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTracker {
+		return fmt.Errorf("the default recipient has no task-tracker number: give it a number or a group id")
 	}
 	if c.Channel != "" && c.Channel != "whatsapp" {
 		return fmt.Errorf("a contact's channel is whatsapp")
@@ -156,7 +156,7 @@ var (
 )
 
 // errDestination is the one refusal of a destination (D-110 §6.3).
-var errDestination = fmt.Errorf("the destination is a WhatsApp number in international form (62812…), a group id (…@g.us), or taskmgr")
+var errDestination = fmt.Errorf("the destination is a WhatsApp number in international form (62812…), a group id (…@g.us), or tracker")
 
 // normalizeDestination checks and normalises a contact's destination: a group id and a full jid are
 // kept as they are; a number loses its spaces, dashes, brackets and leading +, and must then be 8 to
@@ -164,7 +164,7 @@ var errDestination = fmt.Errorf("the destination is a WhatsApp number in interna
 func normalizeDestination(d string) (string, error) {
 	d = strings.TrimSpace(d)
 	switch {
-	case d == DestTaskMgr:
+	case d == DestTracker:
 		return d, nil
 	case strings.HasSuffix(d, "@g.us"):
 		if waGroupLocal.MatchString(strings.TrimSuffix(d, "@g.us")) {
@@ -314,9 +314,9 @@ func resolveDestination(book ContactBook, productID, login, kind string) (destin
 // lines that have no person behind them (a QA run's defect), never a person's own line.
 const DefaultRecipient = "*"
 
-// DestTaskMgr is the destination "this person's number in the bound TaskMgr", resolved at send time
-// and never stored (D-110, BR-63).
-const DestTaskMgr = "taskmgr"
+// DestTracker is the destination "this person's number in the product's bound task tracker",
+// resolved at send time and never stored (D-110, D-118, BR-63).
+const DestTracker = "tracker"
 
 // ContactOp is one change to the registry, carried on a Result so ArcadeStore
 // writes it in the same transaction (D-088). There is no event: the registry

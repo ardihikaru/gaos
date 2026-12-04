@@ -965,7 +965,7 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		},
 		"SetAutoFix": func() (Result, error) { return ro.SetAutoFix(ctx, "p-1", AutoFix{}, "x", "") },
 		"SetThirdParty": func() (Result, error) {
-			return ro.SetThirdParty(ctx, "p-1", ThirdPartyLink{Kind: ThirdPartyTaskMgr, ProductCode: "DEMO"}, "x")
+			return ro.SetThirdParty(ctx, "p-1", ThirdPartyLink{Kind: ThirdPartyTaskTracker, ProductCode: "DEMO"}, "x")
 		},
 		// D-105: the unit checks' writes.
 		"SetUnitChecks":    func() (Result, error) { return ro.SetUnitChecks(ctx, "p-1", UnitChecks{}, "x") },

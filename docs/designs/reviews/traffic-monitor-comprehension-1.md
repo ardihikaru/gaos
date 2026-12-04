@@ -63,7 +63,7 @@ The document flows well: a data-flow diagram, then store, client, outbound, inbo
   - The AI manager adapter polls results every 2 s per running turn, for up to 660 s (`adapter_aimanager.go:44-45, 245-272`). That is up to about 330 outbound records per model turn, so roughly 15 turns fill the default cap.
   - Other periodic callers add to it: the QA jobs every 15 s (`qajobs.go:193`) and the fix-PR poll every 30 s (`fixprpoll.go:23`).
 
-  On a working day the outbound cap can cover a few hours, not 48. Rare platforms (WhatsApp, TaskMgr) then drop out of the stream, and their rows show "No calls in the window" when calls did happen. This is the same reason the design gives for excluding ArcadeDB (§7.1), and it is not applied here. The design has no volume estimate, and the page shows only "Recorded up to <time>", never the oldest record kept.
+  On a working day the outbound cap can cover a few hours, not 48. Rare platforms (WhatsApp, the tracker) then drop out of the stream, and their rows show "No calls in the window" when calls did happen. This is the same reason the design gives for excluding ArcadeDB (§7.1), and it is not applied here. The design has no volume estimate, and the page shows only "Recorded up to <time>", never the oldest record kept.
 - Recommendation:
   - Add a per-platform volume estimate with these anchors.
   - Show the effective span ("oldest record shown: <time>") and label counts as "in the retained records" when the cap, not the window, is the bound.
@@ -73,10 +73,10 @@ The document flows well: a data-flow diagram, then store, client, outbound, inbo
     - leave AI-manager result polls out of the recording, or sample them.
   - Treat it as a labelled assumption in §20.
 
-### TaskMgr failures will be recorded as HTTP 200 successes - Severity: Major
-- Affected scope: §7.1 `taskmgr` row; §7.3; §10.2 "Failed" column and "Outbound failed" tile
-- Finding: TaskMgr is gRPC over HTTP/2. Its result is in the `grpc-status` trailer, or in a trailers-only header (`taskmgr.go:9, 310, 348-350`). Per §7.3 the recorder reads only `resp.StatusCode` at headers and never touches the body or trailers. Every failed TaskMgr call that the server answers (auth refusals, unavailable) is therefore stored as `s = 200`, so TaskMgr shows zero failures. The design does not mention this.
-- Recommendation: Either state the limitation on the page and in the docs page (a "status is transport-level only" note on the TaskMgr row), or define how a gRPC status is recorded without reading the body. The `RoundTrip` wrapper cannot see trailers, so that would mean, for example, having the TaskMgr client report the gRPC code to the recorder after `resp.Trailer` is read. Choose one.
+### The tracker failures will be recorded as HTTP 200 successes - Severity: Major
+- Affected scope: §7.1 `tracker` row; §7.3; §10.2 "Failed" column and "Outbound failed" tile
+- Finding: The tracker is gRPC over HTTP/2. Its result is in the `grpc-status` trailer, or in a trailers-only header (`tasktracker.go:9, 310, 348-350`). Per §7.3 the recorder reads only `resp.StatusCode` at headers and never touches the body or trailers. Every failed the tracker call that the server answers (auth refusals, unavailable) is therefore stored as `s = 200`, so the tracker shows zero failures. The design does not mention this.
+- Recommendation: Either state the limitation on the page and in the docs page (a "status is transport-level only" note on the tracker row), or define how a gRPC status is recorded without reading the body. The `RoundTrip` wrapper cannot see trailers, so that would mean, for example, having the tracker client report the gRPC code to the recorder after `resp.Trailer` is read. Choose one.
 
 ### The glossary "Drop" contradicts the `suppressed` counter - Severity: Nit
 - Affected scope: §1 Glossary "Drop" vs §8.5 and §9.3
@@ -106,8 +106,8 @@ The document flows well: a data-flow diagram, then store, client, outbound, inbo
 - Finding:
   - The `GET /ui/bo/{view}` pattern is at `main.go:605`, not `:604`.
   - `GET /ui/bo/prs/live` is at `main.go:608`, not `:607`.
-  - TaskMgr's `hc.Do` is at `taskmgr.go:339`, not `:332`.
-  - §7.2's claim that `grep -n 'Transport.(' dashboard/*.go` finds only `arcade.go:62` is false. It also finds `arcade_test.go:367, 378` and `taskmgr_test.go:409`. The point the claim supports, that no production code asserts on a transport type, still holds.
+  - the tracker's `hc.Do` is at `tasktracker.go:339`, not `:332`.
+  - §7.2's claim that `grep -n 'Transport.(' dashboard/*.go` finds only `arcade.go:62` is false. It also finds `arcade_test.go:367, 378` and `tasktracker_test.go:409`. The point the claim supports, that no production code asserts on a transport type, still holds.
   - §0 cites `staging.go:270-297` while the glossary and §8 cite `:276-297`.
 - Recommendation: Correct the line numbers, and scope the grep claim to non-test files.
 

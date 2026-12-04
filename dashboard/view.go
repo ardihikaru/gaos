@@ -258,7 +258,7 @@ type BOView struct {
 }
 
 // ContactsView is the Contacts page (D-110, design §6.4). Every destination in Rows is masked, and
-// People (the TaskMgr directory's GitHub-linked people, logins and names only) is filled for an
+// People (the bound task trackers' GitHub-linked people, logins and names only) is filled for an
 // auto-fix admin only (BR-63).
 type ContactsView struct {
 	Rows     []ContactRow
@@ -274,7 +274,7 @@ type ContactsView struct {
 // ProductOption is one product in the Contacts form's select.
 type ProductOption struct{ ID, Name string }
 
-// PersonOption is one TaskMgr person in the GitHub account datalist: never a number.
+// PersonOption is one task-tracker person in the GitHub account datalist: never a number.
 type PersonOption struct{ Login, Name string }
 
 // ---------- Integrations (D-085) ----------
@@ -296,13 +296,14 @@ type IntegrationsPage struct {
 	// callback, WhatsApp and the contact registry. Counts, hosts, modes and
 	// times; the contact list carries the destination masked, never whole.
 	PR PRFlowRow
-	// TM is TaskMgr, the product-bound third-party platform (D-104): counts for everyone, the
-	// people table for an auto-fix admin only, every number masked.
-	TM TaskMgrRow
+	// Tracker is the task tracker, the product-bound third-party platform (D-104, D-118): states and
+	// counts for everyone; endpoints, reasons, products and the people table for an auto-fix admin
+	// only, every number masked.
+	Tracker TrackerRow
 
 	// The status chip on each integration's heading (D-098), filled by
 	// integChips from the fields above. See docs/designs/integrations-status-chips.md.
-	AIMChip, BrainTownChip, BrainTownConsumerChip, PRChip, QAChip, APIChip, TMChip StatusChip
+	AIMChip, BrainTownChip, BrainTownConsumerChip, PRChip, QAChip, APIChip, TrackerChip StatusChip
 }
 
 // StatusChip is one coloured state chip on the Integrations view. Tone is
@@ -332,9 +333,9 @@ type StagingSeen struct{ Product, At string }
 // ContactRow is one contact, masked (the Contacts page, D-110).
 type ContactRow struct {
 	ProductID, ProductName, Login, Name string
-	// Destination is masked; FromTaskMgr marks the destination "taskmgr", which is shown as words.
+	// Destination is masked; FromTracker marks the destination "tracker", which is shown as words.
 	Destination string
-	FromTaskMgr bool
+	FromTracker bool
 	// Default is the default recipient (login "*").
 	Default bool
 	// NotifyOn is one kind per chip; empty means everything.
@@ -543,28 +544,46 @@ type BrainTownRow struct {
 	Cursor string
 }
 
-// TaskMgrRow is the TaskMgr block on the Integrations view (D-104 §7).
-type TaskMgrRow struct {
-	State       string // on · off (<why>) · unusable: <why>
-	Host        string // the configured ip:port
-	Product     string // the product with the enabled binding; "" none
-	Code        string // its TaskMgr product code
-	InTemplates bool   // the product is in GAOS_PR_TEMPLATE_PRODUCTS
-	Breaker     string // "" closed, "auth" or "unavailable" open
-	Refreshed   string // "4m ago"; "" never
-	Stale       bool
-	LastErr     string // an error class, never TaskMgr's message
-	Counts      tmCounts
-	Admin       bool
-	People      []TMPersonRow // filled for an admin only
-	Products    []TMBindRow
+// TrackerRow is the task-tracker block on the Integrations view (D-118 §8).
+type TrackerRow struct {
+	None   string // why no profile is installed; "" when some are
+	Admin  bool
+	Level  string // the chip: unusable · degraded · connected · off
+	Conns  []TrackerConnRow
+	Binds  []TrackerBindRow
+	People []TrackerPersonRow // filled for an admin only
 }
 
-// TMPersonRow is one TaskMgr person, the number masked.
-type TMPersonRow struct{ Name, Role, Login, Number string }
+// TrackerConnRow is one installed profile. Endpoint, Reason and Products are filled for an
+// auto-fix admin only; the credential is never read into a view.
+type TrackerConnRow struct {
+	Name      string
+	State     string // on · off (<why>) · unusable (the reason is admin-only)
+	Reason    string
+	Endpoint  string
+	Products  []string
+	Breaker   string // "" closed, "auth" or "unavailable" open
+	Refreshed string // "4m ago"; "" never
+	Stale     bool
+	LastErr   string // an error class, never the tracker's message
+	Counts    trCounts
+	Capped    bool
+	Unchecked int // of the last 10 lookups
+}
 
-// TMBindRow is one product's binding, for the admin form.
-type TMBindRow struct {
-	ID, Name, Code string
-	Enabled        bool
+// TrackerPersonRow is one tracker person, the number masked.
+type TrackerPersonRow struct{ Conn, Name, Role, Login, Number string }
+
+// TrackerBindRow is one product's binding, for the admin form.
+type TrackerBindRow struct {
+	ID, Name, Connection, Code string
+	Enabled, InTemplates       bool
+	Options                    []TrackerOption // installed profiles that allow the product
+	Stale                      string          // "not installed" or "does not allow this product" for the stored one
+}
+
+// TrackerOption is one profile in a binding's select.
+type TrackerOption struct {
+	Name     string
+	Selected bool
 }

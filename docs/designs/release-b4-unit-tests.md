@@ -1035,7 +1035,7 @@ Round 4: readiness B2 M9 N5; critic B2 M11 N6; security High 1, Medium 3, Low 4.
 | Finding (lenses) | Severity | Disposition | Where in rev 5 |
 |---|---|---|---|
 | Lease exemption keyed on `labelsAllowDispatch` also frees triager, fixer and manual-review turns (read, crit, SEC-1) | Blocker / High | PROPOSE FIX | `qaToolDriven` (label **and** `qa-job:` reason), §4.4; `dispatch` refuses every QA-tool label, §4.2; TC-858 asserts both sides |
-| D-104, BR-63, TC-839…849 taken on `main` by TaskMgr; `notify.go`/`contacts.go` moved (read, crit) | Blocker | PROPOSE FIX | renumbered D-105, BR-64, TC-850…879; `loginFor` at `notify.go:81-86`; `notifyKindList()` (§5.5) |
+| D-104, BR-63, TC-839…849 taken on `main` by the tracker; `notify.go`/`contacts.go` moved (read, crit) | Blocker | PROPOSE FIX | renumbered D-105, BR-64, TC-850…879; `loginFor` at `notify.go:81-86`; `notifyKindList()` (§5.5) |
 | Delegation not anchored while four rules are amended (crit, SEC-3) | Major / Medium | PROPOSE FIX | the operator's words quoted in §0 and D-105; the accepted amendments and the no-review residual listed for the final summary |
 | PR cap still refuses the `unit:qa` spec (read, crit) | Major | PROPOSE FIX | gate order and PR cap only on other specs; `;`-joined skips (§4.2); TC-878 |
 | Unit cap counts BLOCKED cards and drops merges silently; switch-off leaves READY/BLOCKED (crit) | Major | PROPOSE FIX | cap counts RUNNING/AWAITING_INPUT only; hourly notice; attestation backoff 15 min / 24 h (§5.3); switch-off ends PENDING/READY/BLOCKED (§4.2) |
@@ -1085,7 +1085,7 @@ Round 5: readiness B1 M10 N6; critic B2 M10 N3; security High 1, Medium 4, Low 4
 | 17 | `gateUnassigned` exemption contradicts BR-61 (crit) | Major | PROPOSE FIX: BR-61 amended; added to the delegation list | §4.2, §10, §0 |
 | 18 | The held card can leave BLOCKED through `ResolvePRCard` (SEC-4) | Medium | PROPOSE FIX: `resolveCardLocked` refuses every target for `ReasonUnitHeld`; table row; TC-870 | §5.5, §7.3 |
 | 19 | GitHub-derived paths in group notices (SEC-8) | Low | ESCALATE (b4b): the `unit:files` notice left with the create half | b4b |
-| 20 | Anchors drifted after TaskMgr (read, crit, SEC-9) | Nit / Low | PROPOSE FIX: re-anchored (`main.go:390`, `:439-440`, `:490-491`, `:570`, `:594`, `:595`; `notify.go:145`; `open-questions.html:923-931`) | throughout |
+| 20 | Anchors drifted after the tracker (read, crit, SEC-9) | Nit / Low | PROPOSE FIX: re-anchored (`main.go:390`, `:439-440`, `:490-491`, `:570`, `:594`, `:595`; `notify.go:145`; `open-questions.html:923-931`) | throughout |
 | 21 | §18 cites TC-853 for the `gateUnassigned` exemption (read, crit) | Nit | PROPOSE FIX: superseded by the new TC map (TC-853 now carries it) | §9 |
 | 22 | Phase build lists leave items unplaced; `unitApprovalBound`; constants without a file (read) | Nit | PROPOSE FIX: every item in a phase and a §12 row; `unitApprovalBound` left with b4b | §9, §12 |
 | 23 | Outcome table "no kept entry" decided only for `succeeded` (read) | Nit | PROPOSE FIX: the row is "any" status | §6 |

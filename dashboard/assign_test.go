@@ -315,7 +315,7 @@ func TestCardSourceLabels(t *testing.T) {
 	if err != nil || !hasLabel(api.Labels, LabelSourceAPI) {
 		t.Fatalf("an API card has labels %v (err %v), want source:api", api.Labels, err)
 	}
-	tp, created, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:ABC-1", 2)
+	tp, created, _, err := st.PlanBundleCard(ctx, "p-1", "task:ABC-1", 2)
 	if err != nil || !created || !hasLabel(tp.Labels, LabelSourceBundle) {
 		t.Fatalf("a test-planner card has labels %v (created %t, err %v), want source:bundle", tp.Labels, created, err)
 	}

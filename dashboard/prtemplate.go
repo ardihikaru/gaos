@@ -13,7 +13,7 @@ import (
 // prTemplate is what a pull request's body says.
 type prTemplate struct {
 	Present     bool     // the body has the line "Sumber task:"
-	FromTaskMgr bool     // "- [x] Task manager"
+	FromTracker bool     // "- [x] Task manager"
 	OtherSource bool     // any of the other three source boxes is ticked
 	TaskCode    string   // after "Kode (jika dari task manager):", ** and the placeholder removed
 	Links       []string // owner/repo#n of the github.com pull-request URLs in the two link sections
@@ -121,7 +121,7 @@ func parsePRTemplate(body string) prTemplate {
 			if m := prTickPattern.FindStringSubmatch(line); m != nil && m[1] != " " {
 				label := strings.ToLower(m[2])
 				if strings.HasPrefix(label, "task manager") {
-					t.FromTaskMgr = true
+					t.FromTracker = true
 				} else {
 					t.OtherSource = true
 				}

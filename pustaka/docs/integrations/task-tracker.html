@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Task tracker — GAOS</title>
+<meta name="description" content="A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the three methods, the rules a tracker follows, the status classes, the connection profiles, the people directory and the Integrations block.">
+<link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-page="task-tracker">
+
+<div class="shell">
+<main class="doc">
+
+  <p class="eyebrow">Integrations</p>
+  <h1>Task tracker</h1>
+  <p class="lede">A GAOS product can be bound to a <em>task tracker</em>: the team tool that knows each task&rsquo;s
+  product, state and QA, and each person&rsquo;s role, WhatsApp number and checked GitHub login. GAOS reaches it only
+  through a small gRPC contract that GAOS publishes, <code>gaos.tasktracker.v1.TaskTracker</code>, so any tracker,
+  private or public, can be connected (<a href="../product/decision-log.html#d-104">D-104</a>,
+  <a href="../product/decision-log.html#d-118">D-118</a>). To connect one, follow
+  <a href="../guide/connect-a-task-tracker.html">Connect a task tracker</a>.</p>
+
+  <div class="page-meta"
+       data-tags="integration, task tracker, contract, grpc, whatsapp, third-party"
+       data-hashtags="integrations, task-tracker"
+       data-published="2026-11-27"
+       data-updated="2026-12-04"
+       data-version-from="0.66.0"
+       data-version-to=""></div>
+
+  <h2 id="what">What a binding gives</h2>
+  <table class="tbl">
+    <thead><tr><th>Use</th><th>What happens</th><th>When</th></tr></thead>
+    <tbody>
+      <tr><td>Task-code validation</td><td>A pull request whose <em>Kode (jika dari task manager)</em> names a task the tracker does not know, an archived or deleted task, or a task of another tracker product gets one <code>unknown-task-code</code> comment and one WhatsApp line.</td><td>Each poll of an open, templated pull request; a known code is checked again after 30 minutes</td></tr>
+      <tr><td>Test plan ready</td><td>One line, <code>bundle:planned</code>, to the task&rsquo;s QA (the tracker&rsquo;s <code>qa_person_id</code>; the group when there is none): how many draft cases and links the test plan made.</td><td>A bundle&rsquo;s test-planner card ends DONE</td></tr>
+      <tr><td>Routing by login</td><td>A notice whose GitHub login has no GAOS contact goes to the tracker&rsquo;s person with that verified login, before the group.</td><td>Every notice of the product</td></tr>
+      <tr><td>Write-back</td><td>One comment on the task: the finished pull requests (merged and closed counted apart), the test plan&rsquo;s counts and case codes.</td><td>Once per DONE test plan</td></tr>
+      <tr><td>Directory</td><td>The Integrations view shows each connection&rsquo;s counts to everyone and the per-person table to auto-fix admins.</td><td>Refreshed every 15 minutes while a binding names the connection</td></tr>
+    </tbody>
+  </table>
+  <p>GAOS never changes a task&rsquo;s state, never creates a task and never writes a person into the tracker.</p>
+
+  <h2 id="contract">The contract</h2>
+  <p>The contract is one proto3 file, <a href="../downloads/task-tracker-v1.proto" download><code>task-tracker-v1.proto</code></a>.
+  GAOS does not compile it (the dashboard is stdlib-only); a test holds GAOS&rsquo;s hand-written codec to the file.</p>
+  <table class="tbl">
+    <thead><tr><th>Method</th><th>GAOS sends</th><th>GAOS reads</th></tr></thead>
+    <tbody>
+      <tr><td><code>ListPeople</code></td><td><code>page</code> (from 1), <code>page_size</code> (100)</td><td>Active people only, in a stable order: <code>id</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>github_login</code>, <code>github_verified</code>, <code>whatsapp</code>, <code>whatsapp_active</code>; and <code>total</code></td></tr>
+      <tr><td><code>GetTask</code></td><td><code>task_code</code>, exactly as written in the pull request</td><td><code>code</code>, <code>product_code</code>, <code>state</code> (<code>ACTIVE</code>, <code>ARCHIVED</code>, <code>DELETED</code>), <code>qa_person_id</code></td></tr>
+      <tr><td><code>AddComment</code></td><td><code>task_code</code>, <code>text</code> (at most 1500 characters)</td><td>The status only</td></tr>
+    </tbody>
+  </table>
+  <p><code>Person</code> fields 9 to 19 are reserved for logins on other forges.</p>
+
+  <h2 id="rules">The rules a tracker follows</h2>
+  <table class="tbl">
+    <thead><tr><th>Topic</th><th>Rule</th></tr></thead>
+    <tbody>
+      <tr><td>Transport</td><td>gRPC over HTTP/2 with TLS 1.3, to a certificate GAOS pins. Plaintext only towards a loopback address: tests, or a local tunnel.</td></tr>
+      <tr><td>Credential</td><td>HTTP Basic, <code>authorization: Basic base64(client-id:secret)</code>, on every call.</td></tr>
+      <tr><td>Scope</td><td>The credential sees only the tracker products it is granted. A task outside them answers <code>NOT_FOUND</code>, exactly like a missing one, so the tracker&rsquo;s answer never reveals that a task exists. GAOS&rsquo;s own alert does tell a pull request&rsquo;s author whether a code is an open task of the bound product; that is accepted.</td></tr>
+      <tr><td>Status codes</td><td><code>OK</code>; <code>NOT_FOUND</code> for no such task or one out of scope; <code>UNAUTHENTICATED</code> or <code>PERMISSION_DENIED</code> when the credential is refused; <code>RESOURCE_EXHAUSTED</code> means <strong>stop calling</strong> (a lock-out after failed logins, or a rate limit); <code>INVALID_ARGUMENT</code> for a malformed request. Anything else counts as unavailable.</td></tr>
+      <tr><td>Answers</td><td>One uncompressed message per call, at most 1 MiB. <code>GetTask</code> never answers <code>OK</code> without a <code>task</code>.</td></tr>
+      <tr><td>Paging</td><td>GAOS reads at most 20 pages of 100 &mdash; 2,000 people. A tracker honours any <code>page_size</code> up to 100.</td></tr>
+      <tr><td>Comment</td><td>At most 1500 characters. GAOS writes at most one comment per finished bundle.</td></tr>
+      <tr><td>Evolution</td><td>v1 may gain new fields, never new enum values. A change that needs a new enum value is v2.</td></tr>
+      <tr><td>Trust</td><td>A bound tracker is GAOS&rsquo;s <strong>authority</strong> on which person a GitHub login belongs to (<code>github_verified</code>) and where that person&rsquo;s WhatsApp messages go. Bind only your own tracker, or one you have vetted. GAOS sends it task codes and, in the write-back, the URLs of merged pull requests, including those of private repositories.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="classes">How GAOS reads an answer</h2>
+  <table class="tbl">
+    <thead><tr><th>Answer</th><th>Class</th><th>Breaker</th></tr></thead>
+    <tbody>
+      <tr><td>code 0 with a usable message</td><td>ok</td><td>resets</td></tr>
+      <tr><td>code 5</td><td>not found</td><td>resets</td></tr>
+      <tr><td>code 3</td><td>invalid</td><td>resets; never retried</td></tr>
+      <tr><td>code 0 but no <code>task</code>, or a <code>state</code> of <code>UNSPECIFIED</code> or outside the enum</td><td><strong>unchecked</strong>: no alert, no write-back, asked again after 5 minutes</td><td>resets</td></tr>
+      <tr><td>code 7, 8 or 16</td><td>auth</td><td>latched until the credentials file changes, or for one hour</td></tr>
+      <tr><td>any other code, a transport failure, a deadline, a malformed frame</td><td>unavailable</td><td>three in a row open it for 1 minute, doubling up to 30</td></tr>
+    </tbody>
+  </table>
+  <p>The breaker belongs to one connection. A code-8 latch therefore pauses, for up to an hour, every product bound to
+  that connection and no other; keeping one profile per tracker credential keeps that blast radius small. While
+  calls are paused, every use falls back to its off behaviour: the contact or the group, no validation, no note.
+  A lookup on the poll path waits at most three seconds.</p>
+
+  <h2 id="profiles">Connection profiles</h2>
+  <p>A connection is a <strong>profile folder</strong> the deployer installs under <code>GAOS_TRACKERS_DIR</code>
+  (prod: <code>deploy/stacks/prod.pr-trackers/&lt;name&gt;/</code>, mounted read-only at
+  <code>/run/secrets/trackers</code>). The folder is mode 700 and every file in it mode 600; a symbolic link is
+  refused.</p>
+  <table class="tbl">
+    <thead><tr><th>File</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr><td><code>endpoint</code></td><td>One line, <code>ip:port</code>. An IP literal, never a host name.</td></tr>
+      <tr><td><code>ca.pem</code></td><td>The tracker&rsquo;s certificate, pinned as the only root; the server name checked is the IP. Required unless the IP is loopback.</td></tr>
+      <tr><td><code>credentials</code></td><td>One line, <code>client-id:secret</code>. Empty at start-up means the profile is <em>off</em>.</td></tr>
+      <tr><td><code>products</code></td><td>One line per GAOS product that may use the profile: <code>&lt;product-id&gt; &lt;tracker-code&gt;</code>, or <code>&lt;product-id&gt; *</code> for any code. <code>#</code> starts a comment.</td></tr>
+    </tbody>
+  </table>
+  <p>The endpoint and the credential are never set from the back office. Otherwise an admin could point GAOS at any
+  host and receive the credential there, or make GAOS send another file as a credential. The back office only
+  chooses among installed profiles, and the <code>products</code> file says which GAOS product may use which credential
+  and tracker code. Profiles are read at start-up: adding one, or editing <code>endpoint</code>, <code>ca.pem</code> or
+  <code>products</code>, needs a restart. A rewritten <code>credentials</code> is picked up through the auth latch.</p>
+
+  <h2 id="binding">The binding</h2>
+  <p>On the back office&rsquo;s <em>Integrations</em> view, an auto-fix admin (the accounts in
+  <code>GAOS_AUTOFIX_ADMINS</code>) picks a product&rsquo;s connection, types its tracker product code and ticks
+  <em>enabled</em>. The form posts <code>POST /products/{id}/third-party</code> with <code>kind=task-tracker</code>,
+  <code>connection</code>, <code>productCode</code> and <code>enabled</code>.</p>
+  <ul>
+    <li>Enabling needs an installed profile that allows the product and the code; otherwise <strong>422</strong>
+    (<code>no connection named &lt;name&gt; is installed</code>, or <code>connection &lt;name&gt; does not allow product
+    &lt;id&gt; with code &lt;CODE&gt;</code>).</li>
+    <li>No two enabled bindings may share a (connection, product code) pair, the code compared without regard to case;
+    a second answers <strong>409</strong> naming the holder.</li>
+    <li>Disabling keeps the entry; a disabled save may name no connection.</li>
+    <li>Every change is a <code>ThirdPartyConfigured</code> event: the alias, the kind, the switch, the connection and
+    the code.</li>
+  </ul>
+  <p>The link is <strong>ready</strong> only when the binding is enabled, its profile is installed with a client and
+  allows the product and code, the breaker is closed, and the product is in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>.</p>
+
+  <h2 id="people">The people directory</h2>
+  <p>For each connection, GAOS keeps in memory only the active people the credential may see: by id, and by
+  lower-case GitHub login for <em>verified</em> logins. A login two verified people share is dropped and counted as a
+  conflict. A number is usable when the tracker marks it active and it has 7 to 15 digits.</p>
+  <ul>
+    <li>A product reaches only the people of its own connection.</li>
+    <li>A number is never stored, logged, put in a packet, sent to Brain Town or written into an event
+    (<a href="../product/brd.html#rules-gateway">BR-63</a>). The one stored identifier is the alias
+    <code>ext:&lt;username&gt;</code> in <code>ContactNotified</code>.</li>
+    <li>A Contacts destination of <code>tracker</code> means the person&rsquo;s number in the product&rsquo;s bound tracker,
+    read when the line is sent (<a href="pr-agents.html#contacts-page">Contacts</a>).</li>
+  </ul>
+
+  <h2 id="writeback">The note on the task</h2>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
+    <pre>GAOS: the pull requests of this task are finished: 2 merged, 1 closed without merging.
+https://github.com/example/app/pull/41
+https://github.com/example/api/pull/17
+Test plan: 3 draft case(s) created, 1 linked, 0 refused: TC-DEMO-001, TC-DEMO-002, TC-DEMO-003, TC-DEMO-010.
+[gaos bundle task:DEMO-FEATURE-00042 · card t-512]</pre>
+  </div>
+  <p>The task code is read from the bundle key (<code>task:&lt;code&gt;</code>), never from the pull requests, so a code
+  edited after planning cannot redirect the note. It is written only after a fresh lookup confirms the task belongs
+  to the bound product. A failure is logged and never retried.</p>
+
+  <h2 id="integrations">The Integrations block</h2>
+  <p>The <em>Task tracker</em> block lists every installed connection (name, state, breaker, last refresh, the people
+  counts, and how many of its last 10 lookups were unchecked) and every product&rsquo;s binding. Endpoints,
+  <code>unusable:</code> reasons and <code>products</code> lines are shown to auto-fix admins only. The chip takes the
+  first rule that matches:</p>
+  <table class="tbl">
+    <thead><tr><th>Chip</th><th>When</th></tr></thead>
+    <tbody>
+      <tr><td><em>Unusable</em></td><td>An enabled binding names a profile that is not installed, unusable, auth-latched, or does not allow the product and code.</td></tr>
+      <tr><td><em>Degraded</em></td><td>An enabled binding names a profile that is off, unavailable or stale, or whose last 10 lookups were all unchecked; or the bound product is not in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>.</td></tr>
+      <tr><td><em>Connected</em></td><td>At least one binding is enabled and every enabled binding&rsquo;s profile is on and has refreshed.</td></tr>
+      <tr><td><em>Off</em></td><td>Anything else.</td></tr>
+    </tbody>
+  </table>
+
+</main>
+</div>
+
+<script src="../assets/toc.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -1117,47 +1117,49 @@
 </div>
 <div class="block">
   <div class="integ-h">
-    <h4>TaskMgr</h4>
-    <span class="chip st-{{.TMChip.Tone}}">{{.TMChip.Label}}</span>
+    <h4>Task tracker</h4>
+    <span class="chip st-{{.TrackerChip.Tone}}">{{.TrackerChip.Label}}</span>
     <span class="chip need-opt">Optional</span>
     <span class="chip third-party">Third-party</span>
-    <button type="button" class="info-btn" popovertarget="ip-taskmgr" aria-label="TaskMgr: info">i</button>
+    <button type="button" class="info-btn" popovertarget="ip-tracker" aria-label="Task tracker: info">i</button>
   </div>
-  <div id="ip-taskmgr" class="info-pop" popover>
-    <h5>What it does</h5><p>TaskMgr, the team&rsquo;s task manager, is bound to one product. GAOS checks each pull request&rsquo;s task-manager code against it, sends a notice to the TaskMgr person with the author&rsquo;s GitHub login when GAOS has no contact for it, tells the task&rsquo;s QA when a test plan is ready, and leaves one comment on the task when its pull requests are finished.</p>
-    <h5>When connected</h5><p>A wrong or unknown code gets one comment and one notice. A login with no contact reaches its TaskMgr person instead of the group.</p>
+  <div id="ip-tracker" class="info-pop" popover>
+    <h5>What it does</h5><p>A product can be bound to a task tracker that speaks GAOS&rsquo;s task-tracker contract. GAOS checks each pull request&rsquo;s task code against it, sends a notice to the tracker&rsquo;s person with the author&rsquo;s GitHub login when GAOS has no contact for it, tells the task&rsquo;s QA when a test plan is ready, and leaves one comment on the task when its pull requests are finished.</p>
+    <h5>When connected</h5><p>A wrong or unknown code gets one comment and one notice. A login with no contact reaches its tracker person instead of the group.</p>
     <h5>When disconnected</h5><p>Everything works as before: codes are checked on their shape only, and a notice with no contact goes to the pinned group.</p>
     <p class="info-req">Optional: GAOS&rsquo;s workflow does not depend on it.</p>
   </div>
+  {{$trAdmin := .Tracker.Admin}}
+  {{if .Tracker.None}}<p class="tm-line">{{.Tracker.None}}</p>{{end}}
+  {{if .Tracker.Conns}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
+    <thead><tr><th>Connection</th><th>State</th>{{if .Tracker.Admin}}<th>Endpoint</th><th>Products</th>{{end}}<th>Last refresh</th><th>People &middot; GitHub-linked &middot; usable numbers &middot; login conflicts</th><th>Unchecked (last 10)</th></tr></thead>
     <tbody>
-      <tr><th scope="row">State</th><td class="mono">{{.TM.State}}{{if .TM.Breaker}} &middot; paused ({{.TM.Breaker}}){{end}}</td></tr>
-      <tr><th scope="row">Address</th><td class="mono">{{if .TM.Host}}{{.TM.Host}}{{else}}&mdash;{{end}}</td></tr>
-      <tr><th scope="row">Bound product</th><td class="mono">{{if .TM.Product}}{{.TM.Product}} &middot; {{.TM.Code}}{{if not .TM.InTemplates}} &middot; not in GAOS_PR_TEMPLATE_PRODUCTS{{end}}{{else}}none{{end}}</td></tr>
-      <tr><th scope="row">Last refresh</th><td>{{if .TM.Refreshed}}{{.TM.Refreshed}}{{else}}never{{end}}{{if .TM.Stale}} &middot; stale ({{.TM.LastErr}}){{else if .TM.LastErr}} &middot; {{.TM.LastErr}}{{end}}</td></tr>
-      <tr><th scope="row">People &middot; GitHub-linked &middot; usable numbers &middot; login conflicts</th><td class="mono">{{.TM.Counts.People}} &middot; {{.TM.Counts.Linked}} &middot; {{.TM.Counts.Usable}} &middot; {{.TM.Counts.Conflicts}}</td></tr>
+    {{range .Tracker.Conns}}<tr><td class="mono">{{.Name}}</td><td class="mono">{{.State}}{{if .Reason}}: {{.Reason}}{{end}}{{if .Breaker}} &middot; paused ({{.Breaker}}){{end}}</td>{{if $trAdmin}}<td class="mono">{{if .Endpoint}}{{.Endpoint}}{{else}}&mdash;{{end}}</td><td class="mono">{{range $i, $p := .Products}}{{if $i}}, {{end}}{{$p}}{{else}}&mdash;{{end}}</td>{{end}}<td>{{if .Refreshed}}{{.Refreshed}}{{else}}never{{end}}{{if .Stale}} &middot; stale ({{.LastErr}}){{else if .LastErr}} &middot; {{.LastErr}}{{end}}</td><td class="mono">{{.Counts.People}} &middot; {{.Counts.Linked}} &middot; {{.Counts.Usable}} &middot; {{.Counts.Conflicts}}{{if .Capped}} &middot; capped{{end}}</td><td class="mono">{{.Unchecked}}</td></tr>
+    {{end}}
     </tbody>
   </table></div>
-  {{if .TM.Admin}}
-  {{if .TM.People}}
+  {{end}}
+  {{if .Tracker.Admin}}
+  {{if .Tracker.People}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
-    <thead><tr><th>Name</th><th>Role</th><th>GitHub</th><th>Number</th></tr></thead>
+    <thead><tr><th>Connection</th><th>Name</th><th>Role</th><th>GitHub</th><th>Number</th></tr></thead>
     <tbody>
-    {{range .TM.People}}<tr><td>{{.Name}}</td><td>{{.Role}}</td><td class="mono">{{if .Login}}{{.Login}}{{else}}&mdash;{{end}}</td><td class="mono">{{if .Number}}{{.Number}}{{else}}&mdash;{{end}}</td></tr>
+    {{range .Tracker.People}}<tr><td class="mono">{{.Conn}}</td><td>{{.Name}}</td><td>{{.Role}}</td><td class="mono">{{if .Login}}{{.Login}}{{else}}&mdash;{{end}}</td><td class="mono">{{if .Number}}{{.Number}}{{else}}&mdash;{{end}}</td></tr>
     {{end}}
     </tbody>
   </table></div>
   {{end}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
-    <thead><tr><th>Product</th><th>TaskMgr code</th><th>Enabled</th><th></th></tr></thead>
+    <thead><tr><th>Product</th><th>Connection &middot; tracker code &middot; enabled</th></tr></thead>
     <tbody>
-    {{range .TM.Products}}<tr><td>{{.Name}} <span class="mono">{{.ID}}</span></td>
-      <td colspan="3"><form hx-post="products/{{.ID}}/third-party" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="kind" value="taskmgr"><input name="productCode" value="{{.Code}}" aria-label="TaskMgr product code of {{.ID}}" placeholder="DEMO" required> <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> enabled</label> <button class="btn" type="submit">Save</button></form></td></tr>
+    {{range .Tracker.Binds}}<tr><td>{{.Name}} <span class="mono">{{.ID}}</span>{{if and .Enabled (not .InTemplates)}} &middot; not in GAOS_PR_TEMPLATE_PRODUCTS{{end}}</td>
+      <td><form hx-post="products/{{.ID}}/third-party" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="kind" value="task-tracker"><select name="connection" aria-label="Task-tracker connection of {{.ID}}"><option value=""{{if not .Connection}} selected{{end}}>none</option>{{if .Stale}}<option value="{{.Connection}}" disabled selected>{{.Stale}}: {{.Connection}}</option>{{end}}{{range .Options}}<option value="{{.Name}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select> <input name="productCode" value="{{.Code}}" aria-label="Tracker product code of {{.ID}}" placeholder="DEMO" required> <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> enabled</label> <button class="btn" type="submit">Save</button></form></td></tr>
     {{end}}
     </tbody>
   </table></div>
   {{end}}
-  <p class="tm-line">Set up: <code>GAOS_TASKMGR_GRPC_ADDR</code> (an IP literal and port), <code>GAOS_TASKMGR_CA_FILE</code> (TaskMgr&rsquo;s certificate, pinned) and <code>GAOS_TASKMGR_AUTH_FILE</code> (<code>user:password</code> of a client with the gRPC integration grant); then bind one product. <a href="../docs/integrations/taskmgr.html" target="_blank" rel="noopener">TaskMgr</a></p>
+  <p class="tm-line">Set up: install one profile folder per tracker credential under <code>GAOS_TRACKERS_DIR</code> (<code>endpoint</code>, <code>ca.pem</code>, <code>credentials</code> and <code>products</code>, each mode 600), restart, then bind a product. <a href="../docs/guide/connect-a-task-tracker.html" target="_blank" rel="noopener">Connect a task tracker</a></p>
 </div>
 <div class="block">
   <h4>Contacts</h4>
@@ -1833,8 +1835,8 @@
 {{end}}
 
 {{/* The Contacts page (D-110, docs/designs/notify-links-contacts-automation-planner.md §6.4).
-     Every destination arrives masked from buildContacts; a TaskMgr destination is words, never a
-     number. The form, the Remove buttons and the datalist of TaskMgr people are an auto-fix
+     Every destination arrives masked from buildContacts; a task-tracker destination is words, never a
+     number. The form, the Remove buttons and the datalist of task-tracker people are an auto-fix
      admin's only (BR-63). Only the page's own ids carry new layout (#contactsForm, #ctKinds). */}}
 {{define "bo-contacts"}}
 <section id="boContacts">
@@ -1850,7 +1852,7 @@
       <tr><td>{{if .Default}}Default recipient{{else}}<span class="mono">{{.Login}}</span>{{end}}</td>
         <td>{{if .Name}}{{.Name}}{{else}}&mdash;{{end}}</td>
         <td>{{if .ProductID}}{{if .ProductName}}{{.ProductName}} {{end}}<span class="mono">{{.ProductID}}</span>{{else}}All products{{end}}</td>
-        <td>{{if .FromTaskMgr}}From TaskMgr{{else}}<span class="mono">{{.Destination}}</span>{{end}}</td>
+        <td>{{if .FromTracker}}From the task tracker{{else}}<span class="mono">{{.Destination}}</span>{{end}}</td>
         <td>{{if .NotifyOn}}{{range .NotifyOn}}<span class="chip">{{.}}</span> {{end}}{{else}}Everything{{end}}</td>
         {{if $.Contacts.CanEdit}}<td><form hx-post="contacts/delete" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="productId" value="{{.ProductID}}"><input type="hidden" name="githubLogin" value="{{.Login}}"><button class="btn" type="submit" aria-label="Remove {{if .Default}}the default recipient{{else}}{{.Login}}{{end}}{{if .ProductID}} for {{.ProductID}}{{end}}">Remove</button></form></td>{{end}}</tr>
     {{end}}
@@ -1888,8 +1890,8 @@
     </div>
     <div class="field">
       <label for="ctDest">Destination</label>
-      <input id="ctDest" name="destination" autocomplete="off" spellcheck="false" placeholder="62812… or taskmgr" aria-describedby="ctDestHelp">
-      <div class="help" id="ctDestHelp">A WhatsApp number in international form (62812…), a group id (…@g.us), or taskmgr to use the number this person has in TaskMgr.</div>
+      <input id="ctDest" name="destination" autocomplete="off" spellcheck="false" placeholder="62812… or tracker" aria-describedby="ctDestHelp">
+      <div class="help" id="ctDestHelp">A WhatsApp number in international form (62812…), a group id (…@g.us), or tracker to use the number this person has in the product's task tracker.</div>
     </div>
     <fieldset id="ctKinds">
       <legend>Notify on</legend>

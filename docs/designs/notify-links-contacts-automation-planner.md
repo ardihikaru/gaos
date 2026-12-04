@@ -6,7 +6,7 @@
 - v2 applies every `PROPOSE FIX`:
   - It drops v1 §4.2 (opening a card from the query).
   - It drops the planner's `cases` output and its knowledge-source input.
-  - It keeps the TaskMgr number out of pages and out of storage.
+  - It keeps the tracker number out of pages and out of storage.
   - It restricts contact writes to admins.
   - It holds every planner outcome for a person's release.
   - It persists the planner's context the way the test planner's is.
@@ -37,7 +37,7 @@ against that commit.
 - **BR-55**: every new route sits behind the verified session.
 - **BR-60**: amended in §9.
 - **BR-61**: the new role is assignment-gated.
-- **BR-63**: a TaskMgr number is never stored, logged or shown unmasked. §6.3 keeps this without
+- **BR-63**: a tracker number is never stored, logged or shown unmasked. §6.3 keeps this without
   amendment.
 
 ## 0. Glossary
@@ -47,7 +47,7 @@ against that commit.
 - **Pull-request flow (D-088)**: the cards GAOS plans for a product's pull requests. They live in the
   workflow `wf-pr-<product>` and include review, e2e-automation and unit-test cards.
 - **Bundle (D-100)**: the pull requests that share one task-manager code. When the bundle merges, a
-  **test-planner** card proposes test cases to the QA tool. Its key is `taskmgr:<code>`, or
+  **test-planner** card proposes test cases to the QA tool. Its key is `task:<code>`, or
   `pr:<owner>/<repo>#<n>` when no code was read.
 - **Packet**: what a card's agent turn receives. Its context parts are files under `.gaos/packet/`.
   **DATA fences** wrap untrusted text so the model treats it as data (`bundles.go`,
@@ -77,7 +77,7 @@ against that commit.
    - Two shapes seen live fail that check:
      - `RP-FEATURE-00319 (https://tasks.example/tasks/RP-FEATURE-00319)`;
      - `**(RP-SUBTASK-00403)**`.
-   - The second pull request was bundled as `pr:…#5026` instead of `taskmgr:…`.
+   - The second pull request was bundled as `pr:…#5026` instead of `task:…`.
    - `maybeAlert` sends one chat text for two different cases (`bundles.go:484`, `:486`, `:501`):
      template used with no code, and no template at all.
 2. **Lines cannot be acted on.**
@@ -114,7 +114,7 @@ against that commit.
   It asks a person when the pull request says nothing.
   - Catalog files go out as a GAOS **draft** pull request.
   - Spec writing and running stays with the QA tool.
-  - The QA tool and TaskMgr may change too. Only the QA tool needs to (§8).
+  - The QA tool and the tracker may change too. Only the QA tool needs to (§8).
 
 ## 2. Non-goals
 
@@ -136,9 +136,9 @@ The function reads the value after `Kode (jika dari task manager):`.
    - **Code shape.** The field is returned if it matches `taskCodeShape`:
      `^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)+$`, with at least one digit and at most 64 characters.
 
-     The dash-and-digit shape rejects plain words, "follow-up" and "non-TaskMgr". It still accepts
-     every code TaskMgr issues, which are `<PREFIX>-<KIND>-<digits>`. This is an **assumption about
-     TaskMgr's code format**, recorded in D-110.
+     The dash-and-digit shape rejects plain words, "follow-up" and "non-the tracker". It still accepts
+     every code the tracker issues, which are `<PREFIX>-<KIND>-<digits>`. This is an **assumption about
+     the tracker's code format**, recorded in D-110.
    - **URL.** A field starting `http://` or `https://` is parsed with `net/url`. If the path's last two
      non-empty segments are `tasks` and a value with the code shape, that value is returned.
 4. Nothing else yields `""`.
@@ -148,10 +148,10 @@ consume it unchanged.
 
 **Rows already read.**
 - The poller re-reads every non-final row's body (`fixprpoll.go:391-417`).
-- `ApplyBundleLinks` (`bundles.go:73-130`) moves an **unplanned** `pr:` bundle to `taskmgr:<code>` as
+- `ApplyBundleLinks` (`bundles.go:73-130`) moves an **unplanned** `pr:` bundle to `task:<code>` as
   soon as a code appears (`:103-111`).
 - A bundle **already planned** keeps its key (`:99-102`).
-- Live #5026 has a planned test-planner card, so it keeps `pr:…`, and its TaskMgr write-back does not
+- Live #5026 has a planned test-planner card, so it keeps `pr:…`, and its tracker write-back does not
   happen. That is accepted (§12).
 
 ### 3.2 Two chat texts
@@ -202,7 +202,7 @@ D-109 it calls a new `trimLines`, which applies `trimField` line by line and kee
 
 **Why D-088 is amended.** D-088 kept repository names out of chat in case a line reached someone
 outside the team. Every destination is a registration the operator made: the pinned group, a contact,
-or a TaskMgr person of the bound product. D-109 records three things:
+or a tracker person of the bound product. D-109 records three things:
 - the operator accepts that a registered destination sees repository names, pull-request URLs and the
   dashboard's origin;
 - a person registered for "All products" sees them for every product;
@@ -252,7 +252,7 @@ line has, by its nature, nobody behind it". A failed lookup is **not** personles
 | a lookup that fails at any step above | `("", false)` |
 
 `Notify` resolves the destination:
-1. If `login != ""`: `resolveDestination` (unchanged), then `viaTaskMgr` (unchanged).
+1. If `login != ""`: `resolveDestination` (unchanged), then `viaTracker` (unchanged).
 2. If `personless`: the product's default recipient (§6.3) when one exists and wants the kind;
    otherwise the group.
 3. Otherwise: the group.
@@ -260,26 +260,26 @@ line has, by its nature, nobody behind it". A failed lookup is **not** personles
 `NotifyPR` and `notifyTo` never consult the default recipient. Unit notices, bundle notices and the
 D-104 QA notice keep their routing.
 
-### 6.3 Contacts: the default recipient and the TaskMgr destination
+### 6.3 Contacts: the default recipient and the tracker destination
 
 - **Default recipient.** A contact whose login is `*` (`DefaultRecipient`) is its product's default
   recipient. With an empty product it is the default for every product. `Alias()` of a `*` contact with
   no name is `default`.
-- **TaskMgr destination.** The value `taskmgr` means "this person's WhatsApp number in the bound
-  TaskMgr".
+- **The tracker destination.** The value `tracker` means "this person's WhatsApp number in the bound
+  the tracker".
   - It is resolved at send time, in `notifier.destFor(contact)`, through `n.tm.people.login(login)`.
   - When the person is missing or not usable, the line goes to the group.
-  - `taskmgr` is refused on a `*` contact.
+  - `tracker` is refused on a `*` contact.
 
   The number is never stored, never logged, and never shown, so **BR-63 holds unchanged**.
-- **Validation.** `ValidContact` accepts `*` as a login and `taskmgr` as a destination. Every other
+- **Validation.** `ValidContact` accepts `*` as a login and `tracker` as a destination. Every other
   destination goes through `normalizeDestination` (`contacts.go`):
   1. A value ending `@g.us` is kept as is, if its local part matches `^[0-9]+(-[0-9]+)?$`.
   2. A value ending `@s.whatsapp.net` is kept if its local part is 8 to 15 digits.
   3. Anything else: spaces, `-`, `(`, `)` and a leading `+` are removed. The rest must be 8 to 15 digits
      and must not start with `0`.
   4. A refusal says: "the destination is a WhatsApp number in international form (62812…), a group id
-     (…@g.us), or taskmgr".
+     (…@g.us), or tracker".
 
   `normalizeDestination` runs in `ValidContact`, so it applies to every write.
 - **Who may write.** `handleContactSave` and `handleContactDelete` require `autoFixAdmin(ss.Email)` (the
@@ -307,10 +307,10 @@ D-104 QA notice keep their routing.
   existing `ContactRow` moves from `buildIntegrations` to `buildContacts`, and Integrations keeps only
   the count.
   - `People` is filled **only when `CanEdit`**, meaning the session is an auto-fix admin. It holds the
-    TaskMgr directory's GitHub-linked people, logins and names only (BR-63: the per-person table is
+    the tracker directory's GitHub-linked people, logins and names only (BR-63: the per-person table is
     admin-only).
 - **Table:** Account (`*` shows as "Default recipient"), Name, Product (name and id, or "All
-  products"), Destination (masked, or "From TaskMgr"), Notify on ("Everything", or one chip per kind),
+  products"), Destination (masked, or "From the tracker"), Notify on ("Everything", or one chip per kind),
   Remove (only when `CanEdit`).
 - **Form** (only when `CanEdit`; otherwise the line "Only an auto-fix admin can change contacts"). One
   field per row, each with an explanation line:
@@ -327,8 +327,8 @@ D-104 QA notice keep their routing.
     model." Choosing a datalist login fills the Name from the option's label. That is a few lines in
     `static/app.js`, with no server round trip.
   - **Destination:** `<input name="destination">`. Explanation: "A WhatsApp number in international
-    form (62812…), a group id (…@g.us), or taskmgr to use the number this person has in TaskMgr."
-    Placeholder: `62812… or taskmgr`.
+    form (62812…), a group id (…@g.us), or tracker to use the number this person has in the tracker."
+    Placeholder: `62812… or tracker`.
   - **Notify on:** a `<fieldset>` with `<input type="checkbox" name="notifyOn" value="*" checked>`
     labelled "Everything", then one checkbox per `notifyKindDocs` entry, grouped under a small heading
     per `Group`, each labelled with its kind and its `Meaning`.
@@ -349,7 +349,7 @@ D-104 QA notice keep their routing.
 | `review:manual` | Pull request review | A person asked for a manual review. |
 | `review:needs-manual` | Pull request review | The reviewer could not finish and a person must review. |
 | `pr:no-task-code` | Pull request template | A pull request names no task-manager code, or does not use the template. |
-| `pr:unknown-task-code` | Pull request template | A pull request names a code TaskMgr does not know. |
+| `pr:unknown-task-code` | Pull request template | A pull request names a code the tracker does not know. |
 | `e2e:failure` | Tests | An end-to-end run or automation failed. |
 | `e2e:approval` | Tests | A generated spec waits for approval in the QA tool. |
 | `unit:failure` | Tests | Unit tests failed after a merge. |
@@ -438,7 +438,7 @@ On a later release of the e2e card:
 - The note is cut to 200 characters, then passed through `stripBR53` and `screenBody`.
 - On a handoff, the planner card is planned with source = the bundle key.
 - The test-planner card ends DONE with the reason `handed to the automation planner <id>: <note>`.
-- `afterDone` is called with zero counts, so the D-104 TaskMgr write-back still runs once, written by
+- `afterDone` is called with zero counts, so the D-104 the tracker write-back still runs once, written by
   the test planner.
 
 ### 7.3 Context, persisted like the test planner's
@@ -619,7 +619,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
 ## 9. Register changes
 
 - **D-109:** links in lines (§4). It amends D-088 and D-105.
-- **D-110:** the fix card, `whoFor`, the default recipient, the `taskmgr` destination, admin-only
+- **D-110:** the fix card, `whoFor`, the default recipient, the `tracker` destination, admin-only
   contact writes, and the Contacts page. It amends D-091. It records the assumption about the task-code
   shape (§3.1).
 - **D-111:** the automation planner:
@@ -636,7 +636,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
   card."
 - **BR-68 (new):** "A notification line is one line of text and at most three link lines: GitHub
   pull-request URLs and GAOS's card link under `GAOS_PUBLIC_URL`. A line about a person's pull request,
-  review defect or unit defect goes to that person's contact, then their TaskMgr number, then the
+  review defect or unit defect goes to that person's contact, then their tracker number, then the
   group. A line with no person behind it (a QA run's defect; since v0.74.4 also an API QA run's line,
   key `qa-run/…`) goes to the product's default recipient,
   then the group. A failed lookup goes to the group. Only an auto-fix admin may change a contact."
@@ -707,7 +707,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
 | TC-922 | `TestNeedsAPersonNamesTheFixCard` | the triage hook notifies with `d.FixTask` |
 | TC-923 | `TestWhoForFindsThePersonBehindALine` | every row of the §6.2 table, including failed lookups → `("", false)` |
 | TC-924 | `TestTheDefaultRecipientTakesOnlyPersonlessLines` | personless → `*`; a person's opt-out → group; a failed lookup → group; `NotifyPR` never → `*` |
-| TC-925 | `TestATaskMgrDestinationResolvesAtSendTime` | `taskmgr` → the person's jid at send time; missing → group; refused on `*` |
+| TC-925 | `TestATrackerDestinationResolvesAtSendTime` | `tracker` → the person's jid at send time; missing → group; refused on `*` |
 | TC-926 | `TestContactDestinationsAreNormalised` | the §6.3 rules |
 | TC-927 | `TestOnlyAnAdminChangesContacts` | 403 for a non-admin save or delete; the page hides the form and the datalist |
 | TC-928 | `TestTheContactsPageSavesItsChoices` | repeated `notifyOn`, the legacy comma value, Everything, the default checkbox → `*` |
@@ -719,7 +719,7 @@ If GAOS ships before the QA tool, `update` blocks with "update it by hand" (§7.
 
 ## 12. Known limits
 
-- A bundle planned before this release keeps `pr:…`, and live #5026 is one. Its TaskMgr write-back
+- A bundle planned before this release keeps `pr:…`, and live #5026 is one. Its the tracker write-back
   does not happen.
 - The choice of related epics is a heuristic. The person reviewing the catalog pull request is the
   check.

@@ -1,9 +1,9 @@
 package main
 
-// A minimal protobuf wire codec (D-104 §4): enough to speak to TaskMgr's gRPC API without a
+// A minimal protobuf wire codec (D-104 §4, D-118): enough to speak GAOS's task-tracker contract without a
 // generated library, which the stdlib-only rule forbids (go.mod). It writes varints and
 // length-delimited fields, and reads a message into its fields, skipping every wire type it does
-// not use, so a field TaskMgr adds later is ignored rather than fatal.
+// not use, so a field a tracker adds later is ignored rather than fatal.
 
 import (
 	"encoding/binary"

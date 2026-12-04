@@ -1,8 +1,9 @@
 package main
 
-// Third-party platforms bound to one product (D-104, docs/designs/gaos-third-party-taskmgr.md
-// §3). The only kind is "taskmgr". A product holds at most one binding of a kind, and an instance
-// at most one ENABLED product per kind: the platform's people and tasks belong to one product.
+// Third-party platforms bound to a product (D-104, D-118, docs/designs/task-tracker-contract.md
+// §5). The only kind is "task-tracker". A product holds at most one binding of a kind; an enabled
+// binding names a deployer-installed profile (tasktracker.go), and no two enabled bindings share a
+// (profile, product code) pair.
 
 import (
 	"context"
@@ -17,19 +18,20 @@ import (
 type ThirdPartyLink struct {
 	Kind        string `json:"kind"`
 	Enabled     bool   `json:"enabled"`
+	Connection  string `json:"connection,omitempty"` // a profile name under GAOS_TRACKERS_DIR
 	ProductCode string `json:"productCode"`
 }
 
-// ThirdPartyTaskMgr is the TaskMgr kind.
-const ThirdPartyTaskMgr = "taskmgr"
+// ThirdPartyTaskTracker is the task-tracker kind.
+const ThirdPartyTaskTracker = "task-tracker"
 
 // thirdPartyKinds is the closed set of kinds.
-var thirdPartyKinds = map[string]bool{ThirdPartyTaskMgr: true}
+var thirdPartyKinds = map[string]bool{ThirdPartyTaskTracker: true}
 
 // thirdPartyCodePattern is a platform's product code.
 var thirdPartyCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`)
 
-// ErrConflict is a write another record already holds (D-104: a second enabled binding).
+// ErrConflict is a write another record already holds (D-118: a second enabled binding of a pair).
 var ErrConflict = errors.New("conflict")
 
 // thirdPartyOf is the product's binding of a kind.
@@ -46,8 +48,12 @@ func thirdPartyOf(m Master, kind string) (ThirdPartyLink, bool) {
 func (s *MemStore) SetThirdParty(ctx context.Context, productID string, link ThirdPartyLink, actor string) (Result, error) {
 	link.Kind = strings.TrimSpace(link.Kind)
 	link.ProductCode = strings.TrimSpace(link.ProductCode)
+	link.Connection = strings.TrimSpace(link.Connection)
 	if !thirdPartyKinds[link.Kind] {
-		return Result{}, reject("the kind is taskmgr")
+		return Result{}, reject("the kind is task-tracker")
+	}
+	if link.Enabled && !trProfileName.MatchString(link.Connection) {
+		return Result{}, reject("the connection name is 1 to 32 of a-z 0-9 - and starts with a letter or a digit")
 	}
 	if !thirdPartyCodePattern.MatchString(link.ProductCode) {
 		return Result{}, reject("the product code is 1 to 32 of A-Z a-z 0-9 _ - and starts with a letter or a digit")
@@ -64,14 +70,15 @@ func (s *MemStore) SetThirdParty(ctx context.Context, productID string, link Thi
 			if o.ID == productID {
 				continue
 			}
-			if l, ok := thirdPartyOf(*o, link.Kind); ok && l.Enabled {
-				return Result{}, fmt.Errorf("%w: product %s already holds the %s binding", ErrConflict, o.ID, link.Kind)
+			if l, ok := thirdPartyOf(*o, link.Kind); ok && l.Enabled && l.Connection == link.Connection &&
+				strings.EqualFold(l.ProductCode, link.ProductCode) {
+				return Result{}, fmt.Errorf("%w: product %s already binds %s on connection %s", ErrConflict, o.ID, l.ProductCode, l.Connection)
 			}
 		}
 	}
 	var out []ThirdPartyLink
 	for _, l := range m.ThirdParty {
-		if l.Kind != link.Kind {
+		if l.Kind != link.Kind && thirdPartyKinds[l.Kind] {
 			out = append(out, l)
 		}
 	}
@@ -80,12 +87,12 @@ func (s *MemStore) SetThirdParty(ctx context.Context, productID string, link Thi
 	m.ThirdParty = out
 	alias := actorAlias(actor)
 	p := EventPayload{Actor: alias, Rule: "third-party-config",
-		Reason: fmt.Sprintf("kind=%s enabled=%t code=%s", link.Kind, link.Enabled, link.ProductCode)}
+		Reason: fmt.Sprintf("kind=%s enabled=%t connection=%s code=%s", link.Kind, link.Enabled, link.Connection, link.ProductCode)}
 	ev := s.emit(ThirdPartyConfigured, productID, s.productName(productID)+": "+link.Kind+" binding saved by "+alias, KindInfo, p)
 	c := m.Clone()
-	toast := "TaskMgr binding saved."
+	toast := "Task-tracker binding saved."
 	if !link.Enabled {
-		toast = "TaskMgr binding disabled."
+		toast = "Task-tracker binding disabled."
 	}
 	return Result{Master: &c, NewEvents: []Event{ev}, Toast: toast}, nil
 }

@@ -33,7 +33,7 @@ Round-1 SEC-1 (High) is resolved for edge floods (§5.1, §8.5).
 - TC-883 is the highest row (`qa-test-plan.html:974`).
 - semver is 0.68.0 (`toc.js:22`; `README.md:12`, `:143-145`).
 - 720 `func Test` in `dashboard/`, 66 event types in `events.go`.
-- The client inventory is complete: every non-test `.Do(` maps to §7.1 or Arcade (`aimanager.go:158`, `aimanager_admin.go:63`, `braintown.go:566`, `braintown_consumer.go:422`, `github.go:363`, `qaclient.go:227`, `taskmgr.go:339`, `wa.go:291,374`), and the J3 unit poller makes no HTTP call of its own.
+- The client inventory is complete: every non-test `.Do(` maps to §7.1 or Arcade (`aimanager.go:158`, `aimanager_admin.go:63`, `braintown.go:566`, `braintown_consumer.go:422`, `github.go:363`, `qaclient.go:227`, `tasktracker.go:339`, `wa.go:291,374`), and the J3 unit poller makes no HTTP call of its own.
 - `gate` is at `auth.go:541-590`; the bearer registration is at `main.go:666-669`; `apiGate`'s `authorize` is at `api_v1.go:329`.
 - `jenkinsGate`'s `a.ok` is at `staging.go:404`; the route constants are at `staging.go:71-72`.
 - The trust list is `traefik.yml:52-53`; `check-stacks.sh:51` and `:98` work as described.
@@ -154,10 +154,10 @@ Round-1 SEC-1 (High) is resolved for edge floods (§5.1, §8.5).
 - Finding and rationale: §4.1 admits `ping`, `xadd`, `xtrim`, `xrevrange` and `acl|list`. Register text that states a security posture should be exact.
 - Recommendation: Say "three data commands on the traffic keys, plus `PING` and `ACL LIST`" in §2 and in D-107.
 
-### TaskMgr "Failed" disagrees with the client's own idea of failure - Severity: Nit
+### The tracker "Failed" disagrees with the client's own idea of failure - Severity: Nit
 - Affected scope: §7.6, §10.2 item 4 "Failed"
 - Finding and rationale:
-  - The page counts any `g` other than `0` and `-1` as Failed, but the client treats `5` (NotFound) and `3` (Invalid) as healthy answers (`taskmgr.go:273`). Routine lookups of unknown codes will show as failures.
+  - The page counts any `g` other than `0` and `-1` as Failed, but the client treats `5` (NotFound) and `3` (Invalid) as healthy answers (`tasktracker.go:273`). Routine lookups of unknown codes will show as failures.
   - In the other direction, an HTTP 200 whose body exceeds `tmMaxAnswer` is unavailable to the client (`:345-346`) but records `s = 200, g = -1`, which the page shows as OK.
 - Recommendation: Count as Failed the codes the client treats as failures: `g ∉ {0, 3, 5, -1}`, or `-1` with `s = 200` when `do` returned `errTMUnavailable`. Show the raw code either way.
 

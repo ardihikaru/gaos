@@ -11,7 +11,7 @@
   - **Outbound:** every call made through its eight external HTTP clients (ArcadeDB excluded). Each client's transport is wrapped.
   - **Inbound:** every machine-API call, and every request that reached the dashboard *directly*, meaning not delivered to Traefik by the edge hop `10.10.0.1`.
 - **What a record holds:**
-  - Outbound: host, a path relative to the client's configured base (as `{base}`) with identifiers templated, status, timing, sizes, error class, and the gRPC code for TaskMgr.
+  - Outbound: host, a path relative to the client's configured base (as `{base}`) with identifiers templated, status, timing, sizes, error class, and the gRPC code for the tracker.
   - Inbound API call: route pattern, source (`jenkinsSource`), `via`, principal and product id.
   - Any other direct request: a reduced record with no path.
   - Never a header, body, query string, error text or configured base path.
@@ -59,7 +59,7 @@
 - **A forged `X-Real-IP` or `X-Forwarded-For` from a non-edge peer:** Traefik discards it (`deploy/stacks/traefik.yml:52-53`, `deploy/edge/README.md:158-164`). The rightmost hop is appended by Traefik (A6, tested in T2).
 - **Oversized replies:** the parser is bounded. Total data is bounded by `maxmemory` 64 MB.
 - **CSRF:** the new routes are GET-only and change nothing.
-- **Redirects:** five clients refuse them (`dashboard/braintown.go:292`, `github.go:183`, `qaclient.go:147`, `taskmgr.go:233`, `wa.go:183`). A redirect on the AI-manager or Brain Town reader is only a templated host and path.
+- **Redirects:** five clients refuse them (`dashboard/braintown.go:292`, `github.go:183`, `qaclient.go:147`, `tasktracker.go:233`, `wa.go:183`). A redirect on the AI-manager or Brain Town reader is only a templated host and path.
 
 ## New findings
 

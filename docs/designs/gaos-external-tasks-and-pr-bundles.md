@@ -574,7 +574,7 @@ PR is never parsed (SEC-5 (r1)). The body comes from one of two places:
 ```go
 type prTemplate struct {
 	Present     bool     // the body has the line "Sumber task:"
-	FromTaskMgr bool     // "- [x] Task manager"
+	FromTracker bool     // "- [x] Task manager"
 	OtherSource bool     // any of the other three source boxes ticked (Appendix A)
 	TaskCode    string   // after "Kode (jika dari task manager):", ** and the placeholder removed
 	Links       []string // owner/repo#n of github.com/<o>/<r>/pull/<n> URLs in "Cross-repo checklist" and
@@ -628,12 +628,12 @@ looks for stored `links` that name it, so a PR opened after its linking row stil
 
 The key rules, in order:
 
-1. **Own code.** A row whose `TaskCode` is set gets `taskmgr:<TaskCode>`.
+1. **Own code.** A row whose `TaskCode` is set gets `task:<TaskCode>`.
 2. **Adopted.** A row with no code that another row's links name takes that row's key, if it has no key yet.
 3. **Self.** A row with no code that has links but no key gets `pr:<owner>/<repo>#<n>`. The rows it links then
    adopt that key under rule 2.
 4. **Supersede.** When a row later gains its own code, it and every row holding its old `pr:` key switch to
-   `taskmgr:<code>`, provided the old bundle has no planner card yet.
+   `task:<code>`, provided the old bundle has no planner card yet.
 
 Three more rules:
 
@@ -785,7 +785,7 @@ already handle them under cookie auth. The new inbound route reuses that path be
 
 ```
 POST /api/v1/gaos/case-proposals
-{"product":"p-2","bundleKey":"taskmgr:ABC-12","taskCode":"ABC-12",
+{"product":"p-2","bundleKey":"task:ABC-12","taskCode":"ABC-12",
  "prUrls":["https://github.com/acme/backend/pull/42","https://github.com/acme/web/pull/7"],
  "cases":[{"action":"create",…},{"action":"link","caseCode":"TC-OUTREG-004","note":"…"}]}
 → 200 {"results":[{"index":0,"outcome":"created","caseCode":"L-G3F9A01C2-0"},
@@ -1129,7 +1129,7 @@ Dependency terhadap PR lain:
 
 The four source boxes:
 
-1. "Task manager" sets `FromTaskMgr`.
+1. "Task manager" sets `FromTracker`.
 2. "Perintah lisan / ad-hoc dari atas" (a verbal or ad-hoc order) sets `OtherSource`.
 3. "Inisiasi sendiri" (self-initiated) sets `OtherSource`.
 4. "Lainnya" (other) sets `OtherSource`.

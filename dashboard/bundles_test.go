@@ -51,15 +51,15 @@ func TestTaskCodeFromValueShapes(t *testing.T) {
 func TestTheTemplateReadsACodeWithATrailingLink(t *testing.T) {
 	for file, want := range map[string]string{"code-with-url.md": "RP-FEATURE-00319", "code-in-parens.md": "RP-SUBTASK-00403"} {
 		got := parsePRTemplate(fixtureBody(t, file))
-		if !got.Present || !got.FromTaskMgr || got.TaskCode != want {
-			t.Errorf("%s: code %q (present %v, task manager %v), want %q", file, got.TaskCode, got.Present, got.FromTaskMgr, want)
+		if !got.Present || !got.FromTracker || got.TaskCode != want {
+			t.Errorf("%s: code %q (present %v, task manager %v), want %q", file, got.TaskCode, got.Present, got.FromTracker, want)
 		}
 	}
 }
 
 func TestParsePRTemplateGolden(t *testing.T) {
 	full := parsePRTemplate(fixtureBody(t, "full.md"))
-	if !full.Present || !full.FromTaskMgr || full.OtherSource || full.TaskCode != "TASK-4711" {
+	if !full.Present || !full.FromTracker || full.OtherSource || full.TaskCode != "TASK-4711" {
 		t.Errorf("full.md: the source and code were read as %+v", full)
 	}
 	want := []string{"loop/laundry-api#42", "loop/laundry-web#7", "loop/laundry-shared#3"}
@@ -73,11 +73,11 @@ func TestParsePRTemplateGolden(t *testing.T) {
 		t.Errorf("a pull request's own link must be dropped, got %v", got)
 	}
 	empty := parsePRTemplate(fixtureBody(t, "empty-code.md"))
-	if !empty.Present || empty.TaskCode != "" || empty.OtherSource || empty.FromTaskMgr || len(empty.Links) != 0 || empty.TestNotes != "" {
+	if !empty.Present || empty.TaskCode != "" || empty.OtherSource || empty.FromTracker || len(empty.Links) != 0 || empty.TestNotes != "" {
 		t.Errorf("empty-code.md: a template left as shipped must carry no value, got %+v", empty)
 	}
 	self := parsePRTemplate(fixtureBody(t, "self-initiated.md"))
-	if !self.OtherSource || self.FromTaskMgr {
+	if !self.OtherSource || self.FromTracker {
 		t.Errorf("self-initiated.md: [X] Inisiasi sendiri must count as another source, got %+v", self)
 	}
 	none := parsePRTemplate(fixtureBody(t, "no-template.md"))
@@ -155,7 +155,7 @@ func TestApplyBundleLinks(t *testing.T) {
 	// #1 gains a code before planning: it supersedes the pr: key for every member.
 	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-api#1"), prTemplate{Present: true, TaskCode: "T-9", Links: []string{"loop/laundry-web#2"}}, 200)
 	for _, ref := range []string{"loop/laundry-api#1", "loop/laundry-web#2"} {
-		if k := bundleRow(t, st, ref).BundleKey; k != "taskmgr:T-9" {
+		if k := bundleRow(t, st, ref).BundleKey; k != "task:T-9" {
 			t.Errorf("%s: a code supersedes the pr: key before planning, got %q", ref, k)
 		}
 	}
@@ -165,15 +165,15 @@ func TestApplyBundleLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-web#4"), prTemplate{}, 260)
-	if k := bundleRow(t, st, "loop/laundry-web#4").BundleKey; k != "taskmgr:T-9" {
+	if k := bundleRow(t, st, "loop/laundry-web#4").BundleKey; k != "task:T-9" {
 		t.Errorf("a late pull request must join through the linker's stored links, got %q", k)
 	}
 	// Planned is final: a new code no longer moves the bundle.
-	if _, _, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:T-9", 3); err != nil {
+	if _, _, _, err := st.PlanBundleCard(ctx, "p-1", "task:T-9", 3); err != nil {
 		t.Fatal(err)
 	}
 	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-web#2"), prTemplate{Present: true, TaskCode: "OTHER-1"}, 300)
-	if k := bundleRow(t, st, "loop/laundry-web#2").BundleKey; k != "taskmgr:T-9" {
+	if k := bundleRow(t, st, "loop/laundry-web#2").BundleKey; k != "task:T-9" {
 		t.Errorf("a planned bundle is final, got %q", k)
 	}
 	if k := bundleRow(t, st, "loop/laundry-web#3").BundleKey; k != "" {
@@ -199,15 +199,15 @@ func TestBundleCompleteness(t *testing.T) {
 	// The limit of two open planners; never planned twice.
 	ctx := context.Background()
 	st := NewMemStore(1)
-	for i, bk := range []string{"taskmgr:A", "taskmgr:B"} {
+	for i, bk := range []string{"task:A", "task:B"} {
 		if _, created, _, err := st.PlanBundleCard(ctx, "p-1", bk, 1); err != nil || !created {
 			t.Fatalf("planner %d: created %v err %v", i, created, err)
 		}
 	}
-	if _, created, _, _ := st.PlanBundleCard(ctx, "p-1", "taskmgr:C", 1); created {
+	if _, created, _, _ := st.PlanBundleCard(ctx, "p-1", "task:C", 1); created {
 		t.Error("a third open test planner must wait (two per product)")
 	}
-	if _, created, _, _ := st.PlanBundleCard(ctx, "p-1", "taskmgr:A", 1); created {
+	if _, created, _, _ := st.PlanBundleCard(ctx, "p-1", "task:A", 1); created {
 		t.Error("a bundle is planned once")
 	}
 	// A member of an unplanned bundle survives the 30-day prune.
@@ -260,7 +260,7 @@ func TestBundleScope(t *testing.T) {
 	var asked []string
 	src := bundleGH{prs: map[string]ghPR{"loop/laundry-api#1": openPR()}, asked: &asked}
 	members := []PullRequest{bundleRow(t, st, "loop/laundry-api#1")}
-	c := buildBundleContext(ctx, st, src, "p-1", "taskmgr:S-1", members, []string{"elsewhere/secret-repo#9"})
+	c := buildBundleContext(ctx, st, src, "p-1", "task:S-1", members, []string{"elsewhere/secret-repo#9"})
 	for _, a := range asked {
 		if strings.Contains(a, "secret-repo") {
 			t.Errorf("GAOS read a pull request it does not follow: %s", a)
@@ -290,7 +290,7 @@ func TestBundleScope(t *testing.T) {
 	member := openPR()
 	p3.ghSrc = bundleGH{prs: map[string]ghPR{"loop/laundry-web#6": member}, asked: &asked}
 	p3.bundlePass(ctx, time.Now())
-	if k := bundleRow(t, st3, "loop/laundry-web#6").BundleKey; k != "taskmgr:S-3" {
+	if k := bundleRow(t, st3, "loop/laundry-web#6").BundleKey; k != "task:S-3" {
 		t.Errorf("a linked pull request in a followed repository becomes a member, got %q", k)
 	}
 }
@@ -376,7 +376,7 @@ func TestMissingTaskCodeAlertOnce(t *testing.T) {
 
 // panicStore fails the test if the packet hook touches the store.
 func TestBundleContextBuiltOutsideTheLock(t *testing.T) {
-	key := "bundle/p-1/taskmgr:CTX-1:test-planner"
+	key := "bundle/p-1/task:CTX-1:test-planner"
 	card := TaskRecord{ID: "c", Role: "test-planner", DedupKey: key, AutoDispatch: true, WorkflowID: "wf-pr-p-1", DeskID: "p-1"}
 	bundleCtx = &bundleCtxCache{}
 	parts := testPlannerParts(card)
@@ -402,8 +402,8 @@ func TestBundleContextBuiltOutsideTheLock(t *testing.T) {
 	ctx := context.Background()
 	var asked []string
 	st := bundleStore(t, "loop/laundry-api#1")
-	c1 := buildBundleContext(ctx, st, bundleGH{prs: map[string]ghPR{}, asked: &asked}, "p-1", "taskmgr:CTX-1", []PullRequest{bundleRow(t, st, "loop/laundry-api#1")}, nil)
-	c2 := buildBundleContext(ctx, st, bundleGH{prs: map[string]ghPR{}, asked: &asked}, "p-1", "taskmgr:CTX-1", []PullRequest{bundleRow(t, st, "loop/laundry-api#1")}, nil)
+	c1 := buildBundleContext(ctx, st, bundleGH{prs: map[string]ghPR{}, asked: &asked}, "p-1", "task:CTX-1", []PullRequest{bundleRow(t, st, "loop/laundry-api#1")}, nil)
+	c2 := buildBundleContext(ctx, st, bundleGH{prs: map[string]ghPR{}, asked: &asked}, "p-1", "task:CTX-1", []PullRequest{bundleRow(t, st, "loop/laundry-api#1")}, nil)
 	if !strings.Contains(c1.Body, "<<<DATA-") || c1.Body == c2.Body {
 		t.Error("the untrusted parts must sit between a fresh nonce's DATA fences")
 	}
@@ -487,7 +487,7 @@ func TestTestPlannerAfterRun(t *testing.T) {
 	st := bundleStore(t, "loop/laundry-api#1")
 	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-api#1"), prTemplate{Present: true, TaskCode: "RUN-1"}, 1)
 	st.AdvancePullRequest(ctx, "p-1", keyOf("loop/laundry-api#1"), PRFields{State: PRStateMerged, CheckedAt: time.Now().Unix()})
-	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:RUN-1", 1)
+	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "task:RUN-1", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +523,7 @@ func TestTestPlannerAfterRun(t *testing.T) {
 	// The QA tool's error: FAILED and one group line.
 	st2 := bundleStore(t, "loop/laundry-api#2")
 	st2.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-api#2"), prTemplate{Present: true, TaskCode: "RUN-2"}, 1)
-	card2, _, _, _ := st2.PlanBundleCard(ctx, "p-1", "taskmgr:RUN-2", 1)
+	card2, _, _, _ := st2.PlanBundleCard(ctx, "p-1", "task:RUN-2", 1)
 	walkTo(t, st2, card2.ID, StatusReview)
 	tp2 := &testPlanner{st: qaCatalogStore{st2}, qa: fakeProposer{sent: &sent, err: errors.New("503"), codes: map[string]bool{}}, logf: func(string, ...any) {},
 		notify: func(_ context.Context, _ TaskRecord, kind, text string) { lines = append(lines, kind+" "+text) }}
@@ -590,4 +590,54 @@ func TestArcadeBundleFieldsRoundTrip(t *testing.T) {
 	}
 	_ = ms
 	_ = http.StatusOK
+}
+
+// TC-1014: the start-up migration moves an unplanned legacy-prefix bundle whole, keeps planned ones,
+// refuses to merge into a planned task: key, and is idempotent (D-118 §7).
+func TestMigrateBundleKeys(t *testing.T) {
+	ctx := context.Background()
+	st := bundleStore(t, "loop/laundry-api#1", "loop/laundry-api#2", "loop/laundry-api#3", "loop/laundry-api#4", "loop/laundry-api#5", "loop/laundry-api#6")
+	set := func(ref, bk, code string, state string) {
+		st.mu.Lock()
+		r := st.pullRequests[keyOf(ref)]
+		r.BundleKey, r.TaskCode, r.BundledAt = bk, code, 42
+		if state != "" {
+			r.State = state
+		}
+		st.pullRequests[keyOf(ref)] = r
+		st.mu.Unlock()
+	}
+	set("loop/laundry-api#1", "legacy:M-1", "M-1", "")            // coded, open
+	set("loop/laundry-api#2", "legacy:M-1", "M-1", PRStateMerged) // merged
+	set("loop/laundry-api#3", "legacy:M-1", "", "")               // linked
+	set("loop/laundry-api#4", "legacy:P-1", "P-1", PRStateMerged) // planned legacy bundle
+	set("loop/laundry-api#5", "legacy:Q-1", "Q-1", "")            // its task: target is planned
+	set("loop/laundry-api#6", "pr:loop/laundry-api#6", "", "")
+	if _, _, _, err := st.PlanBundleCard(ctx, "p-1", "legacy:P-1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := st.PlanBundleCard(ctx, "p-1", "task:Q-1", 1); err != nil {
+		t.Fatal(err)
+	}
+	res, skipped, err := st.MigrateBundleKeys(ctx)
+	if err != nil || len(res.PullRequests) != 3 {
+		t.Fatalf("the migration moved %d row(s) (%v), want 3", len(res.PullRequests), err)
+	}
+	for _, ref := range []string{"loop/laundry-api#1", "loop/laundry-api#2", "loop/laundry-api#3"} {
+		if r := bundleRow(t, st, ref); r.BundleKey != "task:M-1" || r.BundledAt != 42 {
+			t.Errorf("%s is %q (bundled %d), want task:M-1 with BundledAt kept", ref, r.BundleKey, r.BundledAt)
+		}
+	}
+	if k := bundleRow(t, st, "loop/laundry-api#4").BundleKey; k != "legacy:P-1" {
+		t.Errorf("a planned legacy bundle moved to %q", k)
+	}
+	if k := bundleRow(t, st, "loop/laundry-api#5").BundleKey; k != "legacy:Q-1" || len(skipped) != 1 || !strings.Contains(skipped[0], "legacy:Q-1") {
+		t.Errorf("a legacy key whose task: target is planned moved to %q (skipped %v)", k, skipped)
+	}
+	if k := bundleRow(t, st, "loop/laundry-api#6").BundleKey; k != "pr:loop/laundry-api#6" {
+		t.Errorf("a pr: key moved to %q", k)
+	}
+	if res, _, _ := st.MigrateBundleKeys(ctx); len(res.PullRequests) != 0 {
+		t.Errorf("a second run moved %d row(s), want 0", len(res.PullRequests))
+	}
 }

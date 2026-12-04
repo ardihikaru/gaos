@@ -72,7 +72,7 @@ The check is **inconclusive** (not passed) whenever E3 applies or the summary sh
 | Go | `resp.go`: a minimal RESP2 client, no dependency | §6 |
 | Go | `traffic.go`: the recorder, queue, writer, recording transport, path template, the gate recorder, the direct-source summary | §7–§9 |
 | Go | `traffic_view.go`: the page | §10 |
-| Go | Seven clients wrap their transport; TaskMgr records in `do`; `apiGate`, `jenkinsGate` name the principal; two deny-lists gain the Redis host | §7, §8.4, §13.4 |
+| Go | Seven clients wrap their transport; the tracker records in `do`; `apiGate`, `jenkinsGate` name the principal; two deny-lists gain the Redis host | §7, §8.4, §13.4 |
 | UI | **Traffic** after Integrations | §10, §11 |
 | Checks | `check-stacks.sh` "the traffic store" block and the secret file | §4.4 |
 | Deploy | `rebuild-restart.sh`: `redis` service, secret generation and linking, a health warning; the deploy agent's service list | §4.5 |
@@ -86,7 +86,7 @@ The check is **inconclusive** (not passed) whenever E3 applies or the summary sh
  a GAOS client (§7.1)                         caller ─► the edge (10.10.0.1) ─┐      tunnel peer / this VM ─┐
    │ http.Client.Do                                                           ▼                             ▼
  recordingTransport.RoundTrip                 Traefik ── appends the delivering hop to X-Forwarded-For ── /app, /api ─► dashboard
-   │ (TaskMgr: taskmgrClient.do records)      (everything else ─► landing, or Traefik's redirects: E1)                     │
+   │ (The tracker: trackerClient.do records)      (everything else ─► landing, or Traefik's redirects: E1)                     │
    ▼                                                                                          server.gate, at its top: src, via, tag, wrap, defer
  rec.out ────────────────┐                                                                     API call → full record
                          │                                                                     direct, any route, any exit → reduced record
@@ -198,7 +198,7 @@ exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy 
 
 ### 4.3 The settings
 
-The dashboard's `environment:` gains, after `GAOS_TASKMGR_CA_FILE` (`:207`):
+The dashboard's `environment:` gains, after `GAOS_TRACKER_CA_FILE` (`:207`):
 
 ```yaml
       # D-107: the traffic store, by its fixed address on the traffic network (an IP inside
@@ -257,7 +257,7 @@ These are a new assertion-bearing behaviour of the script: register row TC-903.
 | `gaos:traffic:out:qa-tool` | QA tool calls | 5 000 |
 | `gaos:traffic:out:ai-manager` | AI manager calls | 5 000 |
 | `gaos:traffic:out:github` | GitHub (review token) calls | 3 000 |
-| `gaos:traffic:out:<label>` for `github-write`, `whatsapp`, `brain-town`, `brain-town-reader`, `taskmgr` | each platform | 1 000 each |
+| `gaos:traffic:out:<label>` for `github-write`, `whatsapp`, `brain-town`, `brain-town-reader`, `tracker` | each platform | 1 000 each |
 | `gaos:traffic:in:direct:auth` | direct requests where a principal was set | 2 000 |
 | `gaos:traffic:in:direct:other` | every other direct request: unauthenticated API calls and every non-API direct request | 2 000 |
 | `gaos:traffic:in:auth` | API calls through the edge with a principal | 2 000 |
@@ -272,7 +272,7 @@ A busy platform cannot push a quiet one out; an anonymous flood through the edge
 | `qa-tool` | a running job's status every 15 s (`qajobs.go:193`) for ≤ 40 min: ≤ 160 a job; inbox answers on a 10 s tick when due (`inbox_worker.go:31`); syncs | ~30 jobs a working day ≈ 4 800 (*A4*) | 5 000 | ~1 day |
 | `ai-manager` | a turn polls every 2 s for ≤ 660 s (`adapter_aimanager.go:44-45`): ≤ 330 a turn | ~15 long turns ≈ 5 000 (*A4*) | 5 000 | ~1 day; less on a heavier day, which the page shows |
 | `github` | each non-final fix PR every 5 min for 7 days (`fixprpoll.go:16-24`): 288 a PR-day, plus flow reads | ~10 open fix PRs ≈ 2 900 | 3 000 | ~1 day |
-| `taskmgr` | directory refresh every 15 min (`taskmgr.go:43`) plus lookups | ~100 | 1 000 | > 48 h |
+| `tracker` | directory refresh every 15 min (`tasktracker.go:43`) plus lookups | ~100 | 1 000 | > 48 h |
 | `github-write`, `whatsapp`, `brain-town`, `brain-town-reader` | per fix, notice, event, stream reconnect | tens | 1 000 each | > 48 h |
 | inbound streams | the QA tool's calls and Jenkins posts, seconds to minutes apart (*A4*) | — | 2 000 / 2 000 / 2 000 / 1 000 | hours to 48 h; shown per stream |
 
@@ -287,14 +287,14 @@ A busy platform cannot push a quiet one out; an anonymous flood through the edge
 | `t` | ✓ | ✓ | ✓ | call start, Unix ms | — |
 | `m` | ✓ | ✓ | ✓ | `GET POST PUT PATCH DELETE HEAD OPTIONS`, else `OTHER` | closed |
 | `s` | ✓ | ✓ | ✓ | HTTP status; `0` = no response | integer |
-| `d` | ✓ | ✓ | ✓ | ms: out, to the response headers or the error (TaskMgr: to the end of `do`); in, gate entry to exit | integer |
+| `d` | ✓ | ✓ | ✓ | ms: out, to the response headers or the error (The tracker: to the end of `do`); in, gate entry to exit | integer |
 | `qb` | ✓ | ✓ | | request `ContentLength`, `-1` unknown | integer |
 | `rb` | ✓ | ✓ | | out: response `ContentLength` (`-1` unknown); in: bytes written | integer |
 | `h` | ✓ | | | `req.URL.Host`, lower-cased | 100 bytes |
 | `u` | ✓ | | | the path, relative to the client's base, templated (§7.4) | 160 bytes |
 | `e` | ✓ | | | error class (§7.5); empty when a response arrived | closed |
-| `g` | taskmgr | | | the raw gRPC status read, `-1` when none | integer |
-| `x` | taskmgr | | | the client's outcome: `ok`, `notfound`, `invalid`, `auth`, `unavailable` (§7.6) | closed |
+| `g` | tracker | | | the raw gRPC status read, `-1` when none | integer |
+| `x` | tracker | | | the client's outcome: `ok`, `notfound`, `invalid`, `auth`, `unavailable` (§7.6) | closed |
 | `k` | | ✓ | ✓ | route class | closed |
 | `r` | | ✓ | | the route pattern without its method, or `(no route)` | registered patterns |
 | `src` | | ✓ | ✓ | the source (§8.3) | 45 bytes |
@@ -332,7 +332,7 @@ The platform and the inbound kind are the key, not fields. No record holds a hea
 | `github` | GitHub | transport, `github.go:179-183` | `cfg.base` | the review token's calls |
 | `github-write` | GitHub (auto-fix) | the same, via `newGHWriter` | `cfg.base` | the write token's calls |
 | `whatsapp` | WhatsApp gateway | transport, `wa.go:180-186` (`waTransport`, `:205`) | `cfg.base` | `wa.go:291, 374` |
-| `taskmgr` | TaskMgr | **`taskmgrClient.do`** (`taskmgr.go:326-359`), not the transport (§7.6) | `c.base` | `taskmgr.go:339` |
+| `tracker` | The tracker | **`trackerClient.do`** (`tasktracker.go:326-359`), not the transport (§7.6) | `c.base` | `tasktracker.go:339` |
 
 **Excluded: ArcadeDB** (`arcade.go:74-75`), GAOS's own store; its reachability is on `/api/healthz` (`main.go:706`).
 
@@ -342,7 +342,7 @@ The platform and the inbound kind are the key, not fields. No record holds a hea
 
 `trafficWrap(label, base string, rt http.RoundTripper)` returns `rt` unchanged when recording is off, else a `recordingTransport` around it (`nil` meaning `http.DefaultTransport`, what those clients use now). Seven constructors call it; timeouts, `CheckRedirect` and TLS stay as they are. A label outside the closed set panics at construction (TC-892).
 
-**One handle:** a package-level `atomic.Pointer[trafficRecorder]`, set in `serve()` right after the signal context (`main.go:195-196`) and before `ArcadeFromEnv` (`:198`). The gate, `taskmgrClient.do` and the view read it; `server` gets no field. Tests that turn recording on are not `t.Parallel()` and restore the pointer in `t.Cleanup`. TaskMgr's transport is never wrapped, so `TestTaskMgrConfig`'s type assertion (`taskmgr_test.go:409`) is untouched. No production code type-asserts a wrapped client's transport (the only non-test assertion is `arcade.go:62`). `recordingTransport` delegates `CloseIdleConnections()`.
+**One handle:** a package-level `atomic.Pointer[trafficRecorder]`, set in `serve()` right after the signal context (`main.go:195-196`) and before `ArcadeFromEnv` (`:198`). The gate, `trackerClient.do` and the view read it; `server` gets no field. Tests that turn recording on are not `t.Parallel()` and restore the pointer in `t.Cleanup`. the tracker's transport is never wrapped, so `TestTrackerConfig`'s type assertion (`tasktracker_test.go:409`) is untouched. No production code type-asserts a wrapped client's transport (the only non-test assertion is `arcade.go:62`). `recordingTransport` delegates `CloseIdleConnections()`.
 
 ### 7.3 What is read — and what is not
 
@@ -356,15 +356,15 @@ Exactly: start and elapsed time; `req.Method`; `req.URL.Host`; `req.URL.EscapedP
 
 Examples (TC-887): base `https://wa.example/inst-Kq7xTzLm` and `/inst-Kq7xTzLm/send/message` → `{base}/send/message`; `/repos/acme/route-api/pulls/12/files` → `/repos/acme/route-api/pulls/{n}/files`; `/repos/acme/route-api/branches/feature/jane-ticket-12` → `/repos/acme/route-api/branches/{ref}`; `/repos/acme/route-api/contents/internal/billing/rates.go` → `/repos/acme/route-api/contents/{path}`; a 40-hex commit → `{id}`.
 
-**Why a templated path may be shown when Integrations shows only hosts** (`integrations.go:35-38`): the configured part is `{base}`, free-form tails are `{ref}`/`{path}`, and what remains is the API's route shape with identifiers replaced. Owner and repository names stay (the Pull requests page shows them, `templates/backoffice.html:1568`). Credentials travel in headers (`aimanager.go:154`, `taskmgr.go:338`), a WhatsApp number in the body (`wa.go:374`); BR-63 holds.
+**Why a templated path may be shown when Integrations shows only hosts** (`integrations.go:35-38`): the configured part is `{base}`, free-form tails are `{ref}`/`{path}`, and what remains is the API's route shape with identifiers replaced. Owner and repository names stay (the Pull requests page shows them, `templates/backoffice.html:1568`). Credentials travel in headers (`aimanager.go:154`, `tasktracker.go:338`), a WhatsApp number in the body (`wa.go:374`); BR-63 holds.
 
 ### 7.5 Error class
 
 Closed set, in order: `timeout`, `canceled`, `dns`, `refused`, `reset`, `tls`, `other`. The error's text is never stored. A refused redirect is recorded as the 3xx the transport returned.
 
-### 7.6 TaskMgr
+### 7.6 the tracker
 
-TaskMgr's outcome is the `grpc-status` trailer, or a trailers-only header, read after the body (`taskmgr.go:343-354`). Every call goes through `taskmgrClient.do` (`:326-359`), so `do` records it: a `defer` at its top sends **one** record on every return path, with `POST`, the host and `{base}`-relative templated path of `c.base+path`, `resp.StatusCode` (or `0`), `errClass` of the transport error, the raw code read (`g`, `-1` when none) and the outcome `x` mapped from the error `do` returns: `ok` (`nil`), `notfound` (`errTMNotFound`, code 5), `invalid` (`errTMInvalid`, code 3), `auth` (`errTMAuth`, codes 7, 8, 16), `unavailable` (`errTMUnavailable`: a transport error, a non-200, an over-limit body, any other code). **Failed = `x` is `auth` or `unavailable`** — the codes the client itself treats as failures (`taskmgr.go:272-278`); `notfound` and `invalid` are answers, not failures. The raw code is always shown (`gRPC 16`).
+the tracker's outcome is the `grpc-status` trailer, or a trailers-only header, read after the body (`tasktracker.go:343-354`). Every call goes through `trackerClient.do` (`:326-359`), so `do` records it: a `defer` at its top sends **one** record on every return path, with `POST`, the host and `{base}`-relative templated path of `c.base+path`, `resp.StatusCode` (or `0`), `errClass` of the transport error, the raw code read (`g`, `-1` when none) and the outcome `x` mapped from the error `do` returns: `ok` (`nil`), `notfound` (`errTMNotFound`, code 5), `invalid` (`errTMInvalid`, code 3), `auth` (`errTMAuth`, codes 7, 8, 16), `unavailable` (`errTMUnavailable`: a transport error, a non-200, an over-limit body, any other code). **Failed = `x` is `auth` or `unavailable`** — the codes the client itself treats as failures (`tasktracker.go:272-278`); `notfound` and `invalid` are answers, not failures. The raw code is always shown (`gRPC 16`).
 
 ## 8. Recording inbound calls
 
@@ -451,10 +451,10 @@ Header: eyebrow `monitoring`, title **Traffic**, sub "Recent calls GAOS made to 
 2. **Notes** (`af-note`), only when true: drops since boot; anonymous drops; **"The traffic store may have been emptied at <time>: records before it are gone."** when `firstWriteAt` of the current connection is later than the process start plus one minute; "<n> direct sources are not tracked: the summary is full."
 3. **Tiles** (`af-tiles`, `:1336-1342`; existing tones only, `static/app.css:1790-1793`): *Outbound calls*; *Outbound failed* (tone `block` when > 0); *Inbound API calls*; *Unknown direct sources* — summary entries with no principal ever set, counted on masked values (tone `ask` when > 0).
 4. **Direct sources since <boot time>** — the summary (§8.7): source, first seen, last seen, count, last class, principal yes/no; newest first; all rows (≤ 512).
-5. **Outbound by platform** — the eight platforms in order: Platform; Host; Calls; 4xx; Failed (`s ≥ 500`, `s = 0`, or TaskMgr `x` ∈ {`auth`, `unavailable`}); p50, p95; Last call; **Kept since** — always the oldest kept record's time, marked ***cap*** when the stream holds at least its cap. A platform with nothing kept: one muted row "No calls kept".
+5. **Outbound by platform** — the eight platforms in order: Platform; Host; Calls; 4xx; Failed (`s ≥ 500`, `s = 0`, or the tracker `x` ∈ {`auth`, `unavailable`}); p50, p95; Last call; **Kept since** — always the oldest kept record's time, marked ***cap*** when the stream holds at least its cap. A platform with nothing kept: one muted row "No calls kept".
 6. **Inbound by source and route** — rows per (masked source, route or class), newest first, ≤ 50, then "<n> more — filter the calls below by source": Source (link to the filter); Via (`edge` or chip **direct**); Client (≤ 2 principals, "unauthenticated", or "—" for a non-API class); Route (`r` or `[class]`); Calls; Refused (`4xx`); Failed (`≥ 500`); p95; Last call.
 7. **Kept records** — one line per inbound stream: "Direct, authenticated: 312 kept since <time> · Direct, other: 2 000 kept since <time> (*cap*) · Authenticated: … · Anonymous: …". The shortest `in:direct:other` kept-since is the review deadline (§0).
-8. **Recent calls** — newest first, filtered (§10.3), `tablePageSize` (10, `pager.go:15`; D-097) a page with the shared `pager` (`templates/backoffice.html:596-604`). Columns: When; direction (`→`/`←` with sr-only text); Who; Call; Status (chip `st-ok` < 400, `st-warn` 4xx, `st-bad` ≥ 500, `static/app.css:2000-2003`; the error class for `s = 0`; `gRPC n` for TaskMgr); Time; Bytes (`af-md`).
+8. **Recent calls** — newest first, filtered (§10.3), `tablePageSize` (10, `pager.go:15`; D-097) a page with the shared `pager` (`templates/backoffice.html:596-604`). Columns: When; direction (`→`/`←` with sr-only text); Who; Call; Status (chip `st-ok` < 400, `st-warn` 4xx, `st-bad` ≥ 500, `static/app.css:2000-2003`; the error class for `s = 0`; `gRPC n` for the tracker); Time; Bytes (`af-md`).
 
 ### 10.3 Filters, paging and the read
 
@@ -463,7 +463,7 @@ Header: eyebrow `monitoring`, title **Traffic**, sub "Recent calls GAOS made to 
 | `dir` | `all`, `out`, `in` | `all` | — |
 | `platform` | one of the eight labels | none | a set platform forces `dir=out` |
 | `src` | an address or prefix `netip` parses, compared canonically **after the viewer's masking** | none | a set source forces `dir=in` |
-| `status` | `all`, `ok` (`0 < s < 400`, not a TaskMgr failure), `4xx`, `fail` | `all` | — |
+| `status` | `all`, `ok` (`0 < s < 400`, not a tracker failure), `4xx`, `fail` | `all` | — |
 | `page` | `pageParam` (`pager.go:40`) | 1 | — |
 
 An invalid value is ignored, never echoed. If both `platform` and `src` are set, `src` is dropped and `dir=out`. The direction tabs (`af-seg`, `templates/backoffice.html:1541-1543`) show the forced direction; platform and status are `select`s in an `af-form` with `hx-trigger="change"` and a `<noscript>` Apply (`:1544-1553`). Every link carries `href` and `hx-get` (`urls_test.go:441-447`).
@@ -556,7 +556,7 @@ It blocks nobody. **Detection is not prevention:** until the recommended firewal
 
 ## 14. Registers
 
-- **D-107** (new, 2026-11-27): "GAOS records its outbound calls to external platforms and the calls made to it, and shows them on a back-office Traffic page; reviewing that page at least daily is the required step, and the host firewall on the tunnel port becomes recommended hardening. Context: D-106 left the firewall unapplied; answering that item of the v0.68.0 deploy report on 2026-11-27, the operator wrote that a monitoring page of outbound traffic to the QA tool and the other platforms 'will be enough' (design `docs/designs/traffic-monitor.md` §0, verbatim). Decision: capped Redis streams — one per platform out (sized to about a day each), and inbound split into direct with a principal, other direct, authenticated and anonymous — in a Redis only the dashboard reaches, at a fixed address, with the default user off and a password-protected user admitted to three data commands and `PING` on the traffic keys, with no persistence, keeping at most 48 hours; an in-memory summary of every direct source since the dashboard started, which eviction never touches; a stdlib RESP client; recording on the eight external clients (ArcadeDB excluded), TaskMgr with its gRPC outcome; every API call and every request that reached GAOS directly recorded, with `via` taken from the hop that delivered it to Traefik; never a header, body, query, token, credential, configured base path, branch name or file path; recording never blocks or fails a call; any signed-in account may view, public addresses in full for auto-fix admins only. Review cadence: at least daily, within the shortest kept span of the unknown-direct stream. **Residuals:** detection, not prevention — a direct peer keeps reach to every route until the firewall is applied; the trace is lossy (drops counted, evictions shown), keeps 48 h, does not see requests served without the dashboard, and the summary is lost on a dashboard restart, so an empty direct list is not proof; no formal record of each review is kept; anyone holding the store's password can read and trim the trace; public source addresses are kept for up to 48 hours."
+- **D-107** (new, 2026-11-27): "GAOS records its outbound calls to external platforms and the calls made to it, and shows them on a back-office Traffic page; reviewing that page at least daily is the required step, and the host firewall on the tunnel port becomes recommended hardening. Context: D-106 left the firewall unapplied; answering that item of the v0.68.0 deploy report on 2026-11-27, the operator wrote that a monitoring page of outbound traffic to the QA tool and the other platforms 'will be enough' (design `docs/designs/traffic-monitor.md` §0, verbatim). Decision: capped Redis streams — one per platform out (sized to about a day each), and inbound split into direct with a principal, other direct, authenticated and anonymous — in a Redis only the dashboard reaches, at a fixed address, with the default user off and a password-protected user admitted to three data commands and `PING` on the traffic keys, with no persistence, keeping at most 48 hours; an in-memory summary of every direct source since the dashboard started, which eviction never touches; a stdlib RESP client; recording on the eight external clients (ArcadeDB excluded), the tracker with its gRPC outcome; every API call and every request that reached GAOS directly recorded, with `via` taken from the hop that delivered it to Traefik; never a header, body, query, token, credential, configured base path, branch name or file path; recording never blocks or fails a call; any signed-in account may view, public addresses in full for auto-fix admins only. Review cadence: at least daily, within the shortest kept span of the unknown-direct stream. **Residuals:** detection, not prevention — a direct peer keeps reach to every route until the firewall is applied; the trace is lossy (drops counted, evictions shown), keeps 48 h, does not see requests served without the dashboard, and the summary is lost on a dashboard restart, so an empty direct list is not proof; no formal record of each review is kept; anyone holding the store's password can read and trim the trace; public source addresses are kept for up to 48 hours."
 - **D-106 amended** (one sentence appended, `decision-log.html:2167-2172`): "Since D-107 the host firewall on the tunnel port (edge README §5) is recommended hardening; the required step is reviewing the Traffic page at least daily." Its evidence cell gains D-107.
 - **BR-66** (new, in **§9.5 "Commercial, execution and data handling"**, after BR-37, `brd.html:1276-1291`): "GAOS keeps a short trace of the calls it makes to external platforms and of the calls made to it: every machine-API call, and every request that reached it without passing through the edge. A record holds the time, direction, platform or route, method, the host and a path relative to the platform's configured base with identifiers, branch names and file paths replaced, status, duration, sizes and an error class, and for an inbound call the source address, whether it came through the edge, the authenticated client's name and the product id — and never a header, a body, a query string, a token, a credential or a configured base path. The trace lives only in the deployment's own password-protected Redis, in streams capped per platform and per inbound kind, none older than 48 hours, never persisted; a summary of every direct source since the dashboard started is kept in memory. It is not an event and nothing in GAOS reads it to decide anything. Recording never delays or fails a call; a call that cannot be recorded is counted. Any signed-in back-office account may view the trace, with public source addresses in full for auto-fix admins only; nobody may change it. *(D-107)*"
 - **Unchanged:** BR-01, BR-02, BR-04, BR-05; BR-55; BR-52; BR-63. No open question changes.
@@ -579,16 +579,16 @@ One `func Test…` per register row (`.claude/rules/qa-test-plan.md:129-130`). T
 | TC-886 | `TestTrafficSettings` (`traffic_test.go`) | Positive, negative | `172.30.40.2:6379` with a mode-600 file → on; empty, `redis:6379`, `192.0.2.4`, `203.0.113.5:6379`, `10.0.0.5:6379` (outside the subnet), `172.30.40.2:x` → off with the reason; a missing, empty or mode-644 password file → off; the caps and window are the §5 constants |
 | TC-887 | `TestOutboundPathIsTemplated` (`traffic_test.go`) | Positive, negative | the §7.4 examples; `{base}`, `{other}`, `{ref}` (a multi-segment branch), `{path}` (a nested file, and `contents/.github/workflows`); 13 segments; 300 bytes; `%2F`; an e-mail; a phone number; an empty path; never a query or fragment |
 | TC-888 | `TestRecordingTransportKeepsNoSecret` (`traffic_test.go`) | Negative | base `https://h/inst-Kq7xTzLm`; `Authorization: Bearer <s1>`, userinfo `<u>:<s2>`, `?token=<s3>`, `#<s4>`, body `<s5>`, response header and body `<s6>`: no stored field contains any of them or `inst-Kq7xTzLm`; the fields are exactly the outbound set; the caller's response is unchanged |
-| TC-889 | `TestRecordingTransportClassifiesErrors` (`traffic_test.go`) | Positive, negative | timeout, canceled, refused, unknown-CA TLS, reset → their classes with `s = 0` and no error text; through `taskmgrClient.do` against a fake gRPC server: trailer `grpc-status: 16` → one record `s = 200, g = 16, x = auth`, Failed; trailers-only `5` → `g = 5, x = notfound`, not Failed; `3` → `invalid`, not Failed; an over-limit body → `g = -1, x = unavailable`, Failed; a transport error → `s = 0, x = unavailable`; exactly one record per call |
+| TC-889 | `TestRecordingTransportClassifiesErrors` (`traffic_test.go`) | Positive, negative | timeout, canceled, refused, unknown-CA TLS, reset → their classes with `s = 0` and no error text; through `trackerClient.do` against a fake gRPC server: trailer `grpc-status: 16` → one record `s = 200, g = 16, x = auth`, Failed; trailers-only `5` → `g = 5, x = notfound`, not Failed; `3` → `invalid`, not Failed; an over-limit body → `g = -1, x = unavailable`, Failed; a transport error → `s = 0, x = unavailable`; exactly one record per call |
 | TC-890 | `TestTrafficRecordingNeverBlocks` (`traffic_test.go`) | Negative | with the writer unstarted (the test hook), `4096 + 1000` records enqueue without blocking (the loop ends before a 5 s guard) and `dropped` rises by exactly 1000; with a started writer and a store that refuses connections, 300 wrapped calls to an `httptest` server all succeed |
 | TC-891 | `TestTrafficWriterTrimsByLengthAndAge` (`traffic_test.go`) | Positive | `AUTH` first on each connection; each `XADD` to its stream with that stream's cap; a trim tick sends twelve `XTRIM … MINID ~ <now − 48 h>-0`; `OOM` or `NOPERM` counts one drop; a lost connection is redialled with backoff, `firstWriteAt` moves to the first write after it, and the two transition lines are logged once each |
-| TC-892 | `TestEveryExternalClientIsRecorded` (`traffic_test.go`) | Positive | with recording on, `newQaOutbound`, `AIMClient.client` (default branch; an injected `HTTP` returned as is), `newBrainTown`, `newBTConsumer`, `newGHClient`, `newGHWriter` (from a bare `ghConfig`), `newWANotifier` carry a recording transport with the §7.1 label and base; `newTaskMgrClient`'s transport is the plain `*http.Transport`; the Arcade clients are not wrapped; with recording off each has today's transport |
+| TC-892 | `TestEveryExternalClientIsRecorded` (`traffic_test.go`) | Positive | with recording on, `newQaOutbound`, `AIMClient.client` (default branch; an injected `HTTP` returned as is), `newBrainTown`, `newBTConsumer`, `newGHClient`, `newGHWriter` (from a bare `ghConfig`), `newWANotifier` carry a recording transport with the §7.1 label and base; `newTrackerClient`'s transport is the plain `*http.Transport`; the Arcade clients are not wrapped; with recording off each has today's transport |
 | TC-893 | `TestInboundRecordsRouteSourceAndClient` (`traffic_test.go`) | Positive, negative | through `routes()`: a QA-token call with `X-Forwarded-For: 203.0.113.9, 10.10.0.1` → `in:auth`, pattern not path, `c = qa-tools`, `pid`, `via = edge`; the same headers split over two `X-Forwarded-For` lines → the same; `X-Forwarded-For: 10.10.0.9` with the token → `in:direct:auth`; no `X-Forwarded-For` → direct; a wrong token through the edge → `in:anon`, 401; a Basic unit-results call → `basic:unit-results`; `/v1/nope?x=<secret>` → `(no route)` 404 and `DELETE /v1/products` → `(no route)` 405, no path; a direct signed-out `GET /inbox` → reduced `in:direct:other` `k = backoffice`, `s = 401`; a direct signed-out HX request → the `requireBO` status; a direct cross-origin `POST` → `s = 403`; a direct `GET /healthz` → `k = healthz`; each direct request in the summary; the same back-office requests through the edge → nothing; no field holds the token, the Basic password or the query |
 | TC-894 | `TestInboundRecorderKeepsTheResponseController` (`traffic_test.go`) | Positive | `apiDecodeLimit`'s `SetReadDeadline` succeeds through the wrapper; an over-limit body answers 413; `Flush` reaches the recorder; a handler that writes nothing records 200; a panic records 500 and reaches net/http |
 | TC-895 | `TestAnAnonymousFloodEvictsNoDirectOrAuthenticatedRecord` (`traffic_test.go`) | Negative | after one direct and one authenticated record, 10 000 anonymous API calls from 5 000 sources: `in:direct:*` and `in:auth` keep their records, `in:anon` holds its cap; with the writer unstarted, anonymous records stop at ¾ of the queue and an outbound record still enqueues |
 | TC-896 | `TestAnAuthenticatedDirectBurstEvictsNoOtherDirectRecord` (`traffic_test.go`) | Negative | one unauthenticated direct record, then 10 000 authenticated direct API calls: `in:direct:other` keeps it, `in:direct:auth` holds its cap; the summary holds both sources, the tile counts one unknown source |
 | TC-897 | `TestOutboundURLsRefuseTheTrafficStore` (`traffic_test.go`) | Negative | with `GAOS_REDIS_ADDR=172.30.40.2:6379`, a QA URL and a Brain Town URL on that host are refused with the existing reason |
-| TC-898 | `TestTrafficSummaries` (`traffic_view_test.go`) | Positive | per-platform calls, 4xx, failed (TaskMgr by outcome), nearest-rank p50/p95 over answered calls, last call; **kept since** is the oldest kept record's time in every case, marked *cap* at and above the cap and not below it; the "store may have been emptied" note when `firstWriteAt` is later than start + 1 min and not otherwise; the eight platforms in order; inbound pairs newest first, ≤ 50; records older than 48 h not counted; the summary table with its "since" and the `untracked` note at 513 sources; the tiles |
+| TC-898 | `TestTrafficSummaries` (`traffic_view_test.go`) | Positive | per-platform calls, 4xx, failed (The tracker by outcome), nearest-rank p50/p95 over answered calls, last call; **kept since** is the oldest kept record's time in every case, marked *cap* at and above the cap and not below it; the "store may have been emptied" note when `firstWriteAt` is later than start + 1 min and not otherwise; the eight platforms in order; inbound pairs newest first, ≤ 50; records older than 48 h not counted; the summary table with its "since" and the `untracked` note at 513 sources; the tiles |
 | TC-899 | `TestTrafficFiltersAndPages` (`traffic_view_test.go`) | Positive, negative | each filter as §10.3; `platform` forces `out`, `src` forces `in`, both set drops `src`; tabs show the forced direction; invalid values ignored, not echoed; 10 a page; the poll URL keeps the filters |
 | TC-900 | `TestTrafficPageStates` (`traffic_view_test.go`) | Positive, negative | Off, Unavailable, Empty, Filtered empty, Normal render their texts, Off and Unavailable with the summary; `no-store`; signed out both routes are refused (401) and touch no store; a failed read is not retried within 15 s |
 | TC-901 | `TestTrafficPageEscapesAndMasksAddresses` (`traffic_view_test.go`) | Negative | host, path, route, principal and source holding `<script>`, `"><img onerror=…>` and a 2 KiB string render escaped and clipped; for a non-admin the public sources `203.0.113.9` and `2001:db8:1:2::/64` appear as `203.0.113.0/24` and `2001:db8:1::/48` and **the full address appears nowhere in the HTML** (text, `title`, `href`, `hx-get`, the poll URL); `10.10.0.9` and `100.64.1.2` appear in full to a non-admin; two public sources in one /24 count as one unknown direct source for a non-admin and two for an admin; an admin sees full addresses |
@@ -604,7 +604,7 @@ Each phase ends with `(cd dashboard && go vet ./... && go test ./... && go test 
 | Phase | Builds | TC |
 |---|---|---|
 | T1 Client and recorder | `resp.go`; `traffic.go` without wiring: settings, streams, queue, writer (`AUTH`, trims, `firstWriteAt`, test hook), transport, `{base}`/`{ref}`/`{path}` and template, error class, inbound writer and classes, the summary | TC-884 … TC-891 |
-| T2 Wiring | A6 first; the pointer in `serve()`; seven wraps; `newGHWriter`'s platform; TaskMgr's record in `do`; the gate at its top; the principals; the deny-lists | TC-892 … TC-897 |
+| T2 Wiring | A6 first; the pointer in `serve()`; seven wraps; `newGHWriter`'s platform; the tracker's record in `do`; the gate at its top; the principals; the deny-lists | TC-892 … TC-897 |
 | T3 Page (`gaos-frontend`) | `traffic_view.go`; `pageViews`, `noStoreView`, `buildBO`, `BOView`, the poll route; templates and nav; the widened selector; `readOnlyGET`; the `urls_test.go` count; TC-725 text | TC-898 … TC-901 |
 | T4 Deploy, docs, release | A1 and A3 first; `traffic-redis.sh`; the compose service, network, settings, mounts and comments; `.gitignore`; `check-stacks.sh`; `rebuild-restart.sh` and the deploy agent's list; `STACKS.md`; `infra/environments.html`, `toc/infra.js`; the edge README; `integrations/traffic.html`, `toc/integrations.js`; D-107, D-106, BR-66 and counts; changelog, `semver`, `README.md:12` | TC-902, TC-903; TC-019 text |
 
@@ -636,7 +636,7 @@ Changed files (items 9–46; item 34 is two files, so 39 files):
 17. `dashboard/github.go` — `ghConfig.platform` (`:108-112`); wrap at `:180`.
 18. `dashboard/githubwrite.go` — `newGHWriter` sets the platform (`:162-168`).
 19. `dashboard/wa.go` — wrap at `:182`.
-20. `dashboard/taskmgr.go` — the deferred record in `do` (`:326-359`); the transport (`:233`) unchanged.
+20. `dashboard/tasktracker.go` — the deferred record in `do` (`:326-359`); the transport (`:233`) unchanged.
 21. `dashboard/urls.go` — `pageViews` (`:31-35`).
 22. `dashboard/integrations.go` — `noStoreView` (`:28`).
 23. `dashboard/handlers_bo.go` — `buildBO` (`:254-265`).
@@ -716,7 +716,7 @@ Severities are the reviewers'. No contests.
 | The compose comment trips the design's own "no depends_on" check | Major | PROPOSE FIX | Comment reworded; `hasntre '^[[:space:]]*depends_on:'` (§4.1, §4.4 C30) |
 | The success criterion's conntrack check cannot pass as written | Major | PROPOSE FIX | Restated with E1–E3 (§0); direct requests on every route recorded (§8.1) |
 | The 5000 cap binds long before 48 h | Major | PROPOSE FIX | Per-platform streams, derived caps, kept-since (§5.1, §10.2) |
-| TaskMgr failures recorded as HTTP 200 successes | Major | PROPOSE FIX | TaskMgr's outcome recorded (§7.6); TC-889 |
+| The tracker failures recorded as HTTP 200 successes | Major | PROPOSE FIX | the tracker's outcome recorded (§7.6); TC-889 |
 | Glossary "Drop" contradicts `suppressed` | Nit | PROPOSE FIX | §1 |
 | "Window" used in three senses | Nit | PROPOSE FIX | "Retention window" only |
 | Edge/direct rule differs; one-sided limit | Nit | PROPOSE FIX | `via` from the delivering hop (§8.3) |
@@ -777,7 +777,7 @@ Severities are the reviewers'. No contests.
 |---|---|---|---|
 | The Redis comment fails its own check | Major | PROPOSE FIX | §4.4 C30 |
 | The conntrack check fails by construction | Major | PROPOSE FIX | §0 |
-| TaskMgr failures as successes | Major | PROPOSE FIX | §7.6 |
+| The tracker failures as successes | Major | PROPOSE FIX | §7.6 |
 | Filters undefined with `dir=all` | Major | PROPOSE FIX | §10.3 |
 | `server.traffic` only in the change list | Nit | PROPOSE FIX | Dropped |
 | `AIMClient.client()` branches | Nit | PROPOSE FIX | §7.1 |
@@ -814,7 +814,7 @@ Severities are the reviewers'. No contests.
 |---|---|---|---|
 | Caps sized the same for every stream | Major | PROPOSE FIX | qa-tool and ai-manager 5 000, github 3 000, others 1 000; derivation and memory sum (§5.1) |
 | The `via` fallback fails open and keeps `GAOS_TUNNEL_IP` | Major | PROPOSE FIX | No `X-Forwarded-For` → direct; `GAOS_TUNNEL_IP` dropped from the dashboard (§8.3, §4.3) |
-| TaskMgr's deferred mode in the generic transport | Nit | PROPOSE FIX | TaskMgr not wrapped; `do` records once in a `defer` (§7.6) |
+| the tracker's deferred mode in the generic transport | Nit | PROPOSE FIX | The tracker not wrapped; `do` records once in a `defer` (§7.6) |
 | Masking private and tunnel addresses | Nit | PROPOSE FIX | Only public addresses are masked (§10.1) |
 | `+acl|list` widens the ACL | Nit | PROPOSE FIX | Dropped; T4 proves the ACL by `NOPERM` (§13.4) |
 | A6 checks `X-Forwarded-For` but not `X-Real-IP` | Nit | PROPOSE FIX | A6 records both (§8.3) |
@@ -840,7 +840,7 @@ Severities are the reviewers'. No contests.
 | E1 names only `/` and `/docs/` | Nit | PROPOSE FIX | "outside `/app/` and `/api/`, or the two slash redirects" (§0) |
 | `conntrack -L` is a point-in-time listing | Nit | PROPOSE FIX | `conntrack -E … --orig-port-dst 18301` logged to a file (§0, §17 item 33) |
 | The ACL described as "three commands" while it admits five | Nit | PROPOSE FIX | Stated exactly: three data commands and `PING` for user `gaos`, default user off (§2, §4.1, §14) |
-| TaskMgr "Failed" disagrees with the client | Nit | PROPOSE FIX | Failed = `auth` or `unavailable`; raw code shown (§7.6) |
+| The tracker "Failed" disagrees with the client | Nit | PROPOSE FIX | Failed = `auth` or `unavailable`; raw code shown (§7.6) |
 | Small anchor drift | Nit | PROPOSE FIX | `staging.go:276-297` throughout |
 | One triage row is a partial decline | Nit | PROPOSE FIX | The row is split in §21 |
 
@@ -864,7 +864,7 @@ Deviations from rev 3, each the smallest faithful one, recorded as they were tak
 ### T1
 
 1. **`errClass` is `trafficErrClass`.** `braintown.go:575` already declares an `errClass` (a different order, used by the Brain Town row). The traffic one keeps §7.5's closed set and order under its own name.
-2. **TaskMgr's record in `do` lands in T1, not T2.** TC-889 (a T1 row) asserts it through `taskmgrClient.do`, so the deferred record (§7.6) is written with it. `taskmgr.go`'s transport is untouched; `do` gains named results so the `defer` reads the error it returns.
+2. **the tracker's record in `do` lands in T1, not T2.** TC-889 (a T1 row) asserts it through `trackerClient.do`, so the deferred record (§7.6) is written with it. `tasktracker.go`'s transport is untouched; `do` gains named results so the `defer` reads the error it returns.
 3. **A successful trim counts as a write for `firstWriteAt`.** The writer trims once when it starts and then every 60 s (§9.2 says every 60 s). Without this, a dashboard that made no call in its first minute would show "the traffic store may have been emptied" on a store nothing emptied. The trim is a write command, so "the first successful write after every (re)connect" still holds.
 4. **The anonymous-drop counter.** A record bound for `in:anon` that is refused at ¾ of the queue, or by a full queue, counts in `droppedAnon` only; every other refusal counts in `dropped`. The page shows both (§10.2 item 2).
 

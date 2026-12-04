@@ -32,13 +32,14 @@ func contactOf(t *testing.T, st Store, productID, login string) (Contact, bool) 
 }
 
 // TC-927: a contact write is an auto-fix admin's. Anyone else is answered 403 on a save and on a
-// delete, and changes nothing; their page shows the table but no form, no Remove and no TaskMgr
+// delete, and changes nothing; their page shows the table but no form, no Remove and no tracker
 // people in the account list. An admin sees the form and the people (logins and names, no number).
 func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	ctx := context.Background()
 	srv, st := newTestServer(t)
-	srv.tm = tmTestLink(t, st, tmFlowFake())
-	if err := srv.tm.people.refresh(ctx); err != nil {
+	srv.tracker = trTestLink(t, st, trFlowFake())
+	trBindOn(t, st, "p-1")
+	if err := srv.tracker.conns["acme"].people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "kept", Destination: "6285550002222"}, testEmail); err != nil {
@@ -63,7 +64,7 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	if !strings.Contains(body, "Only an auto-fix admin can change contacts") {
 		t.Error("a non-admin's page does not say who can change contacts")
 	}
-	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, tmNumberDev, maskDestination(tmNumberDev)} {
+	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, trNumberDev, maskDestination(trNumberDev)} {
 		if strings.Contains(body, leak) {
 			t.Errorf("a non-admin's page carries %q", leak)
 		}
@@ -80,9 +81,9 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 			t.Errorf("an admin's page lacks %q", want)
 		}
 	}
-	for _, leak := range []string{tmNumberDev, tmNumberQA, maskDestination(tmNumberDev)} {
+	for _, leak := range []string{trNumberDev, trNumberQA, maskDestination(trNumberDev)} {
 		if strings.Contains(body, leak) {
-			t.Errorf("an admin's page carries the TaskMgr number %q", leak)
+			t.Errorf("an admin's page carries the tracker number %q", leak)
 		}
 	}
 	if w := formPost(t, srv, "/contacts/delete", "githubLogin=kept&productId=", true); w.Code != http.StatusOK {
@@ -96,7 +97,7 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 // TC-928: the form's choices reach the registry. One notifyOn per ticked box; the legacy single
 // comma-separated value is still split; Everything ("*"), or nothing ticked, is everything (the empty
 // list); the Default recipient box stores the login "*" whatever the account field held. The answer
-// is the Contacts page, with "Default recipient" and "From TaskMgr" in words.
+// is the Contacts page, with "Default recipient" and "From the task tracker" in words.
 func TestTheContactsPageSavesItsChoices(t *testing.T) {
 	autoFixAdminsFile(t, 0o600, testEmail)
 	srv, st := newTestServer(t)
@@ -135,7 +136,7 @@ func TestTheContactsPageSavesItsChoices(t *testing.T) {
 	if got := notifyOn("", "lead"); len(got) != 0 {
 		t.Errorf("Everything stored %v, want the empty list", got)
 	}
-	post(url.Values{"githubLogin": {"ops"}, "destination": {"taskmgr"}})
+	post(url.Values{"githubLogin": {"ops"}, "destination": {"tracker"}})
 	if got := notifyOn("", "ops"); len(got) != 0 {
 		t.Errorf("no notifyOn stored %v, want the empty list", got)
 	}
@@ -147,20 +148,49 @@ func TestTheContactsPageSavesItsChoices(t *testing.T) {
 	if _, ok := contactOf(t, st, "p-1", "someone"); ok {
 		t.Error("the Default recipient box stored the account field too")
 	}
-	for _, want := range []string{"Default recipient</td>", "From TaskMgr", "All products"} {
+	for _, want := range []string{"Default recipient</td>", "From the task tracker", "All products"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the Contacts page lacks %q", want)
 		}
 	}
-	if strings.Contains(body, maskDestination("taskmgr")) {
-		t.Error("a TaskMgr destination is shown masked instead of in words")
+	if strings.Contains(body, maskDestination("tracker")) {
+		t.Error("a tracker destination is shown masked instead of in words")
 	}
 
-	// The default recipient has no TaskMgr number: refused, nothing stored.
-	if w := formPost(t, srv, "/contacts", url.Values{"default": {"1"}, "destination": {"taskmgr"}}.Encode(), true); w.Code == http.StatusOK {
-		t.Error("a default recipient with a TaskMgr destination was accepted")
+	// The default recipient has no tracker number: refused, nothing stored.
+	if w := formPost(t, srv, "/contacts", url.Values{"default": {"1"}, "destination": {"tracker"}}.Encode(), true); w.Code == http.StatusOK {
+		t.Error("a default recipient with a tracker destination was accepted")
 	}
 	if _, ok := contactOf(t, st, "", DefaultRecipient); ok {
 		t.Error("a refused default recipient was stored")
+	}
+}
+
+// TC-1018: the GitHub-account datalist is the union of the people of every profile an enabled
+// binding names, one per login; a profile no binding names adds nobody.
+func TestContactsDatalistUnion(t *testing.T) {
+	ctx := context.Background()
+	srv, st := newTestServer(t)
+	fa := trFlowFake()
+	fb := &fakeTracker{users: []trPerson{
+		{ID: "b-1", Username: "dev.beta", Name: "Dev Beta", GitHub: "DEV", Checked: true},
+		{ID: "b-2", Username: "only.beta", Name: "Only Beta", GitHub: "only-beta", Checked: true},
+	}}
+	srv.tracker = trTwoLinks(t, st, fa, fb)
+	for _, name := range []string{"acme", "beta"} {
+		if err := srv.tracker.conns[name].people.refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	autoFixAdminsFile(t, 0o600, testEmail)
+	trBindOn(t, st, "p-1")
+	body := contactsPage(t, srv)
+	if !strings.Contains(body, `<option value="dev"`) || !strings.Contains(body, `<option value="qa-one"`) || strings.Contains(body, "only-beta") {
+		t.Errorf("with only acme bound the list must be acme's people: %s", body)
+	}
+	st.SetThirdParty(ctx, "p-2", ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, Connection: "beta", ProductCode: "BETA"}, testEmail)
+	body = contactsPage(t, srv)
+	if !strings.Contains(body, "only-beta") || strings.Count(strings.ToLower(body), `<option value="dev"`) != 1 || strings.Contains(body, "Dev Beta") {
+		t.Errorf("with both bound the list must be one de-duplicated union, acme first: %s", body)
 	}
 }
