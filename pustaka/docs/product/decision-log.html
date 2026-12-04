@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and nineteen entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and twenty entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2253,6 +2253,12 @@
         <td><strong>The pull-request card cap is shown, and nothing it refuses is lost: a refused pull request waits in order, a merge is never refused, and a merged pull request&rsquo;s blocked e2e card frees its slot.</strong>
         Context: on the live product the cap of 10 was full of cards of merged pull requests, so a new pull request opened no card, left one log line, and was gone once Brain Town&rsquo;s cursor passed it; the operator could not see the count (2026-12-04). Decision: (1) the Pull requests page shows each product&rsquo;s open cards against <code>GAOS_PR_MAX_OPEN</code>, the waiting count and the oldest&rsquo;s age, and what happens at the cap. (2) The cap applies to an opened pull request and a staging run only; a merge&rsquo;s cards are never refused. (3) A refused pull request keeps its row, marked <code>capSkippedAt</code> (schema 25); a new one never overtakes it; GAOS plans the oldest once there is room, and clears the mark of one that closed, merged, became a draft or a stranger&rsquo;s. (4) A merged pull request&rsquo;s blocked e2e card is canceled unless a catalog pull request, a planned case or a planner still waits on a person. (5) A revision&rsquo;s refused next review is retried every 5 minutes under the round&rsquo;s claim (amends <a href="#d-112">D-112</a>). D-117 is reserved by the GitLab design, so this decision is D-120. Rule: <a href="brd.html#rules-gateway">BR-74</a>. Accepted limits: a blocked e2e card whose row was never written or was pruned is not swept; a waiting pull request that merges first gets only the review at merge in an automation-directory repository; the waiting queue has no bound, only a visible count.</td>
         <td><a href="qa-test-plan.html#go-pr-card-cap">TC-1026&hellip;TC-1032</a>; <a href="../integrations/pr-agents.html#card-cap">Pull-request agents</a>; <code>docs/designs/pr-card-cap.md</code></td>
+      </tr>
+      <tr id="d-121">
+        <td>D-121</td><td>2026-12-04</td>
+        <td><strong>A merge in an automation repository plans no unit-test card.</strong>
+        Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
+        <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
       </tr>
       <tr id="d-117">
         <td>D-117</td><td>2026-12-04</td>

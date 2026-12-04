@@ -458,6 +458,12 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 		}
 		other := PREvent{Kind: "github", Type: prTypeMerged, Org: "loop", Repo: "laundry-api", PRNumber: 5}
 		(&prFlow{st: s, gh: &unitPRSource{pr: pr, def: "develop"}, logf: func(string, ...any) {}}).handle(ctx, other)
+		if name == "an automation repository" { // D-121: an automation repository's merge plans no unit-test card
+			if cardByKey(s, other.Key(prJobUnitTest)) != nil || len(unitWatchesOf(t, s, pid)) != 0 {
+				t.Errorf("%s: a unit-test card or a watch was planned", name)
+			}
+			continue
+		}
 		if cardByKey(s, other.Key(prJobUnitTest)) == nil || len(unitWatchesOf(t, s, pid)) != 0 {
 			t.Errorf("%s: card %t, %d watches; want the card and none", name, cardByKey(s, other.Key(prJobUnitTest)) != nil,
 				len(unitWatchesOf(t, s, pid)))

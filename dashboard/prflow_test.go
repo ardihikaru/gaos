@@ -315,3 +315,29 @@ func TestTwoCommitsSharingAPrefixGetTwoCards(t *testing.T) {
 		t.Errorf("a replay planned %v, found %v", p, ex)
 	}
 }
+
+// TC-1033
+func TestAnAutomationRepoMergePlansNoUnitCard(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemStore(1)
+	st.mu.Lock()
+	m := st.masterPtr("p-1")
+	m.Repos = append(m.Repos, "loop/laundry-auto")
+	m.AutoFix.AutomationRepos = []string{"loop/laundry-auto"}
+	st.mu.Unlock()
+	planned, _, res, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-auto", 3))
+	if err != nil || len(planned) != 0 || !strings.Contains(res.Skipped, skippedAutomationRepo) {
+		t.Errorf("an automation repository's merge planned %v (skipped %q, err %v), want no unit-test card", planned, res.Skipped, err)
+	}
+	// An application repository's merge still plans it.
+	if planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 3)); err != nil || len(planned) != 1 {
+		t.Errorf("an application repository's merge planned %v err %v, want its unit-test card", planned, err)
+	}
+	// A monorepo with an automation directory keeps its unit-test card.
+	st.mu.Lock()
+	st.masterPtr("p-1").AutoFix.AutomationDirs = map[string]string{"loop/laundry-auto": "e2e"}
+	st.mu.Unlock()
+	if planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-auto", 4)); err != nil || len(planned) != 1 {
+		t.Errorf("a monorepo's merge planned %v err %v, want its unit-test card", planned, err)
+	}
+}
