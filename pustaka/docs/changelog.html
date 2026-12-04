@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-83-3">v0.83.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A product with no Blueprint is flagged.</strong> Every tab of such a product shows an alert &mdash; <em>No Blueprint yet, fill it in as soon as possible</em> &mdash; with a link to the Blueprint (on the Blueprint tab: what to add, publish and sync), and its card in the product list carries <em>no Blueprint</em>. Until a Blueprint is published the product&rsquo;s agents run without its rules, and the workspace guard cannot check its turns (<a href="infra/instances.html#guards">Several GAOS instances</a>, <a href="product/decision-log.html#d-122">D-122</a>). TC-1041.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-83-2">v0.83.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The instance guards</strong> (<a href="infra/instances.html#guards">Several GAOS instances</a>, <a href="product/decision-log.html#d-122">D-122</a>). In ai-manager mode the dashboard refuses to start without an explicit <code>GAOS_AIM_TENANT</code>; the deploy&rsquo;s pre-flight refuses a prod deploy without one before the running stack is touched; and a Blueprint sync or reviewer reset never writes into a workspace another instance provisioned (<code>foreign-workspace</code>). TC-1037&hellip;TC-1040; TC-385 amended.</li>

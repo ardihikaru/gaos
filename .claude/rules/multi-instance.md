@@ -46,7 +46,7 @@ D-122.
 
 - The dashboard refuses to start in ai-manager mode without an explicit, usable `GAOS_AIM_TENANT` (`aimTenantOK` in `dashboard/modelconfig.go`).
 - `deploy/rebuild-restart.sh` refuses a prod deploy whose `prod.dashboard.env` lacks it, in the pre-flight, before the running stack is touched.
-- A Blueprint sync or a reviewer reset never writes into a workspace that already exists on ai-manager and that this instance never provisioned: it is refused with rule `foreign-workspace` and nothing is written (`SyncNewWorkspace`, `ownsWorkspace` in `dashboard/workspace.go`). If the folder really is this instance's own (a lost provisioning reply, a restored database), list it in `GAOS_AIM_ADOPT_WORKSPACES` and restart, then sync again. A product with no published Blueprint has no sync, so its turns rely on the first two guards.
+- A Blueprint sync or a reviewer reset never writes into a workspace that already exists on ai-manager and that this instance never provisioned: it is refused with rule `foreign-workspace` and nothing is written (`SyncNewWorkspace`, `ownsWorkspace` in `dashboard/workspace.go`). If the folder really is this instance's own (a lost provisioning reply, a restored database), list it in `GAOS_AIM_ADOPT_WORKSPACES` and restart, then sync again. A product with no published Blueprint has no sync, so its turns rely on the first two guards; the app flags such a product on every tab and on its card until one is published.
 
 ## Why this rule exists
 

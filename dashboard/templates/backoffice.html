@@ -198,6 +198,7 @@
       <span class="mcode">{{.Code}}</span>
       <span><b>{{.Name}}</b><span>{{.Repo}} · {{.Owner}}</span></span>
     </span>
+    {{if .NoBlueprint}}<span class="chip st-warn" title="No Blueprint is published: fill it in as soon as possible.">no Blueprint</span>{{end}}
     <p>{{.Problem}}</p>
     <span class="mstats">
       <span class="mstat"><b>{{.Stories}}</b><span>stories</span></span>
@@ -242,6 +243,14 @@
   </span>
 </header>
 
+{{/* D-122: a product with no published Blueprint is the one case the workspace guard cannot
+     check. Shown on every tab, until something is published. */}}
+{{if not .Master.Blueprint.Current}}
+<p class="af-note af-note--fail" role="alert" id="noBlueprint"><b>No Blueprint yet &mdash; fill it in as soon as possible.</b>
+  Until one is published, this product&rsquo;s agents run without its rules, and GAOS cannot check that its
+  workspace belongs to this instance (another GAOS instance on the same AI gateway could share it).
+  {{if eq .Tab "blueprint"}}Add at least the coding policy below, then <b>Publish blueprint</b> and <b>Sync to workspace</b>.{{else}}<a href="p/{{.Slug}}/blueprint" hx-get="products/{{.ID}}?tab=blueprint" hx-target="#sink" hx-swap="innerHTML">Open the Blueprint&nbsp;&rsaquo;</a>{{end}}</p>
+{{end}}
 <div class="panel-grid{{if eq .Tab "board"}} is-wide{{end}}">
   <div>
     {{if eq .Tab "stories"}}{{template "pane-stories" .}}
