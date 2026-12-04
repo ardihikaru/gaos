@@ -114,3 +114,44 @@ func TestAnApprovalNoticeGoesToTheGroupNotToTheCommitter(t *testing.T) {
 		t.Fatalf("sent %v, want the pinned group and not the committer's contact", *phones)
 	}
 }
+
+func TestARoutineNoticeIsNeverSent(t *testing.T) {
+	n, st, phones := notifyFixture(t, 200)
+	ctx := context.Background()
+	// Even a contact that wants everything, and the pinned group, get nothing (D-123).
+	st.UpsertContact(ctx, Contact{GitHubLogin: "dev", DisplayName: "Dev", Destination: "555@g.us"}, "o@x.y")
+	task := TaskRecord{ID: "wf-pr-p-1-ap-1", DeskID: "p-1", DedupKey: "loop/laundry-api#9:automation-planner"}
+	n.Notify(ctx, task, KindAutomationRoutine, "Automation plan: none — covered")
+	n.NotifyPR(ctx, "p-1", "loop", "laundry-api", 9, KindAutomationRoutine, "Automation plan: none", task.ID)
+	n.notifyTo(ctx, task, KindAutomationRoutine, "Automation plan: none", "", "group")
+	if len(*phones) != 0 {
+		t.Fatalf("a routine notice went out (D-123): %v", *phones)
+	}
+	for _, e := range st.events {
+		if e.Type == ContactNotified {
+			t.Errorf("a routine notice left a ContactNotified event: %s", e.Text)
+		}
+	}
+	// The need-you kinds still go out.
+	n.Notify(ctx, task, KindAutomationPlanned, "Automation plan: catalog — review the catalog pull request")
+	n.Notify(ctx, TaskRecord{ID: "c1", DeskID: "p-1", DedupKey: "loop/api@abc1234:e2e-run"}, "e2e:failure", "e2e run failed")
+	if len(*phones) != 2 {
+		t.Fatalf("sent %v, want the catalog line and the failure", *phones)
+	}
+}
+
+func TestNoContactCanOptIntoAQuietNotice(t *testing.T) {
+	for k := range quietKinds {
+		if notifyKinds[k] {
+			t.Errorf("quiet kind %s is on the Contacts page's Notify-on list", k)
+		}
+		if err := ValidContact(Contact{GitHubLogin: "dev", Destination: "555@g.us", NotifyOn: []string{k}}); err == nil {
+			t.Errorf("a contact with notifyOn %s was accepted; a quiet notice is never sent", k)
+		}
+	}
+	for _, k := range []string{KindAutomationPlanned, "e2e:failure", "e2e:approval", "unit:failure", "review:medium", KindReviewNeedsManual, "defect:complex", "fix:pr", KindBundlePlanned} {
+		if quietNotice(k) {
+			t.Errorf("%s is quiet; it is an error, a need-you or a warning and must be sent", k)
+		}
+	}
+}

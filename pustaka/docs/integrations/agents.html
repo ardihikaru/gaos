@@ -253,8 +253,11 @@
   </table>
   <p>Every plan carries a summary for the person. When the pull request names no test scenario and the context does not
   settle it, the planner asks instead: the card waits in <strong>Needs you</strong> with three options. A plan that breaks a
-  rule, or a reply with no plan, fails the planner card, and the e2e card says so and waits. The result is sent as an
-  <code>automation:planned</code> line, to the pull request&rsquo;s author for an e2e card, to the group for a bundle.</p>
+  rule, or a reply with no plan, fails the planner card, and the e2e card says so and waits. A <code>catalog</code>
+  plan, or a planner that could not plan, is sent as an <code>automation:planned</code> line, to the pull request&rsquo;s
+  author for an e2e card, to the group for a bundle. A <code>none</code> or <code>automate</code> plan asks nothing of a
+  person and is <a href="pr-agents.html#quiet-notices">never sent</a> (<a href="../product/decision-log.html#d-123">D-123</a>):
+  the decision is on the planner card and the e2e card.</p>
   <h3 id="automation-planner-catalog">The catalog pull request</h3>
   <p>GAOS writes only a new file, and refuses, naming the class, when the product has no automation repository
   (<code>catalog-no-repo</code>), the repository is public (<code>catalog-public</code>), the file already exists
