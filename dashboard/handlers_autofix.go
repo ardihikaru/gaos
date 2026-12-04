@@ -88,6 +88,10 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 	if err != nil {
 		return AutoFix{}, err
 	}
+	dirs, err := parseAutomationDirs(formLines(r.PostFormValue("automationDirs")))
+	if err != nil {
+		return AutoFix{}, err
+	}
 	return AutoFix{
 		Enabled: formBool(r.PostFormValue("enabled")), FixCap: fix, TriageCap: triage,
 		AllowedGlobs: formLines(r.PostFormValue("allowedGlobs")), ForbiddenGlobs: formLines(r.PostFormValue("forbiddenGlobs")),
@@ -103,6 +107,8 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 		ReviewFixCap:   review,
 		// D-112: the revision rounds per agent pull request, 0 = off.
 		ReviseCap: revise,
+		// D-116: "<repository> <directory>" per line; the repository is also a fix target.
+		AutomationDirs: dirs,
 	}, nil
 }
 

@@ -691,7 +691,7 @@ func recheckTriage(d Defect, v TriageVerdict, af AutoFix) (difficulty, downgrade
 		if !inPacket[f] {
 			return "medium", "autofix-files-outside-packet"
 		}
-		if !matchAny(af.AllowedGlobs, f) || pathForbidden(af.ForbiddenGlobs, f) || path.IsAbs(f) {
+		if !matchAny(af.AllowedGlobs, f) || pathForbidden(af.forRepo(v.Repo).ForbiddenGlobs, f) || path.IsAbs(f) {
 			return "medium", "autofix-files-outside-globs"
 		}
 	}

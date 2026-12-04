@@ -103,9 +103,9 @@ count_check() {
   fi
 }
 
-# TC-976…TC-1003 are still reserved by docs/designs/gitlab-forge.md and not yet in the register;
+# TC-981…TC-1003 are still reserved by docs/designs/gitlab-forge.md and not yet in the register;
 # D-118 took TC-1004 onward. Lower qa_reserved as those rows land.
-qa_reserved=28
+qa_reserved=23
 qa_max=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | grep -oE "[0-9]+" | sort -n | tail -1)
 qa_rows=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
 if [ "$((qa_rows + qa_reserved))" = "$qa_max" ]; then
@@ -115,11 +115,11 @@ else
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "eight hundred and fifty" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "850" ]; then
+if grep -q "eight hundred and fifty-five" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "855" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says eight hundred and fifty"
+  bad "Go test count: $go_tests tests on disk, register says eight hundred and fifty-five"
 fi
 
 prose_check() {
@@ -130,11 +130,11 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "nine hundred and ninety-six"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "nine hundred and ninety-six"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and fourteen entries"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and one"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and one"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and fifteen entries"
 prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
-prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-two rules"
+prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-three rules"
 
 # The README's figures are compared with what this script computes, never with
 # a fixed string: a pinned string is how the README went stale while this check

@@ -305,7 +305,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		p.refuseReview(ctx, t, rec, d, ReviewBaseMoved)
 		return
 	}
-	plan, err := checkFix(fr, packet, af, func(fp string) (ghTreeEntry, error) {
+	plan, err := checkFix(fr, packet, af.forRepo(owner+"/"+repo), func(fp string) (ghTreeEntry, error) {
 		return w.fileEntry(ctx, owner, repo, head, fp)
 	}, guard)
 	if err != nil {
