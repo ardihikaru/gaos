@@ -7,6 +7,7 @@
  *
  *   question -> the topbar chip (GET ui/needs), and the inbox if it is open
  *   task     -> the board, if it is open on the hinted product
+ *   notice   -> the bell (GET ui/notices/bell), or the Notifications page if it is open
  *
  * The stream needs the back-office session. JavaScript cannot read that cookie
  * (HttpOnly), so "signed in" is read from the page: the back-office sheet is
@@ -103,6 +104,20 @@
   }
   // A deferred refresh runs once the dialog closes or the field is left.
   document.addEventListener("focusout", function () { setTimeout(runDeferred, 0); });
+
+  /* ---------- the bell (D-128) ----------
+     On the Notifications page the list is re-rendered and posts "seen", whose
+     answer carries the bell: a separate bell fetch would race it. Anywhere else
+     only the bell is fetched. */
+  function onNotice() {
+    var m = main();
+    if (m && m.dataset.view === "notifications") {
+      var at = where();
+      soon("notices", function () { refreshPane("ui/bo/notifications", at); });
+      return;
+    }
+    soon("bell", function () { get("ui/notices/bell"); });
+  }
 
   function onQuestion() {
     soon("chip", function () { get("ui/needs"); });
@@ -326,9 +341,11 @@
       // Whatever happened while the stream was down -- or before sign-in --
       // is not in any hint this connection will send.
       get("ui/needs");
+      get("ui/notices/bell"); // D-128: a rebuilt stream sends no Last-Event-ID
     });
     es.addEventListener("question", function (e) { onQuestion(parse(e)); });
     es.addEventListener("task", function (e) { onTask(parse(e)); });
+    es.addEventListener("notice", function () { onNotice(); });
     es.addEventListener("error", function () {
       if (!offTimer) offTimer = setTimeout(function () { offline(signedIn()); }, OFFLINE_AFTER);
       // CONNECTING: the browser is already retrying (retry: 3000). CLOSED: it

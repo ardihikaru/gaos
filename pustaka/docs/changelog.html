@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-86-0">v0.86.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A notification bell and a Notifications page.</strong> Every line GAOS would send to WhatsApp &mdash; a failed check, a review that needs a person, &ldquo;no unit-test result from Jenkins on a merge&rdquo; &mdash; is now also kept in GAOS, whether or not WhatsApp is on. The bell in the back-office bar counts the ones this browser has not seen; <em>Notifications</em> lists the newest 200, new ones first, each with its product, its kind and links to the card and the pull request. Both update live. Opening the page in a visible tab marks them seen (<a href="product/decision-log.html#d-128">D-128</a>).</li>
+        <li><span class="chg add">Added</span> <strong>One event, <code>NoticeRaised</code>.</strong> Its text is one line with no URL, screened for secrets (a hit is stored as &ldquo;notice withheld&rdquo;), at most 300 characters. A notice never makes WhatsApp wait on the database; repeats within 10 minutes and more than 100 a day of one kind on one product are not recorded, and the page says how many were dropped. No database migration.</li>
+        <li><span class="chg change">Changed</span> <strong>WhatsApp is unchanged.</strong> The same lines go to the same people, byte for byte.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-85-1">v0.85.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>The static files&rsquo; cache-buster is no longer a number to remember.</strong> <code>app.css</code>, <code>app.js</code> and <code>live.js</code> carried <code>?v=</code> with the product version by hand, and two docs-only releases (v0.84.2, v0.84.4) left it behind, failing the static-asset test on <code>main</code>. The page now renders it with <code>{{asset "…"}}</code> as a fingerprint of the embedded static files&rsquo; content, so it changes exactly when they do and a release no longer has to touch it. TC-690 amended.</li>

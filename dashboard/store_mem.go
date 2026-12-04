@@ -54,6 +54,7 @@ type MemStore struct {
 	timingMu    sync.Mutex
 	timingIdx   map[string][]int
 	convIdx     []int // D-082: every ConversationArchived / ConversationPruned
+	noticeIdx   []int // D-128: every NoticeRaised
 	timingN     int
 
 	// live is the broker emit publishes to (D-065). Set on the live store

@@ -32,7 +32,7 @@ var pageViews = []struct{ ID, Label string }{
 	{"inbox", "Inbox"}, {"stories", "Stories"}, {"diagrams", "Diagrams"},
 	{"knowledge", "Knowledge"}, {"agents", "Agents"}, {"archive", "Archive"},
 	{"integrations", "Integrations"}, {"traffic", "Traffic"}, {"autofix", "Auto-fix"}, {"prs", "Pull requests"},
-	{"contacts", "Contacts"},
+	{"contacts", "Contacts"}, {"notifications", "Notifications"},
 }
 
 // productSections are a product's tabs, with their labels (the product menu).

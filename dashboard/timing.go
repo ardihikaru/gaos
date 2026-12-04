@@ -431,7 +431,7 @@ func (s *MemStore) conversationEventsLocked() []Event {
 // s.timingMu and s.mu.
 func (s *MemStore) extendIndexLocked() {
 	if s.timingIdx == nil || len(s.events) < s.timingN {
-		s.timingIdx, s.convIdx, s.timingN = map[string][]int{}, nil, 0
+		s.timingIdx, s.convIdx, s.noticeIdx, s.timingN = map[string][]int{}, nil, nil, 0
 	}
 	for i := s.timingN; i < len(s.events); i++ {
 		e := s.events[i]
@@ -443,6 +443,9 @@ func (s *MemStore) extendIndexLocked() {
 			continue
 		case ConversationArchived, ConversationPruned:
 			s.convIdx = append(s.convIdx, i)
+		case NoticeRaised:
+			s.noticeIdx = append(s.noticeIdx, i) // D-128: the bell's index
+			continue
 		case TaskMoved, QuestionAsked, QuestionAnswered:
 		default:
 			continue

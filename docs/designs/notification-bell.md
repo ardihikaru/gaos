@@ -424,6 +424,8 @@ plain-HTTP local stack.
 | 30 | `dashboard/store_conformance_test.go` | a `storeContract` case: two notices raised, `Notices`/`NoticesAfter` read back, `ErrNotFound` for an unknown product (covered by TC-124 and TC-125, no new TC); `"RaiseNotice"` added to the read-only refusal map (`:918-983`) |
 | 31 | `pustaka/docs/integrations/overview.html` | the notice flow (`:194-205`) gains `NoticeRaised {kind, cleaned text, card, PR}` |
 
+**As built:** `page.html` needs no `?v=` bump since v0.85.1 (the static files are versioned by content). Change 7 is split across three files by concern — `bell.go` (the store half), `bell_notify.go` (`raise`, the cleaner, the guard, the queue) and `bell_view.go` (the mark, the two handlers, `buildNotices`); nothing else differs.
+
 **File count.** Rows 1–6 give 6 files. Row 7 is 1. Row 8 is 3. Rows 9–11 are 3. Row 12 is 2.
 Rows 13–22 are 10. Row 23 is 2. Rows 24–25 are 2. Row 26 is 4. Rows 27–31 are 5. That makes **38
 files**, 3 of them new (`bell.go`, `bell.html`, `bell_test.go`).

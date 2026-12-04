@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and twenty-six entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and twenty-seven entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-128">
+        <td>D-128</td><td>2026-12-04</td>
+        <td><strong>Every line the notifier would send is also kept in GAOS, as a <code>NoticeRaised</code> event, and shown on a Notifications page behind a bell.</strong>
+        Context: GAOS told people things only through WhatsApp; with WhatsApp off, or a product&rsquo;s group not linked, a line such as &ldquo;no unit-test result from Jenkins on a merge; is the Jenkins stage installed? &middot; PR #5040&rdquo; existed nowhere, and nobody could read one again once the chat scrolled. Decision (the operator&rsquo;s request of 2026-12-04, design <code>docs/designs/notification-bell.md</code>, approved rev 4 after three review rounds): (1) the notifier records each non-quiet line first, before any WhatsApp check, as one <code>NoticeRaised</code> (rule: the notice kind; task: the card; reason: the pull request), whether or not WhatsApp is on; quiet kinds (<a href="#d-123">D-123</a>) are not recorded; WhatsApp&rsquo;s own lines are unchanged byte for byte; (2) the stored text is one line, BR-53-stripped, with every URL removed (a pull-request URL becomes the reference), screened by the egress detectors and replaced by a fixed &ldquo;withheld&rdquo; sentence on a hit, and at most 300 runes with its reference kept; (3) a notice never waits on the database: a queue of 256 and one worker; repeats within 10 minutes and anything past 100 a day per product and kind are dropped, the first cap replaced by one visible notice, and the page shows the day&rsquo;s drops; (4) a bell in the back-office bar counts the notices after this browser&rsquo;s read mark &mdash; a <code>__Host-</code> cookie holding the stream&rsquo;s epoch and a seq, set when the page is shown in a visible tab, cleared at sign-out, and defaulting to the last 24 hours &mdash; and <code>/notifications</code> lists the newest 200, live over the SSE hint <code>notice</code>; (5) a notifier line is product information: every back-office account can read it, so nothing only its recipient may see is ever sent through the notifier (BR-68 amended). The operator accepts that the stored text is append-only (BR-04): a secret the detectors miss cannot be redacted. Escalated, not changed here: the WhatsApp line itself is not screened, and the product Timeline fragment and <code>GET /events</code> carry event text without <code>no-store</code>. No database schema change.</td>
+        <td><a href="qa-test-plan.html#go-bell-store">TC-1057&hellip;TC-1071</a>; <a href="../integrations/pr-agents.html#notifications-page">The Notifications page</a>; <code>docs/designs/notification-bell.md</code></td>
       </tr>
       <tr id="d-127">
         <td>D-127</td><td>2026-12-04</td>

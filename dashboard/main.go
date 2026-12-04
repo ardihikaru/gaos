@@ -524,7 +524,10 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 	}
 	srv.tracker = tm
-	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tracker: tm}
+	// D-128: the bell's queue is made here, before any goroutine uses the notifier.
+	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tracker: tm, noticeQ: make(chan queuedNotice, noticeQueueCap)}
+	go nt.runNotices(ctx)
+	log.Printf("notice: queue worker on")
 	if raw := os.Getenv("GAOS_PUBLIC_URL"); raw != "" {
 		if u, ok := parsePublicURL(raw); ok {
 			nt.publicURL = u
@@ -793,6 +796,8 @@ func (s *server) routes() http.Handler {
 	handle("GET /questions", s.handleQuestions)
 	handle("GET /products/{id}/questions", s.handleQuestions)
 	handle("POST /products/{id}/tasks/{taskId}/answer", s.handleAnswer)
+	handle("GET /ui/notices/bell", s.handleNoticesBell)         // D-128: the bell, for the live channel
+	handle("POST /ui/notices/seen", s.handleNoticesSeen)        // D-128: the page was shown
 	handle("GET /ui/needs", s.handleNeeds)                      // the chip and the nav count
 	handle("GET /ui/answer/{id}/{taskId}", s.handleAnswerSheet) // the answer sheet
 	// D-078: the QA tool's questions, answered through the same sheet.
@@ -900,6 +905,7 @@ func (s *server) newView(r *http.Request) (*View, Floor) {
 		SignedIn: s.auth.signedIn(r),
 		Tenant:   s.tenantLabel(r),
 		Needs:    s.needsCount(r),
+		Unread:   s.unreadCount(r),
 	}
 	return v, f
 }

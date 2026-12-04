@@ -41,8 +41,9 @@ func hintOf(e Event) Hint {
 	return Hint{Seq: e.Seq, Type: string(e.Type), Kind: e.Kind, Product: e.DeskID, Task: e.Payload.Task}
 }
 
-// sseName is the event name a browser listens for. Three, so a page can
-// subscribe to what it renders: the inbox to questions, the board to tasks.
+// sseName is the event name a browser listens for. Four, so a page can
+// subscribe to what it renders: the inbox to questions, the board to tasks,
+// the bell to notices (D-128).
 func sseName(t EventType) string {
 	switch t {
 	case QuestionAsked, QuestionAnswered, ExternalQuestionAsked, ExternalQuestionAnswered:
@@ -50,6 +51,8 @@ func sseName(t EventType) string {
 	case TaskMoved, TaskReordered, RunStarted, RunExited, TaskDispatched,
 		ConversationArchived, ConversationPruned: // D-082: the card's chip changes
 		return "task"
+	case NoticeRaised: // D-128: the bell
+		return "notice"
 	}
 	return "event"
 }

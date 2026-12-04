@@ -140,6 +140,11 @@ const (
 	// TaskLabeled is emitted when an operator changes a card's label. It names
 	// the task, the old and the new label and the actor's alias (BR-02).
 	TaskLabeled EventType = "TaskLabeled"
+	// NoticeRaised is one line the notifier was asked to deliver (D-128,
+	// docs/designs/notification-bell.md): the cleaned, screened text, the notice
+	// kind (Rule), the card (Task) and the pull request (Reason). It is written
+	// whether or not WhatsApp is on, and never holds a destination.
+	NoticeRaised EventType = "NoticeRaised"
 )
 
 // Defect triage and auto-fix (D-091, docs/designs/gaos-defect-autofix.md §5.4).

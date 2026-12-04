@@ -177,6 +177,41 @@ var storeContract = []storeCase{
 	{"ConversationArchiveRoundTrip", caseConversationArchiveRoundTrip},
 	{"ASendBackRoundTrips", caseSendBackRoundTrips},
 	{"ADefectReportRoundTrips", caseDefectReportRoundTrips},
+	{"NoticesRoundTrip", caseNoticesRoundTrip}, // D-128
+}
+
+// caseNoticesRoundTrip: two notices raised are read back newest first, counted
+// after a mark, and an unknown product is refused (D-128).
+func caseNoticesRoundTrip(t *testing.T, s Store) {
+	ctx := context.Background()
+	ps, err := s.Products(ctx)
+	if err != nil || len(ps) == 0 {
+		t.Fatalf("products: %v %d", err, len(ps))
+	}
+	pid := ps[0].ID
+	if _, err := s.RaiseNotice(ctx, pid, NoticeIn{Kind: "unit:failure", Text: "first · PR #7", Ref: "#7"}); err != nil {
+		t.Fatalf("RaiseNotice: %v", err)
+	}
+	if _, err := s.RaiseNotice(ctx, pid, NoticeIn{Kind: "review:high", Text: "second · card t-9", Card: "t-9", Ref: "acme/api#3"}); err != nil {
+		t.Fatalf("RaiseNotice: %v", err)
+	}
+	ns, err := s.Notices(ctx, 10)
+	if err != nil || len(ns) != 2 {
+		t.Fatalf("Notices: %v %d, want 2", err, len(ns))
+	}
+	if ns[0].Text != "second · card t-9" || ns[0].Kind != "review:high" || ns[0].Card != "t-9" || ns[0].Ref != "acme/api#3" || ns[0].ProductID != pid {
+		t.Errorf("the newest notice reads back as %+v", ns[0])
+	}
+	if ns[1].Ref != "#7" || ns[1].Card != "" {
+		t.Errorf("the older notice reads back as %+v", ns[1])
+	}
+	n, high, epoch, err := s.NoticesAfter(ctx, ns[1].Seq)
+	if err != nil || n != 1 || high != ns[0].Seq || epoch == "" {
+		t.Errorf("NoticesAfter(%d) = %d, %d, %q, %v; want 1, %d", ns[1].Seq, n, high, epoch, err, ns[0].Seq)
+	}
+	if _, err := s.RaiseNotice(ctx, "p-404", NoticeIn{Kind: "x", Text: "y"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a notice for an unknown product: %v, want ErrNotFound", err)
+	}
 }
 
 func TestStoreConformanceMemory(t *testing.T) {
@@ -927,6 +962,7 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"AddDecision":   func() (Result, error) { return ro.AddDecision(ctx, "p-1", Decision{Title: "t"}) },
 		"Inject":        func() (Result, error) { return ro.Inject(ctx, "p-1") },
 		"SetRepoLinked": func() (Result, error) { return ro.SetRepoLinked(ctx, "p-1", "acme/x", true, 0, "x@example.test") }, // D-127
+		"RaiseNotice":   func() (Result, error) { return ro.RaiseNotice(ctx, "p-1", NoticeIn{Kind: "k", Text: "t"}) },        // D-128
 		"SavePolicy": func() (Result, error) {
 			return ro.SavePolicy(ctx, "p-1", Policy{Key: "k", Kind: PolicyCoding, Title: "t"})
 		},
