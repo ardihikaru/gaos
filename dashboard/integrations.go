@@ -301,13 +301,13 @@ func integChips(p *IntegrationsPage) {
 		p.PRChip = chip("Connected", toneOK)
 	}
 
-	// Tracker (D-104 §7), in order of precedence.
-	switch tm := p.Tracker; {
-	case strings.HasPrefix(tm.State, "unusable") || tm.Breaker == "auth":
+	// The task tracker (D-118 §8): the level trackerRow worked out, by precedence.
+	switch p.Tracker.Level {
+	case "unusable":
 		p.TrackerChip = chip("Unusable", toneBad)
-	case tm.Product != "" && (tm.Breaker == "unavailable" || tm.Stale || !tm.InTemplates):
+	case "degraded":
 		p.TrackerChip = chip("Degraded", toneWarn)
-	case tm.Product != "" && tm.State == "on" && tm.Refreshed != "":
+	case "connected":
 		p.TrackerChip = chip("Connected", toneOK)
 	default:
 		p.TrackerChip = chip("Off", toneBad)
@@ -363,57 +363,119 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
-// trackerRow is the Tracker block (D-104 §7). The people table is filled for an auto-fix admin
-// only; everyone else sees the counts. A number is masked here, so no template renders one whole.
+// trackerRow is the task-tracker block (D-118 §8). Endpoints, reasons, products lines and the
+// people table are filled for an auto-fix admin only; everyone else sees names, states and
+// counts. A number is masked here, so no template renders one whole.
 func (s *server) trackerRow(ctx context.Context, products []Product, now time.Time, admin bool) TrackerRow {
-	r := TrackerRow{State: "off (GAOS_TRACKER_GRPC_ADDR is not set)", Admin: admin}
-	tm := s.tracker
-	if tm == nil {
-		return r
+	r := TrackerRow{Admin: admin, Level: "off"}
+	l := s.tracker
+	if l == nil || len(l.conns) == 0 {
+		r.None = "no task-tracker profile is installed (GAOS_TRACKERS_DIR)"
 	}
-	switch {
-	case tm.cfg.why != "":
-		r.State = "unusable: " + tm.cfg.why
-	case tm.cfg.off != "":
-		r.State = "off (" + tm.cfg.off + ")"
-	case tm.cl != nil:
-		r.State = "on"
-		r.Host = tm.cfg.addr
-		if tm.cfg.plain {
-			r.Host += " (loopback, unencrypted)"
+	for _, name := range l.sortedNames() {
+		c := l.conns[name]
+		row := TrackerConnRow{Name: name, State: "on", Breaker: c.cl.breaker()}
+		switch {
+		case c.cfg.why != "":
+			row.State = "unusable"
+		case c.cfg.off != "":
+			row.State = "off"
+		}
+		if admin {
+			row.Reason = c.cfg.why
+			if c.cfg.off != "" {
+				row.Reason = c.cfg.off
+			}
+			row.Endpoint = c.cfg.addr
+			if c.cfg.plain {
+				row.Endpoint += " (loopback, unencrypted)"
+			}
+			for _, id := range sortedKeysS(c.cfg.products) {
+				row.Products = append(row.Products, id+" "+c.cfg.products[id])
+			}
+		}
+		snap := c.people.snapshot()
+		row.Counts, row.Capped, row.LastErr = snap.Counts, snap.Capped, snap.LastErr
+		row.Stale = snap.Loaded && snap.LastErr != ""
+		if !snap.LastOK.IsZero() {
+			row.Refreshed = relSpan(now.Sub(snap.LastOK)) + " ago"
+		}
+		row.Unchecked, _ = c.uncheckedRecent()
+		r.Conns = append(r.Conns, row)
+		if admin {
+			for _, p := range snap.People {
+				num := ""
+				if p.usable() {
+					num = maskDestination(p.WhatsApp)
+				}
+				login := ""
+				if p.Checked {
+					login = p.GitHub
+				}
+				r.People = append(r.People, TrackerPersonRow{Conn: name, Name: p.Name, Role: p.Role, Login: login, Number: num})
+			}
 		}
 	}
-	r.Breaker = tm.cl.breaker()
+	unusable, degraded, unrefreshed, enabled := false, false, false, 0
 	for _, p := range products {
 		m, err := s.store.Master(ctx, p.ID)
 		if err != nil {
 			continue
 		}
 		b, _ := thirdPartyOf(m, ThirdPartyTaskTracker)
-		r.Products = append(r.Products, TrackerBindRow{ID: p.ID, Name: p.Name, Code: b.ProductCode, Enabled: b.Enabled})
-		if b.Enabled && b.Kind != "" {
-			r.Product, r.Code, r.InTemplates = p.ID, b.ProductCode, templateProducts()[p.ID]
+		row := TrackerBindRow{ID: p.ID, Name: p.Name, Connection: b.Connection, Code: b.ProductCode, Enabled: b.Enabled,
+			InTemplates: templateProducts()[p.ID]}
+		for _, name := range l.sortedNames() {
+			if c := l.conns[name]; c.cfg.products[p.ID] != "" {
+				row.Options = append(row.Options, TrackerOption{Name: name, Selected: name == b.Connection})
+			}
+		}
+		c, installed := l.conn(b.Connection)
+		switch {
+		case b.Connection == "":
+		case !installed:
+			row.Stale = "not installed"
+		case c.cfg.products[p.ID] == "":
+			row.Stale = "does not allow this product"
+		}
+		r.Binds = append(r.Binds, row)
+		if !b.Enabled || b.Connection == "" {
+			continue
+		}
+		enabled++
+		switch {
+		case !installed || c.cfg.why != "" || !c.allows(p.ID, b.ProductCode) || c.cl.breaker() == "auth":
+			unusable = true
+		case c.cfg.off != "" || c.cl.breaker() == "unavailable" || !row.InTemplates:
+			degraded = true
+		default:
+			snap := c.people.snapshot()
+			_, allUnchecked := c.uncheckedRecent()
+			switch {
+			case (snap.Loaded && snap.LastErr != "") || allUnchecked:
+				degraded = true
+			case snap.LastOK.IsZero():
+				unrefreshed = true
+			}
 		}
 	}
-	snap := tm.people.snapshot()
-	r.Counts = snap.Counts
-	r.LastErr = snap.LastErr
-	r.Stale = snap.Loaded && snap.LastErr != ""
-	if !snap.LastOK.IsZero() {
-		r.Refreshed = relSpan(now.Sub(snap.LastOK)) + " ago"
-	}
-	if admin {
-		for _, p := range snap.People {
-			num := ""
-			if p.usable() {
-				num = maskDestination(p.WhatsApp)
-			}
-			login := ""
-			if p.Checked {
-				login = p.GitHub
-			}
-			r.People = append(r.People, TrackerPersonRow{Name: p.Name, Role: p.Role, Login: login, Number: num})
-		}
+	switch {
+	case unusable:
+		r.Level = "unusable"
+	case degraded:
+		r.Level = "degraded"
+	case enabled > 0 && !unrefreshed:
+		r.Level = "connected"
 	}
 	return r
+}
+
+// sortedKeysS is a string map's keys, sorted.
+func sortedKeysS(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

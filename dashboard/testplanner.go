@@ -160,10 +160,10 @@ type testPlanner struct {
 	qa     caseProposer // nil: the plan cannot be sent and the card fails
 	notify func(ctx context.Context, t TaskRecord, kind, text string)
 	logf   func(string, ...any)
-	// tm and direct are D-104's two Tracker uses after a DONE: the QA's notice and the write-back.
-	// nil: neither runs.
-	tracker     *trackerLink
-	direct func(ctx context.Context, t TaskRecord, kind, text, dest, alias string)
+	// tracker and direct are D-104's two tracker uses after a DONE: the QA's notice and the
+	// write-back. nil: neither runs.
+	tracker *trackerLink
+	direct  func(ctx context.Context, t TaskRecord, kind, text, dest, alias string)
 }
 
 // bundleOfCard splits bundle/<product>/<bundleKey>:test-planner.
@@ -233,10 +233,7 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 		}
 	}
 	var urls []string
-	taskCode := strings.TrimPrefix(bundleKey, "tracker:")
-	if taskCode == bundleKey {
-		taskCode = ""
-	}
+	taskCode := bundleTaskCode(bundleKey)
 	for _, r := range rows {
 		if r.BundleKey == bundleKey && r.State == PRStateMerged {
 			urls = append(urls, "https://github.com/"+r.Repo+"/pull/"+itoa(r.Number))
@@ -308,44 +305,49 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 	}
 }
 
-// afterDone is D-104 §5.2 and §5.4, after a test-planner card resolved DONE: for a tracker:
-// bundle of a ready product whose task a fresh GetTask confirms, one line to the task's QA (when
-// the plan has cases) and one comment on the task. Both are best-effort and run once: afterRun
-// runs once per run, and a failure is logged by class and never retried.
+// afterDone is D-104 §5.2 and §5.4 (D-118 §6.4), after a test-planner card resolved DONE: for a
+// bundle whose key carries a task code, of a ready product whose task a fresh GetTask confirms,
+// one line to the task's QA (when the plan has cases) and one comment on the task. The code comes
+// from the key, never from the rows, so a code edited after planning cannot redirect either. Both
+// are best-effort and run once: afterRun runs once per run, and a failure is logged by class and
+// never retried.
 func (p *testPlanner) afterDone(ctx context.Context, t TaskRecord, productID, bundleKey string, rows []PullRequest,
 	created, linked, refused int, codes []string) {
-	code, ok := strings.CutPrefix(bundleKey, "tracker:")
-	if p.tracker == nil || !ok || code == "" {
+	code := bundleTaskCode(bundleKey)
+	if p.tracker == nil || code == "" {
 		return
 	}
 	m, err := p.st.Master(ctx, productID)
 	if err != nil {
 		return
 	}
-	b, ok := p.tracker.ready(m)
+	b, c, ok := p.tracker.ready(m)
 	if !ok {
 		return
 	}
-	chk, err := p.tracker.check(ctx, b, code, true)
+	chk, err := p.tracker.check(ctx, c, b, code, true)
 	if err != nil || chk.Result != "ok" {
-		p.logf("testplanner: Tracker does not confirm the task of %s (%s); nothing is written", bundleKey,
-			map[bool]string{true: "unknown", false: trErrorClass(err)}[err == nil])
+		why := chk.Result
+		if err != nil {
+			why = trErrorClass(err)
+		}
+		p.logf("testplanner: the task tracker does not confirm the task of %s (%s); nothing is written", bundleKey, why)
 		return
 	}
 	if created+linked > 0 && p.direct != nil {
 		dest, alias := "", "group"
-		if qa, ok := p.tracker.people.person(chk.QAID); ok && qa.usable() {
-			dest, alias = qa.jid(), "tm:"+sanitizeIDPart(qa.Username)
+		if qa, ok := c.people.person(chk.QAID); ok && qa.usable() {
+			dest, alias = qa.jid(), "ext:"+sanitizeIDPart(qa.Username)
 		}
 		p.direct(ctx, t, KindBundlePlanned, fmt.Sprintf("A test plan is ready: %d draft case(s), %d link(s)", created, linked), dest, alias)
 	}
 	text := trackerWriteBack(bundleKey, t.ID, rows, created, linked, refused, codes)
-	if err := p.tracker.cl.addComment(ctx, code, text); err != nil {
-		p.logf("testplanner: the Tracker comment on %s failed: %s", bundleKey, trErrorClass(err))
+	if err := c.cl.addComment(ctx, code, text); err != nil {
+		p.logf("testplanner: the task-tracker comment on %s failed: %s", bundleKey, trErrorClass(err))
 	}
 }
 
-// trackerWriteBack is §5.4's comment, cut to Tracker's 1500 runes before the marker line so the
+// trackerWriteBack is §5.4's comment, cut to the contract's 1500 runes before the marker line so the
 // marker always survives.
 func trackerWriteBack(bundleKey, cardID string, rows []PullRequest, created, linked, refused int, codes []string) string {
 	var urls []string

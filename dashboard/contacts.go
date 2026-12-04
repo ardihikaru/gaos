@@ -75,7 +75,7 @@ var notifyKindDocs = []notifyKindDoc{
 	{KindReviewManual, "Pull request review", "A person asked for a manual review."},
 	{KindReviewNeedsManual, "Pull request review", "The reviewer could not finish and a person must review."},
 	{"pr:" + alertNoTaskCode, "Pull request template", "A pull request names no task-manager code, or does not use the template."},
-	{"pr:" + alertUnknownTask, "Pull request template", "A pull request names a code Tracker does not know."},
+	{"pr:" + alertUnknownTask, "Pull request template", "A pull request names a code the task tracker does not know."},
 	{"e2e:failure", "Tests", "An end-to-end run or automation failed."},
 	{"e2e:approval", "Tests", "A generated spec waits for approval in the QA tool."},
 	{"unit:failure", "Tests", "Unit tests failed after a merge."},
@@ -142,7 +142,7 @@ func ValidContact(c Contact) error {
 		return err
 	}
 	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTracker {
-		return fmt.Errorf("the default recipient has no Tracker number: give it a number or a group id")
+		return fmt.Errorf("the default recipient has no task-tracker number: give it a number or a group id")
 	}
 	if c.Channel != "" && c.Channel != "whatsapp" {
 		return fmt.Errorf("a contact's channel is whatsapp")
@@ -314,8 +314,8 @@ func resolveDestination(book ContactBook, productID, login, kind string) (destin
 // lines that have no person behind them (a QA run's defect), never a person's own line.
 const DefaultRecipient = "*"
 
-// DestTracker is the destination "this person's number in the bound Tracker", resolved at send time
-// and never stored (D-110, BR-63).
+// DestTracker is the destination "this person's number in the product's bound task tracker",
+// resolved at send time and never stored (D-110, D-118, BR-63).
 const DestTracker = "tracker"
 
 // ContactOp is one change to the registry, carried on a Result so ArcadeStore

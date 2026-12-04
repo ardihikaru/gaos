@@ -69,9 +69,9 @@ func TestTrafficSummaries(t *testing.T) {
 	addOut(fs, "github", now.Add(-3*time.Minute), 404, 5)
 	addOut(fs, "github", now.Add(-2*time.Minute), 502, 5)
 	addOut(fs, "github", now.Add(-time.Minute), 0, 5, "e", "timeout")
-	// Tracker: 200 with gRPC 16 (failed), 5 (an answer).
-	addOut(fs, "tracker", now.Add(-time.Minute), 200, 3, "g", "16", "x", "auth")
-	addOut(fs, "tracker", now.Add(-time.Minute), 200, 3, "g", "5", "x", "notfound")
+	// The task tracker: 200 with gRPC 16 (failed), 5 (an answer).
+	addOut(fs, "task-tracker", now.Add(-time.Minute), 200, 3, "g", "16", "x", "auth")
+	addOut(fs, "task-tracker", now.Add(-time.Minute), 200, 3, "g", "5", "x", "notfound")
 	// Older than 48 h: not counted.
 	addOut(fs, "qa-tool", now.Add(-49*time.Hour), 200, 1)
 	// WhatsApp at its cap of 1000, Brain Town one under its cap.
@@ -95,7 +95,7 @@ func TestTrafficSummaries(t *testing.T) {
 	for _, r := range p.Platforms {
 		order = append(order, r.Label)
 	}
-	if strings.Join(order, " ") != "qa-tool ai-manager brain-town brain-town-reader github github-write whatsapp tracker" {
+	if strings.Join(order, " ") != "qa-tool ai-manager brain-town brain-town-reader github github-write whatsapp task-tracker" {
 		t.Errorf("the platforms are %v, want the eight in order", order)
 	}
 	gh := platformRow(p, "github")
@@ -105,8 +105,8 @@ func TestTrafficSummaries(t *testing.T) {
 	if gh.KeptAt != trafficAbs(time.UnixMilli(now.Add(-19*time.Minute).UnixMilli())) || gh.Cap {
 		t.Errorf("GitHub is kept since %s (cap %v), want the oldest record's time and no cap", gh.KeptAt, gh.Cap)
 	}
-	if tm := platformRow(p, "tracker"); tm.Calls != 2 || tm.Failed != 1 {
-		t.Errorf("Tracker is %+v; want 2 calls, 1 failed (gRPC 16), the not-found an answer", tm)
+	if tm := platformRow(p, "task-tracker"); tm.Calls != 2 || tm.Failed != 1 {
+		t.Errorf("the task tracker is %+v; want 2 calls, 1 failed (gRPC 16), the not-found an answer", tm)
 	}
 	if qa := platformRow(p, "qa-tool"); !qa.None {
 		t.Errorf("QA tool is %+v; a record older than 48 h must not be counted", qa)
