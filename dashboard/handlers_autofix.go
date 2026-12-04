@@ -96,9 +96,10 @@ func autoFixFromForm(r *http.Request) (AutoFix, error) {
 		Enabled: formBool(r.PostFormValue("enabled")), FixCap: fix, TriageCap: triage,
 		AllowedGlobs: formLines(r.PostFormValue("allowedGlobs")), ForbiddenGlobs: formLines(r.PostFormValue("forbiddenGlobs")),
 		TestGlobs: formLines(r.PostFormValue("testGlobs")), PRTemplate: strings.TrimSpace(r.PostFormValue("prTemplate")),
-		CIConfirmed: formBool(r.PostFormValue("ciConfirmed")),
-		BaseBranch:  strings.TrimSpace(r.PostFormValue("baseBranch")),
-		TargetRepos: formLines(r.PostFormValue("targetRepos")),
+		CIConfirmed:       formBool(r.PostFormValue("ciConfirmed")),
+		CIConfirmedGitLab: formBool(r.PostFormValue("ciConfirmedGitLab")),
+		BaseBranch:        strings.TrimSpace(r.PostFormValue("baseBranch")),
+		TargetRepos:       formLines(r.PostFormValue("targetRepos")),
 		// An omitted field clears the list, like every field of this form (the whole record is replaced).
 		AllowedBases:    formLines(r.PostFormValue("allowedBases")),
 		AutomationRepos: formLines(r.PostFormValue("automationRepos")),
@@ -144,17 +145,13 @@ func (s *server) handleSaveAutoFix(w http.ResponseWriter, r *http.Request) {
 	}
 	a, err := autoFixFromForm(r)
 	if err == nil {
-		err = validateAutoFix(a, s.writeTokenKind)
+		err = validateAutoFix(a, s.writeTokens())
 	}
 	if err != nil {
 		s.autoFixError(w, r, err)
 		return
 	}
-	kind := s.writeTokenKind
-	if kind == "" {
-		kind = "none"
-	}
-	res, err := s.mut(r).SetAutoFix(r.Context(), id, a, ss.Email, kind)
+	res, err := s.mut(r).SetAutoFix(r.Context(), id, a, ss.Email, s.writeTokens())
 	if err != nil {
 		s.autoFixError(w, r, err)
 		return

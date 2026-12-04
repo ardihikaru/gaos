@@ -35,7 +35,7 @@ func unitStore(t *testing.T) (*MemStore, string) {
 	t.Helper()
 	s, pid := qaFixtureRepo(t)
 	ctx := context.Background()
-	if _, err := s.SetAutoFix(ctx, pid, unitAF(), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, unitAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetAssigned(ctx, pid, []string{"a-11", "a-12", "a-13"}, true, testEmail); err != nil {
@@ -68,7 +68,7 @@ func TestUnitChecksAreSavedAndRefused(t *testing.T) {
 		"Turn auto-fix on first.": func(s *MemStore) {
 			a := unitAF()
 			a.Enabled = false
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 		"Assign a fixer and a triager first.": func(s *MemStore) {
 			_, _ = s.SetAssigned(ctx, pid, []string{"a-13"}, true, testEmail)
@@ -79,7 +79,7 @@ func TestUnitChecksAreSavedAndRefused(t *testing.T) {
 		"List a fix-target repository first.": func(s *MemStore) {
 			a := unitAF()
 			a.AutomationRepos = []string{defRepo}
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 	} {
 		s, _ := unitStore(t)
@@ -206,7 +206,7 @@ func TestUnitWatchIsPlantedOnceAndPersists(t *testing.T) {
 	first := newArcadeTestStore(t, arc, tenant)
 	apid := "p-1"
 	af := AutoFix{Enabled: true, TargetRepos: []string{"loop/laundry-api"}}
-	if _, err := first.SetAutoFix(ctx, apid, af, "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, apid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.SetAssigned(ctx, apid, []string{"a-12", "a-13"}, true, testEmail); err != nil {
@@ -417,7 +417,7 @@ func TestAMergeIntoAUnitBasePlantsAWatchNotAnAgentCard(t *testing.T) {
 	s7, _ := unitStore(t)
 	af := unitAF()
 	af.BaseBranch = "develop"
-	if _, err := s7.SetAutoFix(ctx, pid, af, "ops", tokenKindFine); err != nil {
+	if _, err := s7.SetAutoFix(ctx, pid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s7.SetUnitChecks(ctx, pid, UnitChecks{Enabled: true}, testEmail); err != nil {
@@ -453,7 +453,7 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 		if name == "an automation repository" {
 			a.AutomationRepos = []string{"loop/laundry-api"}
 		}
-		if _, err := s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine); err != nil {
+		if _, err := s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 			t.Fatal(err)
 		}
 		other := PREvent{Kind: "github", Type: prTypeMerged, Org: "loop", Repo: "laundry-api", PRNumber: 5}
@@ -504,7 +504,7 @@ func TestUnitChecksRouteAndSection(t *testing.T) {
 			srv.codeSrc, srv.btConsumer = fakeCode{}, &btConsumer{}
 			a := unitAF()
 			a.Enabled = false
-			_, _ = s.SetAutoFix(context.Background(), pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(context.Background(), pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		}},
 	} {
 		c.setup()
@@ -512,7 +512,7 @@ func TestUnitChecksRouteAndSection(t *testing.T) {
 		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), want) {
 			t.Errorf("%q: answered %d %s", want, w.Code, w.Body.String())
 		}
-		_, _ = s.SetAutoFix(context.Background(), pid, unitAF(), "ops", tokenKindFine)
+		_, _ = s.SetAutoFix(context.Background(), pid, unitAF(), "ops", forgeTokens{GitHub: tokenKindFine})
 	}
 	if m := masterOf(t, s, pid); m.UnitChecks.Enabled {
 		t.Fatal("a refused save turned unit checks on")
@@ -614,7 +614,7 @@ func TestAJenkinsResultSurvivesARestart(t *testing.T) {
 	first := newArcadeTestStore(t, arc, tenant)
 	pid := "p-1"
 	repo := "loop/laundry-api"
-	if _, err := first.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TargetRepos: []string{repo}}, "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TargetRepos: []string{repo}}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.SetAssigned(ctx, pid, []string{"a-12", "a-13"}, true, testEmail); err != nil {

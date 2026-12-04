@@ -84,7 +84,7 @@ func newFixEnvWith(t *testing.T, v TriageVerdict) *fixEnv {
 	e := &fixEnv{gh: newFakeGHW()}
 	s, pid, key, triage := easyFixture(t, []string{"pkg/**"}, map[string]string{fxFile: fxText})
 	ctx := context.Background()
-	if _, err := s.SetAutoFix(ctx, pid, fixAF(), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ResolveTriage(ctx, pid, triage.ID, v); err != nil {
@@ -93,7 +93,7 @@ func newFixEnvWith(t *testing.T, v TriageVerdict) *fixEnv {
 	fix := cardByKey(s, defectCardKey(key, 1, "fix"))
 	setStatus(s, fix.ID, StatusReview)
 	e.s, e.pid, e.key = s, pid, key
-	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, e.gh), tokenKind: tokenKindFine, logf: func(string, ...any) {},
+	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, e.gh), tokens: forgeTokens{GitHub: tokenKindFine}, logf: func(string, ...any) {},
 		notify: func(_ context.Context, _ TaskRecord, kind, text string) { e.notes = append(e.notes, kind+"|"+text) }}
 	e.card = *cardByKey(s, defectCardKey(key, 1, "fix"))
 	return e

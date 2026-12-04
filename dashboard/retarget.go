@@ -142,7 +142,7 @@ func (s *MemStore) retargetChainLocked(defectKey string) int {
 // retargetChecksLocked are the gates that depend on the record and the defect (design §6.2, step 4 and
 // the ones of step 6). The route runs the first half outside the lock to learn the repository; the
 // mutation runs them all again under it.
-func (s *MemStore) retargetChecksLocked(m *Master, f FixPR, d *Defect, base string, tokenKind string) error {
+func (s *MemStore) retargetChecksLocked(m *Master, f FixPR, d *Defect, base string, tokens forgeTokens) error {
 	switch {
 	case !strings.HasPrefix(f.Branch, fixRefPrefix):
 		return retargetRefusal(http.StatusUnprocessableEntity, "GAOS only changes the base of pull requests it opened (branch gaos/fix-…).")
@@ -180,7 +180,7 @@ func (s *MemStore) retargetChecksLocked(m *Master, f FixPR, d *Defect, base stri
 	if !m.AutoFix.Enabled {
 		return retargetRefusal(http.StatusUnprocessableEntity, "Auto-fix is off for this product.")
 	}
-	if err := autoFixPreconditions(m.AutoFix, tokenKind); err != nil {
+	if err := autoFixPreconditions(m.AutoFix, tokens); err != nil {
 		return retargetRefusal(http.StatusUnprocessableEntity, err.Error())
 	}
 	if s.retargetChainLocked(d.Key) >= retargetMaxChain {
@@ -192,7 +192,7 @@ func (s *MemStore) retargetChecksLocked(m *Master, f FixPR, d *Defect, base stri
 // RetargetFixPR is §6.3: under the lock it repeats every check, raises the defect's generation,
 // records the override, moves the defect to triaged with the actor, and plans the next-generation fix
 // card. It writes nothing to GitHub.
-func (s *MemStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor, tokenKind string) (Result, error) {
+func (s *MemStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor string, tokens forgeTokens) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.masterPtr(productID)
@@ -201,7 +201,7 @@ func (s *MemStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, 
 		return Result{}, ErrNotFound
 	}
 	d := s.defects[f.DefectKey]
-	if err := s.retargetChecksLocked(m, f, d, base, tokenKind); err != nil {
+	if err := s.retargetChecksLocked(m, f, d, base, tokens); err != nil {
 		return Result{}, err
 	}
 	alias := actorAlias(actor)
@@ -222,11 +222,11 @@ func (s *MemStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, 
 
 // The Arcade implementation wraps it in mutate like OpenFixPR: it dispatches nothing, so the
 // dispatchPersisted path does not apply.
-func (s *ArcadeStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor, tokenKind string) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.RetargetFixPR(ctx, productID, fixPRID, base, actor, tokenKind) })
+func (s *ArcadeStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor string, tokens forgeTokens) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.RetargetFixPR(ctx, productID, fixPRID, base, actor, tokens) })
 }
 
-func (readOnly) RetargetFixPR(context.Context, string, string, string, string, string) (Result, error) {
+func (readOnly) RetargetFixPR(context.Context, string, string, string, string, forgeTokens) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 

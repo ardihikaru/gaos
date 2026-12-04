@@ -395,7 +395,7 @@ func (p *fixPRPoller) bundlePass(ctx context.Context, now time.Time) {
 				// D-116: a QA merge request gets no review row. A file read that fails falls back
 				// to writing the row; the merge path still classifies by files.
 				if dir := automationDir(m.AutoFix, o+"/"+rp); dir != "" {
-					if files, ferr := src.pullFiles(ctx, o, rp, n); ferr == nil && qaMR(files, dir, qaCISet(o+"/"+rp)) {
+					if files, ferr := src.pullFiles(ctx, o, rp, n); ferr == nil && qaMR(files, dir, qaCISet(ctx, o+"/"+rp)) {
 						continue
 					}
 				}

@@ -260,7 +260,7 @@ func TestPullRequestReleaseBFieldsSurviveARestart(t *testing.T) {
 	ctx := t.Context()
 	tenant := "conf-release-b-row"
 	first := newArcadeTestStore(t, arc, tenant)
-	if _, err := first.SetAutoFix(ctx, "p-1", AutoFix{AllowedGlobs: []string{"tests/**"}, AutomationRepos: []string{"loop/laundry-auto"}}, "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, "p-1", AutoFix{AllowedGlobs: []string{"tests/**"}, AutomationRepos: []string{"loop/laundry-auto"}}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.UpsertPullRequest(ctx, PullRequest{ProductID: "p-1", Repo: "loop/laundry-auto", Number: 4,

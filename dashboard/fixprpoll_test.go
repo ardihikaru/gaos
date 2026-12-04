@@ -77,7 +77,7 @@ func newPollEnv(t *testing.T) *pollEnv {
 	e.now = e.t0
 	s, pid, key, triage := easyFixture(t, []string{"pkg/**"}, map[string]string{fxFile: fxText})
 	ctx := context.Background()
-	if _, err := s.SetAutoFix(ctx, pid, fixAF(), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, fixAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ResolveTriage(ctx, pid, triage.ID, TriageVerdict{Difficulty: "easy", Class: "min-value",

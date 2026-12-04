@@ -341,7 +341,7 @@ func TestDefectTriageParseErrors(t *testing.T) {
 func easyFixture(t *testing.T, globs []string, files map[string]string) (*MemStore, string, string, *TaskRecord) {
 	t.Helper()
 	s, pid := defectFixture(t)
-	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{AllowedGlobs: globs}, "ops", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{AllowedGlobs: globs}, "ops", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatal(err)
 	}
 	report(t, s, pid, defItem(DefectKindXfail, "DEF-101", defCase1))
@@ -443,7 +443,7 @@ func TestDefectEasyIsRecheckedAndDowngraded(t *testing.T) {
 func TestDefectKindsOfFixCardsAreBornBlockedOrReady(t *testing.T) {
 	// e2e is always BLOCKED autofix-not-easy, whatever the verdict says.
 	s, pid := defectFixture(t)
-	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{AllowedGlobs: []string{"pkg/**"}}, "ops", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), pid, AutoFix{AllowedGlobs: []string{"pkg/**"}}, "ops", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatal(err)
 	}
 	it := defItem(DefectKindXfail, "DEF-101", defCase1)

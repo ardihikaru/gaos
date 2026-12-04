@@ -561,6 +561,9 @@ type AutoFix struct {
 	// the directory that holds its automation suite: such a repository may also be
 	// a fix target, and fixes never write into the directory. At most 4.
 	AutomationDirs map[string]string
+	// CIConfirmedGitLab (D-115) is the operator's GitLab CI statement (gitlabCIStatement):
+	// needed when a target or automation repository is on GitLab.
+	CIConfirmedGitLab bool
 }
 
 // Auto-fix cap defaults and ceilings (design §6.1).

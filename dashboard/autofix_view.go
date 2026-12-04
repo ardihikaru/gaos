@@ -585,7 +585,7 @@ func (s *server) autoFixPage(ctx context.Context, q url.Values, now time.Time, a
 	for _, sc := range in {
 		fc, tc := sc.af.Caps()
 		ap := AFProduct{ID: sc.pr.ID, Name: afLine(sc.pr.Name, 80), Fix: meterOf(sc.fixUse, fc), Triage: meterOf(sc.trgUse, tc)}
-		off := afOffReason(sc.af, s.writeTokenKind)
+		off := afOffReason(sc.af, s.writeTokens())
 		switch {
 		case sc.af.Enabled && off == "":
 			ap.State = "on"
@@ -862,8 +862,8 @@ func waitNote(held int) string {
 
 // afOffReason is why a product's auto-fix is not dispatching, "" when it is
 // ready: the §6.1 preconditions, in words, plus where to change them.
-func afOffReason(a AutoFix, tokenKind string) string {
-	if err := autoFixPreconditions(a, tokenKind); err != nil {
+func afOffReason(a AutoFix, tokens forgeTokens) string {
+	if err := autoFixPreconditions(a, tokens); err != nil {
 		return strings.TrimSuffix(err.Error(), ".") + "."
 	}
 	if !a.Enabled {

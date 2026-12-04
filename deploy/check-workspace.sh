@@ -103,9 +103,9 @@ count_check() {
   fi
 }
 
-# TC-981…TC-1003 are still reserved by docs/designs/gitlab-forge.md and not yet in the register;
+# TC-989…TC-1003 are still reserved by docs/designs/gitlab-forge.md and not yet in the register;
 # D-118 took TC-1004 onward. Lower qa_reserved as those rows land.
-qa_reserved=23
+qa_reserved=15
 qa_max=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | grep -oE "[0-9]+" | sort -n | tail -1)
 qa_rows=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
 if [ "$((qa_rows + qa_reserved))" = "$qa_max" ]; then
@@ -115,11 +115,11 @@ else
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "eight hundred and fifty-five" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "855" ]; then
+if grep -q "eight hundred and sixty-three" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "863" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says eight hundred and fifty-five"
+  bad "Go test count: $go_tests tests on disk, register says eight hundred and sixty-three"
 fi
 
 prose_check() {
@@ -130,9 +130,9 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and one"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and one"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and sixteen entries"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and ten"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and ten"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and seventeen entries"
 prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
 prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-three rules"
 
