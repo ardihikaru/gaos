@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -98,10 +99,15 @@ func (s *MemStore) prepareReviewWorkspace(ctx context.Context, deskID string) *E
 	s.mu.RLock()
 	fresh := false
 	if m := s.masterPtr(deskID); m != nil { // D-122: the reviewer copy follows the product's own record
-		fresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, gw.WorkspaceFor(deskID), vendors) && m.Workspace.Review.ID != wsID
+		fresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, gw.WorkspaceFor(deskID), vendors) && m.Workspace.Review.ID != wsID &&
+			!adoptedWorkspaces()[wsID]
 	}
 	s.mu.RUnlock()
 	done, _, err := s.syncWorkspaceTo(ctx, wsID, files, vendors, fresh)
+	if errors.Is(err, errForeignWorkspace) { // D-122; (BR-39) so a later sync releases the desk
+		return &EgressVerdict{Rule: RuleForeignWorkspace, Reason: fmt.Sprintf(
+			"the reviewer workspace %s was not prepared: %v (BR-39)", wsID, err)}
+	}
 	if err != nil {
 		return &EgressVerdict{Rule: RuleBlueprintDrift, Reason: fmt.Sprintf(
 			"the reviewer workspace %s could not be prepared: %v (BR-39)", wsID, err)}

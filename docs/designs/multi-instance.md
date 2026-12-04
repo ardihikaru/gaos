@@ -103,7 +103,7 @@ rejection. There are three guards, one at each point the collision could start:
    at most 32 characters, and unchanged by `safeID`. The fallback to `GAOS_ARCADE_TENANT` still
    exists for modes without a gateway. `AIMConfig.TenantSet` records whether the setting was
    given.
-2. **Deploy.** `deploy/rebuild-restart.sh`'s pre-flight refuses a prod `deploy` or `restart`
+2. **Deploy.** `deploy/rebuild-restart.sh`'s pre-flight refuses a prod `deploy`
    whose `prod.dashboard.env` has no usable `GAOS_AIM_TENANT`. It does this before the running
    stack is touched, so guard 1 can never take prod down. It prints how to add the value the
    instance already uses.
@@ -122,11 +122,24 @@ rejection. There are three guards, one at each point the collision could start:
    choose the same name. It costs no extra call, because the sync already reads the workspace
    first.
 
+Round 2 (critic) fixes, in the same release:
+- a pool whose members disagree is foreign for a workspace this instance never provisioned
+  (TC-1040);
+- ownership is per workspace, and what a sync provisioned before a refusal stays recorded;
+- `GAOS_AIM_ADOPT_WORKSPACES` (a comma list of workspace ids) declares a folder this instance's
+  own, after a lost provisioning reply or a restored database;
+- the reviewer's refusal carries rule `foreign-workspace` and still marks (BR-39);
+- the pre-flight runs on `deploy` only. It reads only the plain form `GAOS_AIM_TENANT=name`, which Docker's `env_file` reads identically in every compose version, and refuses anything else. Accepting `export` or a trailing comment, as the critic suggested, could pass a value the dashboard then boots without.
+
+Residual: a turn in a product with **no published Blueprint** is not checked by guard 3, since
+there is no sync. Turns and request ids rely on guards 1 and 2, which make a shared namespace a
+deliberate misconfiguration.
+
 Tests:
-- TC-1034 (the tenant rule and the adapter refusal);
-- TC-1035 (a sync and a reviewer reset never write into a workspace another instance holds; the
+- TC-1037 (the tenant rule and the adapter refusal);
+- TC-1038 (a sync and a reviewer reset never write into a workspace another instance holds; the
   first sync of a free id records it; later syncs write);
-- TC-1036 (the deploy pre-flight, run against a sandbox copy of the block);
+- TC-1039 (the deploy pre-flight, run against a sandbox copy of the block);
 - TC-385 amended: its fixture now syncs first, as live.
 
 ## 3. Non-goals

@@ -9,7 +9,7 @@ import (
 // The instance guards (D-122, docs/designs/multi-instance.md): every GAOS instance on a shared
 // ai-manager names its own namespace, and never writes into a workspace it did not provision.
 
-// TC-1034
+// TC-1037
 func TestTheGatewayTenantMustBeExplicit(t *testing.T) {
 	base := AIMConfig{URL: "http://aim.example", ChatAuthFile: "/nonexistent/chat.json"}
 	for name, tc := range map[string]struct {
@@ -45,7 +45,7 @@ func TestTheGatewayTenantMustBeExplicit(t *testing.T) {
 	}
 }
 
-// TC-1035
+// TC-1038
 func TestASyncNeverWritesIntoAnotherInstancesWorkspace(t *testing.T) {
 	ctx := context.Background()
 	f, fake, ad := reviewFixture(t)
@@ -59,11 +59,7 @@ func TestASyncNeverWritesIntoAnotherInstancesWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a refused sync must answer a Result, not an error: %v", err)
 	}
-	refused := false
-	for _, e := range res.NewEvents {
-		refused = refused || (e.Type == DispatchRefused && e.Payload.Rule == RuleForeignWorkspace)
-	}
-	if !refused {
+	if !refusedForeign(res) {
 		t.Errorf("the sync into another instance's workspace was not refused with %s: %+v", RuleForeignWorkspace, res.NewEvents)
 	}
 	if got := spaceFiles(fake, ws); len(got) != 1 || got[0].Content != foreign[0].Content {
@@ -76,9 +72,18 @@ func TestASyncNeverWritesIntoAnotherInstancesWorkspace(t *testing.T) {
 	fake.mu.Lock()
 	fake.spaces[ad.ReviewWorkspaceFor(f.desk)] = append([]WorkspaceFile(nil), foreign...)
 	fake.mu.Unlock()
-	if v := f.s.prepareReviewWorkspace(ctx, f.desk); v == nil || v.Rule != RuleBlueprintDrift || !strings.Contains(v.Reason, "D-122") {
+	if v := f.s.prepareReviewWorkspace(ctx, f.desk); v == nil || v.Rule != RuleForeignWorkspace || !strings.Contains(v.Reason, "(BR-39)") {
 		t.Errorf("the reviewer copy of a product this instance never provisioned answered %+v", v)
 	}
+	// The operator may declare the folder this instance's own (a provisioning whose reply was lost).
+	t.Setenv("GAOS_AIM_ADOPT_WORKSPACES", ws+", "+ad.ReviewWorkspaceFor(f.desk))
+	if res, err := f.s.SyncBlueprint(ctx, f.desk); err != nil || refusedForeign(res) {
+		t.Errorf("an adopted workspace was refused: %v %+v", err, res.NewEvents)
+	}
+	t.Setenv("GAOS_AIM_ADOPT_WORKSPACES", "")
+	f.s.mu.Lock()
+	f.s.masterPtr(f.desk).Workspace = ProductWorkspace{}
+	f.s.mu.Unlock()
 	// Once the folder is gone, the first sync provisions it and records it as this instance's own;
 	// later syncs write over it as before.
 	fake.mu.Lock()
@@ -99,5 +104,31 @@ func TestASyncNeverWritesIntoAnotherInstancesWorkspace(t *testing.T) {
 	}
 	if got := spaceFiles(fake, ws); len(got) == 0 || got[0].Content == foreign[0].Content {
 		t.Errorf("this instance's own workspace was not written: %+v", got)
+	}
+}
+
+func refusedForeign(res Result) bool {
+	for _, e := range res.NewEvents {
+		if e.Type == DispatchRefused && e.Payload.Rule == RuleForeignWorkspace {
+			return true
+		}
+	}
+	return false
+}
+
+// TC-1040: a pool whose members disagree is not taken as this instance's own.
+func TestAForeignPoolThatDisagreesIsNotOverwritten(t *testing.T) {
+	s, f, id := publishedStore(t)
+	ctx := context.Background()
+	if _, err := s.SaveVendorPolicy(ctx, id, VendorPolicy{Mode: VendorModeAntigravity}); err != nil {
+		t.Fatal(err)
+	}
+	f.agySplit = true
+	res, err := s.SyncBlueprint(ctx, id)
+	if err != nil || !refusedForeign(res) {
+		t.Errorf("a disagreeing pool this instance never provisioned answered %v %+v; want foreign-workspace", err, res.NewEvents)
+	}
+	if !f.agySplit {
+		t.Error("the foreign pool was written over")
 	}
 }

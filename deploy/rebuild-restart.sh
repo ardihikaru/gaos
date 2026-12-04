@@ -343,9 +343,14 @@ ok "check-stacks.sh passed"
 # refuses to boot without an explicit GAOS_AIM_TENANT; this check refuses BEFORE the running
 # stack is touched, so a missing setting can never take prod down. The value is never printed
 # beyond its name, and the file is read, never sourced.
-if [ "$ENVIRON" = prod ] && [ "$ACTION" != status ]; then
+# Only on deploy: `restart` keeps the containers' current environment (compose restart does not
+# re-read env_file), so it can neither pick the setting up nor lose it.
+if [ "$ENVIRON" = prod ] && [ "$ACTION" = deploy ]; then
   AIM_ENV="deploy/stacks/prod.dashboard.env"
-  AIM_TENANT_VAL="$(grep -E '^GAOS_AIM_TENANT=' "$AIM_ENV" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r')"
+  # Only the plain form Docker's env_file reads the same way in every compose version: no
+  # quotes, no `export`, no trailing comment. Anything else is refused rather than guessed, so
+  # the value checked here is exactly the value the dashboard boots with.
+  AIM_TENANT_VAL="$(grep -E '^GAOS_AIM_TENANT=' "$AIM_ENV" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r')"
   if [ -z "$AIM_TENANT_VAL" ]; then
     bad "GAOS_AIM_TENANT is not set in $AIM_ENV -- refusing to $ACTION (D-122)"
     echo "  Every GAOS instance on a shared ai-manager needs its own namespace. Add the name this"
@@ -355,7 +360,7 @@ if [ "$ENVIRON" = prod ] && [ "$ACTION" != status ]; then
     exit 1
   fi
   if ! printf '%s' "$AIM_TENANT_VAL" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'; then
-    bad "GAOS_AIM_TENANT in $AIM_ENV is not usable (lower-case letters, digits and dashes, at most 32) -- refusing to $ACTION (D-122)"
+    bad "GAOS_AIM_TENANT in $AIM_ENV is not usable (lower-case letters, digits and dashes, at most 32; the plain form GAOS_AIM_TENANT=name, no quotes or comment) -- refusing to $ACTION (D-122)"
     exit 1
   fi
   ok "GAOS_AIM_TENANT is set ($AIM_TENANT_VAL)"

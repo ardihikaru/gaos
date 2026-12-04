@@ -42,6 +42,12 @@ D-122.
 - Give the instance its own Brain Town consumer and compare its scope with every other consumer's.
 - Never rename the tenant of an instance that already ran work: ai-claude-cli keys transcripts by the workspace id, and the folder holds the product's repository checkout. The one rename so far (below) was safe only because that instance's two turns had all run in the collided workspace.
 
+## The guards (rev 3)
+
+- The dashboard refuses to start in ai-manager mode without an explicit, usable `GAOS_AIM_TENANT` (`aimTenantOK` in `dashboard/modelconfig.go`).
+- `deploy/rebuild-restart.sh` refuses a prod deploy whose `prod.dashboard.env` lacks it, in the pre-flight, before the running stack is touched.
+- A Blueprint sync or a reviewer reset never writes into a workspace that already exists on ai-manager and that this instance never provisioned: it is refused with rule `foreign-workspace` and nothing is written (`SyncNewWorkspace`, `ownsWorkspace` in `dashboard/workspace.go`). If the folder really is this instance's own (a lost provisioning reply, a restored database), list it in `GAOS_AIM_ADOPT_WORKSPACES` and restart, then sync again. A product with no published Blueprint has no sync, so its turns rely on the first two guards.
+
 ## Why this rule exists
 
 On 2026-12-04 the original prod created a product `p-6` while the second prod already had one.

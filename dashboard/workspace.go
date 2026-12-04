@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -125,6 +126,19 @@ const (
 	RuleForeignWorkspace = "foreign-workspace"
 )
 
+// adoptedWorkspaces is GAOS_AIM_ADOPT_WORKSPACES: workspace ids the operator declares this
+// instance's own although its record does not name them (a provisioning whose reply was lost, a
+// restored database). Read on every call, so an adoption needs only a restart (D-122).
+func adoptedWorkspaces() map[string]bool {
+	out := map[string]bool{}
+	for _, id := range strings.Split(os.Getenv("GAOS_AIM_ADOPT_WORKSPACES"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // errForeignWorkspace: the workspace exists on the gateway and this instance never provisioned it.
 var errForeignWorkspace = errors.New("the workspace already exists on ai-manager and this GAOS instance never provisioned it: another instance on the same ai-manager may own it; give this instance its own GAOS_AIM_TENANT, or remove that folder if it is this instance's own (D-122)")
 
@@ -138,6 +152,9 @@ type newWorkspaceSyncer interface {
 // product's workspace on some vendor. Two instances on one ai-manager with the same tenant derive
 // the same ids for products with the same id; the record is what says which one provisioned it.
 func ownsWorkspace(cp WorkspaceCopy, target string, vendors []string) bool {
+	if adoptedWorkspaces()[target] {
+		return true
+	}
 	if cp.ID != "" {
 		return cp.ID == target
 	}
@@ -163,8 +180,8 @@ func (a *AIMAdapter) SyncWorkspace(ctx context.Context, vendor, id string, files
 }
 
 // SyncNewWorkspace is SyncWorkspace for a workspace this instance has never provisioned: one
-// that already exists whole on the worker is refused with errForeignWorkspace and left
-// untouched (D-122). A pool whose members disagree is a half-done provisioning and is repaired.
+// that already exists on the worker, whole or on some pool members, is refused with
+// errForeignWorkspace and left untouched (D-122).
 func (a *AIMAdapter) SyncNewWorkspace(ctx context.Context, vendor, id string, files []BlueprintFile) (string, bool, error) {
 	return a.syncWorkspace(ctx, vendor, id, files, true)
 }
@@ -176,7 +193,9 @@ func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files
 		wire[i] = WorkspaceFile{Path: f.Path, Content: f.Content}
 	}
 	cur, err := a.Client.Files(ctx, vendor, id)
-	if fresh && err == nil {
+	// A workspace this instance never provisioned that exists -- whole, or on some members of a
+	// pool -- may be another instance's: refuse rather than overwrite (D-122).
+	if fresh && (err == nil || errors.Is(err, ErrPoolDisagrees)) {
 		return "", false, fmt.Errorf("%w: %s", errForeignWorkspace, id)
 	}
 	provisioned := false
@@ -251,7 +270,8 @@ func (s *MemStore) syncWorkspaceTo(ctx context.Context, wsID string, files []Blu
 	for _, v := range vendors {
 		digest, provisioned, err := sync(ctx, v, wsID, files)
 		if errors.Is(err, errForeignWorkspace) {
-			return nil, []string{fmt.Sprintf("%s: %v", vendorLabel(v), err)}, err
+			// Stop here, but keep what this sync already provisioned on the vendors before.
+			return done, append(failed, fmt.Sprintf("%s: %v", vendorLabel(v), err)), err
 		}
 		if err != nil {
 			if firstErr == nil {
@@ -314,12 +334,16 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 	// again before every review turn.
 	wsID := gw.WorkspaceFor(id)
 	reviewID := gw.ReviewWorkspaceFor(id)
+	// D-122: each workspace is written as this instance's own only when its record says so (the
+	// reviewer copy follows the product's own workspace).
 	s.mu.RLock()
-	fresh := false
+	mainFresh, reviewFresh := false, false
 	if m := s.masterPtr(id); m != nil {
-		fresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, wsID, vendors)
+		mainFresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, wsID, vendors)
+		reviewFresh = mainFresh && m.Workspace.Review.ID != reviewID && !adoptedWorkspaces()[reviewID]
 	}
 	s.mu.RUnlock()
+	var foreign error
 	type synced struct {
 		vendor, digest string
 		provisioned    bool
@@ -332,23 +356,39 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 	for _, ws := range []struct {
 		id     string
 		review bool
-	}{{wsID, false}, {reviewID, true}} {
-		syncedHere, failedHere, err := s.syncWorkspaceTo(ctx, ws.id, v.Files, vendors, fresh)
-		if errors.Is(err, errForeignWorkspace) { // D-122: refused whole, nothing more is written
-			reason := fmt.Sprintf("Blueprint v%d was not written: %v", v.N, err)
-			s.mu.Lock()
-			e := s.emit(DispatchRefused, id, reason, KindFail, EventPayload{Reason: reason, Rule: RuleForeignWorkspace, Version: v.N, Digest: v.Digest})
-			r := s.result(reason, e)
-			s.mu.Unlock()
-			return r, nil
+		fresh  bool
+	}{{wsID, false, mainFresh}, {reviewID, true, reviewFresh}} {
+		syncedHere, failedHere, err := s.syncWorkspaceTo(ctx, ws.id, v.Files, vendors, ws.fresh)
+		for _, x := range syncedHere {
+			done = append(done, synced{x.vendor, x.digest, x.provisioned, ws.id, ws.review})
+		}
+		if errors.Is(err, errForeignWorkspace) { // D-122: nothing more is written; what was, is recorded
+			foreign = err
+			break
 		}
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
 		failed = append(failed, failedHere...)
-		for _, x := range syncedHere {
-			done = append(done, synced{x.vendor, x.digest, x.provisioned, ws.id, ws.review})
+	}
+	if foreign != nil {
+		reason := fmt.Sprintf("Blueprint v%d was not written: %v", v.N, foreign)
+		s.mu.Lock()
+		if m := s.masterPtr(id); m != nil {
+			for _, d := range done { // what this sync provisioned before the refusal stays this instance's own
+				cp := &m.Workspace.WorkspaceCopy
+				if d.review {
+					cp = &m.Workspace.Review
+				}
+				cp.ID = d.wsID
+				cp.setHolds(d.vendor, WorkspaceSync{Version: v.N, Digest: d.digest, At: time.Now().Unix()})
+			}
 		}
+		e := s.emit(DispatchRefused, id, reason, KindFail, EventPayload{Reason: reason, Rule: RuleForeignWorkspace, Version: v.N, Digest: v.Digest})
+		r := s.result(reason, e)
+		s.mu.Unlock()
+		// A refusal is a state change the timeline must show (L-5): a Result, not an error.
+		return r, nil
 	}
 	if len(done) == 0 {
 		return Result{}, firstErr

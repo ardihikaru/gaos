@@ -299,6 +299,10 @@ func TestAPoolWhoseCopiesDisagreeIsRepairedByTheSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.agySplit = true
+	// The pool is this instance's own: its record names the workspace (D-122 refuses a foreign one).
+	s.mu.Lock()
+	s.masterPtr(id).Workspace.WorkspaceCopy.ID = s.adapter.(WorkspaceGateway).WorkspaceFor(id)
+	s.mu.Unlock()
 	if _, err := s.SyncBlueprint(ctx, id); err != nil {
 		t.Fatalf("a sync over a pool whose members disagree failed: %v; want it provisioned and rewritten on every member", err)
 	}
