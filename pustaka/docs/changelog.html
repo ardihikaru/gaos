@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-88-0">v0.88.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>A high or critical review now reaches the default recipient, findings included.</strong> The alert goes to the product&rsquo;s default recipient (<code>*</code> on the Contacts page) whatever its <em>Notify on</em> says, and no longer to the pull request&rsquo;s author. A default recipient that is a number gets the line, its links and the review&rsquo;s high and critical findings, quoted, with every address defanged, at most 3500 characters. With no default recipient the group gets the line alone; a group id, a secret detector or a public-HTTP gateway also gets the line alone (<a href="product/decision-log.html#d-130">D-130</a>). <strong>On upgrade</strong>, a default recipient that is a number starts receiving findings at once: check the Contacts page before you deploy.</li>
+        <li><span class="chg change">Changed</span> <strong>The reviewer is asked for each finding&rsquo;s severity in parentheses</strong>, so the alert can pick the high and critical ones.</li>
+        <li><span class="chg remove">Removed</span> <strong>The <code>review:high</code> box on the Contacts page.</strong> A contact that ticked it keeps the tick; it sends nothing. <code>review:medium</code> now means a medium review only.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-87-0">v0.87.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>&ldquo;A test plan is ready&rdquo; stays in GAOS.</strong> The <code>bundle:planned</code> line is no longer sent to WhatsApp &mdash; not to the task&rsquo;s QA, not to the group. It is kept on the Notifications page and counted by the bell, and the tracker&rsquo;s task still gets its note. This is a new, third notice class, <em>GAOS-only</em>, between sent and quiet (<a href="product/decision-log.html#d-129">D-129</a>).</li>

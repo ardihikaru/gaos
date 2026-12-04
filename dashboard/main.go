@@ -593,7 +593,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	if h, ok := store.(interface {
 		SetPRHooks(func(TaskRecord) []PacketPart, func(TaskRecord, string))
 	}); ok {
-		rv := &prReviewer{st: store, logf: log.Printf, notify: nt.Notify}
+		rv := &prReviewer{st: store, logf: log.Printf, notify: nt.Notify, alert: nt.NotifyReviewAlert}
 		dt := &defectTriager{st: store, logf: log.Printf, notify: nt.Notify}
 		fx := &defectFixer{st: store, gh: ghw, tokens: srv.writeTokens(), notify: nt.Notify, logf: log.Printf}
 		if fgw != nil { // D-115: the fix path writes and reads through the router, GitHub or GitLab

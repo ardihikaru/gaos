@@ -42,8 +42,9 @@ type Contact struct {
 	// Destination is the group jid or the number. It is the sensitive field:
 	// masked everywhere it is rendered.
 	Destination string `json:"destination"`
-	// NotifyOn is what reaches this person: review:medium, review:high,
-	// e2e:failure, unit:failure. A review value includes the worse severities.
+	// NotifyOn is what reaches this person: review:medium, e2e:failure,
+	// unit:failure. A review value includes the worse severities; since D-130 no
+	// high or critical review is routed through it.
 	// Empty means everything.
 	NotifyOn []string `json:"notifyOn"`
 }
@@ -70,8 +71,7 @@ type notifyKindDoc struct{ Kind, Group, Meaning string }
 // notifyKindDocs is the vocabulary of NotifyOn, in the page's order. notifyKinds is derived from it,
 // so the two cannot drift.
 var notifyKindDocs = []notifyKindDoc{
-	{"review:medium", "Pull request review", "The reviewer found a medium problem or worse."},
-	{"review:high", "Pull request review", "The reviewer found a high problem or worse."},
+	{"review:medium", "Pull request review", "The reviewer found a medium problem. High and critical go to the default recipient."},
 	{KindReviewManual, "Pull request review", "A person asked for a manual review."},
 	{KindReviewNeedsManual, "Pull request review", "The reviewer could not finish and a person must review."},
 	{"pr:" + alertNoTaskCode, "Pull request template", "A pull request names no task-manager code, or does not use the template."},
@@ -117,6 +117,11 @@ func quietNotice(kind string) bool { return quietKinds[kind] }
 // page offers no box for it; a contact that opted into one before D-129 keeps it, inert.
 var bellOnlyKinds = map[string]bool{KindBundlePlanned: true}
 
+// retiredNotifyKind reports a Notify-on value that is no longer offered but still validates, inert:
+// a bell-only kind (D-129), and review:high, which no person receives since D-130 (a high or critical
+// review goes to the default recipient whatever its opt-in).
+func retiredNotifyKind(k string) bool { return bellOnlyKinds[k] || k == "review:high" }
+
 // bellOnlyNotice reports whether a notice of this kind stays in GAOS and is never sent.
 func bellOnlyNotice(kind string) bool { return bellOnlyKinds[kind] }
 
@@ -151,8 +156,8 @@ func contactID(c Contact) string { return contactKey(c) }
 // ValidContact refuses a contact that would not work.
 func ValidContact(c Contact) error {
 	for _, k := range c.NotifyOn {
-		if bellOnlyKinds[strings.TrimSpace(k)] {
-			continue // D-129: an opt-in from before bell-only is accepted and inert
+		if retiredNotifyKind(strings.TrimSpace(k)) {
+			continue // D-129, D-130: an opt-in from before is accepted and inert
 		}
 		if !notifyKinds[strings.TrimSpace(k)] {
 			return fmt.Errorf("notifyOn %q is not one of %s", k, notifyKindList())
@@ -303,7 +308,8 @@ func (b *ContactBook) Clone() ContactBook {
 
 // notifyOnWants reports whether a contact wants this kind of notification. A
 // kind is "review:<severity>", "e2e:failure" or "unit:failure"; a contact that
-// lists review:medium also wants review:high and review:critical.
+// lists review:medium also wants review:high and review:critical. Since D-130 no
+// high or critical review line is routed through it.
 func notifyOnWants(c Contact, kind string) bool {
 	if len(c.NotifyOn) == 0 {
 		return true
@@ -337,7 +343,8 @@ func resolveDestination(book ContactBook, productID, login, kind string) (destin
 }
 
 // DefaultRecipient is the reserved login of a product's default recipient (D-110): it receives the
-// lines that have no person behind them (a QA run's defect), never a person's own line.
+// lines that have no person behind them (a QA run's defect) and, since D-130, every high or critical
+// review alert, never another person's own line.
 const DefaultRecipient = "*"
 
 // DestTracker is the destination "this person's number in the product's bound task tracker",

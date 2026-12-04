@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and twenty-eight entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and twenty-nine entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-130">
+        <td>D-130</td><td>2026-12-04</td>
+        <td><strong>A high or critical pull-request review sends its findings to the product&rsquo;s default recipient.</strong>
+        Context: a high or critical review sent one line, with no findings, to the author&rsquo;s contact; the operator asked that a critical or major finding always reach the product&rsquo;s designated number, in detail (design <code>docs/designs/review-alert-detail.md</code>). Decision (the operator&rsquo;s answers of 2026-12-04): (1) a review of severity <code>high</code> or <code>critical</code> sends one message to the product&rsquo;s default recipient (<code>*</code>, <a href="#d-110">D-110</a>), whatever that contact&rsquo;s <em>Notify on</em> says; the author&rsquo;s contact gets nothing. (2) When the default recipient is a number, the message is the usual line and links, then a caveat line, then the review&rsquo;s high and critical findings, at most 3500 characters in all, with a count of the rest; when no finding is tagged, the whole review, clipped. (3) The findings are quoted line by line, invisible characters removed, addresses defanged (<code>hxxps[:]//</code>, <code>[.]</code>) and <code>@</code> broken, so the only live links remain the pull request&rsquo;s and the card&rsquo;s. (4) The usual line alone is sent with no default recipient (to the group), to a default recipient that is a group id, when the findings trip a secret detector, and over a gateway that is plain HTTP to a public address. (5) The <code>review:high</code> box leaves the Contacts page; an existing opt-in stays valid and inert. Amends <a href="#d-101">D-101</a>(3): a high or critical review no longer reaches a contact through a severity opt-in. Amends <a href="#d-109">D-109</a>(2): this message is the one exception to one text line and three link lines; its added lines are quoted and defanged, never links. Amends <a href="#d-110">D-110</a>: the default recipient also takes these alerts. Amends <a href="#d-128">D-128</a>(5): the message holds more than its notice; every back-office account can read the same findings in the card&rsquo;s conversation until an operator prunes it (BR-41), and the pull request&rsquo;s review comment remains the record. On upgrade, a default recipient that is a number starts receiving findings without an admin action.</td>
+        <td><a href="qa-test-plan.html#go-review-alert">TC-1073&hellip;TC-1080</a>; <a href="../integrations/pr-agents.html#whatsapp">WhatsApp and the contacts</a>; <code>docs/designs/review-alert-detail.md</code></td>
       </tr>
       <tr id="d-129">
         <td>D-129</td><td>2026-12-04</td>

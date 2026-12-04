@@ -103,15 +103,16 @@ func TestManualLabelSendsOneNotice(t *testing.T) {
 
 func TestHeldAndHighReviewsSendOneLine(t *testing.T) {
 	st, card := prReviewFixture(t)
-	var kinds, texts []string
+	var kinds, texts, alerts []string
 	rv := &prReviewer{st: st, gh: &fakePoster{}, logf: func(string, ...any) {},
 		notify: func(_ context.Context, _ TaskRecord, kind, text string) {
 			kinds = append(kinds, kind)
 			texts = append(texts, text)
-		}}
+		},
+		alert: func(_ context.Context, _ TaskRecord, sev, _ string) { alerts = append(alerts, sev) }}
 	rv.afterRun(context.Background(), card, prReplyOf("low", "found it: API_TOKEN=abcdef123456789"))
-	if len(kinds) != 1 || kinds[0] != KindReviewNeedsManual {
-		t.Errorf("a held review must send one review:needs-manual line whatever its severity, got %v", kinds)
+	if len(kinds) != 1 || kinds[0] != KindReviewNeedsManual || len(alerts) != 0 {
+		t.Errorf("a held review must send one review:needs-manual line whatever its severity, got %v alert %v", kinds, alerts)
 	}
 	if got := st.taskByIDLocked(card.ID).BlockReason; got != RuleSecretHeld {
 		t.Errorf("a held review must carry the secret-held reason, got %q", got)
@@ -120,11 +121,8 @@ func TestHeldAndHighReviewsSendOneLine(t *testing.T) {
 	kinds, texts = nil, nil
 	rv.st = st2
 	rv.afterRun(context.Background(), card2, prReplyOf("high", "a.go:1 — x. Reason: y."))
-	if len(kinds) != 1 || kinds[0] != "review:high" {
-		t.Errorf("a high review must send review:high only, got %v", kinds)
-	}
-	if len(texts) == 1 && !strings.Contains(texts[0], "a person must take over") {
-		t.Errorf("a high review's line must say a person must take over, got %q", texts[0])
+	if len(kinds) != 0 || len(alerts) != 1 || alerts[0] != "high" {
+		t.Errorf("a high review must call the review alert only (D-130), got notify %v alert %v", kinds, alerts)
 	}
 }
 
