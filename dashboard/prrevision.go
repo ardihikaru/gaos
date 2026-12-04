@@ -591,6 +591,11 @@ func (f *prFlow) reviseGHFail(ev PREvent, what string, err error) flowOutcome {
 // onReviewed turns a pr.reviewed event into a revision round (§4.2). It returns
 // only after the round is committed, so the cursor passes the event only then.
 func (f *prFlow) onReviewed(ctx context.Context, m Master, ev PREvent) flowOutcome {
+	// The revision loop is GitHub's (D-114): on GitLab an approval is pr.reviewed and a
+	// review comment is a note, the reverse of what D-112 assumes.
+	if ev.Kind == forgeGitLab || forgeOf(ev.Org, ev.Repo) == forgeGitLab {
+		return f.reviseLog(ev, "gitlab-unsupported")
+	}
 	if f.rv == nil || f.src == nil {
 		return f.reviseLog(ev, "no-github")
 	}

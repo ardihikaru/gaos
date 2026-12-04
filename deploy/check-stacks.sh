@@ -317,6 +317,8 @@ for f in deploy/stacks/*.traffic-*; do
 done
 has $PROD 'prod.pr-github-token:/run/secrets/pr-github-token:ro' "prod mounts the GitHub token file read-only"
 hasnt $PROD 'GAOS_GITHUB_TOKEN:' "prod passes the GitHub token only as a file, never as an environment variable"
+has $PROD 'prod.pr-gitlab-token:/run/secrets/pr-gitlab-token:ro' "prod mounts the GitLab token file read-only"
+hasnt $PROD 'GAOS_GITLAB_TOKEN:' "prod passes the GitLab token only as a file, never as an environment variable"
 has $PROD 'prod.pr-staging-auth:/run/secrets/pr-staging-auth:ro' "prod mounts the staging callback's credential file read-only"
 hasnt $PROD 'GAOS_STAGING_BASIC_AUTH:' "prod passes the staging credential only as a file, never as an environment variable"
 # D-106 (TC-883): Jenkins' unit-results credential is its own file, never an environment value,

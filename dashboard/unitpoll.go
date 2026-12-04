@@ -154,7 +154,9 @@ func (p *fixPRPoller) unitCheck(ctx context.Context, m Master, w UnitWatch, now 
 		return
 	}
 	owner, repo, ok := ghOwnerRepo(w.Repo)
-	if !ok {
+	// A GitLab repository has no GitHub Actions run: its source (gitlab-pipeline) is
+	// PR 5 of the GitLab design; until then the watch ends inconclusive (D-114).
+	if !ok || forgeOf(owner, repo) != forgeGitHub || p.fg.github() == nil {
 		p.unitFinish(ctx, m, w, UnitInconclusive, nil, nil)
 		return
 	}

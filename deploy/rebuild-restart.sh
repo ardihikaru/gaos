@@ -102,6 +102,7 @@ else
   #   GAOS_QA_URL GAOS_API_QA_PRODUCTS   the QA tool's address and scope
   #   GAOS_QA_ORIGIN     the QA tool's host name, recorded on its answers (D-083)
   #   GAOS_RUNNER        the permission to spend: unset=off, manual=one board-chosen turn (D-080)
+  # Optional per instance (empty = off): GAOS_GITLAB_HOST, the one GitLab host (D-114).
   # The values live in deploy/local/instances/<label>.env (git-ignored). Run:
   #   set -a; . deploy/local/instances/<label>.env; set +a
   #   ./deploy/rebuild-restart.sh prod deploy --tag vX.Y.Z
@@ -230,8 +231,17 @@ if [ -z "$INSIDE" ]; then
     # mounted the same way;
     # each may be empty (that part stays off), but a missing one would be created
     # by Docker as a root-owned directory.
+    # D-114: the GitLab review token and CA bundle are optional; an absent one is created empty
+    # (mode 600, GitLab off) so an instance with no GitLab deploys unchanged.
+    if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-gitlab-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
+      for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem; do
+        if [ ! -e "deploy/stacks/$f" ]; then
+          (umask 077; : > "deploy/stacks/$f") && ok "created deploy/stacks/$f empty (mode 600): GitLab off until it is filled"
+        fi
+      done
+    fi
     if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-github-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
-      for f in prod.pr-github-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins prod.pr-tracker-auth prod.pr-tracker-ca.pem; do
+      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins prod.pr-tracker-auth prod.pr-tracker-ca.pem; do
         if [ ! -f "deploy/stacks/$f" ]; then
           bad "deploy/stacks/$f is missing (or is not a regular file)"
           info "create it, mode 600 (empty is fine: that part stays off) -- see compose.prod.yaml -- then re-run."
@@ -376,6 +386,7 @@ if [ "$ACTION" = deploy ]; then
   echo "== up -d =="
   # D-080: record which permission to spend this deploy carries.
   [ "$ENVIRON" = prod ] && echo "   GAOS_RUNNER=${GAOS_RUNNER:-} (empty = off)"
+  [ "$ENVIRON" = prod ] && echo "   GAOS_GITLAB_HOST=${GAOS_GITLAB_HOST:-} (empty = GitLab off)"
   dc up -d $SERVICE || { bad "up -d failed"; exit 1; }
 else
   echo "== restart (no rebuild) =="
