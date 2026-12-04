@@ -48,7 +48,7 @@ every check identical are exempt.
    ```
 
    IDs are sequential and never reused. **The highest in use is `TC-1024`;
-   next free number is `TC-1025`.** `TC-976`…`TC-1003` are still reserved by
+   next free number is `TC-1025`.** `TC-981`…`TC-1003` are still reserved by
    `docs/designs/gitlab-forge.md`; `check-workspace.sh` counts them as reserved. If a case is retired, strike the row, set its
    Status to `Retired` and say why on the row, naming the case that replaces it
    — do not delete it and do not renumber anything after it. `TC-076` is the
@@ -71,20 +71,20 @@ every check identical are exempt.
      `t.Fatalf` / `t.Errorf` message — same rule, read it from the file.
 
 3. **The counts, which must agree.** Changing the number of cases means
-   changing all four or none. They are currently all "nine hundred and ninety-six", so
+   changing all four or none. They are currently all "one thousand and one", so
    `grep -rn "six hundred and" pustaka/docs/product/qa-test-plan.html pustaka/docs/assets/toc/product.js`
    finds every one. Retired rows still count: the register is every ID ever
    issued, and `TC-076` is one of the eight hundred and twenty-nine. Older
    changelog notes keep their own numbers; they are release records and stay as
    written:
    - the lede in `pustaka/docs/product/qa-test-plan.html`
-   - the register intro on the same page ("All nine hundred and ninety-six cases…")
+   - the register intro on the same page ("All one thousand and one cases…")
    - the `qa-test-plan` `desc` in `pustaka/docs/assets/toc/product.js`
    - that entry's `register` section `text` in the same file — which also carries
-     the Go unit-test count, currently "eight hundred and fifty"
+     the Go unit-test count, currently "eight hundred and fifty-five"
 
    The same pages carry four more counts that move together with the registers:
-   "Seventy-two rules" in `pustaka/docs/product/brd.html`, "One hundred and fourteen entries"
+   "Seventy-three rules" in `pustaka/docs/product/brd.html`, "One hundred and fifteen entries"
    in `pustaka/docs/product/decision-log.html`, and "Forty-six decisions" and
    "All forty-six in one place" in `pustaka/docs/product/open-questions.html`.
    The published ToC mirrors all of them in `pustaka/docs/assets/toc/product.js`.

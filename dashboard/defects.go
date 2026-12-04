@@ -724,10 +724,10 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 		tpl = "custom"
 	}
 	p := EventPayload{Actor: actorAlias(actor), Rule: "autofix-config", Reason: fmt.Sprintf(
-		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d reviseCap=%d",
+		"enabled=%t fixCap=%d triageCap=%d allowed=%d forbidden=%d test=%d template=%s ci=%t token=%s base=%s bases=%s targets=%d automation=%s reviewHeads=%s reviewCap=%d reviseCap=%d dirs=%s",
 		a.Enabled, fix, triage, len(a.AllowedGlobs), len(a.ForbiddenGlobs), len(a.TestGlobs), tpl, a.CIConfirmed, tokenKind,
 		reasonList([]string{a.BaseBranch}), reasonList(a.AllowedBases), len(a.TargetRepos), reasonList(a.AutomationRepos),
-		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap)}
+		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap, reasonList(automationDirPairs(a)))}
 	ev := s.defectEventLocked(AutoFixConfigured, productID, "auto-fix configured by "+p.Actor, KindInfo, p)
 	c := m.Clone()
 	return Result{Master: &c, NewEvents: []Event{ev}, Toast: "Auto-fix settings saved."}, nil

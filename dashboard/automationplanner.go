@@ -277,12 +277,13 @@ func buildPlannerContext(ctx context.Context, st Store, gh bundleSource, t TaskR
 		}
 		b.WriteString("\n")
 	}
-	repo := "none"
+	repo, dir := "none", ""
 	if m, err := st.Master(ctx, productID); err == nil && len(m.AutoFix.AutomationRepos) > 0 {
 		repo = m.AutoFix.AutomationRepos[0]
+		dir = automationDir(m.AutoFix, repo)
 	}
 	b.WriteString("## The automation repository\n\n" + repo + "\n\n")
-	b.WriteString(plannerCatalogLayout)
+	b.WriteString(catalogLayout(dir))
 	return bundleContext{Body: b.String()}
 }
 
@@ -296,6 +297,17 @@ const plannerCatalogLayout = `## The test catalog's layout
 - A new epic's code is 3 to 12 capitals or digits, not one the catalog has.
 - The product's own catalog conventions, when it has any, are in this workspace's rules.
 `
+
+// catalogLayout is plannerCatalogLayout for a repository whose automation suite
+// lives in dir (D-116): every path gains the prefix "<dir>/".
+func catalogLayout(dir string) string {
+	if dir == "" {
+		return plannerCatalogLayout
+	}
+	return strings.Replace(plannerCatalogLayout, "- One file per epic: docs/test-catalog/",
+		"- One file per epic: "+dir+"/docs/test-catalog/", 1) +
+		"- The automation suite lives in " + dir + "/ of this repository: every catalog path starts with " + dir + "/docs/test-catalog/.\n"
+}
 
 // handoffNoteOf reads the note a handoff put in the planner card's title.
 func handoffNoteOf(title string) string {
@@ -376,6 +388,21 @@ var (
 	planEpicPath = regexp.MustCompile(`^docs/test-catalog/[a-z0-9-]+(/[a-z0-9-]+)?/[a-z0-9-]+\.md$`)
 )
 
+// epicPathOK strips "<dir>/" (required when dir is set) and matches the rest.
+func epicPathOK(p, dir string) bool {
+	if strings.Contains(p, "..") {
+		return false
+	}
+	if dir != "" {
+		rest, ok := strings.CutPrefix(p, dir+"/")
+		if !ok {
+			return false
+		}
+		p = rest
+	}
+	return planEpicPath.MatchString(p)
+}
+
 const (
 	planContentMax = 64 << 10
 	planNoteMax    = 2000
@@ -400,7 +427,8 @@ gaos-handoff and comes LAST.
 - "decision" is one of:
   - "catalog": the change is in an area the catalog has no epic for. Give "epic": a new epic code (3
     to 12 capitals or digits, not one the catalog has), its title (at most 200 characters), the file
-    path under docs/test-catalog/ (lower-case, dashes, .md), and the WHOLE file's content (at most 64
+    path under docs/test-catalog/, or under <dir>/docs/test-catalog/ when the context names an
+    automation directory (lower-case, dashes, .md), and the WHOLE file's content (at most 64
     KiB) in the catalog's layout, with the test cases the change needs as status planned rows. GAOS
     opens it as a DRAFT pull request in the automation repository for a person to review.
   - "automate": an existing case should get a spec ("mode":"create", a case not yet automated) or its
@@ -443,6 +471,13 @@ func parseAutomationPlan(reply string) (automationPlan, error) {
 // validAutomationPlan is §7.4's rules. epics are the catalog's codes; cases map a known case to
 // whether it is implemented. fromPR is a trigger-(a) planner.
 func validAutomationPlan(p automationPlan, epics map[string]bool, cases map[string]bool, fromPR bool) error {
+	return validAutomationPlanIn(p, epics, cases, fromPR, "")
+}
+
+// validAutomationPlanIn is validAutomationPlan for an automation repository whose suite
+// lives in dir (D-116): the epic path must start with "<dir>/"; that prefix is stripped
+// and the rest matched against planEpicPath. An empty dir is today's rule.
+func validAutomationPlanIn(p automationPlan, epics map[string]bool, cases map[string]bool, fromPR bool, dir string) error {
 	if n := utf8.RuneCountInString(p.Summary); n == 0 || n > planSummaryMax {
 		return errors.New("the summary is empty or too long")
 	}
@@ -457,7 +492,10 @@ func validAutomationPlan(p automationPlan, epics map[string]bool, cases map[stri
 			return errors.New("catalog needs an epic and no automate")
 		case !planEpicCode.MatchString(e.Code) || epics[e.Code]:
 			return errors.New("the epic code is not a new code")
-		case !planEpicPath.MatchString(e.Path) || strings.Contains(e.Path, ".."):
+		case !epicPathOK(e.Path, dir):
+			if dir != "" {
+				return errors.New("the epic path is not under " + dir + "/docs/test-catalog/")
+			}
 			return errors.New("the epic path is not under docs/test-catalog/")
 		case utf8.RuneCountInString(e.Title) == 0 || utf8.RuneCountInString(e.Title) > plannerTitleMax:
 			return errors.New("the epic title is empty or too long")
@@ -715,7 +753,11 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 			}
 		}
 	}
-	if err := validAutomationPlan(plan, epics, cases, fromPR); err != nil {
+	planDir := ""
+	if pm, err := a.st.Master(ctx, productID); err == nil && len(pm.AutoFix.AutomationRepos) > 0 {
+		planDir = automationDir(pm.AutoFix, pm.AutoFix.AutomationRepos[0])
+	}
+	if err := validAutomationPlanIn(plan, epics, cases, fromPR, planDir); err != nil {
 		fail(capRunes("automation-plan-invalid: "+err.Error(), 200))
 		return
 	}

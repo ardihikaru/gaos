@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-79-0">v0.79.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The monorepo automation directory</strong> (<a href="product/decision-log.html#d-116">D-116</a>; PR 3 of <code>docs/designs/gitlab-forge.md</code>). A product names, per automation repository, the directory that holds its automation suite (form field <code>automationDirs</code>, <code>&lt;repository&gt; &lt;directory&gt;</code> per line); such a repository is also a fix target. Fixes never write into the directory. A merge request whose every changed path, old and new, is inside it and is no CI file is a QA merge request: it plans no card at open or merge, and one that gains application code after open gets the unit watch and a review at merge that only comments. The automation planner writes its catalog under <code>&lt;dir&gt;/docs/test-catalog/</code>. BR-72 added; BR-60, BR-67 and D-111 amended. TC-976&hellip;TC-980.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-78-0">v0.78.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The task-tracker contract</strong>, <code>gaos.tasktracker.v1.TaskTracker</code>, published as <a href="downloads/task-tracker-v1.proto" download><code>task-tracker-v1.proto</code></a>: <code>ListPeople</code>, <code>GetTask</code> and <code>AddComment</code> over gRPC with TLS. Any task tracker that implements it can be bound to a product; GAOS no longer speaks one tracker&rsquo;s private API (<a href="product/decision-log.html#d-118">D-118</a>, <a href="product/brd.html#rules-gateway">BR-73</a>).</li>

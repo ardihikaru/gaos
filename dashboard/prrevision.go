@@ -230,7 +230,7 @@ func (s *MemStore) revisionRefusalLocked(m *Master, repo string, n int, now int6
 		return ReviseUnassigned
 	case !af.Enabled:
 		return ReviseAutoFixOff
-	case !containsFold(af.TargetRepos, repo) || containsFold(af.AutomationRepos, repo):
+	case !containsFold(af.TargetRepos, repo) || automationOnly(af, repo):
 		return ReviseNotTarget
 	}
 	planned := 0
@@ -803,7 +803,7 @@ func (p *defectFixer) runRevision(ctx context.Context, t TaskRecord, d Defect, a
 				packet[f.Path] = f
 			}
 		}
-		plan, err := checkFix(fr, packet, af, func(fp string) (ghTreeEntry, error) {
+		plan, err := checkFix(fr, packet, af.forRepo(owner+"/"+repo), func(fp string) (ghTreeEntry, error) {
 			return p.gh.treeEntry(ctx, owner, repo, d.ReviewHead, fp)
 		}, fixGuard{})
 		if err != nil {
