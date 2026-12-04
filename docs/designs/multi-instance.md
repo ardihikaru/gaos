@@ -1,0 +1,100 @@
+# Several GAOS instances on several domains, with no dependency between them
+
+Status: **Approved (rev 2; the operator asked for it end to end, 2026-12-04; round 1: `reviews/multi-instance-review-1.md`)** · Decision: D-122 · No release: docs, a rule and a decision only
+
+## 1. The problem
+
+GAOS runs as two production instances: the original prod, and the second prod on another VM and
+another domain (D-085 forbids naming the operator's instances in this repository). Each instance
+has its own database and its own back office. Both, however, call one shared ai-manager
+(`GAOS_AIM_URL`), and ai-manager names everything by a tenant:
+
+- a workspace is `gaos-<tenant>-<product>`, with the reviewer copy `gaos-<tenant>-<product>-review`
+  (`dashboard/adapter_aimanager.go:89-95`, `dashboard/reviewer_workspace.go:40`);
+- a turn's request id is `gaos.<tenant>.<run id>` (`dashboard/adapter_aimanager.go:101`).
+
+The tenant is `GAOS_AIM_TENANT`, and it falls back to `GAOS_ARCADE_TENANT`
+(`dashboard/modelconfig.go:101`). Both prods set `GAOS_ARCADE_TENANT: "loop-eng"`, the compose
+default (`deploy/stacks/compose.prod.yaml:98`). Product ids restart at `p-1` in every database. So
+when the first instance created a product `p-6` on 2026-12-03, and the second instance already had
+a `p-6`, both mapped to one workspace:
+
+- On 2026-12-04 at 01:24 UTC the first instance provisioned "its" `p-6` workspace. It wrote its
+  Blueprint over the second instance's files, next to that product's repository checkout.
+- Each instance's agents then ran under the other product's rules.
+- The second instance's drift gate (BR-39) refused every dispatch of its `p-6` for an hour.
+
+The docs promise the opposite. `pustaka/docs/infra/environments.html` (§ "The model gateway")
+(§ "The model gateway, per tier") says "the tenant is part of the workspace id, so the two tiers can
+never share a product's workspace". That sentence was written about the dev and prod tiers (dev was
+retired on 2026-11-03), and it holds only when the tenants differ; the correction reframes it for
+instances.
+
+Already done, as live operations on 2026-12-04:
+- the first instance got `GAOS_AIM_TENANT=office` in its `prod.dashboard.env`;
+- the second instance re-synced its Blueprint;
+- the first instance synced its own Blueprint, which provisioned `gaos-office-p-6`.
+
+What is missing is the rule that stops this happening again, a docs page that states it, and the
+memory.
+
+## 2. The change
+
+1. **A rule** `.claude/rules/multi-instance.md`, path-scoped to `deploy/**` and to
+   `dashboard/modelconfig.go` / `dashboard/adapter_aimanager.go`, and listed in
+   `.claude/rules/rule-index.md`. It holds:
+   - **The invariant.** Two GAOS instances share no state and no namespace. Each one is
+     deployable, restartable and removable without the other noticing.
+   - **The table** of every external system, saying for each one whether it may be shared and on
+     what condition:
+
+     | System | May it be shared? | Condition |
+     |---|---|---|
+     | ArcadeDB | No | Its own database |
+     | ai-manager | Yes | A unique `GAOS_AIM_TENANT`, set explicitly |
+     | Brain Town | Yes | Its own consumer, with owner and repo scopes that never overlap |
+     | QA tool | No | Its own instance |
+     | WhatsApp gateway | Yes | Its own group and products |
+     | GitHub and GitLab tokens | Yes | Never two instances on the same repository |
+     | Back office | No | Its own label, users and session key |
+     | Edge vhost and certificate | No | Its own |
+     | Secret files | No | Its own |
+
+   - **A checklist** for adding an instance, and for adding a product to one (product ids collide
+     across databases).
+   - **The incident** above, as the reason.
+2. **A docs page** `pustaka/docs/infra/instances.html`, "Several GAOS instances", registered in
+   `pustaka/docs/assets/toc/infra.js`. It covers the same invariant, table and checklist, written
+   for the operator, plus what happened on 2026-12-04 and how it was repaired. It uses no new CSS
+   class.
+3. **A correction** of `pustaka/docs/infra/environments.html`'s sentence, linking the new page.
+4. **D-122** in `pustaka/docs/product/decision-log.html` and the counts. There is no release:
+   only the docs service is redeployed.
+5. **Memory:** a feedback/project note with the invariant and the live state.
+
+### 2.1 What rev 2 added after round 1
+
+- **The rename of the original prod is safe, and here is why.** That instance holds one product,
+  `p-6`. It has run two turns, both in the collided workspace. The older folder
+  `gaos-loop-eng-p-1` belongs to demo products deleted long ago. So nothing it keyed by `loop-eng`
+  was left behind.
+- **Request ids.** The original prod's two run ids (a GitLab review and a defect triage) differ
+  from every run id of the second prod, so no turn result was polled across instances. From now
+  on the tenants differ, so they cannot meet.
+- **The deploy files now lead a new instance correctly.** Three changes:
+  - `deploy/stacks/dashboard.env.example` gains `GAOS_AIM_TENANT=` with the rule;
+  - `deploy/stacks/compose.prod.yaml` gets a comment at `GAOS_ARCADE_TENANT`;
+  - `README.md` no longer calls the setting "turn tuning".
+- **The rule's scope** also covers `pustaka/docs/infra/**`. The setting itself lives in an
+  untracked env file, so the trigger is the deploy and docs edits that go with adding an instance.
+- **The memory note** is outside the repository, in the agent's own memory directory.
+- **The security lens was not run.** No token, route or credential handling changes: the table
+  describes existing settings.
+
+## 3. Non-goals
+
+- No code change. `GAOS_AIM_TENANT` already exists. A boot refusal when it is unset was
+  considered and rejected for now: an existing single-instance deploy would stop at its next
+  restart. The rule makes the setting mandatory for every second instance instead.
+- The second instance keeps `loop-eng`. Renaming it would orphan its workspace and the repository
+  checkout inside it.

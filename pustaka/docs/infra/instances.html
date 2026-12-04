@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Several GAOS instances — GAOS</title>
+<link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-page="infra-instances">
+
+<div class="shell">
+<main class="doc">
+
+  <p class="eyebrow">Infrastructure</p>
+  <h1>Several GAOS instances</h1>
+  <p class="lede">GAOS runs as more than one production instance: each has its own domain, its own VM,
+  its own database and its own back office. They may call the same outside services, but they must
+  never depend on each other. This page says what keeps them apart, and what happened the one time
+  something did not.</p>
+
+  <div class="page-meta"
+       data-tags="instances, isolation, multi-domain, ai-manager, brain town, tenant"
+       data-hashtags="infra, instances, isolation"
+       data-published="2026-12-04"
+       data-updated="2026-12-04"
+       data-version-from="0.82.1"
+       data-version-to=""></div>
+
+  <h2 id="invariant">The invariant</h2>
+  <p>Two instances share <strong>no state and no namespace</strong>. Each one can be deployed,
+  restarted, reseeded or removed without another one noticing (<a href="../product/decision-log.html#d-122">D-122</a>).
+  An outside service that two instances both call is shared only through a namespace that is
+  unique per instance and <strong>set explicitly</strong> &mdash; never through a default, because the
+  defaults are the same everywhere.</p>
+  <div class="adm warn">
+    <p class="adm-title">Product ids are not unique</p>
+    <p>Every instance's database numbers its products from <code>p-1</code>. Two instances will both have
+    a <code>p-6</code>, so anything an outside service keys by the product id alone collides.</p>
+  </div>
+
+  <h2 id="shared">Every shared surface</h2>
+  <table class="tbl">
+    <thead><tr><th>System</th><th>Shared?</th><th>What keeps the instances apart</th></tr></thead>
+    <tbody>
+      <tr><td>ArcadeDB</td><td>no</td><td>Each instance has its own database (<code>GAOS_ARCADE_DB</code>). The tenant name may repeat only across different databases.</td></tr>
+      <tr><td>ai-manager</td><td>yes</td><td>A unique <code>GAOS_AIM_TENANT</code> per instance. It names every workspace (<code>gaos-&lt;tenant&gt;-&lt;product&gt;</code> and its <code>-review</code> copy) and every turn (<code>gaos.&lt;tenant&gt;.&lt;run&gt;</code>). Unset, it falls back to <code>GAOS_ARCADE_TENANT</code>, which is <code>loop-eng</code> in every prod.</td></tr>
+      <tr><td>Brain Town</td><td>yes</td><td>One <a href="../integrations/brain-town-consumer.html">consumer</a> per instance, with owner and repository scopes that never overlap.</td></tr>
+      <tr><td>GitHub, GitLab</td><td>a token may be</td><td>Never two instances on the same repository: both would review, fix and label the same pull request.</td></tr>
+      <tr><td>QA tool</td><td>no</td><td>Its own instance and port.</td></tr>
+      <tr><td>WhatsApp gateway</td><td>yes</td><td>Its own pinned group and <code>GAOS_WA_PRODUCTS</code>.</td></tr>
+      <tr><td>Back office</td><td>no</td><td>Its own <code>GAOS_BO_LABEL</code>, users file and session key.</td></tr>
+      <tr><td>Edge vhost, certificate, tunnel port</td><td>no</td><td>One each (<a href="neighbours.html">Living beside other products</a>).</td></tr>
+      <tr><td>Secret and instance files</td><td>no</td><td><code>deploy/stacks/prod.*</code> and <code>deploy/local/instances/*.env</code> live on their VM and are never copied to another.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="checklist">Before you add an instance, or a product to one</h2>
+  <ol>
+    <li><strong>Name its ai-manager tenant.</strong> Put <code>GAOS_AIM_TENANT=&lt;name&gt;</code> in the instance&rsquo;s
+      <code>prod.dashboard.env</code>, with a name no other instance uses, <em>before</em> the first Blueprint sync. The sync
+      provisions the workspace; a name another instance already holds overwrites that instance&rsquo;s workspace.</li>
+    <li><strong>Look before the first sync of a new product.</strong> On the ai-manager host, check that no folder
+      <code>gaos-&lt;tenant&gt;-&lt;product&gt;</code> exists yet.</li>
+    <li><strong>Give it its own Brain Town consumer</strong> and compare its scope with every other consumer&rsquo;s.</li>
+    <li><strong>Never rename a tenant that has run work.</strong> ai-claude-cli keys its transcripts by the workspace id,
+      and the folder holds the product&rsquo;s repository checkout.</li>
+  </ol>
+
+  <h2 id="incident">What happened on 2026-12-04</h2>
+  <div class="flow">
+    <div class="node"><b>1 · Original prod</b><span>creates a product <code>p-6</code></span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>2 · First sync</b><span>provisions <code>gaos-loop-eng-p-6</code></span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>3 · Second prod&rsquo;s workspace</b><span>its Blueprint overwritten</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>4 · Drift gate</b><span>refuses every dispatch</span></div>
+  </div>
+  <p>Both production instances called one ai-manager and both used tenant <code>loop-eng</code>. When the
+  original prod created a product <code>p-6</code>, the second prod already had one. The original
+  prod&rsquo;s first Blueprint sync therefore wrote into the second prod&rsquo;s live workspace, beside that
+  product&rsquo;s repository checkout. For an hour each side&rsquo;s agents ran under the other product&rsquo;s rules,
+  and the second prod&rsquo;s drift gate (<a href="../product/brd.html">BR-39</a>) refused every dispatch of its
+  product &mdash; which is how it was found: the cards sat Ready with &ldquo;sync it before dispatching&rdquo;.</p>
+  <p>The repair: the original prod got <code>GAOS_AIM_TENANT=office</code> and was redeployed; the second prod
+  re-synced its Blueprint, which released the hold; the original prod synced its own Blueprint into its
+  new workspace <code>gaos-office-p-6</code>. The repository checkout was unchanged. The second prod keeps
+  <code>loop-eng</code>, because renaming it would orphan its workspace. Renaming the original prod was the
+  one safe exception to the checklist: its only product had run two turns, both inside the collided
+  workspace, so nothing was left behind; and its run ids differed from the second prod&rsquo;s, so no turn
+  result was handed to the wrong instance.</p>
+
+  <h2 id="check">How to check two instances</h2>
+  <ul>
+    <li>Compare <code>GAOS_AIM_TENANT</code> (or, where unset, <code>GAOS_ARCADE_TENANT</code>) of every instance that
+      shares <code>GAOS_AIM_URL</code>: they must differ.</li>
+    <li>List the Brain Town consumers: no two may share an owner and a repository.</li>
+    <li>A product whose cards all wait with &ldquo;sync it before dispatching (BR-39)&rdquo; right after another
+      instance created a product is the symptom: read the workspace&rsquo;s <code>CLAUDE.md</code> heading on the
+      ai-manager host before you sync.</li>
+  </ul>
+
+  <p>For one instance&rsquo;s tiers and settings, see <a href="environments.html">Development and production</a>.</p>
+
+</main>
+</div>
+
+<script src="../assets/toc.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -84,7 +84,7 @@ every check identical are exempt.
      the Go unit-test count, currently "eight hundred and seventy-seven"
 
    The same pages carry four more counts that move together with the registers:
-   "Seventy-four rules" in `pustaka/docs/product/brd.html`, "One hundred and twenty entries"
+   "Seventy-four rules" in `pustaka/docs/product/brd.html`, "One hundred and twenty-one entries"
    in `pustaka/docs/product/decision-log.html`, and "Forty-six decisions" and
    "All forty-six in one place" in `pustaka/docs/product/open-questions.html`.
    The published ToC mirrors all of them in `pustaka/docs/assets/toc/product.js`.

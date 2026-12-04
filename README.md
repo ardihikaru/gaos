@@ -101,7 +101,8 @@ values' shape, is `pustaka/docs/infra/environments.html`.
 | `GAOS_ARCADE_URL`, `GAOS_ARCADE_DB`, `GAOS_ARCADE_USER`, `GAOS_ARCADE_PASSWORD`, `GAOS_ARCADE_TENANT` | the ArcadeDB connection |
 | `GAOS_MODEL_MODE` | `aimanager` to enable turns; `off` by default |
 | `GAOS_AIM_URL`, `GAOS_AIM_CHAT_AUTH_FILE`, `GAOS_AIM_ADMIN_KEY_FILE` | ai-manager's base, its chat login, its admin key |
-| `GAOS_AIM_TENANT`, `GAOS_AIM_POLL_MS`, `GAOS_AIM_TURN_DEADLINE`, `GAOS_AIM_SESSION_MAX_AGE`, `GAOS_MODEL` | turn tuning |
+| `GAOS_AIM_TENANT` | the ai-manager namespace of this instance; unique per instance that shares ai-manager (D-122, `pustaka/docs/infra/instances.html`) |
+| `GAOS_AIM_POLL_MS`, `GAOS_AIM_TURN_DEADLINE`, `GAOS_AIM_SESSION_MAX_AGE`, `GAOS_MODEL` | turn tuning |
 | `GAOS_RUNNER` | `off` (default), `manual` (only a board move spends) or `on` (the scheduler dispatches) |
 | `GAOS_API_ADMIN_TOKEN_FILE`, `GAOS_API_QA_TOKEN_FILE` | the machine API's admin and QA tokens |
 | `GAOS_API_QA_PRODUCTS` | product ids the QA token may reach |
