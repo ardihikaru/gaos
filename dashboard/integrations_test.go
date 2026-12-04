@@ -398,7 +398,7 @@ var (
 
 // TC-848: the TaskMgr block (D-104 §7): its status in order of precedence, the counts for every
 // signed-in account, and the people table and the binding form for an auto-fix admin only.
-func TestIntegrationsShowTaskMgr(t *testing.T) {
+func TestIntegrationsShowTracker(t *testing.T) {
 	ctx := context.Background()
 	f := newIntegrationsFixture(t)
 	st := f.srv.store.(*MemStore)
@@ -418,12 +418,12 @@ func TestIntegrationsShowTaskMgr(t *testing.T) {
 		t.Errorf("with no settings the block must read Off and carry the Third-party mark: %s", b)
 	}
 
-	f.srv.tm = tmTestLink(t, st, tmFlowFake())
+	f.srv.tracker = trTestLink(t, st, trFlowFake())
 	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", pid)
-	if _, err := st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskMgr, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
+	if _, err := st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.srv.tm.people.refresh(ctx); err != nil {
+	if err := f.srv.tracker.people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	b := block()
@@ -431,39 +431,39 @@ func TestIntegrationsShowTaskMgr(t *testing.T) {
 		!strings.Contains(b, `<td class="mono">2 &middot; 2 &middot; 2 &middot; 0</td>`) {
 		t.Errorf("a bound, refreshed product must read Connected with its code and the counts: %s", b)
 	}
-	for _, leak := range []string{"Dev One", "dev.one", maskDestination(tmNumberDev), tmNumberDev, tmNumberQA, "third-party\" hx-target", "/third-party"} {
+	for _, leak := range []string{"Dev One", "dev.one", maskDestination(trNumberDev), trNumberDev, trNumberQA, "third-party\" hx-target", "/third-party"} {
 		if strings.Contains(b, leak) {
 			t.Errorf("an account that is not an admin sees %q", leak)
 		}
 	}
 	autoFixAdminsFile(t, 0o600, testEmail)
 	b = block()
-	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(tmNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) {
+	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(trNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) {
 		t.Errorf("an admin must see the people, masked, and the binding form: %s", b)
 	}
-	if strings.Contains(b, tmNumberDev) || strings.Contains(b, tmNumberQA) || strings.Contains(b, tmTestSecret) {
+	if strings.Contains(b, trNumberDev) || strings.Contains(b, trNumberQA) || strings.Contains(b, trTestSecret) {
 		t.Error("the block renders a whole number or the credential")
 	}
 
 	// The status, in order of precedence.
 	for _, c := range []struct {
 		name string
-		row  TaskMgrRow
+		row  TrackerRow
 		want string
 	}{
-		{"unusable settings", TaskMgrRow{State: "unusable: x", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
-		{"auth latch", TaskMgrRow{State: "on", Breaker: "auth", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
-		{"unavailable", TaskMgrRow{State: "on", Breaker: "unavailable", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
-		{"stale", TaskMgrRow{State: "on", Stale: true, Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
-		{"not in the template list", TaskMgrRow{State: "on", Product: "p-1", Refreshed: "1m ago"}, "Degraded"},
-		{"connected", TaskMgrRow{State: "on", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Connected"},
-		{"never refreshed", TaskMgrRow{State: "on", Product: "p-1", InTemplates: true}, "Off"},
-		{"no binding", TaskMgrRow{State: "on", Refreshed: "1m ago"}, "Off"},
+		{"unusable settings", TrackerRow{State: "unusable: x", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
+		{"auth latch", TrackerRow{State: "on", Breaker: "auth", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Unusable"},
+		{"unavailable", TrackerRow{State: "on", Breaker: "unavailable", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
+		{"stale", TrackerRow{State: "on", Stale: true, Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Degraded"},
+		{"not in the template list", TrackerRow{State: "on", Product: "p-1", Refreshed: "1m ago"}, "Degraded"},
+		{"connected", TrackerRow{State: "on", Product: "p-1", Refreshed: "1m ago", InTemplates: true}, "Connected"},
+		{"never refreshed", TrackerRow{State: "on", Product: "p-1", InTemplates: true}, "Off"},
+		{"no binding", TrackerRow{State: "on", Refreshed: "1m ago"}, "Off"},
 	} {
-		p := &IntegrationsPage{TM: c.row}
+		p := &IntegrationsPage{Tracker: c.row}
 		integChips(p)
-		if p.TMChip.Label != c.want || !chipLabels[p.TMChip.Label] {
-			t.Errorf("%s reads %q, want %q", c.name, p.TMChip.Label, c.want)
+		if p.TrackerChip.Label != c.want || !chipLabels[p.TrackerChip.Label] {
+			t.Errorf("%s reads %q, want %q", c.name, p.TrackerChip.Label, c.want)
 		}
 	}
 }

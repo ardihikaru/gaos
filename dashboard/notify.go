@@ -31,7 +31,7 @@ type notifier struct {
 	logf func(string, ...any)
 	// tm is the TaskMgr link (D-104 §5.3): a login with no contact reaches the TaskMgr person with
 	// that checked GitHub login before the group. nil: contacts only.
-	tm *taskmgrLink
+	tracker *trackerLink
 	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
 	publicURL string
 }
@@ -54,11 +54,11 @@ func (n *notifier) cardLines(t TaskRecord) string {
 	return b.String()
 }
 
-// viaTaskMgr is §5.3's second step. It applies only when the registry answered the group AND no
+// viaTracker is §5.3's second step. It applies only when the registry answered the group AND no
 // contact exists for the login at all: a contact that filters a kind out keeps its opt-out. An
 // approval and every bundle kind keep their group routing.
-func (n *notifier) viaTaskMgr(ctx context.Context, book ContactBook, productID, login, kind, dest, alias string) (string, string) {
-	if dest != "" || n.tm == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
+func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, login, kind, dest, alias string) (string, string) {
+	if dest != "" || n.tracker == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
 		return dest, alias
 	}
 	if _, ok := book.Find(productID, login); ok {
@@ -68,10 +68,10 @@ func (n *notifier) viaTaskMgr(ctx context.Context, book ContactBook, productID, 
 	if err != nil {
 		return dest, alias
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	if _, ok := n.tracker.ready(m); !ok {
 		return dest, alias
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
+	if p, ok := n.tracker.people.login(login); ok && p.usable() {
 		return p.jid(), "tm:" + sanitizeIDPart(p.Username)
 	}
 	return dest, alias
@@ -188,20 +188,20 @@ func (n *notifier) contactBook(ctx context.Context) ContactBook {
 // number in the bound TaskMgr, read at send time and never kept (BR-63, D-110); with no usable
 // person it answers "" -- the group.
 func (n *notifier) destFor(ctx context.Context, productID, login, dest string) string {
-	if dest != DestTaskMgr {
+	if dest != DestTracker {
 		return dest
 	}
-	if n.tm == nil || login == "" {
+	if n.tracker == nil || login == "" {
 		return ""
 	}
 	m, err := n.st.Master(ctx, productID)
 	if err != nil {
 		return ""
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	if _, ok := n.tracker.ready(m); !ok {
 		return ""
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
+	if p, ok := n.tracker.people.login(login); ok && p.usable() {
 		return p.jid()
 	}
 	return ""
@@ -218,7 +218,7 @@ func (n *notifier) route(ctx context.Context, t TaskRecord, kind string) (dest, 
 		if dest == "" {
 			alias = "group"
 		}
-		dest, alias = n.viaTaskMgr(ctx, book, t.DeskID, login, kind, dest, alias)
+		dest, alias = n.viaTracker(ctx, book, t.DeskID, login, kind, dest, alias)
 	case personless:
 		if c, ok := book.Find(t.DeskID, DefaultRecipient); ok && notifyOnWants(c, kind) {
 			if dest = c.Destination; dest != "" {
@@ -271,7 +271,7 @@ func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, 
 	if dest == "" {
 		alias = "group"
 	}
-	dest, alias = n.viaTaskMgr(ctx, book, productID, login, kind, dest, alias)
+	dest, alias = n.viaTracker(ctx, book, productID, login, kind, dest, alias)
 	suffix := ""
 	switch {
 	case owner != "" && repo != "" && num > 0:

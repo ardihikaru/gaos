@@ -206,7 +206,7 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 		p.BrainTownConsumer = s.btConsumerOff
 	}
 	p.PR = s.prFlowRow(ctx, products, now)
-	p.TM = s.taskMgrRow(ctx, products, now, admin)
+	p.Tracker = s.trackerRow(ctx, products, now, admin)
 	integChips(p)
 	bo.Integrations = p
 }
@@ -302,15 +302,15 @@ func integChips(p *IntegrationsPage) {
 	}
 
 	// TaskMgr (D-104 §7), in order of precedence.
-	switch tm := p.TM; {
+	switch tm := p.Tracker; {
 	case strings.HasPrefix(tm.State, "unusable") || tm.Breaker == "auth":
-		p.TMChip = chip("Unusable", toneBad)
+		p.TrackerChip = chip("Unusable", toneBad)
 	case tm.Product != "" && (tm.Breaker == "unavailable" || tm.Stale || !tm.InTemplates):
-		p.TMChip = chip("Degraded", toneWarn)
+		p.TrackerChip = chip("Degraded", toneWarn)
 	case tm.Product != "" && tm.State == "on" && tm.Refreshed != "":
-		p.TMChip = chip("Connected", toneOK)
+		p.TrackerChip = chip("Connected", toneOK)
 	default:
-		p.TMChip = chip("Off", toneBad)
+		p.TrackerChip = chip("Off", toneBad)
 	}
 }
 
@@ -363,11 +363,11 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
-// taskMgrRow is the TaskMgr block (D-104 §7). The people table is filled for an auto-fix admin
+// trackerRow is the TaskMgr block (D-104 §7). The people table is filled for an auto-fix admin
 // only; everyone else sees the counts. A number is masked here, so no template renders one whole.
-func (s *server) taskMgrRow(ctx context.Context, products []Product, now time.Time, admin bool) TaskMgrRow {
-	r := TaskMgrRow{State: "off (GAOS_TASKMGR_GRPC_ADDR is not set)", Admin: admin}
-	tm := s.tm
+func (s *server) trackerRow(ctx context.Context, products []Product, now time.Time, admin bool) TrackerRow {
+	r := TrackerRow{State: "off (GAOS_TASKMGR_GRPC_ADDR is not set)", Admin: admin}
+	tm := s.tracker
 	if tm == nil {
 		return r
 	}
@@ -389,8 +389,8 @@ func (s *server) taskMgrRow(ctx context.Context, products []Product, now time.Ti
 		if err != nil {
 			continue
 		}
-		b, _ := thirdPartyOf(m, ThirdPartyTaskMgr)
-		r.Products = append(r.Products, TMBindRow{ID: p.ID, Name: p.Name, Code: b.ProductCode, Enabled: b.Enabled})
+		b, _ := thirdPartyOf(m, ThirdPartyTaskTracker)
+		r.Products = append(r.Products, TrackerBindRow{ID: p.ID, Name: p.Name, Code: b.ProductCode, Enabled: b.Enabled})
 		if b.Enabled && b.Kind != "" {
 			r.Product, r.Code, r.InTemplates = p.ID, b.ProductCode, templateProducts()[p.ID]
 		}
@@ -412,7 +412,7 @@ func (s *server) taskMgrRow(ctx context.Context, products []Product, now time.Ti
 			if p.Checked {
 				login = p.GitHub
 			}
-			r.People = append(r.People, TMPersonRow{Name: p.Name, Role: p.Role, Login: login, Number: num})
+			r.People = append(r.People, TrackerPersonRow{Name: p.Name, Role: p.Role, Login: login, Number: num})
 		}
 	}
 	return r

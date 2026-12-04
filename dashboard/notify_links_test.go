@@ -238,19 +238,19 @@ func TestTheDefaultRecipientTakesOnlyPersonlessLines(t *testing.T) {
 }
 
 // TC-925: a taskmgr destination is the person's TaskMgr number, read at send time.
-func TestATaskMgrDestinationResolvesAtSendTime(t *testing.T) {
+func TestATrackerDestinationResolvesAtSendTime(t *testing.T) {
 	ctx := context.Background()
 	n, st, _ := notifyFixture(t, 200)
 	if got := n.destFor(ctx, "p-1", "dev", "1@g.us"); got != "1@g.us" {
 		t.Errorf("a plain destination is kept, got %q", got)
 	}
-	if got := n.destFor(ctx, "p-1", "dev", DestTaskMgr); got != "" {
+	if got := n.destFor(ctx, "p-1", "dev", DestTracker); got != "" {
 		t.Errorf("with no TaskMgr link a taskmgr destination is the group, got %q", got)
 	}
-	if err := ValidContact(Contact{GitHubLogin: DefaultRecipient, Destination: DestTaskMgr}); err == nil {
+	if err := ValidContact(Contact{GitHubLogin: DefaultRecipient, Destination: DestTracker}); err == nil {
 		t.Error("the default recipient has no TaskMgr number: taskmgr must be refused on it")
 	}
-	if err := ValidContact(Contact{GitHubLogin: "dev", Destination: DestTaskMgr}); err != nil {
+	if err := ValidContact(Contact{GitHubLogin: "dev", Destination: DestTracker}); err != nil {
 		t.Errorf("taskmgr is a valid destination for a person: %v", err)
 	}
 	_ = st

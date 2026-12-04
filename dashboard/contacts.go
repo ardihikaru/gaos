@@ -141,7 +141,7 @@ func ValidContact(c Contact) error {
 	if _, err := normalizeDestination(c.Destination); err != nil {
 		return err
 	}
-	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTaskMgr {
+	if strings.TrimSpace(c.GitHubLogin) == DefaultRecipient && strings.TrimSpace(c.Destination) == DestTracker {
 		return fmt.Errorf("the default recipient has no TaskMgr number: give it a number or a group id")
 	}
 	if c.Channel != "" && c.Channel != "whatsapp" {
@@ -164,7 +164,7 @@ var errDestination = fmt.Errorf("the destination is a WhatsApp number in interna
 func normalizeDestination(d string) (string, error) {
 	d = strings.TrimSpace(d)
 	switch {
-	case d == DestTaskMgr:
+	case d == DestTracker:
 		return d, nil
 	case strings.HasSuffix(d, "@g.us"):
 		if waGroupLocal.MatchString(strings.TrimSuffix(d, "@g.us")) {
@@ -314,9 +314,9 @@ func resolveDestination(book ContactBook, productID, login, kind string) (destin
 // lines that have no person behind them (a QA run's defect), never a person's own line.
 const DefaultRecipient = "*"
 
-// DestTaskMgr is the destination "this person's number in the bound TaskMgr", resolved at send time
+// DestTracker is the destination "this person's number in the bound TaskMgr", resolved at send time
 // and never stored (D-110, BR-63).
-const DestTaskMgr = "taskmgr"
+const DestTracker = "taskmgr"
 
 // ContactOp is one change to the registry, carried on a Result so ArcadeStore
 // writes it in the same transaction (D-088). There is no event: the registry

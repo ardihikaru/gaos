@@ -51,7 +51,7 @@ func (r tRec) platform() string { return strings.TrimPrefix(r.Kind, "out:") }
 // failed is the Failed rule (§10.2): s ≥ 500, no response, or a TaskMgr call
 // whose outcome the client counts as a failure.
 func (r tRec) failed() bool {
-	return r.S >= 500 || r.S <= 0 || (r.platform() == "taskmgr" && r.out() && tmFailed(r.X))
+	return r.S >= 500 || r.S <= 0 || (r.platform() == "taskmgr" && r.out() && trFailed(r.X))
 }
 
 func (r tRec) is4xx() bool { return r.S >= 400 && r.S < 500 }
@@ -707,7 +707,7 @@ func trafficStatus(r tRec) (string, string) {
 	switch {
 	case r.out() && r.platform() == "taskmgr" && r.G >= 0:
 		chip := "st-ok"
-		if tmFailed(r.X) {
+		if trFailed(r.X) {
 			chip = "st-bad"
 		}
 		return "gRPC " + strconv.Itoa(r.G), chip
@@ -717,7 +717,7 @@ func trafficStatus(r tRec) (string, string) {
 			e = "no answer"
 		}
 		return e, "st-bad"
-	case r.S >= 500 || (r.out() && r.platform() == "taskmgr" && tmFailed(r.X)):
+	case r.S >= 500 || (r.out() && r.platform() == "taskmgr" && trFailed(r.X)):
 		return strconv.Itoa(r.S), "st-bad"
 	case r.S >= 400:
 		return strconv.Itoa(r.S), "st-warn"

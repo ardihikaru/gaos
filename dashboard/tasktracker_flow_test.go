@@ -13,35 +13,35 @@ import (
 // login step of the notifier (TC-846), and the QA's notice and the write-back (TC-847).
 
 const (
-	tmCodeOK       = "DEMO-FEATURE-00001"
-	tmCodeDeleted  = "DEMO-FEATURE-00002"
-	tmCodeOther    = "OTHER-FEATURE-00003"
-	tmCodeArchived = "DEMO-FEATURE-00004"
-	tmCodeMissing  = "DEMO-FEATURE-09999"
-	tmNumberDev    = "6281234567890"
-	tmNumberQA     = "6289876543210"
+	trCodeOK       = "DEMO-FEATURE-00001"
+	trCodeDeleted  = "DEMO-FEATURE-00002"
+	trCodeOther    = "OTHER-FEATURE-00003"
+	trCodeArchived = "DEMO-FEATURE-00004"
+	trCodeMissing  = "DEMO-FEATURE-09999"
+	trNumberDev    = "6281234567890"
+	trNumberQA     = "6289876543210"
 )
 
-func tmFlowFake() *fakeTM {
+func trFlowFake() *fakeTM {
 	return &fakeTM{
-		tasks: map[string]tmTaskRow{
-			tmCodeOK:       {ID: tmCodeOK, Status: "IN_PROGRESS", ProductCode: "DEMO", QAID: "u-qa"},
-			tmCodeDeleted:  {ID: tmCodeDeleted, Status: "IN_PROGRESS", ProductCode: "DEMO", Deleted: true},
-			tmCodeOther:    {ID: tmCodeOther, Status: "IN_PROGRESS", ProductCode: "OTHER"},
-			tmCodeArchived: {ID: tmCodeArchived, Status: "ARCHIVED", ProductCode: "DEMO"},
+		tasks: map[string]trTaskRow{
+			trCodeOK:       {ID: trCodeOK, Status: "IN_PROGRESS", ProductCode: "DEMO", QAID: "u-qa"},
+			trCodeDeleted:  {ID: trCodeDeleted, Status: "IN_PROGRESS", ProductCode: "DEMO", Deleted: true},
+			trCodeOther:    {ID: trCodeOther, Status: "IN_PROGRESS", ProductCode: "OTHER"},
+			trCodeArchived: {ID: trCodeArchived, Status: "ARCHIVED", ProductCode: "DEMO"},
 		},
-		users: []tmPerson{
-			{ID: "u-dev", Username: "dev.one", Name: "Dev One", Role: "Developer", Active: true, WhatsApp: tmNumberDev, WAActive: true, GitHub: "dev", Checked: true},
-			{ID: "u-qa", Username: "qa.one", Name: "QA One", Role: "QA", Active: true, WhatsApp: tmNumberQA, WAActive: true, GitHub: "qa-one", Checked: true},
+		users: []trPerson{
+			{ID: "u-dev", Username: "dev.one", Name: "Dev One", Role: "Developer", Active: true, WhatsApp: trNumberDev, WAActive: true, GitHub: "dev", Checked: true},
+			{ID: "u-qa", Username: "qa.one", Name: "QA One", Role: "QA", Active: true, WhatsApp: trNumberQA, WAActive: true, GitHub: "qa-one", Checked: true},
 		},
 	}
 }
 
-// tmBind binds p-1 of st to DEMO and lists it for the PR template.
-func tmBind(t *testing.T, st *MemStore) {
+// trBind binds p-1 of st to DEMO and lists it for the PR template.
+func trBind(t *testing.T, st *MemStore) {
 	t.Helper()
 	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", "p-1")
-	if _, err := st.SetThirdParty(context.Background(), "p-1", ThirdPartyLink{Kind: ThirdPartyTaskMgr, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
+	if _, err := st.SetThirdParty(context.Background(), "p-1", ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -54,11 +54,11 @@ func TestTaskCodeValidationAlert(t *testing.T) {
 	st := bundleStore(t, "loop/laundry-api#1", "loop/laundry-api#2", "loop/laundry-api#3", "loop/laundry-api#4",
 		"loop/laundry-api#5", "loop/laundry-api#6", "loop/laundry-api#7")
 	n.st = st
-	tmBind(t, st)
-	f := tmFlowFake()
-	l := tmTestLink(t, st, f)
+	trBind(t, st)
+	f := trFlowFake()
+	l := trTestLink(t, st, f)
 	var bodies []string
-	run := func(l *taskmgrLink, ref, code string, opened time.Duration) {
+	run := func(l *trackerLink, ref, code string, opened time.Duration) {
 		t.Helper()
 		st.mu.Lock()
 		r := st.pullRequests[keyOf(ref)]
@@ -69,27 +69,27 @@ func TestTaskCodeValidationAlert(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &fixPRPoller{st: st, logf: func(string, ...any) {}, alert: prAlerter{post: recordPoster{&bodies}, nt: n}, tm: l}
+		p := &fixPRPoller{st: st, logf: func(string, ...any) {}, alert: prAlerter{post: recordPoster{&bodies}, nt: n}, tracker: l}
 		p.maybeAlertUnknown(ctx, row, now)
 	}
 
-	run(l, "loop/laundry-api#1", tmCodeMissing, 5*time.Minute)
+	run(l, "loop/laundry-api#1", trCodeMissing, 5*time.Minute)
 	if len(bodies) != 0 || f.calls() != 0 {
 		t.Errorf("a row inside its 10-minute grace was checked or alerted: %v, %d call(s)", bodies, f.calls())
 	}
-	run(l, "loop/laundry-api#1", tmCodeMissing, 11*time.Minute)
-	run(l, "loop/laundry-api#1", tmCodeMissing, 12*time.Minute)
-	if len(bodies) != 1 || !strings.Contains(bodies[0], tmCodeMissing+" is not an open task of this product in TaskMgr") || len(*phones) != 1 ||
+	run(l, "loop/laundry-api#1", trCodeMissing, 11*time.Minute)
+	run(l, "loop/laundry-api#1", trCodeMissing, 12*time.Minute)
+	if len(bodies) != 1 || !strings.Contains(bodies[0], trCodeMissing+" is not an open task of this product in TaskMgr") || len(*phones) != 1 ||
 		!strings.Contains((*phones)[0], "does not know") {
 		t.Fatalf("an unknown code: %d comment(s) %v and %d line(s), want one of each, once", len(bodies), bodies, len(*phones))
 	}
 	if got := bundleRow(t, st, "loop/laundry-api#1").Alerted; got != alertUnknownTask {
 		t.Errorf("the row must record the alert, got %q", got)
 	}
-	if bundleRow(t, st, "loop/laundry-api#1").BundleKey != "taskmgr:"+tmCodeMissing {
+	if bundleRow(t, st, "loop/laundry-api#1").BundleKey != "taskmgr:"+trCodeMissing {
 		t.Error("a row with an unknown code must keep its bundle")
 	}
-	for i, code := range []string{tmCodeDeleted, tmCodeOther, tmCodeArchived} {
+	for i, code := range []string{trCodeDeleted, trCodeOther, trCodeArchived} {
 		bodies = nil
 		run(l, "loop/laundry-api#"+itoa(i+2), code, time.Hour)
 		if len(bodies) != 1 {
@@ -105,19 +105,19 @@ func TestTaskCodeValidationAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	bodies = nil
-	run(l, "loop/laundry-api#5", tmCodeMissing, time.Hour)
+	run(l, "loop/laundry-api#5", trCodeMissing, time.Hour)
 	if len(bodies) != 1 || f.calls() != calls {
 		t.Errorf("a row alerted no-task-code with a wrong code: %d comment(s), %d new call(s); want one comment from the cache", len(bodies), f.calls()-calls)
 	}
 	bodies = nil
-	run(l, "loop/laundry-api#6", tmCodeOK, time.Hour)
+	run(l, "loop/laundry-api#6", trCodeOK, time.Hour)
 	if len(bodies) != 0 {
 		t.Errorf("a valid code was alerted: %v", bodies)
 	}
 
 	// TaskMgr refusing the credential: no alert, and after it nothing is called.
 	down := &fakeTM{force: "16"}
-	l2 := tmTestLink(t, st, down)
+	l2 := trTestLink(t, st, down)
 	bodies = nil
 	run(l2, "loop/laundry-api#7", "DEMO-FEATURE-08888", time.Hour)
 	run(l2, "loop/laundry-api#7", "DEMO-FEATURE-08888", time.Hour)
@@ -126,7 +126,7 @@ func TestTaskCodeValidationAlert(t *testing.T) {
 	}
 	// A product not in GAOS_PR_TEMPLATE_PRODUCTS is never checked.
 	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", "p-2")
-	l3 := tmTestLink(t, st, tmFlowFake())
+	l3 := trTestLink(t, st, trFlowFake())
 	run(l3, "loop/laundry-api#7", "DEMO-FEATURE-07777", time.Hour)
 	if len(bodies) != 0 {
 		t.Error("a product outside the template list was checked")
@@ -134,23 +134,23 @@ func TestTaskCodeValidationAlert(t *testing.T) {
 }
 
 // TC-846
-func TestNotifyLoginThroughTaskMgr(t *testing.T) {
+func TestNotifyLoginThroughTracker(t *testing.T) {
 	ctx := context.Background()
 	n, st, phones := notifyFixture(t, 200)
-	tmBind(t, st)
-	l := tmTestLink(t, st, tmFlowFake())
+	trBind(t, st)
+	l := trTestLink(t, st, trFlowFake())
 	if err := l.people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	n.tm = l
+	n.tracker = l
 	task := TaskRecord{ID: "wf-pr-p-1-x-1-pr-reviewer", DeskID: "p-1", DedupKey: "loop/laundry-api#9:pr-reviewer"}
 
 	n.Notify(ctx, task, "review:high", "review held")
-	if len(*phones) != 1 || !strings.Contains((*phones)[0], tmNumberDev+"@s.whatsapp.net") {
+	if len(*phones) != 1 || !strings.Contains((*phones)[0], trNumberDev+"@s.whatsapp.net") {
 		t.Fatalf("a login with no contact must reach its TaskMgr person: %v", *phones)
 	}
 	n.NotifyPR(ctx, "p-1", "loop", "laundry-api", 9, "pr:"+alertUnknownTask, "A pull request names a task-manager code TaskMgr does not know", "")
-	if len(*phones) != 2 || !strings.Contains((*phones)[1], tmNumberDev+"@s.whatsapp.net") {
+	if len(*phones) != 2 || !strings.Contains((*phones)[1], trNumberDev+"@s.whatsapp.net") {
 		t.Errorf("NotifyPR must take the same step: %v", *phones)
 	}
 	aliases := ""
@@ -160,9 +160,9 @@ func TestNotifyLoginThroughTaskMgr(t *testing.T) {
 		}
 	}
 	if !strings.Contains(aliases, "tm:dev-one") {
-		t.Errorf("the notice is not recorded under the tm: alias: %s", aliases)
+		t.Errorf("the notice is not recorded under the tracker: alias: %s", aliases)
 	}
-	if strings.Contains(fmt.Sprintf("%+v", st.events), tmNumberDev) {
+	if strings.Contains(fmt.Sprintf("%+v", st.events), trNumberDev) {
 		t.Error("a TaskMgr number reached the event stream")
 	}
 
@@ -183,7 +183,7 @@ func TestNotifyLoginThroughTaskMgr(t *testing.T) {
 	}
 	*phones = nil
 	n.Notify(ctx, task, "review:high", "review held")
-	if len(*phones) != 1 || !strings.Contains((*phones)[0], testGroup) || strings.Contains((*phones)[0], tmNumberDev) {
+	if len(*phones) != 1 || !strings.Contains((*phones)[0], testGroup) || strings.Contains((*phones)[0], trNumberDev) {
 		t.Errorf("a contact that filters the kind out must send it to the group: %v", *phones)
 	}
 	// A contact that wants it wins over TaskMgr.
@@ -195,7 +195,7 @@ func TestNotifyLoginThroughTaskMgr(t *testing.T) {
 	}
 	// Not ready (the binding disabled): the group.
 	st.DeleteContact(ctx, "", "dev", "o@x.y")
-	st.SetThirdParty(ctx, "p-1", ThirdPartyLink{Kind: ThirdPartyTaskMgr, ProductCode: "DEMO"}, testEmail)
+	st.SetThirdParty(ctx, "p-1", ThirdPartyLink{Kind: ThirdPartyTaskTracker, ProductCode: "DEMO"}, testEmail)
 	*phones = nil
 	n.Notify(ctx, task, "review:high", "review held")
 	if len(*phones) != 1 || !strings.Contains((*phones)[0], testGroup) {
@@ -207,25 +207,25 @@ func TestNotifyLoginThroughTaskMgr(t *testing.T) {
 func TestTestPlanReadyAndWriteBack(t *testing.T) {
 	ctx := context.Background()
 	st := bundleStore(t, "loop/laundry-api#1", "loop/laundry-api#2", "loop/laundry-api#3")
-	tmBind(t, st)
+	trBind(t, st)
 	for _, ref := range []string{"loop/laundry-api#1", "loop/laundry-api#2"} {
-		st.ApplyBundleLinks(ctx, "p-1", keyOf(ref), prTemplate{Present: true, TaskCode: tmCodeOK}, 1)
+		st.ApplyBundleLinks(ctx, "p-1", keyOf(ref), prTemplate{Present: true, TaskCode: trCodeOK}, 1)
 	}
 	st.AdvancePullRequest(ctx, "p-1", keyOf("loop/laundry-api#1"), PRFields{State: PRStateMerged, CheckedAt: time.Now().Unix()})
 	st.AdvancePullRequest(ctx, "p-1", keyOf("loop/laundry-api#2"), PRFields{State: PRStateClosed, CheckedAt: time.Now().Unix()})
-	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:"+tmCodeOK, 1)
+	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "taskmgr:"+trCodeOK, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	walkTo(t, st, card.ID, StatusReview)
-	f := tmFlowFake()
-	l := tmTestLink(t, st, f)
+	f := trFlowFake()
+	l := trTestLink(t, st, f)
 	if err := l.people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var sent []caseProposalIn
 	var direct []string
-	tp := &testPlanner{st: qaCatalogStore{st}, qa: fakeProposer{sent: &sent, codes: map[string]bool{}}, logf: func(string, ...any) {}, tm: l,
+	tp := &testPlanner{st: qaCatalogStore{st}, qa: fakeProposer{sent: &sent, codes: map[string]bool{}}, logf: func(string, ...any) {}, tracker: l,
 		direct: func(_ context.Context, _ TaskRecord, kind, text, dest, alias string) {
 			direct = append(direct, kind+"|"+dest+"|"+alias+"|"+text)
 		}}
@@ -235,30 +235,30 @@ func TestTestPlanReadyAndWriteBack(t *testing.T) {
 	if done, _ := st.APICardGet(ctx, "p-1", card.ID, "", ""); done.Status != StatusDone {
 		t.Fatalf("the planner card is %s, want DONE", done.Status)
 	}
-	if len(direct) != 1 || !strings.HasPrefix(direct[0], KindBundlePlanned+"|"+tmNumberQA+"@s.whatsapp.net|tm:qa-one|A test plan is ready: 1 draft case(s), 1 link(s)") {
+	if len(direct) != 1 || !strings.HasPrefix(direct[0], KindBundlePlanned+"|"+trNumberQA+"@s.whatsapp.net|tm:qa-one|A test plan is ready: 1 draft case(s), 1 link(s)") {
 		t.Errorf("the QA notice is %v; want one bundle:planned line to the task's QA", direct)
 	}
 	if len(f.comments) != 1 {
 		t.Fatalf("the write-back wrote %d comment(s), want one", len(f.comments))
 	}
 	code, text, _ := strings.Cut(f.comments[0], "|")
-	marker := "[gaos bundle taskmgr:" + tmCodeOK + " · card " + card.ID + "]"
-	if code != tmCodeOK || !strings.Contains(text, "finished: 1 merged, 1 closed without merging") ||
+	marker := "[gaos bundle taskmgr:" + trCodeOK + " · card " + card.ID + "]"
+	if code != trCodeOK || !strings.Contains(text, "finished: 1 merged, 1 closed without merging") ||
 		!strings.Contains(text, "https://github.com/loop/laundry-api/pull/1") || strings.Contains(text, "/pull/2") ||
-		!strings.Contains(text, "TC-OUTREG-004") || !strings.HasSuffix(text, marker) || utf8.RuneCountInString(text) > tmCommentRunes {
+		!strings.Contains(text, "TC-OUTREG-004") || !strings.HasSuffix(text, marker) || utf8.RuneCountInString(text) > trCommentRunes {
 		t.Errorf("the write-back on %s reads %q", code, text)
 	}
 
 	// Another product's task, or a pr: bundle: nothing is written and nobody is told.
 	f.comments, direct = nil, nil
-	tp.afterDone(ctx, c, "p-1", "taskmgr:"+tmCodeOther, nil, 1, 0, 0, nil)
-	tp.afterDone(ctx, c, "p-1", "taskmgr:"+tmCodeMissing, nil, 1, 0, 0, nil)
+	tp.afterDone(ctx, c, "p-1", "taskmgr:"+trCodeOther, nil, 1, 0, 0, nil)
+	tp.afterDone(ctx, c, "p-1", "taskmgr:"+trCodeMissing, nil, 1, 0, 0, nil)
 	tp.afterDone(ctx, c, "p-1", "pr:loop/laundry-api#3", nil, 1, 0, 0, nil)
 	if len(f.comments) != 0 || len(direct) != 0 {
 		t.Errorf("another product's task, an unknown task or a pr: bundle got %v and %v", f.comments, direct)
 	}
 	// A plan with no cases writes back but tells nobody.
-	tp.afterDone(ctx, c, "p-1", "taskmgr:"+tmCodeOK, nil, 0, 0, 2, nil)
+	tp.afterDone(ctx, c, "p-1", "taskmgr:"+trCodeOK, nil, 0, 0, 2, nil)
 	if len(f.comments) != 1 || len(direct) != 0 {
 		t.Errorf("an empty plan: %d comment(s), %d line(s); want one and none", len(f.comments), len(direct))
 	}
@@ -269,11 +269,11 @@ func TestTestPlanReadyAndWriteBack(t *testing.T) {
 		rows = append(rows, PullRequest{BundleKey: "taskmgr:X-1", Kind: PRKindReview, State: PRStateMerged,
 			Repo: "loop/" + strings.Repeat("ŵ", 80), Number: i + 1})
 	}
-	long := taskMgrWriteBack("taskmgr:X-1", "card-1", rows, 1, 1, 0, []string{"TC-OK-001", "bad code<script>", "TC-OK-002"})
-	if utf8.RuneCountInString(long) > tmCommentRunes || !strings.HasSuffix(long, "[gaos bundle taskmgr:X-1 · card card-1]") {
+	long := trackerWriteBack("taskmgr:X-1", "card-1", rows, 1, 1, 0, []string{"TC-OK-001", "bad code<script>", "TC-OK-002"})
+	if utf8.RuneCountInString(long) > trCommentRunes || !strings.HasSuffix(long, "[gaos bundle taskmgr:X-1 · card card-1]") {
 		t.Errorf("a long write-back is %d runes or lost its marker", utf8.RuneCountInString(long))
 	}
-	short := taskMgrWriteBack("taskmgr:X-1", "card-1", rows[:12], 1, 1, 0, []string{"TC-OK-001", "bad code<script>", "TC-OK-002"})
+	short := trackerWriteBack("taskmgr:X-1", "card-1", rows[:12], 1, 1, 0, []string{"TC-OK-001", "bad code<script>", "TC-OK-002"})
 	if strings.Count(short, "https://github.com/") != 10 || !strings.Contains(short, "… and 2 more") ||
 		!strings.Contains(short, "TC-OK-001, TC-OK-002") || strings.Contains(short, "<script>") {
 		t.Errorf("the write-back must list ten URLs, say how many more, and keep only valid case codes: %s", short)

@@ -34,9 +34,9 @@ func (s *server) handleSaveThirdParty(w http.ResponseWriter, r *http.Request) {
 		s.autoFixError(w, r, err)
 		return
 	}
-	if s.tm != nil {
-		s.tm.checks.clear() // a result cached under the old binding no longer holds
-		s.tm.people.Kick()
+	if s.tracker != nil {
+		s.tracker.checks.clear() // a result cached under the old binding no longer holds
+		s.tracker.people.Kick()
 	}
 	if wantsHTMX(r) {
 		s.renderBOView(w, r, res, "integrations")

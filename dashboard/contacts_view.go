@@ -29,16 +29,16 @@ func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, 
 		for _, c := range cs {
 			row := ContactRow{ProductID: c.ProductID, ProductName: names[c.ProductID], Login: c.GitHubLogin, Name: c.DisplayName,
 				Default: strings.TrimSpace(c.GitHubLogin) == DefaultRecipient, NotifyOn: c.NotifyOn}
-			if strings.TrimSpace(c.Destination) == DestTaskMgr {
-				row.FromTaskMgr = true
+			if strings.TrimSpace(c.Destination) == DestTracker {
+				row.FromTracker = true
 			} else {
 				row.Destination = maskDestination(c.Destination)
 			}
 			v.Rows = append(v.Rows, row)
 		}
 	}
-	if v.CanEdit && s.tm != nil {
-		for _, p := range s.tm.people.snapshot().People {
+	if v.CanEdit && s.tracker != nil {
+		for _, p := range s.tracker.people.snapshot().People {
 			if p.Checked && strings.TrimSpace(p.GitHub) != "" {
 				v.People = append(v.People, PersonOption{Login: p.GitHub, Name: p.Name})
 			}

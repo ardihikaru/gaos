@@ -51,15 +51,15 @@ func TestTaskCodeFromValueShapes(t *testing.T) {
 func TestTheTemplateReadsACodeWithATrailingLink(t *testing.T) {
 	for file, want := range map[string]string{"code-with-url.md": "RP-FEATURE-00319", "code-in-parens.md": "RP-SUBTASK-00403"} {
 		got := parsePRTemplate(fixtureBody(t, file))
-		if !got.Present || !got.FromTaskMgr || got.TaskCode != want {
-			t.Errorf("%s: code %q (present %v, task manager %v), want %q", file, got.TaskCode, got.Present, got.FromTaskMgr, want)
+		if !got.Present || !got.FromTracker || got.TaskCode != want {
+			t.Errorf("%s: code %q (present %v, task manager %v), want %q", file, got.TaskCode, got.Present, got.FromTracker, want)
 		}
 	}
 }
 
 func TestParsePRTemplateGolden(t *testing.T) {
 	full := parsePRTemplate(fixtureBody(t, "full.md"))
-	if !full.Present || !full.FromTaskMgr || full.OtherSource || full.TaskCode != "TASK-4711" {
+	if !full.Present || !full.FromTracker || full.OtherSource || full.TaskCode != "TASK-4711" {
 		t.Errorf("full.md: the source and code were read as %+v", full)
 	}
 	want := []string{"loop/laundry-api#42", "loop/laundry-web#7", "loop/laundry-shared#3"}
@@ -73,11 +73,11 @@ func TestParsePRTemplateGolden(t *testing.T) {
 		t.Errorf("a pull request's own link must be dropped, got %v", got)
 	}
 	empty := parsePRTemplate(fixtureBody(t, "empty-code.md"))
-	if !empty.Present || empty.TaskCode != "" || empty.OtherSource || empty.FromTaskMgr || len(empty.Links) != 0 || empty.TestNotes != "" {
+	if !empty.Present || empty.TaskCode != "" || empty.OtherSource || empty.FromTracker || len(empty.Links) != 0 || empty.TestNotes != "" {
 		t.Errorf("empty-code.md: a template left as shipped must carry no value, got %+v", empty)
 	}
 	self := parsePRTemplate(fixtureBody(t, "self-initiated.md"))
-	if !self.OtherSource || self.FromTaskMgr {
+	if !self.OtherSource || self.FromTracker {
 		t.Errorf("self-initiated.md: [X] Inisiasi sendiri must count as another source, got %+v", self)
 	}
 	none := parsePRTemplate(fixtureBody(t, "no-template.md"))
