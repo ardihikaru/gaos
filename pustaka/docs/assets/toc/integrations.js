@@ -18,8 +18,8 @@ window.DOCS.nav.push({
         { anchor: "a-turn", title: "A model turn", text: "Submit, poll, extract the handoff; workspace provisioning first." },
         { anchor: "external-task", title: "A task from an outside platform", text: "POST tasks, the checks, the card, the dispatch answer, polling by externalId." },
         { anchor: "bundle", title: "A bundle to a test plan", text: "PR template, bundle key, all finished, the test-planner card, the QA tool's case proposals, DONE." },
-        { anchor: "notice", title: "A notice", text: "The routing order: contact, the TaskMgr person by checked login, the group." },
-        { anchor: "taskmgr", title: "TaskMgr, a bound platform", text: "ListUsers, GetTask and AddComment over TLS; the breaker and the fallback." }
+        { anchor: "notice", title: "A notice", text: "The routing order: contact, the task-tracker person by verified login, the group." },
+        { anchor: "task-tracker", title: "A bound task tracker", text: "ListPeople, GetTask and AddComment over TLS through the task-tracker contract; the breaker and the fallback." }
       ]
     },
     {
@@ -68,7 +68,7 @@ window.DOCS.nav.push({
         { anchor: "staging", title: "The staging callback", text: "HTTP Basic, one credential per product, and every answer." },
         { anchor: "unit-checks", title: "Unit tests come from the repository's CI", text: "A watched repository's merge is read from its own GitHub Actions check; a failure is a defect held for an auto-fix admin (D-105)." },
         { anchor: "qa", title: "The QA tool does the e2e work", text: "A job GAOS starts and polls; the QA-case line; the two routes live in the QA tool." },
-        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and up to three link lines, the pull request's URL and the card link under GAOS_PUBLIC_URL (D-109); who gets it — the person's contact, then their TaskMgr number, then the group, and a QA run's defect to the default recipient (D-110); the Contacts page, admin-only writes and the taskmgr destination; the pinned group." },
+        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and up to three link lines, the pull request's URL and the card link under GAOS_PUBLIC_URL (D-109); who gets it — the person's contact, then their number in the bound task tracker, then the group, and a QA run's defect to the default recipient (D-110); the Contacts page, admin-only writes and the tracker destination; the pinned group." },
         { anchor: "bundles", title: "Bundles from the PR template", text: "The task-manager code and links group pull requests; one test plan when all merged; the missing-code and unknown-code alerts." },
         { anchor: "failure", title: "When something is down", text: "What each failure does to the card." }
       ]
@@ -173,21 +173,19 @@ window.DOCS.nav.push({
       ]
     },
     {
-      id: "taskmgr", file: "integrations/taskmgr.html", title: "TaskMgr",
-      desc: "TaskMgr, the team's task manager, as a third-party platform bound to one product: the binding, the settings, the TLS pin and the narrow grant, the people directory, the five uses, the circuit breaker and troubleshooting.",
-      tags: ["integration", "taskmgr", "task manager", "grpc", "tls", "whatsapp", "third-party", "people"],
+      id: "task-tracker", file: "integrations/task-tracker.html", title: "Task tracker",
+      desc: "A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the three methods, the rules a tracker follows, the status classes, the connection profiles, the people directory and the Integrations block.",
+      tags: ["integration", "task tracker", "contract", "grpc", "tls", "whatsapp", "third-party", "people", "profile"],
       sections: [
-        { anchor: "what", title: "What it does", text: "Task-code validation, test plan ready, routing by login, the write-back and the directory." },
-        { anchor: "flow", title: "The data flow", text: "ListUsers to the directory, GetTask to the alert, the routing order, AddComment on a DONE test plan." },
-        { anchor: "binding", title: "The binding", text: "One product per kind, 409 for a second, the event, and when the link is ready." },
-        { anchor: "settings", title: "The settings", text: "GAOS_TASKMGR_GRPC_ADDR, GAOS_TASKMGR_CA_FILE and GAOS_TASKMGR_AUTH_FILE." },
-        { anchor: "tls", title: "TLS and the pinned certificate", text: "Why the hub makes TLS necessary, and how the certificate is installed and renewed." },
-        { anchor: "grant", title: "The TaskMgr account", text: "The integration grant: three methods, one product, no REST; never the admin grant." },
-        { anchor: "people", title: "The people directory", text: "In memory only, checked logins, usable numbers, counts for everyone, the table for admins." },
-        { anchor: "routing", title: "Who gets a notice", text: "Contact, then the TaskMgr person by checked login, then the group." },
-        { anchor: "writeback", title: "The note on the task", text: "When it is written, what it holds and its limits." },
-        { anchor: "breaker", title: "When TaskMgr is down", text: "The auth latch, the backoff, and the fallback to today's behaviour." },
-        { anchor: "troubleshooting", title: "Troubleshooting", text: "Off, Unusable, Degraded, a notice still in the group, a valid code called unknown, 409." }
+        { anchor: "what", title: "What a binding gives", text: "Task-code validation, test plan ready, routing by login, the write-back and the directory." },
+        { anchor: "contract", title: "The contract", text: "gaos.tasktracker.v1.TaskTracker: ListPeople, GetTask and AddComment, published as task-tracker-v1.proto." },
+        { anchor: "rules", title: "The rules a tracker follows", text: "TLS and the pinned certificate, Basic auth, scope and NOT_FOUND, status codes, paging, evolution and trust." },
+        { anchor: "classes", title: "How GAOS reads an answer", text: "ok, not found, invalid, unchecked, auth and unavailable; the breaker per connection and its blast radius." },
+        { anchor: "profiles", title: "Connection profiles", text: "GAOS_TRACKERS_DIR: endpoint, ca.pem, credentials and products, installed by the deployer, never set from the back office." },
+        { anchor: "binding", title: "The binding", text: "A connection and a tracker code per product, 422 and 409, the event, and when the link is ready." },
+        { anchor: "people", title: "The people directory", text: "Per connection, in memory only, verified logins, usable numbers, the ext: alias." },
+        { anchor: "writeback", title: "The note on the task", text: "The code read from the task: key, when the note is written and its limits." },
+        { anchor: "integrations", title: "The Integrations block", text: "Connections, bindings, people for admins, and the chip rules." }
       ]
     },
     /* pustaka:insert — `pustaka new` adds entries above this marker */

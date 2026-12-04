@@ -105,6 +105,20 @@ window.DOCS.nav.push({
         { anchor: "limits", title: "What this does not do", text: "No roles, no tenant scoping, no actor on events, no reset page." }
       ]
     },
+    {
+      id: "connect-a-task-tracker", file: "guide/connect-a-task-tracker.html", title: "Connect a task tracker",
+      desc: "Step by step: implement GAOS's task-tracker contract in your own tracker, issue a narrow credential, serve TLS, install a connection profile, bind a product, verify it and troubleshoot it.",
+      tags: ["task tracker", "tutorial", "contract", "grpc", "tls", "integration", "third-party", "profile"],
+      sections: [
+        { anchor: "implement", title: "1. Implement the contract", text: "Download task-tracker-v1.proto, generate a server, and follow the scope, status, paging and evolution rules." },
+        { anchor: "credential", title: "2. Issue a narrow credential", text: "Basic auth, the three methods only, the products GAOS may see, an expiry." },
+        { anchor: "tls", title: "3. Serve TLS", text: "A self-signed certificate for the private IP, with openssl." },
+        { anchor: "profile", title: "4. Install a connection profile", text: "endpoint, ca.pem, credentials and products; modes 700 and 600; a neutral name; one profile per credential." },
+        { anchor: "bind", title: "5. Bind the product", text: "The Integrations form, 422 and 409." },
+        { anchor: "verify", title: "6. Verify it", text: "The chip, a pull request with an unknown code, grpcurl with the history warning." },
+        { anchor: "troubleshooting", title: "7. Troubleshoot", text: "Every unusable: reason, the chip rules and the unchecked counter." }
+      ]
+    },
     /* pustaka:insert — `pustaka new` adds entries above this marker */
   ]
 });

@@ -51,8 +51,8 @@
   <p>For a product listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, a row also shows the bundle it belongs to and,
   when GAOS sent the missing-code alert, the chip <em>no task code</em> (<a href="pr-agents.html#bundles">Bundles
   from the PR template</a>). A member of a bundle that is not planned yet is kept past the 30-day prune. When the
-  product is bound to TaskMgr, the code is also checked against TaskMgr&rsquo;s tasks, and a code TaskMgr does not know
-  records the alert <code>unknown-task-code</code> (<a href="taskmgr.html#what">TaskMgr</a>).</p>
+  product is bound to a task tracker, the code is also checked against the tracker&rsquo;s tasks, and a code the tracker does not know
+  records the alert <code>unknown-task-code</code> (<a href="task-tracker.html#what">Task tracker</a>).</p>
 
   <p>Both alerts reach only a row GAOS has seen with its template from its first look
   (<a href="../product/brd.html">BR-64</a>). That first look is the <code>pr.opened</code> event when it plans a card;

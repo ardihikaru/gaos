@@ -297,13 +297,13 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     <thead><tr><th>Order</th><th>A line with a person behind it</th><th>A line with nobody behind it (a QA run&rsquo;s defect, or since v0.74.4 an API QA run&rsquo;s failure)</th></tr></thead>
     <tbody>
       <tr><td>1</td><td>The person&rsquo;s GAOS contact, if it wants the kind. A contact that filters the kind out sends it to the group.</td><td>The product&rsquo;s <strong>default recipient</strong>, if it wants the kind (a product&rsquo;s own before one for all products).</td></tr>
-      <tr><td>2</td><td>No contact at all, and the product bound to <a href="taskmgr.html">TaskMgr</a>: the TaskMgr person with that checked GitHub login (<a href="../product/decision-log.html#d-104">D-104</a>).</td><td>&mdash;</td></tr>
+      <tr><td>2</td><td>No contact at all, and the product bound to a <a href="task-tracker.html">task tracker</a>: the tracker&rsquo;s person with that verified GitHub login (<a href="../product/decision-log.html#d-104">D-104</a>).</td><td>&mdash;</td></tr>
       <tr><td>3</td><td>The pinned group.</td><td>The pinned group.</td></tr>
     </tbody>
   </table>
   <p>A lookup that fails &mdash; GitHub does not answer, the defect cannot be read &mdash; goes to the group, never to the
   default recipient. <code>e2e:approval</code> and the bundle kinds keep the group; <code>bundle:planned</code> goes to the
-  TaskMgr task&rsquo;s QA; a unit notice and a template alert never reach the default recipient.</p>
+  tracker task&rsquo;s QA; a unit notice and a template alert never reach the default recipient.</p>
   <ul>
     <li>A <code>200</code> whose <code>code</code> is not <code>SUCCESS</code> is a failure. A <code>200</code> means
     WhatsApp <em>accepted</em> the message, never that it was delivered.</li>
@@ -318,7 +318,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
   <h3 id="contacts-page">The Contacts page</h3>
   <p>Since v0.74.0 the contacts have their own page, <strong>Contacts</strong>, in the back office&rsquo;s top-level menu;
   the Integrations view only counts them. The table shows each contact&rsquo;s account (<em>Default recipient</em> for
-  <code>*</code>), name, product (or <em>All products</em>), destination (masked, or <em>From TaskMgr</em>) and the kinds it
+  <code>*</code>), name, product (or <em>All products</em>), destination (masked, or <em>From the task tracker</em>) and the kinds it
   wants. <strong>Only an auto-fix admin</strong> (<code>GAOS_AUTOFIX_ADMINS</code>) may add, change or remove a contact;
   anyone else is answered <code>403</code> and sees the table without the form
   (<a href="../product/brd.html#rules-gateway">BR-68</a>).</p>
@@ -327,9 +327,9 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     <tbody>
       <tr><td>Product</td><td>Which product&rsquo;s lines this contact receives. <em>All products</em> applies when a product has no contact of its own for this person.</td></tr>
       <tr><td>Default recipient</td><td>Tick it for the contact that receives the lines with no person behind them, such as a defect found by a QA test run. The account field is then ignored and the login stored is <code>*</code>.</td></tr>
-      <tr><td>GitHub account</td><td>The account that opens pull requests. An admin can pick from the TaskMgr people linked to a GitHub account (logins and names only), which also fills the name.</td></tr>
+      <tr><td>GitHub account</td><td>The account that opens pull requests. An admin can pick from the bound trackers&rsquo; people linked to a GitHub account (logins and names only), which also fills the name.</td></tr>
       <tr><td>Name</td><td>Shown on the page and in logs; never sent to a model.</td></tr>
-      <tr><td>Destination</td><td>A WhatsApp number in international form (<code>62812&hellip;</code>; spaces, dashes, brackets and a leading <code>+</code> are removed, a leading <code>0</code> is refused), a group id (<code>&hellip;@g.us</code>), or <code>taskmgr</code>. <code>taskmgr</code> uses the number the person has in TaskMgr, read when the line is sent and never stored, logged or shown (<a href="../product/brd.html#rules-gateway">BR-63</a>); a person TaskMgr does not have, or an inactive number, sends the line to the group. It is refused on the default recipient.</td></tr>
+      <tr><td>Destination</td><td>A WhatsApp number in international form (<code>62812&hellip;</code>; spaces, dashes, brackets and a leading <code>+</code> are removed, a leading <code>0</code> is refused), a group id (<code>&hellip;@g.us</code>), or <code>tracker</code>. <code>tracker</code> uses the number the person has in the product&rsquo;s bound task tracker, read when the line is sent and never stored, logged or shown (<a href="../product/brd.html#rules-gateway">BR-63</a>); a person the tracker does not have, or an inactive number, sends the line to the group. It is refused on the default recipient.</td></tr>
       <tr><td>Notify on</td><td><em>Everything</em>, or a box per kind: <code>review:medium</code>, <code>review:high</code>, <code>review:manual</code>, <code>review:needs-manual</code>, <code>pr:no-task-code</code>, <code>pr:unknown-task-code</code>, <code>e2e:failure</code>, <code>e2e:approval</code>, <code>unit:failure</code>, <code>bundle:planned</code>, <code>bundle:failure</code>, <code>automation:planned</code>, <code>defect:complex</code>, <code>fix:pr</code>. A review severity includes the worse severities, and the manual kinds match only themselves.</td></tr>
     </tbody>
   </table>
@@ -344,7 +344,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
   dites oleh QA?</em>. Placeholders and the template&rsquo;s hints are never values, and notes that look like a
   credential are dropped.</p>
   <ul>
-    <li><strong>A bundle</strong> is the pull requests that share a key. The key is <code>taskmgr:&lt;code&gt;</code>
+    <li><strong>A bundle</strong> is the pull requests that share a key. The key is <code>task:&lt;code&gt;</code>
     when a pull request names a code, and otherwise <code>pr:&lt;owner/repo#n&gt;</code> of the pull request that
     links the others. A linked pull request with no code of its own joins its linker&rsquo;s bundle, and a pull
     request opened later joins through the stored links. A link to a repository the product does not follow, or a
@@ -368,10 +368,10 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     followed by its link, or given only as a <code>&hellip;/tasks/&lt;code&gt;</code> link
     (<a href="../product/decision-log.html#d-110">D-110</a>).</li>
     <li><strong>An unknown code</strong> (<a href="../product/decision-log.html#d-104">D-104</a>). For a product bound to
-    <a href="taskmgr.html">TaskMgr</a>, a code TaskMgr does not know, a deleted or archived task, or another
+    a <a href="task-tracker.html">task tracker</a>, a code the tracker does not know, a deleted or archived task, or another
     product&rsquo;s task gets one <code>unknown-task-code</code> comment and line &mdash; one text for every case &mdash;
     even when the row was alerted for a missing code before. The bundle is unchanged. When the test plan ends DONE,
-    the task&rsquo;s QA gets a <code>bundle:planned</code> line and the TaskMgr task gets one note.</li>
+    the task&rsquo;s QA gets a <code>bundle:planned</code> line and the tracker&rsquo;s task gets one note.</li>
   </ul>
 
   <h2 id="failure">When something is down</h2>

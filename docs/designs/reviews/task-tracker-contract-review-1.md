@@ -15,7 +15,7 @@ every title, severity and remedy is the reviewer's own.
 |---|---|---|
 | C1 | The "old word goes to the group" fallback does not exist (`contacts.go:306-308`, `notify.go:191-192`, `wa.go:336-343`); the `UPDATE` runs after boot | Major |
 | C2 | Rollback leaves contacts on `tracker` and loses write-backs of `task:` bundles | Major |
-| C3 | The guard grep contradicts the `GAOS_TASKMGR_` check and this document | Major |
+| C3 | The guard grep contradicts the `GAOS_tracker_` check and this document | Major |
 | C4 | Bundle migration: merged rows are never polled, so bundles split | Major |
 | C5 | `check-stacks.sh:303-305` rejects the directory | Major |
 | C6 | "Same assertions" is false for TC-840/841/844; `thirdparty_test.go` is missing | Major |

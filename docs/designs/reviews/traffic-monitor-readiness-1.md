@@ -7,7 +7,7 @@
 - **Routes:** `main.go:666-669` marks every `registerAPI` pattern bearer. `api_v1.go:429-456` holds the two Basic routes at `:444` and `:448`.
 - **Source and auth:** `staging.go:276-316` (`jenkinsSource` and `normSource`), `staging.go:71-72`, `staging.go:404`, `api_v1.go:329-339`.
 - **Views:** `urls.go:31-35` lists nine views. `urls_test.go:233-234` expects eleven page patterns. `readOnlyGET` is at `auth_test.go:259-292`.
-- **Clients:** the transport sites at `qaclient.go:145`, `aimanager.go:135`, `braintown.go:292`, `braintown_consumer.go:321-328`, `github.go:179-180`, `wa.go:182`/`:205`, `taskmgr.go:233`. The only production type assertion is `arcade.go:62`; the test one is `taskmgr_test.go:409`. Nothing else calls `http.DefaultClient`, `http.Get` or `http.Post`.
+- **Clients:** the transport sites at `qaclient.go:145`, `aimanager.go:135`, `braintown.go:292`, `braintown_consumer.go:321-328`, `github.go:179-180`, `wa.go:182`/`:205`, `tasktracker.go:233`. The only production type assertion is `arcade.go:62`; the test one is `tasktracker_test.go:409`. Nothing else calls `http.DefaultClient`, `http.Get` or `http.Post`.
 - **Deploy scripts:** the `check-stacks.sh` helpers (`:24-30`) and port count (`:51`), and `rebuild-restart.sh:15`/`:26`.
 - **Registers:** D-106 is the last row (`decision-log.html:2167`), BR-65 is at `brd.html:1310`, TC-883 at `qa-test-plan.html:974`, semver `0.68.0` at `toc.js:22`. The Go test count is 745 (`check-workspace.sh:113-119`), and the README figures are at `:143-145`.
 
@@ -34,12 +34,12 @@
   So the acceptance check as worded ("names no peer that the page does not show as `direct`") cannot pass. Its result also depends on who happened to call non-API paths. Relatedly, the firewall step closed the port for every path, so the claim that visibility replaces it (§13.7, D-107) covers less than the step did.
 - Recommendation: Restate the check precisely. Exclude `10.10.0.1`, and compare only peers whose conntrack entries coincide with `/v1/` calls. Or say plainly that a non-API direct peer is invisible and the operator must reconcile it by hand. Carry that limit into D-107's residuals and the edge README note (item 32).
 
-### TaskMgr failures are recorded as successes - Severity: Major
-- Affected scope: §7.1 (`taskmgr`), §7.3 ("recorded once, at its headers"), §10.2 (the Failed column and the *Outbound failed* tile).
-- Finding: TaskMgr is gRPC over HTTP/2. The HTTP status is 200 and the real outcome is in the `grpc-status` trailer, which the client reads after the body (`taskmgr.go:345-349`). The recorder deliberately stops at the response headers. Every TaskMgr auth failure, not-found or invalid call therefore shows as `200` / ok. The page will report "0 failed" for a platform whose breaker is open on auth (`taskmgr.go:275-278`). The design does not mention this limit anywhere.
+### The tracker failures are recorded as successes - Severity: Major
+- Affected scope: §7.1 (`tracker`), §7.3 ("recorded once, at its headers"), §10.2 (the Failed column and the *Outbound failed* tile).
+- Finding: The tracker is gRPC over HTTP/2. The HTTP status is 200 and the real outcome is in the `grpc-status` trailer, which the client reads after the body (`tasktracker.go:345-349`). The recorder deliberately stops at the response headers. Every the tracker auth failure, not-found or invalid call therefore shows as `200` / ok. The page will report "0 failed" for a platform whose breaker is open on auth (`tasktracker.go:275-278`). The design does not mention this limit anywhere.
 - Recommendation: Decide one of two options:
-  - (a) State the limit on the page and in the docs, and leave TaskMgr's status column as "HTTP only".
-  - (b) Wrap the body for `taskmgr` only and record at EOF from `resp.Trailer`.
+  - (a) State the limit on the page and in the docs, and leave the tracker's status column as "HTTP only".
+  - (b) Wrap the body for `tracker` only and record at EOF from `resp.Trailer`.
 
   Either way, add the decision to §7.3 and a TC-889 case.
 
@@ -84,7 +84,7 @@
 - Affected scope: §10.1, §17 item 8, the "Covers" column of §7.1.
 - Finding:
   - The `GET /ui/bo/{view}` route is at `main.go:605`, not `:604`. `GET /ui/bo/prs/live` is at `:608`, not `:607`.
-  - The `.Do` call sites are `braintown.go:566` (not `:559`), `braintown_consumer.go:422` (not `:413`), `taskmgr.go:339` (not `:332`), and `wa.go:291`/`:374` (not `:286`/`:368`).
+  - The `.Do` call sites are `braintown.go:566` (not `:559`), `braintown_consumer.go:422` (not `:413`), `tasktracker.go:339` (not `:332`), and `wa.go:291`/`:374` (not `:286`/`:368`).
   - `wa.go`'s `Transport:` line is `:182`; item 18 says `:180-181`.
 - Recommendation: Re-anchor these lines.
 

@@ -9,7 +9,7 @@
 >   `task-tracker-contract-security-review-2.md`.
 >
 > The triage tables are at the end of each review file.
-> **Supersedes:** the client and the binding of D-104 (`docs/designs/gaos-third-party-taskmgr.md`). Its four
+> **Supersedes:** the client and the binding of D-104 (`docs/designs/gaos-third-party-tracker.md`). Its four
 > uses (§5 there) stay; their wiring changes.
 > **Operator decisions (2026-12-04), recorded here and in D-118:**
 > 1. GAOS publishes the contract, and trackers implement it on their side.
@@ -36,8 +36,8 @@
   (`dashboard/bundles.go:44-46`; `bundlePrefix` is defined at `dashboard/api_cards.go:156`). A planned bundle is
   final (`bundlePlannedLocked`, `bundles.go:56-58`).
 - **Auto-fix admin.** An account listed in `GAOS_AUTOFIX_ADMINS` (`dashboard/handlers_autofix.go:18-38`).
-- **Validation cache.** The LRU of task-code lookups (`dashboard/taskmgr.go:640-708`).
-- **People directory.** One tracker's people, held in memory (`taskmgr.go:488-636`). It is **stale** when its
+- **Validation cache.** The LRU of task-code lookups (`dashboard/tasktracker.go:640-708`).
+- **People directory.** One tracker's people, held in memory (`tasktracker.go:488-636`). It is **stale** when its
   last refresh failed but it still holds an older list (`dashboard/integrations.go:400`).
 - **Profile folder.** One connection's folder on disk (§4.1). "Directory" alone is not used in this document.
 - **Event catalog.** The closed list of event types (BR-05). This change adds none.
@@ -46,11 +46,11 @@
 
 D-104 made a third-party task tracker a per-product setting, but only half of it is per-product.
 
-1. **GAOS speaks the operator's tracker's private API.** `dashboard/taskmgr.go:434`, `:463` and `:482` call that
+1. **GAOS speaks the operator's tracker's private API.** `dashboard/tasktracker.go:434`, `:463` and `:482` call that
    tracker's own gRPC services by name. `:448-449` and `:475` decode its private protobuf field numbers. Any other
    tracker would have to copy that product's API exactly.
 2. **The connection is set once for the whole instance,** through three environment variables
-   (`taskmgr.go:134-181`). One instance reaches one tracker with one account.
+   (`tasktracker.go:134-181`). One instance reaches one tracker with one account.
 3. **Only one product per instance can be bound.** `SetThirdParty` refuses a second enabled binding of a kind
    with 409 (`dashboard/thirdparty.go:61-70`).
 4. **A private product is named in a public repository.** The name appears on 693 lines of 68 tracked files
@@ -178,7 +178,7 @@ breaker belongs to the connection (§6.2), so only the products bound to that co
 
 **The "unchecked" class.**
 
-- **Where it is decided.** `record` runs inside `call` before decoding (`taskmgr.go:322-323`), so it sees a
+- **Where it is decided.** `record` runs inside `call` before decoding (`tasktracker.go:322-323`), so it sees a
   success. `getTask` then decodes and returns `errTrackerUnchecked`.
 - **How it is cached.** `check` stores it as `Result: "unchecked"` for 5 minutes, not the 30 that a known result
   gets. It sends no alert and leads to no write-back.
@@ -203,7 +203,7 @@ it names a folder that does not exist, no tracker is reachable either, and one l
 
 | File | Content |
 |---|---|
-| `endpoint` | One line, `ip:port`. The IP is a literal, never a host name, as today (`taskmgr.go:139-148`). |
+| `endpoint` | One line, `ip:port`. The IP is a literal, never a host name, as today (`tasktracker.go:139-148`). |
 | `ca.pem` | A PEM certificate. It is the **only** root trusted, and the server name checked is the IP. It is required unless the IP is loopback, as today (`:149-165`). |
 | `credentials` | One line, `client-id:secret`. An empty file at start-up means the profile is **off**. |
 | `products` | One line per GAOS product that may use this profile, as `<product-id> <tracker-code>` or `<product-id> *`. `*` allows any code. `#` starts a comment. The file is required; an empty one allows nothing. |
@@ -229,7 +229,7 @@ it names a folder that does not exist, no tracker is reachable either, and one l
 - Profiles are read once, at start-up. Adding a profile, removing one, or editing `endpoint`, `ca.pem` or `products`
   needs a restart.
 - A rewritten `credentials` on an `on` profile is picked up without a restart, but only through the auth latch, as
-  today (`authClearLocked`, `taskmgr.go:254-267`).
+  today (`authClearLocked`, `tasktracker.go:254-267`).
 - A profile that started `off` has no client and needs a restart.
 - Emptying `credentials` on a live profile does nothing until a restart. The live off switch is disabling the
   binding.
@@ -320,8 +320,8 @@ the process runs, so these checks need no store lock, and **the Store signature 
 
 | Path | Action | What |
 |---|---|---|
-| `dashboard/taskmgr.go` | `git mv` → `dashboard/tasktracker.go` | The profile loader (§4.1), the client (§6.2), the link (§6.3). |
-| `dashboard/taskmgr_test.go`, `dashboard/taskmgr_flow_test.go` | `git mv` → `tasktracker_test.go`, `tasktracker_flow_test.go` | Rewritten against a fake contract server (h2c on loopback, as today). |
+| the former tracker file in `dashboard/` | `git mv` → `dashboard/tasktracker.go` | The profile loader (§4.1), the client (§6.2), the link (§6.3). |
+| the former tracker test files in `dashboard/` | `git mv` → `tasktracker_test.go`, `tasktracker_flow_test.go` | Rewritten against a fake contract server (h2c on loopback, as today). |
 | `dashboard/protowire.go` | modify | Header comment only (`:3`, `:6`). |
 | `dashboard/thirdparty.go` | modify | §5. |
 | `dashboard/handlers_thirdparty.go` | modify | §5.2. |
@@ -343,21 +343,21 @@ the process runs, so these checks need no store lock, and **the Store signature 
 | `dashboard/static/app.js` | modify | `:106`, `:124`. |
 | `dashboard/thirdparty_test.go`, `assign_test.go`, `automationplanner_test.go`, `bundles_test.go`, `contacts_page_test.go`, `events_test.go`, `integrations_test.go`, `notify_links_test.go`, `store_conformance_test.go`, `traffic_test.go`, `traffic_view_test.go` | modify | Renames and the new cases (§11). These are exactly the 11 test files besides the two moved ones. |
 
-**What gets renamed.** Go identifiers that come from `taskmgr.go`, or carry its `tm`/`TM` abbreviation, are
-renamed: `taskmgr*`→`tracker*`, `tm*`→`tr*`, `errTM*`→`errTracker*`, `TMChip`→`TrackerChip`, `p.TM`→`p.Tracker`.
+**What gets renamed.** Go identifiers that came from the former tracker file, or carried the private name's two-letter
+abbreviation, are renamed to `tracker*`, `tr*`, `errTracker*`, `TrackerChip` and `p.Tracker`.
 The CSS classes `.tm-chip`, `.tm-line`, `.tm-runs` and `.tm-scroll` (`static/app.css:1663` and others) are a
 different abbreviation ("timing") and are **not** renamed.
 
 ### 6.2 The client
 
-D-104's behaviour stays (`taskmgr.go:205-412`): the transport, the one-frame rule, the 1 MiB cap, the deadlines
+D-104's behaviour stays (`tasktracker.go:205-412`): the transport, the one-frame rule, the 1 MiB cap, the deadlines
 (3 s on the poll path, 10 s otherwise), the dial guard, TLS, the breaker and the traffic record. What changes:
 
 1. **Paths:** `/gaos.tasktracker.v1.TaskTracker/ListPeople`, `/GetTask` and `/AddComment`.
 2. **Field numbers:** named constants with §3.1's numbers, such as `fPersonWhatsApp = 7`. They live in
    `tasktracker.go`, and TC-1004 checks them against the proto.
 3. **ListPeople:** the request sends `page` and `page_size` only. `refresh` drops its `!p.Active` filter
-   (`taskmgr.go:530`), because the contract returns active people only. **Capped** means 20 pages were read while
+   (`tasktracker.go:530`), because the contract returns active people only. **Capped** means 20 pages were read while
    the people read are still fewer than `total`.
 4. **The "unchecked" class** (§3.2).
 
@@ -383,7 +383,7 @@ type trackerConn struct {
 }
 ```
 
-**`ready(m Master) (ThirdPartyLink, *trackerConn, bool)`** replaces `taskmgrLink.ready` (`taskmgr.go:755-764`).
+**`ready(m Master) (ThirdPartyLink, *trackerConn, bool)`** replaces `trackerLink.ready` (`tasktracker.go:755-764`).
 It holds only when all of these are true:
 
 - the product has an enabled `task-tracker` binding;
@@ -393,7 +393,7 @@ It holds only when all of these are true:
 - the product is in `GAOS_PR_TEMPLATE_PRODUCTS`.
 
 **`check(ctx, c *trackerConn, b ThirdPartyLink, code string, fresh bool) (taskCheck, error)`** replaces
-`taskmgr.go:768-795`. It works the same way, but on `c.cl`.
+`tasktracker.go:768-795`. It works the same way, but on `c.cl`.
 
 **People directories.** Each profile's people directory runs its own loop (`Run`, `:575-593`). It refreshes only
 while some product has an enabled binding naming that profile; that check replaces `anyBinding` (`:735-751`). A
@@ -414,8 +414,8 @@ product reaches only the people of its own profile.
 |---|---|---|
 | Task-code validation | `maybeAlertUnknown`, `bundles.go:519-558` | Uses §6.3's `ready` and `check`. The PR comment becomes `GAOS: the task code <code> is not an open task of this product in the task tracker. Check "Kode (jika dari task manager)".` The notice becomes `A pull request names a task code the task tracker does not know`. A code is unknown on `NOT_FOUND`, on `ARCHIVED` or `DELETED`, or when `product_code` differs from the binding's (`:787-789`). The comment deliberately tells the PR author whether a code is an open task of the bound product (D-104 SEC-13, accepted). |
 | `bundle:planned` | `afterDone`, `testplanner.go:315-346` | The code comes from the key, as above. The QA is `qa_person_id`, looked up in the bound profile's people directory. The alias is `ext:` + `sanitizeIDPart(username)`. |
-| Login routing | `viaTaskMgr` and `destFor`, `notify.go:60-78`, `:190-208` | Renamed `viaTracker`. It reads the bound profile's people directory. The alias is `ext:` + `sanitizeIDPart(username)`. |
-| Write-back | `afterDone` and `taskMgrWriteBack`, `testplanner.go:342-391` | Renamed `trackerWriteBack`. The text is unchanged, except that the marker carries the new key. The 1500-character cap is the contract's. |
+| Login routing | `viaTracker` and `destFor`, `notify.go:60-78`, `:190-208` | Renamed `viaTracker`. It reads the bound profile's people directory. The alias is `ext:` + `sanitizeIDPart(username)`. |
+| Write-back | `afterDone` and `trackerWriteBack`, `testplanner.go:342-391` | Renamed `trackerWriteBack`. The text is unchanged, except that the marker carries the new key. The 1500-character cap is the contract's. |
 
 ## 7. Stored names and their migration
 
@@ -424,7 +424,7 @@ product reaches only the people of its own profile.
 | Binding kind | the private name | `task-tracker` | `Product.thirdParty` |
 | Bundle key prefix | the private name + `:` | `task:` | `PullRequest.bundleKey`, the card key, and the QA tool's `caseProposalIn.BundleKey` (`testplanner.go:142`, `:284`) |
 | Contact destination "this person's number in the tracker" | the private name (`contacts.go:319`) | `tracker` | `Contact.destination` |
-| Notice alias | `tm:<username>` | `ext:<username>` | `ContactNotified` events |
+| Notice alias | the private name's abbreviation + `:<username>` | `ext:<username>` | `ContactNotified` events |
 | Traffic label | the private name | `task-tracker` | the Redis stream `out:<label>` (`traffic.go:323`) |
 
 ### Bundle keys: a start-up migration that names no private word
@@ -504,7 +504,7 @@ The labels stay within `chipLabels` (`integrations.go:317-318`). The set-up line
 **Contacts:**
 
 - **Destination text.** The placeholder and help (`:1890-1891`), `errDestination` (`contacts.go:159`) and
-  `app.js:124` say `tracker`. `From TaskMgr` (`:1852`) becomes `From the task tracker`.
+  `app.js:124` say `tracker`. The old label (`:1852`) becomes `From the task tracker`.
 - **The GitHub-account datalist** lists the people of every profile that has an enabled binding:
   - it is de-duplicated by lower-cased login, and when two profiles hold the same login, the one whose name sorts
     first wins;
@@ -533,7 +533,7 @@ The baseline count is 693 lines in 68 files (`git grep -ic` on `25a0467`):
 | `dashboard/` code, tests, template and script | 30 | §6.1 |
 | `deploy/` | 3 | §4.3 |
 | Live docs: `pustaka/docs/integrations/` (6 pages), `infra/environments.html`, `assets/toc/integrations.js` and `README.md` | 9 | §14 |
-| Registers: `decision-log.html`, `brd.html`, `open-questions.html`, `qa-test-plan.html` and `changelog.html` | 5 | Reworded in place. The private name becomes "the operator's task tracker", and a service or source path becomes "the tracker's API". Meaning, numbers and dates stay. In `brd.html` this touches BR-64 and BR-68 (`:1312-1313`). In `qa-test-plan.html` the anchor `#go-taskmgr` becomes `#go-task-tracker`, the tag becomes `task-tracker`, and every link follows. |
+| Registers: `decision-log.html`, `brd.html`, `open-questions.html`, `qa-test-plan.html` and `changelog.html` | 5 | Reworded in place. The private name becomes "the operator's task tracker", and a service or source path becomes "the tracker's API". Meaning, numbers and dates stay. In `brd.html` this touches BR-64 and BR-68 (`:1312-1313`). In `qa-test-plan.html` the anchor `#go-task-tracker` becomes `#go-task-tracker`, the tag becomes `task-tracker`, and every link follows. |
 | `docs/designs/`: 5 designs and 16 reviews | 21 | Reworded the same way. In the D-104 design and its security review, the private field numbers, source paths and line numbers become "the tracker's private API", with no numbers. |
 | **Total** | **68** | 30 + 3 + 9 + 5 + 21 |
 
@@ -541,9 +541,9 @@ This design and its reviews (8 files) are reworded in phase D (§12).
 
 **Renamed paths.**
 
-- `dashboard/taskmgr*.go` (3 files) → `tasktracker*.go`;
-- `pustaka/docs/integrations/taskmgr.html` → `integrations/task-tracker.html`;
-- `docs/designs/gaos-third-party-taskmgr.md` → `gaos-third-party-tracker.md`, and its two reviews →
+- the three tracker Go files in `dashboard/` → `tasktracker*.go`;
+- the tracker page in `pustaka/docs/integrations/` → `integrations/task-tracker.html`;
+- the D-104 design → `gaos-third-party-tracker.md`, and its two reviews →
   `gaos-third-party-tracker-review-1.md` and `-security-review-1.md`.
 
 Every link follows.
@@ -651,7 +651,7 @@ Go compiles the whole package, so the Go work is split by kind of change, not by
 
 | # | Phase | Exit command |
 |---|---|---|
-| A | **Mechanical rename.** `git mv` the three Go files. Rename the identifiers package-wide, in every file of §6.1, along with `DestTaskMgr`→`DestTracker` and `FromTaskMgr`→`FromTracker`. No behaviour change: the old env variables and wire format still work. | `cd dashboard && go vet ./... && go test ./...` |
+| A | **Mechanical rename.** `git mv` the three Go files. Rename the identifiers package-wide, in every file of §6.1, along with the destination and template constants (now `DestTracker` and `FromTracker`). No behaviour change: the old env variables and wire format still work. | `cd dashboard && go vet ./... && go test ./...` |
 | B | **Behaviour.** The proto file and the codec constants. Profiles. The binding and the handler. `MigrateBundleKeys`. The key rule. The unchecked class. The four uses. The views. `main.go`. TC-1004…TC-1012, TC-1014…TC-1019, plus the changed TC-840, 841, 844 and 845. | `cd dashboard && go vet ./... && go test ./...` |
 | C | **Deploy.** `ensure-trackers-dir.sh`, `rebuild-restart.sh`, `check-stacks.sh`, the compose file, `.claude/settings.json` and `check-workspace.sh`. TC-1020…TC-1024. | `deploy/check-stacks.sh && deploy/check-workspace.sh`, then the TC-1022 and TC-1023 commands |
 | D | **Name and docs.** The docs pages, the tutorial, the registers, the designs, the reviews, this file, the README and the design-review rule. TC-1013. | `cd pustaka && go run . check ./docs`, then the TC-1013 grep (empty) and `deploy/check-workspace.sh` |
@@ -736,7 +736,7 @@ Every page uses only the component vocabulary in `pustaka/ai/AUTHORING_SPEC.md`.
   | Sentence | Change |
   |---|---|
   | 1, "A third-party platform is bound to one product at most, and an instance binds one product per platform kind." | Becomes "A product binds at most one task tracker. Each enabled binding names a connection the deployer installed, no two enabled bindings share a (connection, product code) pair, and a product reaches only the people of its own connection." |
-  | The alias sentence, "The one stored identifier is the alias tm:&lt;username&gt; in ContactNotified." | Becomes "The one stored identifier is the alias `ext:<username>` in ContactNotified." |
+  | The alias sentence, which named the old alias | Becomes "The one stored identifier is the alias `ext:<username>` in ContactNotified." |
   | All others: the data-handling sentence, the counts and per-person-table sentence, and the one-note sentence | Unchanged. gitlab-forge's edit ("GitHub logins" → "forge logins") falls in the data-handling sentence, which this design does not touch. Whichever lands second keeps both. |
 - **BR-64 and BR-68** are reworded (§9).
 - **BR-73 (new).** "A product-bound third-party platform (a `ThirdPartyLink` kind) is reached only through a
