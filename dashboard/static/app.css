@@ -2056,7 +2056,11 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .prs-kind--fix{color:var(--run);border-color:var(--run)}
 .prs-kind--review{color:var(--ask);border-color:var(--ask)}
 .prs-kind--qa{color:var(--done);border-color:var(--done)}
-.prs-br{max-width:26ch;overflow-wrap:anywhere}
+.af-table td.prs-br,.af-table td.prs-tk{white-space:normal;min-width:14ch;max-width:28ch;overflow-wrap:anywhere}
+.prs-head,.prs-base{display:block}
+.prs-base{color:var(--ink-3)}
+.prs-task{max-width:100%;overflow-wrap:anywhere}
+.prs-code{display:block;margin-top:3px;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
 .prs-rel,.prs-follow{display:block;margin-top:3px;font-size:12px;color:var(--ink-3)}
 .prs-follow{color:var(--block)}
 .prs-task{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:2px 7px;cursor:pointer;text-align:left}
