@@ -1014,3 +1014,56 @@ func glSafeBody(s string) string {
 	s = glClosingRe.ReplaceAllString(s, "$1$2$3​#$4")
 	return s
 }
+
+// glProjectFacts is what the link check reads of a project (D-127).
+type glProjectFacts struct {
+	ID                int64  `json:"id"`
+	PathWithNamespace string `json:"path_with_namespace"`
+	Visibility        string `json:"visibility"`
+	Permissions       struct {
+		ProjectAccess *struct {
+			AccessLevel int `json:"access_level"`
+		} `json:"project_access"`
+		GroupAccess *struct {
+			AccessLevel int `json:"access_level"`
+		} `json:"group_access"`
+	} `json:"permissions"`
+}
+
+// writeAccess is Developer (30) or more on the larger level shown; both absent is unknown:
+// membership inherited from a parent group or a share is not shown there.
+func (p glProjectFacts) writeAccess() writeAccess {
+	lvl, seen := 0, false
+	for _, a := range []*struct {
+		AccessLevel int `json:"access_level"`
+	}{p.Permissions.ProjectAccess, p.Permissions.GroupAccess} {
+		if a != nil {
+			seen = true
+			lvl = max(lvl, a.AccessLevel)
+		}
+	}
+	switch {
+	case !seen:
+		return writeUnknown
+	case lvl >= 30:
+		return writeYes
+	}
+	return writeNo
+}
+
+// projectFacts reads GET /projects/{path}, the whole path one escaped segment. Unlike projectID
+// it writes no cache and no pin: before a link no product lists the entry.
+func (c *glClient) projectFacts(ctx context.Context, path string) (glProjectFacts, error) {
+	var p glProjectFacts
+	if err := c.get(ctx, "/projects/"+url.PathEscape(path), nil, &p); err != nil {
+		return glProjectFacts{}, err
+	}
+	return p, nil
+}
+
+// forget evicts the entry's cached project id (D-127: an unlink clears the pin).
+func (c *glClient) forget(entry string) {
+	c.mu.Lock()
+	delete(c.ids, strings.ToLower(entry))
+	c.mu.Unlock()
+}

@@ -572,6 +572,11 @@ func (s *ArcadeStore) SetRepoKinds(ctx context.Context, productID string, kinds 
 		return s.proj.SetRepoKinds(ctx, productID, kinds, staging, autoMerge, actor)
 	})
 }
+func (s *ArcadeStore) SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, actor string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) {
+		return s.proj.SetRepoLinked(ctx, productID, entry, linked, pin, actor)
+	})
+}
 func (s *ArcadeStore) PinGitLabProject(ctx context.Context, productID, entry string, id int64) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.PinGitLabProject(ctx, productID, entry, id) })
 }

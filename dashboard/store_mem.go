@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -1837,8 +1838,23 @@ func (s *MemStore) CreateProduct(ctx context.Context, dr ProductDraft) (Result, 
 		return Result{}, reject("Give the product a name.")
 	}
 	repo := strings.TrimSpace(dr.Repo)
+	linkedText := ""
 	if repo == "" {
 		repo = "loop/" + slug(name)
+	} else {
+		// D-127: naming a repository at creation is a link, with the link's checks.
+		if !dr.Admin {
+			return Result{}, repoRefusal{http.StatusForbidden, "Only an auto-fix admin can name a repository. Leave Repository empty; an admin links it from the product page."}
+		}
+		e, err := linkableEntry(repo)
+		if err != nil {
+			return Result{}, err
+		}
+		if other := s.otherOwnerLocked("", e); other != "" {
+			return Result{}, repoRefusal{http.StatusConflict, e + " is linked to " + other +
+				". Unlink it there first: only the first product would get its events."}
+		}
+		repo, linkedText = e, "; repository "+e+" linked by "+actorAlias(dr.Actor)
 	}
 	goal := strings.TrimSpace(dr.Goal)
 	if goal == "" {
@@ -1861,7 +1877,7 @@ func (s *MemStore) CreateProduct(ctx context.Context, dr ProductDraft) (Result, 
 		ID: id, Code: strings.ToUpper(firstN(name, 2)), Owner: owner,
 		Priority: prio, Stage: "draft", Repos: []string{repo},
 	})
-	e := s.emit(ProductCreated, id, name+" record created", KindInfo, EventPayload{})
+	e := s.emit(ProductCreated, id, name+" record created"+linkedText, KindInfo, EventPayload{})
 	r := s.result("Product record created. Fill the requirements before planning work.", e)
 	m := s.masterPtr(id).Clone()
 	r.Master = &m

@@ -121,16 +121,19 @@ type ProductDetail struct {
 	TimelineN int
 	// Timeline is the product's events, newest first (T-168). Counted on
 	// every tab for the tab label; the list is rendered on its own tab only.
-	Timeline   []Event
-	Pager      Pager // the Timeline tab's pages (D-097)
-	ID         string
-	Slug       string // the product's name in a URL (D-094)
-	Name       string
-	Goal       string
-	Owner      string
-	Repos      string
-	Tab        string
-	Master     Master
+	Timeline []Event
+	Pager    Pager // the Timeline tab's pages (D-097)
+	ID       string
+	Slug     string // the product's name in a URL (D-094)
+	Name     string
+	Goal     string
+	Owner    string
+	Repos    string // the count text: "1 repository", "N repositories", "no repository linked" (D-127)
+	Tab      string
+	Master   Master
+	// RepoAdmin shows the link and unlink forms; RepoNotes flags an entry (D-127).
+	RepoAdmin  bool
+	RepoNotes  map[string]string
 	Projection Projection
 	Coverage   int
 	CovStyle   template.CSS

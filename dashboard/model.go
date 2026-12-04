@@ -1283,4 +1283,8 @@ type ProductDraft struct {
 	Goal  string
 	// Priority is low, medium or high; empty is medium.
 	Priority string
+	// Admin says the creator is an auto-fix admin: only an admin may name a repository (D-127).
+	Admin bool
+	// Actor is the creator's email, named in the event by its alias only.
+	Actor string
 }

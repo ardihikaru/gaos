@@ -219,6 +219,9 @@ type Store interface {
 	SetThirdParty(ctx context.Context, productID string, link ThirdPartyLink, actor string) (Result, error)
 	// SetRepoKinds replaces a product's repository kinds and sets its two Release B switches (D-103).
 	SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error)
+	// SetRepoLinked links or unlinks one repository of a product (D-127); pin is the GitLab
+	// project id read at link time (0 for GitHub and for an unlink).
+	SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, actor string) (Result, error)
 	// PinGitLabProject pins a GitLab entry of a product to its project id (D-114): it
 	// writes only when no id is pinned; another id already pinned is ErrProjectPinned.
 	PinGitLabProject(ctx context.Context, productID, entry string, id int64) (Result, error)
@@ -580,6 +583,9 @@ func (readOnly) SetThirdParty(context.Context, string, ThirdPartyLink, string) (
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) SetRepoKinds(context.Context, string, map[string]string, bool, bool, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) SetRepoLinked(context.Context, string, string, bool, int64, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) PinGitLabProject(context.Context, string, string, int64) (Result, error) {

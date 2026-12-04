@@ -44,6 +44,55 @@
   collaborator open nothing; <code>GAOS_PR_MAX_OPEN</code> (default 5) bounds the open cards of a product (<a href="#card-cap">When the card cap is full</a>);
   <code>GAOS_PR_ALLOW_FORKS=1</code> admits forks.</p>
 
+  <h2 id="linked-repos">Linked repositories</h2>
+  <p>A product&rsquo;s <strong>linked repositories</strong> decide what GAOS acts on. A pull request, a merge, a staging
+  deploy or a review in a repository no product links plans nothing. The same list says which repositories a defect,
+  and so auto-fix, may target (with the auto-fix target list), and where a bearer client of the product may plan
+  pull-request cards. The first repository is the <em>primary</em>: the agents&rsquo; context names it
+  (<a href="../product/decision-log.html#d-127">D-127</a>).</p>
+  <p>The <em>Repositories</em> block, first in the product page&rsquo;s side panel, lists them to everyone signed in.
+  An auto-fix admin links one by typing <code>owner/repo</code> (or <code>host/path</code> on the GitLab host) and
+  unlinks one with a confirmation. Naming a repository when creating a product is also an admin&rsquo;s act.</p>
+  <h3 id="linked-repos-before">Before linking</h3>
+  <ul>
+    <li>The account GAOS posts as must have access to the repository (<a href="github-bot-account.html#tutorial">the GitHub bot account</a>).</li>
+    <li>The repository must be inside this instance&rsquo;s Brain Town scope, or its events never arrive (<a href="brain-town-consumer.html#scope">the scope</a>). Two instances never link one repository: their scopes never overlap.</li>
+  </ul>
+  <h3 id="linked-repos-answers">What a link answers</h3>
+  <table class="tbl">
+    <thead><tr><th>The toast says</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><code>Write a repository as owner/repo, or host/path on the GitLab host.</code></td><td>The entry does not parse, or has a <code>.</code> or <code>..</code> segment.</td></tr>
+      <tr><td><code>loop/… is a placeholder, not a repository.</code></td><td>The invented entry of a product created with no repository.</td></tr>
+      <tr><td><code>Already linked: …</code> / <code>… is linked to &lt;product&gt;. Unlink it there first: only the first product would get its events.</code></td><td>One repository belongs to one product of an instance.</td></tr>
+      <tr><td><code>No review token for GitHub on this instance: GAOS could not review its pull requests.</code></td><td>The instance has no review token for that forge.</td></tr>
+      <tr><td><code>The token GAOS reads with cannot read …. Give its account access first.</code></td><td>The forge answered 401, 403 or 404 (a secondary rate limit also answers 403).</td></tr>
+      <tr><td><code>… has moved (the forge answered a redirect). Link its new name.</code></td><td>A renamed or transferred repository.</td></tr>
+      <tr><td><code>The forge did not answer; try again in a minute.</code></td><td>A timeout or a server error.</td></tr>
+      <tr><td><code>Too many link attempts in the last minute. Try again in a minute.</code></td><td>Ten a minute per instance.</td></tr>
+      <tr><td><code>… now names another GitLab project (id …; this product pinned …). Unlink it, then link it again to accept the new project.</code></td><td>The GitLab path was re-pointed since it was pinned.</td></tr>
+    </tbody>
+  </table>
+  <p>A successful link says <code>Linked &lt;repository&gt;.</code> and how the write token stands: <code>The write
+  token&rsquo;s account can push to it.</code>, <code>… cannot push to it: auto-fix branches, labels and draft pull
+  requests will fail there.</code>, <code>The write token&rsquo;s access could not be confirmed.</code> (GitLab does not
+  show inherited membership there) or <code>No write token for GitHub on this instance: reviews only.</code> It warns,
+  without refusing, on <code>It is a public repository.</code>, <code>It is visible to every account on the GitLab
+  host.</code>, a different owner from the product&rsquo;s other repositories, and another product that lists it as an
+  auto-fix target or automation repository. The check proves that GAOS can reach the repository, not that it belongs
+  to the product.</p>
+  <h3 id="linked-repos-unlink">What an unlink does</h3>
+  <ul>
+    <li>GAOS stops planning cards for the repository&rsquo;s pull requests, and stops their revision rounds and staging runs. Cards already open finish.</li>
+    <li>The repository&rsquo;s e2e kind is dropped; its GitLab pin is dropped unless an auto-fix list still names it.</li>
+    <li>The auto-fix lists are not touched: a repository that is also an auto-fix target stays one. The block flags it.</li>
+    <li>Unlinking the primary makes the next repository the primary; the confirmation and the timeline say so.</li>
+    <li>Readiness is re-evaluated: an empty list loses the 8 points of &ldquo;Repository linked&rdquo;.</li>
+  </ul>
+  <p>Pull requests already open when a repository is linked are not reviewed; when one merges, it gets the review at
+  merge (comments only, <a href="../product/decision-log.html#d-116">D-116</a>). Every link and unlink is a
+  <code>RecordUpdated</code> line on the timeline, with the admin&rsquo;s alias.</p>
+
   <h2 id="assignment">Which agents a product has</h2>
   <p>On the <strong>Agents</strong> page an admin (an account in <code>GAOS_AUTOFIX_ADMINS</code>) assigns agents to a
   product, and one agent can serve several products. The page filters by product. A product whose assignments were

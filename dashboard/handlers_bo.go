@@ -387,8 +387,8 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 		}
 		d := &ProductDetail{
 			ID: m.ID, Slug: slugOf(m.ID), Name: name(m.ID), Goal: goal(m.ID), Owner: m.Owner,
-			Repos: def(strings.Join(m.Repos, ", "), "no repository linked"),
-			Tab:   tab, Master: m, Projection: m.Project(),
+			Repos: repoCountText(len(m.Repos)), RepoAdmin: requestAdmin(r), RepoNotes: repoNotes(m, masters, products),
+			Tab: tab, Master: m, Projection: m.Project(),
 			Coverage: m.Coverage(), CovStyle: pctStyle("width", float64(m.Coverage())),
 			WithTasks: m.StoriesWithTasks(), Readiness: m.Readiness(),
 			Score: m.ReadinessScore(), Band: ReadinessBand(m.ReadinessScore()),
@@ -461,10 +461,17 @@ func (s *server) handleProductCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
+	ss, _ := sessionOf(r)
 	res, err := s.mut(r).CreateProduct(r.Context(), ProductDraft{
 		Name: r.FormValue("name"), Owner: r.FormValue("owner"),
 		Repo: r.FormValue("repo"), Goal: r.FormValue("goal"),
+		Admin: requestAdmin(r), Actor: ss.Email, // D-127: only an admin names a repository
 	})
+	var rr repoRefusal
+	if errors.As(err, &rr) {
+		s.retargetFail(w, r, rr.Status, rr.Msg)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

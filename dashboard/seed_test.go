@@ -191,6 +191,7 @@ func checkProductSeedRefusals(t *testing.T) {
 	// A below-the-floor record is refused with what is missing, before any workflow.
 	code, _, body := seedCall(t, srv, mk(func(p *ProductSeed) {
 		p.Name = "Thin Probe"
+		p.Repo = "example-org/thin-probe" // D-127: one product per repository
 		p.BRD, p.Modules, p.Diagrams, p.Decisions, p.Policies = SeedBRD{}, nil, nil, nil, nil
 		for i := range p.Epics {
 			p.Epics[i].Module = ""

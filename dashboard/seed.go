@@ -168,7 +168,10 @@ type seedErr struct {
 // seedErrFrom maps a store error to the seed's answer. A refusal while parked
 // in replay is a 409; any other refusal is a 422 carrying its sentence.
 func seedErrFrom(err error) *seedErr {
+	var rr repoRefusal
 	switch {
+	case errors.As(err, &rr):
+		return &seedErr{rr.Status, "repo-refused", rr.Msg}
 	case errors.Is(err, ErrNotFound):
 		return &seedErr{http.StatusNotFound, "not-found", "no such product"}
 	case err != nil && strings.Contains(err.Error(), replayRefusal):
@@ -266,7 +269,7 @@ func (s *server) runSeed(r *http.Request, seed ProductSeed) (seedOut, *seedErr) 
 	switch len(matches) {
 	case 0:
 		res, err := st.CreateProduct(ctx, ProductDraft{Name: seed.Name, Owner: seed.Owner, Repo: seed.Repo,
-			Goal: cleanSeedText(seed.Goal), Priority: seed.Priority})
+			Goal: cleanSeedText(seed.Goal), Priority: seed.Priority, Admin: true, Actor: "seed"})
 		if err != nil {
 			return seedOut{}, seedErrFrom(err)
 		}
