@@ -71,6 +71,11 @@ type PRRow struct {
 	NoTaskCode bool
 	// D-120: the card cap refused its cards; GAOS plans it once there is room.
 	Waiting bool
+	// D-124: the drawer-only address, and the Re-sync form of an alerted row with no code.
+	DrawerHref string
+	RowKey     string // the bare PullRequest.Key the Re-sync form posts
+	ResyncURL  string
+	CanResync  bool // an auto-fix admin, a template-listed product, a review row that still names no code
 }
 
 // PRTaskLink is a task in the drawer.
@@ -88,6 +93,11 @@ type PRDrawer struct {
 	Override  string // the defect's base override, when a retarget set one
 	Facts     []PRFact
 	Retarget  *PRRetarget
+	// D-124: the drawer route's close and quiet-refresh addresses; Quiet renders it without
+	// data-fresh and without the entry animation (a refresh after a re-sync).
+	CloseDrawerHref string
+	QuietHref       string
+	Quiet           bool
 }
 
 // PRRetarget is the drawer's "change the base branch" block of a fix pull request (design §6.1): the
@@ -130,8 +140,9 @@ type PRPage struct {
 	CapNote string
 }
 
-// prHref is the view's own address, relative to the page's base.
-func prHref(f PRFilter, live ...string) string {
+// prHref is the view's own address, relative to the page's base. suffix, when given, is appended
+// to the path: "/live" (the poll) or "/drawer" (the drawer alone, D-124).
+func prHref(f PRFilter, suffix ...string) string {
 	v := url.Values{}
 	if f.Product != "" {
 		v.Set("product", f.Product)
@@ -149,8 +160,8 @@ func prHref(f PRFilter, live ...string) string {
 		v.Set("page", strconv.Itoa(f.Page))
 	}
 	path := "ui/bo/prs"
-	if len(live) > 0 {
-		path += "/live"
+	if len(suffix) > 0 {
+		path += suffix[0]
 	}
 	if len(v) == 0 {
 		return path
@@ -307,7 +318,9 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 				Title: afLine(pq.Title, 140), Head: pq.HeadRef, Base: pq.BaseRef, QACase: afLine(pq.QACase, 40), QAJob: afLine(pq.QAJob, 60),
 				Bundle: afLine(pq.BundleKey, 80), TaskCode: afLine(pq.TaskCode, 64),
 				NoTaskCode: prStillNoTaskCode(pq),
-				Waiting:    pq.CapSkippedAt > 0 && pq.State == PRStateOpen}
+				Waiting:    pq.CapSkippedAt > 0 && pq.State == PRStateOpen,
+				RowKey:     pq.Key, ResyncURL: "products/" + url.PathEscape(pr.ID) + "/prs/resync"}
+			row.CanResync = admin && row.NoTaskCode && pq.Kind == PRKindReview && templateProducts()[pr.ID]
 			if strings.HasPrefix(pq.QALink, "https://") {
 				row.QALink = pq.QALink
 			}
@@ -367,10 +380,11 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 		f.Page = 0
 	}
 	p.Filter = f
-	p.PollURL = prHref(f, "live")
+	p.PollURL = prHref(f, "/live")
 	shown = sliceFor(shown, p.Pager)
 	for i := range shown {
 		shown[i].Href = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: shown[i].Key, Page: f.Page})
+		shown[i].DrawerHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: shown[i].Key, Page: f.Page}, "/drawer")
 	}
 	p.RowsShown = len(shown)
 	byProd := map[string]*PRGroup{}
@@ -412,6 +426,8 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 	}
 	if drawer != nil {
 		drawer.CloseHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Page: f.Page})
+		drawer.CloseDrawerHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Page: f.Page}, "/drawer")
+		drawer.QuietHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: drawer.Key, Page: f.Page}, "/drawer") + "&quiet=1"
 		p.Drawer = drawer
 	}
 	return p
@@ -518,6 +534,31 @@ func (s *server) handlePRsLive(w http.ResponseWriter, r *http.Request) {
 	page := s.prPage(r.Context(), q, time.Now(), prViewerIsAdmin(r))
 	page.OOB = true
 	s.rend.Render(w, http.StatusOK, "prs-live", page)
+}
+
+// handlePRDrawer is GET /ui/bo/prs/drawer (D-124): the drawer alone, as one out-of-band
+// #prsDrawerSlot, so opening or closing a row's details leaves the list untouched. It builds the
+// same page model as the view. quiet=1 is the refresh after a re-sync: no data-fresh (focus stays),
+// no entry animation, and no address header (pushURL's refresh guard is off for replaceOnly, so a
+// quiet request skips it).
+func (s *server) handlePRDrawer(w http.ResponseWriter, r *http.Request) {
+	if !s.requireBO(w, r) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	q := r.URL.Query()
+	page := s.prPage(r.Context(), q, time.Now(), prViewerIsAdmin(r))
+	page.OOB = true
+	quiet := q.Get("quiet") == "1"
+	if quiet && page.Drawer != nil {
+		page.Drawer.Quiet = true
+	}
+	if !quiet {
+		fb := page.Filter
+		fb.Open = boundValue(fb.Open)
+		pushURL(w, r, &BOView{View: "prs", Href: prPageHref(fb)}, true)
+	}
+	s.rend.Render(w, http.StatusOK, "prs-drawer-slot", page)
 }
 
 // prViewerIsAdmin says whether the signed-in account is on the auto-fix admin list.

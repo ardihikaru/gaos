@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and thirty-two cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and thirty-seven cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and thirty-two cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and thirty-seven cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1121,6 +1121,11 @@
       <tr data-tags="rebuild-restart prod pre-flight gaos_aim_tenant missing unusable refused before the stack is touched d-122 negative positive implemented"><td>TC-1039</td><td>rebuild-restart.sh</td><td>Negative and positive</td><td>A prod deploy or restart whose <code>prod.dashboard.env</code> has no usable <code>GAOS_AIM_TENANT</code> stops in the pre-flight, before the running stack is touched; a usable one passes; only the plain form <code>GAOS_AIM_TENANT=name</code> is read, exactly as Docker reads it, and <code>restart</code> is not checked.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test foreign pool disagree antigravity not overwritten instance collision d-122 negative implemented"><td>TC-1040</td><td>dashboard (go test)</td><td>Negative</td><td>A pool whose members disagree, for a workspace this instance never provisioned, is refused as <code>foreign-workspace</code> and not written over (<code>TestAForeignPoolThatDisagreesIsNotOverwritten</code>).</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test blueprint missing alert product tabs board card chip no blueprint fill in d-122 positive negative implemented"><td>TC-1041</td><td>dashboard (go test)</td><td>Positive</td><td>A product with no published Blueprint shows an alert on every tab (with a link to the Blueprint, and what to do on the Blueprint tab) and a <em>no Blueprint</em> chip on its card; both disappear once a Blueprint is published (<code>TestAProductWithNoBlueprintIsFlagged</code>).</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests drawer route out of band address quiet refresh d-124 positive negative implemented"><td>TC-1042</td><td>dashboard (go test)</td><td>Positive</td><td>The Pull requests drawer route answers only the drawer, out of band, moves the address unless it is the quiet refresh after a re-sync, and is refused signed out.</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests re-sync button admin no task code d-124 positive negative implemented"><td>TC-1043</td><td>dashboard (go test)</td><td>Positive</td><td>The Re-sync button is offered only to an auto-fix admin, in the row and the drawer of an alerted review row that still names no task code.</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests re-sync merged row task code only links bundle d-124 positive implemented"><td>TC-1044</td><td>dashboard (go test)</td><td>Positive</td><td>A re-sync of a merged row records only the task code its body names: its bundle key, not its state, check time or links; one forge read, no comment.</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests re-sync open row poll read unknown code busy 90 days d-124 positive negative implemented"><td>TC-1045</td><td>dashboard (go test)</td><td>Positive</td><td>A re-sync of an open row is a poll read (one unknown-code comment), is refused while a poll reads the row, and records only the code past 90 days.</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pull requests re-sync refusals admin replay rate forge error template d-124 negative implemented"><td>TC-1046</td><td>dashboard (go test)</td><td>Negative</td><td>A re-sync is refused, always with a 4xx toast, without a session, for a non-admin, an unknown or coded row, an unlisted product, no forge, an unfollowed repository, a forge error, the eleventh in a minute, and in replay.</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5072,6 +5077,22 @@
 
   <h3 id="no-blueprint-flag">The missing-Blueprint flag (TC-1041)</h3>
   <p><strong>TC-1041, positive and negative</strong> (<code>TestAProductWithNoBlueprintIsFlagged</code>, D-122): <code>the Board tab of a product with no Blueprint does not flag it with a link to the Blueprint</code>, <code>the Blueprint tab does not say what to do</code>, <code>the product card does not flag a missing Blueprint</code>, <code>the flag stays after a Blueprint was published</code>.</p>
+
+  <h3 id="go-pr-drawer-route">dashboard &mdash; the Pull requests drawer alone (TC-1042)</h3>
+  <p>D-124: opening or closing a row&rsquo;s details swaps only <code>#prsDrawerSlot</code>. The five cases of this release are in <code>dashboard/prview_test.go</code> and <code>dashboard/handlers_prs_test.go</code>; run them with <code>cd dashboard &amp;&amp; go test -run 'TestThePRDrawerRoute|TestTheResyncButton|TestResync' .</code></p>
+  <p><strong>TC-1042, positive and negative</strong> (<code>TestThePRDrawerRouteAnswersOnlyTheDrawer</code>): <code>the drawer route answered %d: %s</code>; <code>the drawer route lacks %q: %s</code>; <code>the drawer route answered the list or the sheet, not the drawer alone</code>; <code>the drawer route did not move the address to the open row: HX-Replace-Url %q</code>; <code>the refresh header must sit on the drawer&rsquo;s one childless refresher, found %d hx-headers</code>; <code>the quiet refresh re-animated, took focus or moved the address: HX-Replace-Url %q</code>; <code>with no open row the drawer route does not answer an empty slot: %s</code>; <code>signed out, the drawer route answered %d, want 401</code>; <code>the page&rsquo;s row link does not open the drawer through the drawer route</code>.</p>
+
+  <h3 id="go-pr-resync-button">dashboard &mdash; who sees Re-sync (TC-1043)</h3>
+  <p><strong>TC-1043, positive and negative</strong> (<code>TestTheResyncButtonOnlyForAdminsOnRowsWithNoTaskCode</code>): <code>an admin does not see Re-sync in the row and in the drawer of an alerted row with no code</code>; <code>a row that names a code offers Re-sync</code>; <code>an account off the auto-fix admin list sees Re-sync</code>.</p>
+
+  <h3 id="go-pr-resync-final">dashboard &mdash; a re-sync of a merged row (TC-1044)</h3>
+  <p><strong>TC-1044, positive</strong> (<code>TestResyncOfAMergedRowRecordsOnlyItsCode</code>): <code>a re-sync of a merged row answered %d with HX-Trigger %q, want 200 and prs-changed: %s</code>; <code>the toast does not name the code found: %s</code>; <code>the merged row was not keyed to its task: code %q, bundle %q</code>; <code>a merged row&rsquo;s state or check time moved: state %q, checked %d (was %d)</code>; <code>a merged row&rsquo;s re-sync pulled in the row its body links: %q</code>; <code>the re-sync made %d forge read(s) and posted %d comment(s), want one and none</code>; <code>after the re-sync the row still shows the chip or the Re-sync button</code>.</p>
+
+  <h3 id="go-pr-resync-open">dashboard &mdash; a re-sync of an open row (TC-1045)</h3>
+  <p><strong>TC-1045, positive and negative</strong> (<code>TestResyncOfAnOpenRowIsAPollRead</code>): <code>a re-sync of an open row answered %d: %s</code>; <code>an open row was not recorded as a poll would: checked %d, state %q, code %q</code>; <code>an open row naming an unknown code got %d comment(s), want the one unknown-code comment: %v</code>; <code>a re-sync of a row a poll holds answered %d and read %d time(s): %s</code>; <code>a re-sync of a 100-day-old open row answered %d: %s</code>; <code>a row past 90 days was recorded as a poll: code %q, checked %d, %d new comment(s)</code>.</p>
+
+  <h3 id="go-pr-resync-refusals">dashboard &mdash; a re-sync refused (TC-1046)</h3>
+  <p><strong>TC-1046, negative</strong> (<code>TestResyncRefusesWithoutAReason</code>): every refusal is a 4xx toast, because htmx swaps only 2xx&ndash;4xx. <code>%s: answered %d, want %d with %q: %s</code>; <code>%s: a 5xx toast is never shown (htmx swaps only 2xx-4xx)</code>; <code>no session: answered %d, want 401</code>; <code>an unknown key: answered %d: %s</code>; <code>a forge error&rsquo;s text reached the page: %s</code>; <code>a re-sync over the rate read the forge</code>; <code>a re-sync in replay read the forge</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the

@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The retarget route (D-092, docs/designs/gaos-pr-overview.md §6.2). A back-office POST: the gate's
@@ -232,4 +235,110 @@ func (s *server) handleCloseFixPR(w http.ResponseWriter, r *http.Request) {
 	}
 	r.URL.RawQuery = q.Encode()
 	s.renderBOView(w, r, res, "autofix")
+}
+
+// ---------------------------------------------------------------- the re-sync (D-124)
+
+// prResyncer reads one pull-request row now: the poller, when a forge reader is configured.
+type prResyncer interface {
+	ResyncRow(ctx context.Context, productID, key, actor string, now time.Time) (PullRequest, error)
+}
+
+// actorHandle is a stable, address-free handle of an account for a log line: the first 8 hex
+// characters of SHA-256 of the lower-cased address. An operator who knows an address can
+// reproduce it; the log never carries the address itself.
+func actorHandle(email string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
+	return hex.EncodeToString(sum[:])[:8]
+}
+
+// handlePRResync is POST /products/{id}/prs/resync (form field key; D-124,
+// docs/designs/pr-resync-and-drawer.md §2.2): an auto-fix admin asks GAOS to read one review row
+// that was alerted for a missing task code and still names none. Every refusal is a 4xx toast with
+// a fixed text (htmx swaps only 2xx-4xx). Success answers the toast and HX-Trigger: prs-changed,
+// on which the list and an open drawer re-read themselves.
+func (s *server) handlePRResync(w http.ResponseWriter, r *http.Request) {
+	ss, ok := sessionOf(r)
+	if !ok || ss.Email == "" {
+		writeBoardJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to the back office"})
+		return
+	}
+	if !autoFixAdmin(ss.Email) {
+		s.retargetFail(w, r, http.StatusForbidden, "Only accounts on the auto-fix admin list can re-sync a pull request.")
+		return
+	}
+	if _, replay := s.mut(r).(readOnly); replay {
+		s.retargetFail(w, r, http.StatusConflict, "This view is a replay; nothing is written.")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	if err := r.ParseForm(); err != nil {
+		s.retargetFail(w, r, http.StatusBadRequest, "The form could not be read.")
+		return
+	}
+	id, key := r.PathValue("id"), r.PostFormValue("key")
+	ctx := r.Context()
+	rows, err := s.store.PullRequests(ctx, id)
+	var row PullRequest
+	found := false
+	if err == nil {
+		for _, pq := range rows {
+			if pq.Key == key && key != "" {
+				row, found = pq, true
+			}
+		}
+	}
+	switch {
+	case !found || row.Kind != PRKindReview:
+		s.retargetFail(w, r, http.StatusNotFound, "No such pull request.")
+		return
+	case !templateProducts()[id]:
+		s.retargetFail(w, r, http.StatusUnprocessableEntity, "This product does not read the pull-request template (GAOS_PR_TEMPLATE_PRODUCTS).")
+		return
+	case !prStillNoTaskCode(row):
+		s.retargetFail(w, r, http.StatusConflict, "This pull request already names a task code.")
+		return
+	case s.prResync == nil:
+		s.retargetFail(w, r, http.StatusUnprocessableEntity, "Reading pull requests from the forge is not configured.")
+		return
+	}
+	got, err := s.prResync.ResyncRow(ctx, id, row.Key, actorHandle(ss.Email), time.Now())
+	if err != nil {
+		status, msg := http.StatusFailedDependency, "The forge could not be read; try again in a minute."
+		switch {
+		case errors.Is(err, errResyncNoForge):
+			status, msg = http.StatusUnprocessableEntity, "Reading pull requests from the forge is not configured."
+		case errors.Is(err, ErrNotFound):
+			status, msg = http.StatusNotFound, "No such pull request."
+		case errors.Is(err, errResyncNotFollowed):
+			status, msg = http.StatusUnprocessableEntity, "GAOS no longer follows this repository for this product."
+		case errors.Is(err, errResyncBusy):
+			status, msg = http.StatusConflict, "GAOS is reading this pull request right now. Try again in a moment."
+		case errors.Is(err, errResyncRate):
+			status, msg = http.StatusTooManyRequests, "Too many re-syncs in the last minute. Try again in a minute."
+		case errors.Is(err, errResyncReplay):
+			status, msg = http.StatusConflict, "This view is a replay; nothing is written."
+		case errors.Is(err, errResyncStore):
+			status, msg = http.StatusConflict, "The pull request was read but could not be recorded; try again."
+		}
+		s.retargetFail(w, r, status, msg)
+		return
+	}
+	msg := "The pull request still names no task code."
+	if got.TaskCode != "" {
+		msg = "Task code found: " + got.TaskCode + "."
+		if cards, err := s.store.PRCards(ctx, id); err == nil {
+			ck := bundleCardKey(id, "task:"+got.TaskCode)
+			for _, c := range cards {
+				if c.DedupKey == ck {
+					msg += " Its bundle's test plan was already planned; this pull request is listed with it, not planned."
+					break
+				}
+			}
+		}
+	}
+	v, _ := s.newView(r)
+	v.Toast = msg
+	w.Header().Set("HX-Trigger", "prs-changed")
+	s.rend.RenderWithChrome(w, "empty", v)
 }

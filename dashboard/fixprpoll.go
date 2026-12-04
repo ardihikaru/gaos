@@ -135,6 +135,10 @@ type fixPRPoller struct {
 	unitLast   string
 	unitCtx    map[string]time.Time
 	unitNotify func(ctx context.Context, productID string, pr int, text, cardID string)
+	// D-124: the rows being read now (one reader per row: the poll or a re-sync), and the times
+	// of the re-syncs of the last minute (at most resyncPerMinute).
+	busy    map[string]bool
+	resyncs []time.Time
 }
 
 // bundleGH is the GitHub source of the bundle pass: nil when there is none.
@@ -385,7 +389,13 @@ func (p *fixPRPoller) pollRow(ctx context.Context, r PullRequest, m Master, now 
 		p.mu.Unlock()
 		return false
 	}
+	// D-124: one reader per row. A re-sync holding the row makes this pass skip it.
+	if !p.takeRowLocked(id) {
+		p.mu.Unlock()
+		return false
+	}
 	p.mu.Unlock()
+	defer p.releaseRow(id)
 	gs, err := p.gh.pullState(ctx, owner, repo, r.Number)
 	p.mu.Lock()
 	if err != nil {
@@ -408,6 +418,19 @@ func (p *fixPRPoller) pollRow(ctx context.Context, r PullRequest, m Master, now 
 	p.due[id] = now.Add(every)
 	p.status.LastError = ""
 	p.mu.Unlock()
+	if _, err := p.recordRow(ctx, r, gs, now); err != nil && !errors.Is(err, ErrNotFound) {
+		p.mu.Lock()
+		delete(p.due, id)
+		p.mu.Unlock()
+	}
+	return true
+}
+
+// recordRow records one read of a review or QA row: its template (a template-listed product's
+// review row), then its state, then the two template alerts. It holds no lock. It answers the row
+// as it now stands (r when the store answered none) and the error of recording the state; the
+// caller decides what a failure reschedules (pollRow) or answers (ResyncRow, D-124).
+func (p *fixPRPoller) recordRow(ctx context.Context, r PullRequest, gs ghPRState, now time.Time) (PullRequest, error) {
 	// D-100 (BR-64): a listed product's review row reads its template BEFORE the poll records
 	// CheckedAt. ApplyBundleLinks marks a row never polled (CheckedAt == 0) as templateSeen, and
 	// that first read is the only one that can: a row whose pr.opened planned no card (the
@@ -423,24 +446,149 @@ func (p *fixPRPoller) pollRow(ctx context.Context, r PullRequest, m Master, now 
 	}
 	f := PRFields{State: prRowStateOf(gs), Title: gs.Title, Author: gs.Author, HeadRef: gs.Head, BaseRef: gs.Base, CheckedAt: now.Unix(), HeadSHA: gs.HeadSHA}
 	res, err := p.st.AdvancePullRequest(ctx, r.ProductID, r.Key, f)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		p.logf("pull requests: %s#%d could not be recorded: %v", r.Repo, r.Number, err)
-		p.mu.Lock()
-		delete(p.due, id)
-		p.mu.Unlock()
-		return true
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			p.logf("pull requests: %s#%d could not be recorded: %v", r.Repo, r.Number, err)
+		}
+		return r, err
 	}
+	out := r
 	// The alerts are weighed on the row as it now stands: its template read above and its state
 	// just recorded.
-	if templated && err == nil {
-		for _, row := range res.PullRequests {
-			if row.Key == r.Key {
+	for _, row := range res.PullRequests {
+		if row.Key == r.Key {
+			out = row
+			if templated {
 				p.maybeAlert(ctx, row, tmpl, now)
 				p.maybeAlertUnknown(ctx, row, now)
 			}
 		}
 	}
+	return out, nil
+}
+
+// takeRowLocked marks a row as being read (D-124: one reader per row, the poll or a re-sync);
+// false when another reader holds it. The caller holds p.mu.
+func (p *fixPRPoller) takeRowLocked(id string) bool {
+	if p.busy == nil {
+		p.busy = map[string]bool{}
+	}
+	if p.busy[id] {
+		return false
+	}
+	p.busy[id] = true
 	return true
+}
+
+// releaseRow ends a read takeRowLocked started.
+func (p *fixPRPoller) releaseRow(id string) {
+	p.mu.Lock()
+	delete(p.busy, id)
+	p.mu.Unlock()
+}
+
+// ---------------------------------------------------------------- the re-sync (D-124)
+
+// resyncPerMinute bounds the re-syncs of one instance: forge reads on the shared read token that
+// a person, not the schedule, asks for.
+const resyncPerMinute = 10
+
+var (
+	errResyncNoForge     = errors.New("re-sync: no forge reader")
+	errResyncNotFollowed = errors.New("re-sync: the product no longer follows this repository")
+	errResyncBusy        = errors.New("re-sync: the row is being read")
+	errResyncRate        = errors.New("re-sync: too many in the last minute")
+	errResyncReplay      = errors.New("re-sync: the floor is in replay")
+	errResyncStore       = errors.New("re-sync: the read could not be recorded")
+)
+
+// ResyncRow reads one review row from the forge now, on an auto-fix admin's request (D-124), and
+// records it. A row the poller still reads is recorded exactly as a poll read (recordRow). A row it
+// no longer reads -- merged, closed, or older than pullRequestPollSeconds -- records only the task
+// code its body names: no state, no CheckedAt, no links, no alert. actor is a hashed handle of the
+// account, for the log line. It never touches the poll's schedule or back-off.
+func (p *fixPRPoller) ResyncRow(ctx context.Context, productID, key, actor string, now time.Time) (PullRequest, error) {
+	if p.gh == nil {
+		return PullRequest{}, errResyncNoForge
+	}
+	if p.replaying(ctx) {
+		return PullRequest{}, errResyncReplay
+	}
+	rows, err := p.st.PullRequests(ctx, productID)
+	if err != nil {
+		return PullRequest{}, err
+	}
+	var row PullRequest
+	found := false
+	for _, r := range rows {
+		if r.Key == key {
+			row, found = r, true
+		}
+	}
+	m, merr := p.st.Master(ctx, productID)
+	if !found || merr != nil {
+		return PullRequest{}, ErrNotFound
+	}
+	owner, repo, ok := ghOwnerRepo(row.Repo)
+	if !ok || !productOwns(prRepos(&m, row.Kind), owner, repo) {
+		return PullRequest{}, errResyncNotFollowed
+	}
+	id := "row:" + row.Key
+	p.mu.Lock()
+	if !p.takeRowLocked(id) {
+		p.mu.Unlock()
+		return PullRequest{}, errResyncBusy
+	}
+	// The rate counts reads, so it is weighed after the row is taken: a busy refusal spends nothing.
+	keep := p.resyncs[:0]
+	for _, t := range p.resyncs {
+		if now.Sub(t) < time.Minute {
+			keep = append(keep, t)
+		}
+	}
+	p.resyncs = keep
+	if len(p.resyncs) >= resyncPerMinute {
+		delete(p.busy, id)
+		p.mu.Unlock()
+		return PullRequest{}, errResyncRate
+	}
+	p.resyncs = append(p.resyncs, now)
+	p.mu.Unlock()
+	defer p.releaseRow(id)
+
+	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	gs, err := p.gh.pullState(rctx, owner, repo, row.Number)
+	cancel()
+	if err != nil {
+		p.logf("pull requests: re-sync of %s#%d failed: %s", row.Repo, row.Number, ghErrorClass(err))
+		return PullRequest{}, err
+	}
+	if p.replaying(ctx) { // replay entered during the read: nothing is written
+		return PullRequest{}, errResyncReplay
+	}
+	var got PullRequest
+	if prFinal(row.State) || now.Sub(time.Unix(row.OpenedAt, 0)) >= time.Duration(pullRequestPollSeconds)*time.Second {
+		t := parsePRTemplate(gs.Body)
+		t.Links = nil // only the code: a row nobody follows any more pulls in no other row
+		got, _, err = p.st.ApplyBundleLinks(ctx, productID, row.Key, t, now.Unix())
+	} else {
+		got, err = p.recordRow(ctx, row, gs, now)
+	}
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return PullRequest{}, ErrNotFound
+		}
+		p.logf("pull requests: re-sync of %s#%d could not be recorded: %v", row.Repo, row.Number, err)
+		return PullRequest{}, fmt.Errorf("%w: %v", errResyncStore, err)
+	}
+	p.logf("pull requests: re-sync of %s#%d by %s: task code %q", row.Repo, row.Number, actor, got.TaskCode)
+	return got, nil
+}
+
+// replaying reports whether the floor is parked in the past (as Pass checks, BR-20).
+func (p *fixPRPoller) replaying(ctx context.Context) bool {
+	f, err := p.st.Snapshot(ctx)
+	return err == nil && f.Stats.Replay
 }
 
 // ---------------------------------------------------------------- the store half

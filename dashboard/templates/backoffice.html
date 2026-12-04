@@ -1569,14 +1569,19 @@
 </header>
 <div id="prsView" class="af{{if .Drawer}} has-drawer{{end}}" hx-indicator="#prsView">
   {{template "prs-live" .}}
-  {{with .Drawer}}{{template "prs-drawer" .}}{{end}}
+  {{template "prs-drawer-slot" .}}
 </div>
 {{end}}
 </section>
 {{end}}
 
+{{/* D-124: the drawer's own element. The page renders it plain; the drawer route answers it out of
+     band, so opening or closing a row's details leaves the list alone. display:contents keeps the
+     drawer a grid item of #prsView. */}}
+{{define "prs-drawer-slot"}}<div id="prsDrawerSlot" class="prs-slot"{{if .OOB}} hx-swap-oob="true"{{end}}>{{with .Drawer}}{{template "prs-drawer" .}}{{end}}</div>{{end}}
+
 {{define "prs-live"}}
-<div id="prsLive" class="af-main"{{if .OOB}} hx-swap-oob="true"{{end}} hx-get="{{.PollURL}}" hx-trigger="every 30s [!document.hidden &amp;&amp; !document.getElementById('prsLive').matches(':focus-within')]" hx-target="#sink" hx-swap="innerHTML" hx-indicator="#prsPulse">
+<div id="prsLive" class="af-main"{{if .OOB}} hx-swap-oob="true"{{end}} hx-get="{{.PollURL}}" hx-trigger="every 30s [!document.hidden &amp;&amp; !document.getElementById('prsLive').matches(':focus-within')], prs-changed from:body" hx-target="#sink" hx-swap="innerHTML" hx-indicator="#prsPulse">
   <div class="af-status">
     <span class="af-pulse" id="prsPulse" aria-hidden="true"></span>
     <span class="af-status-t">{{if .GitHub.Checked}}Pull requests {{.GitHub.Checked}}{{else}}Pull requests not checked yet{{end}} &middot; refreshes every 30 s</span>
@@ -1623,7 +1628,7 @@
         {{range .Rows}}
           <tr class="af-r{{if .Open}} is-open{{end}}">
             <td><span class="af-st af-st--{{.State}}">{{.StateLabel}}</span></td>
-            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{end}}{{if .Waiting}} <span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
+            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{if .DrawerHref}}{{.DrawerHref}}{{else}}{{.Href}}{{end}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{if .CanResync}}{{template "prs-resync-form" .}}{{end}}{{end}}{{if .Waiting}} <span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
               {{if .URL}}<a class="af-pr mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens {{.Repo}}#{{.Number}})</span></a>{{end}}
               {{range .Relations}}<span class="prs-rel">{{.Label}} {{if .URL}}<a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Ref}}</a>{{else}}<span class="mono">{{.Ref}}</span>{{end}}</span>{{end}}
               {{if .Follow}}<span class="prs-follow">{{.Follow}}</span>{{end}}</td>
@@ -1806,12 +1811,12 @@
 {{end}}
 
 {{define "prs-drawer"}}
-<aside id="prsDrawer" class="af-drawer" role="region" aria-label="Pull request {{.Repo}}#{{.Number}}" tabindex="-1" data-fresh>
+<aside id="prsDrawer" class="af-drawer{{if .Quiet}} is-quiet{{end}}" role="region" aria-label="Pull request {{.Repo}}#{{.Number}}" tabindex="-1" data-key="{{.Key}}"{{if not .Quiet}} data-fresh{{end}}>
   <header class="af-dr-head">
     <div class="af-dr-top">
       <span class="af-st af-st--{{.State}}">{{.StateLabel}}</span>
       <span class="badge prs-kind prs-kind--{{.Kind}}">{{.KindLabel}}</span>
-      <a class="af-x" data-af-close href="{{pagehref .CloseHref}}" hx-get="{{.CloseHref}}" hx-target="#sink" hx-swap="innerHTML" aria-label="Close the details (Esc)" title="Close (Esc)">&times;</a>
+      <a class="af-x" data-af-close href="{{pagehref .CloseHref}}" hx-get="{{.CloseDrawerHref}}" hx-target="#sink" hx-swap="innerHTML" aria-label="Close the details (Esc)" title="Close (Esc)">&times;</a>
     </div>
     <h3 class="af-dr-title">{{.Title}}</h3>
     <p class="af-dr-sub">{{.Product}}{{if .URL}} &middot; <a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}#{{.Number}}<span class="sr-only"> (opens GitHub)</span></a>{{end}}</p>
@@ -1823,6 +1828,7 @@
       {{if .Checked}}<div><dt>Read from GitHub</dt><dd>{{.Checked}}</dd></div>{{end}}
       {{if .Override}}<div><dt>Base override</dt><dd class="mono">{{.Override}}</dd></div>{{end}}
     </dl>
+    {{if .CanResync}}<div class="prs-resync-box">{{template "prs-resync-form" .}}<p class="prs-hint">GAOS reads this pull request again now. Use it after the author added the task code.</p></div>{{end}}
     {{if .Follow}}<p class="tm-line">{{.Follow}}.</p>{{end}}
     <h4 class="af-h">Related tasks</h4>
     {{if .Tasks}}
@@ -1847,8 +1853,14 @@
     </form>
     {{end}}
   </div>
+  {{/* D-124: after a re-sync (HX-Trigger prs-changed) the open drawer re-reads itself, quietly. A
+       childless element carries the refresh header, so no form in the drawer inherits it. */}}
+  <span hidden hx-get="{{.QuietHref}}" hx-trigger="prs-changed from:body" hx-target="#sink" hx-swap="innerHTML" hx-headers='{"X-GAOS-Refresh":"1"}'></span>
 </aside>
 {{end}}
+
+{{/* D-124: the Re-sync form of a row that still names no task code (auto-fix admins only). */}}
+{{define "prs-resync-form"}}<form class="prs-resync" hx-post="{{.ResyncURL}}" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="key" value="{{.RowKey}}"><button type="submit" class="btn" aria-label="Re-sync {{.Repo}}#{{.Number}} from the forge">Re-sync</button></form>{{end}}
 
 {{/* The Contacts page (D-110, docs/designs/notify-links-contacts-automation-planner.md §6.4).
      Every destination arrives masked from buildContacts; a task-tracker destination is words, never a

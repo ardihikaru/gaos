@@ -721,13 +721,42 @@
   });
 
   document.body.addEventListener("htmx:afterSwap", function (e) { afterSwap(e.target); mountBoard(e.target); syncMenu(); });
-  document.body.addEventListener("htmx:oobAfterSwap", function (e) { afterSwap(e.target); mountBoard(e.target); if (e.target.id === "boSheet") syncMenu(); });
+  document.body.addEventListener("htmx:oobAfterSwap", function (e) {
+    afterSwap(e.target); mountBoard(e.target);
+    if (e.target.id === "boSheet") syncMenu();
+    if (e.target.id === "prsDrawerSlot" || e.target.id === "prsLive") prsDrawerState();
+  });
 
   /* ---------- the Auto-fix and Pull requests drawers (both are .af-drawer) ----------
      The server renders the drawer; the client only moves focus, because a swap
      destroys the element that had it. Opening puts focus on the drawer, closing
      (the x, or Esc) puts it back on the row that opened it. */
   var afLastRow = null;
+
+  /* The Pull requests drawer opens and closes on its own route (D-124): only #prsDrawerSlot is
+     swapped, so the client keeps the list in step -- the grid's has-drawer, and the open row's
+     highlight, which the 30 s poll (rendered without "open") would otherwise drop. After a
+     Re-sync from a row, the refreshed list gets focus back on that row's link. */
+  var prsResyncKey = null;
+  document.addEventListener("submit", function (e) {
+    var f = e.target.closest && e.target.closest("form.prs-resync");
+    var k = f && f.querySelector("input[name=key]");
+    if (k) prsResyncKey = "pr:" + k.value;
+  }, true);
+  function prsDrawerState() {
+    var view = document.getElementById("prsView");
+    if (!view) return;
+    var d = document.getElementById("prsDrawer");
+    view.classList.toggle("has-drawer", !!d);
+    var key = d ? d.getAttribute("data-key") : "";
+    view.querySelectorAll("[data-af-row]").forEach(function (a) {
+      var k = a.getAttribute("data-af-row"), on = !!key && k === key;
+      var tr = a.closest("tr");
+      if (tr) tr.classList.toggle("is-open", on);
+      if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+      if (prsResyncKey && k === prsResyncKey && !view.contains(document.activeElement)) { a.focus(); prsResyncKey = null; }
+    });
+  }
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("[data-af-row]");
     if (a) afLastRow = a.getAttribute("data-af-row");
