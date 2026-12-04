@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-83-2">v0.83.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The instance guards</strong> (<a href="infra/instances.html#guards">Several GAOS instances</a>, <a href="product/decision-log.html#d-122">D-122</a>). In ai-manager mode the dashboard refuses to start without an explicit <code>GAOS_AIM_TENANT</code>; the deploy&rsquo;s pre-flight refuses a prod deploy without one before the running stack is touched; and a Blueprint sync or reviewer reset never writes into a workspace another instance provisioned (<code>foreign-workspace</code>). TC-1037&hellip;TC-1040; TC-385 amended.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-83-1">v0.83.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>v0.83.0 kept the previous version on its static files.</strong> <code>app.css</code>, <code>app.js</code> and <code>live.js</code> were still loaded with <code>?v=0.82.2</code>, so the deploy&rsquo;s test gate refused the release; they now carry the product version. v0.83.0 was never deployed.</li>

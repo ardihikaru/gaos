@@ -66,6 +66,8 @@ window.DOCS.nav.push({
           text: "ArcadeDB, ai-manager, Brain Town, GitHub and GitLab, the QA tool, WhatsApp, the back office, the edge and the secrets: shared or not, and on what condition." },
         { anchor: "checklist", title: "Before you add an instance, or a product to one",
           text: "Name the ai-manager tenant before the first sync, look for an existing workspace folder, give each instance its own Brain Town consumer, never rename a tenant that ran work." },
+        { anchor: "guards", title: "The guards",
+          text: "The deploy pre-flight, the dashboard's boot check and the sync's refusal to write into a workspace this instance never provisioned (foreign-workspace)." },
         { anchor: "incident", title: "What happened on 2026-12-04",
           text: "Two prods with tenant loop-eng and one ai-manager: a new p-6 overwrote the other prod's p-6 workspace, and its drift gate refused every dispatch until the repair." },
         { anchor: "check", title: "How to check two instances",

@@ -117,6 +117,11 @@ func TestTheReviewerWorkspaceIsResetToThePublishedBlueprintBeforeEveryReviewTurn
 	f, fake, ad := reviewFixture(t)
 	review := f.taskOfKind(t, TaskKindReview)
 	reviewWS, authorWS := ad.ReviewWorkspaceFor(f.desk), ad.WorkspaceFor(f.desk)
+	// The product's own sync comes first, as it always does live: it is what makes both
+	// folders this instance's own (D-122 refuses to write into a folder it never provisioned).
+	if _, err := f.s.SyncBlueprint(context.Background(), f.desk); err != nil {
+		t.Fatalf("SyncBlueprint: %v", err)
+	}
 
 	// The author's folder holds the author's file; the reviewer's folder holds
 	// an earlier review's leftover. Neither may survive the reset.

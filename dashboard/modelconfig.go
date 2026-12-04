@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,7 @@ type AIMConfig struct {
 	ChatAuthFile  string        // GAOS_AIM_CHAT_AUTH_FILE: {"login_id","secret_key"}
 	AdminKeyFile  string        // GAOS_AIM_ADMIN_KEY_FILE: provisioning only (M14.4)
 	Tenant        string        // GAOS_AIM_TENANT: names workspaces gaos-<tenant>-<product>
+	TenantSet     bool          // GAOS_AIM_TENANT was set explicitly (D-122: required in aimanager mode)
 	PollEvery     time.Duration // GAOS_AIM_POLL_MS
 	TurnDeadline  time.Duration // GAOS_AIM_TURN_DEADLINE (seconds)
 	SessionMaxAge time.Duration // GAOS_AIM_SESSION_MAX_AGE (days)
@@ -99,6 +101,7 @@ func ModelConfigFromEnv() ModelConfig {
 			ChatAuthFile:  envOr("GAOS_AIM_CHAT_AUTH_FILE", ""),
 			AdminKeyFile:  envOr("GAOS_AIM_ADMIN_KEY_FILE", ""),
 			Tenant:        envOr("GAOS_AIM_TENANT", envOr("GAOS_ARCADE_TENANT", "local")),
+			TenantSet:     strings.TrimSpace(os.Getenv("GAOS_AIM_TENANT")) != "",
 			PollEvery:     time.Duration(envInt("GAOS_AIM_POLL_MS", 2000)) * time.Millisecond,
 			TurnDeadline:  time.Duration(envInt("GAOS_AIM_TURN_DEADLINE", 660)) * time.Second,
 			SessionMaxAge: time.Duration(envInt("GAOS_AIM_SESSION_MAX_AGE", 25)) * 24 * time.Hour,
@@ -193,6 +196,11 @@ func aimAdapterFor(c ModelConfig) (Adapter, error) {
 	if c.AIM.ChatAuthFile == "" {
 		return nil, fmt.Errorf("GAOS_MODEL_MODE=aimanager but GAOS_AIM_CHAT_AUTH_FILE is empty")
 	}
+	// D-122: the tenant names every workspace and turn on a gateway other instances may share.
+	// A default is the same on every instance, so it must be set, and set to a usable name.
+	if err := aimTenantOK(c.AIM); err != nil {
+		return nil, err
+	}
 	creds, err := LoadAIMCredentials(c.AIM.ChatAuthFile, c.AIM.AdminKeyFile)
 	if err != nil {
 		return nil, err
@@ -205,4 +213,18 @@ func aimAdapterFor(c ModelConfig) (Adapter, error) {
 		Tenant:    c.AIM.Tenant,
 		PollEvery: c.AIM.PollEvery, Deadline: c.AIM.TurnDeadline, MaxSessionAge: c.AIM.SessionMaxAge,
 	}, nil
+}
+
+// aimTenantOK refuses a gateway tenant that was not set explicitly or that does not survive
+// safeID unchanged (D-122): two GAOS instances sharing one ai-manager with the same tenant share
+// every product's workspace, because product ids restart at p-1 in every database.
+func aimTenantOK(a AIMConfig) error {
+	if !a.TenantSet {
+		return fmt.Errorf("GAOS_MODEL_MODE=aimanager but GAOS_AIM_TENANT is not set: set it in prod.dashboard.env to a name no other GAOS instance on this ai-manager uses, for example the value it has today (%q); see pustaka/docs/infra/instances.html (D-122)", safeID(a.Tenant))
+	}
+	t := strings.TrimSpace(a.Tenant)
+	if t == "" || len(t) > 32 || safeID(t) != t {
+		return fmt.Errorf("GAOS_AIM_TENANT=%q is not usable: lower-case letters, digits and dashes, at most 32 characters (D-122)", t)
+	}
+	return nil
 }

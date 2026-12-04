@@ -1,6 +1,6 @@
 # Several GAOS instances on several domains, with no dependency between them
 
-Status: **Approved (rev 2; the operator asked for it end to end, 2026-12-04; round 1: `reviews/multi-instance-review-1.md`)** · Decision: D-122 · No release: docs, a rule and a decision only
+Status: **Approved (rev 3: the guards, asked for by the operator on 2026-12-04; rev 2: the operator asked for it end to end, 2026-12-04; round 1: `reviews/multi-instance-review-1.md`)** · Decision: D-122 · No release: docs, a rule and a decision only
 
 ## 1. The problem
 
@@ -91,10 +91,60 @@ memory.
 - **The security lens was not run.** No token, route or credential handling changes: the table
   describes existing settings.
 
+## 2.2 Rev 3: the guards
+
+The operator asked for the guard that rev 2 rejected ("we need this to avoid further issue").
+Both prods now set `GAOS_AIM_TENANT` explicitly: the second prod's `prod.dashboard.env` gained
+`GAOS_AIM_TENANT=loop-eng`, the same value with no rename. That removes the reason for the
+rejection. There are three guards, one at each point the collision could start:
+
+1. **Boot.** `aimAdapterFor` (`dashboard/modelconfig.go`) refuses to build the gateway adapter
+   when `GAOS_AIM_TENANT` is unset, or is not a usable name: lower-case letters, digits and dashes,
+   at most 32 characters, and unchanged by `safeID`. The fallback to `GAOS_ARCADE_TENANT` still
+   exists for modes without a gateway. `AIMConfig.TenantSet` records whether the setting was
+   given.
+2. **Deploy.** `deploy/rebuild-restart.sh`'s pre-flight refuses a prod `deploy`
+   whose `prod.dashboard.env` has no usable `GAOS_AIM_TENANT`. It does this before the running
+   stack is touched, so guard 1 can never take prod down. It prints how to add the value the
+   instance already uses.
+3. **First provisioning.** A Blueprint sync (`MemStore.SyncBlueprint`) and the reviewer-copy reset
+   (`prepareReviewWorkspace`) use `AIMAdapter.SyncNewWorkspace` when this instance does not own the
+   product's workspace. It owns it when `Workspace.ID` names it, or, for a record from before ids
+   were kept, when it has synced a version into it. `SyncNewWorkspace` refuses a workspace that
+   already exists whole on the worker:
+   - nothing is written;
+   - a `DispatchRefused` event with rule `foreign-workspace` is recorded;
+   - the operator is told to give the instance its own tenant, or to remove the folder if it is
+     their own.
+
+   A pool whose members disagree is a half-done provisioning of this instance's own and is
+   repaired as before. This guard catches the collision even when two instances explicitly
+   choose the same name. It costs no extra call, because the sync already reads the workspace
+   first.
+
+Round 2 (critic) fixes, in the same release:
+- a pool whose members disagree is foreign for a workspace this instance never provisioned
+  (TC-1040);
+- ownership is per workspace, and what a sync provisioned before a refusal stays recorded;
+- `GAOS_AIM_ADOPT_WORKSPACES` (a comma list of workspace ids) declares a folder this instance's
+  own, after a lost provisioning reply or a restored database;
+- the reviewer's refusal carries rule `foreign-workspace` and still marks (BR-39);
+- the pre-flight runs on `deploy` only. It reads only the plain form `GAOS_AIM_TENANT=name`, which Docker's `env_file` reads identically in every compose version, and refuses anything else. Accepting `export` or a trailing comment, as the critic suggested, could pass a value the dashboard then boots without.
+
+Residual: a turn in a product with **no published Blueprint** is not checked by guard 3, since
+there is no sync. Turns and request ids rely on guards 1 and 2, which make a shared namespace a
+deliberate misconfiguration.
+
+Tests:
+- TC-1037 (the tenant rule and the adapter refusal);
+- TC-1038 (a sync and a reviewer reset never write into a workspace another instance holds; the
+  first sync of a free id records it; later syncs write);
+- TC-1039 (the deploy pre-flight, run against a sandbox copy of the block);
+- TC-385 amended: its fixture now syncs first, as live.
+
 ## 3. Non-goals
 
-- No code change. `GAOS_AIM_TENANT` already exists. A boot refusal when it is unset was
-  considered and rejected for now: an existing single-instance deploy would stop at its next
-  restart. The rule makes the setting mandatory for every second instance instead.
+- Rev 2 had no code change and rejected a boot refusal. Rev 3 adds it, together with the deploy
+  pre-flight that keeps it from taking prod down (§2.2).
 - The second instance keeps `loop-eng`. Renaming it would orphan its workspace and the repository
   checkout inside it.
