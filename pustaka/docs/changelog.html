@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-84-1">v0.84.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A test plan the QA tool refuses now says why.</strong> The card and its <em>A test plan failed</em> line carried only <code>qa-tool-error</code>, and the log only the HTTP status, so a <code>400</code> had to be traced into the QA tool&rsquo;s source. They now carry the QA tool&rsquo;s own reason (one line, at most 160 bytes, never one the egress detectors fire on), e.g. <code>qa-tool-error: the QA tools answered HTTP 400: bundleKey must be …</code>. The refusal that prompted it &mdash; the QA tool did not yet accept the <code>task:</code> bundle keys of <a href="product/decision-log.html#d-118">D-118</a> &mdash; is fixed on the QA tool&rsquo;s side. TC-1047.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-84-0">v0.84.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Re-sync on the Pull requests page.</strong> A row that still shows <em>no task code</em> offers an auto-fix admin a <em>Re-sync</em> button, in the row and in its drawer: GAOS reads that one pull request from the forge now and records the task code its body names. For a merged, closed or 90-day-old pull request, which the poller no longer reads, only the code is recorded. At most ten a minute; one reader per row; every refusal is a toast (<a href="product/decision-log.html#d-124">D-124</a>, amending D-092 and D-100). TC-1043&hellip;TC-1046.</li>

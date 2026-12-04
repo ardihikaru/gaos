@@ -613,7 +613,7 @@ func (o *qaOutbound) proposeCases(ctx context.Context, in caseProposalIn) (caseP
 		return caseProposalOut{}, err
 	}
 	if code != 200 {
-		return caseProposalOut{}, fmt.Errorf("the QA tools answered HTTP %d", code)
+		return caseProposalOut{}, qaRefusal(code, body)
 	}
 	var out caseProposalOut
 	if err := json.Unmarshal(body, &out); err != nil {
@@ -621,6 +621,24 @@ func (o *qaOutbound) proposeCases(ctx context.Context, in caseProposalIn) (caseP
 	}
 	return out, nil
 }
+
+// qaRefusal is a non-200 answer of the QA tool as an error that carries the tool's own reason: the
+// "error" field of its JSON body, on one line, at most qaRefusalMax bytes. A body that is not that
+// JSON, or a reason the egress detectors fire on, leaves only the status, so a refusal never
+// repeats a secret.
+func qaRefusal(code int, body []byte) error {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &e) == nil {
+		if why := qaTrim(e.Error, qaRefusalMax); why != "" && !screenBody(why) {
+			return fmt.Errorf("the QA tools answered HTTP %d: %s", code, why)
+		}
+	}
+	return fmt.Errorf("the QA tools answered HTTP %d", code)
+}
+
+const qaRefusalMax = 160
 
 // caseKnown reports a case the product's catalog holds (D-111: a planned case is checked again at
 // release).

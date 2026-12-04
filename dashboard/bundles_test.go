@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -532,6 +533,58 @@ func TestTestPlannerAfterRun(t *testing.T) {
 	failed, _ := st2.APICardGet(ctx, "p-1", card2.ID, "", "")
 	if failed.Status != StatusFailed || len(lines) != 1 || !strings.HasPrefix(lines[0], "bundle:failure") {
 		t.Errorf("a QA-tool error must fail the card and send one bundle:failure line, got %s %v", failed.Status, lines)
+	}
+}
+
+// TestTheQAToolsRefusalReasonReachesTheCard: a 400 from the case-proposals route puts the QA tool's
+// own reason on the FAILED card and its line, and a reason that is not that JSON, or one the egress
+// detectors fire on, leaves only the status.
+func TestTheQAToolsRefusalReasonReachesTheCard(t *testing.T) {
+	ctx := context.Background()
+	const why = "bundleKey must be pr:<owner>/<repo>#<n>"
+	answer := `{"error":"` + why + `"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/gaos/case-proposals" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	st := bundleStore(t, "loop/laundry-api#3")
+	st.ApplyBundleLinks(ctx, "p-1", keyOf("loop/laundry-api#3"), prTemplate{Present: true, TaskCode: "RUN-3"}, 1)
+	st.AdvancePullRequest(ctx, "p-1", keyOf("loop/laundry-api#3"), PRFields{State: PRStateMerged, CheckedAt: time.Now().Unix()})
+	card, _, _, err := st.PlanBundleCard(ctx, "p-1", "task:RUN-3", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	walkTo(t, st, card.ID, StatusReview)
+	var lines []string
+	tp := &testPlanner{st: qaCatalogStore{st}, qa: newQaOutbound(srv.URL, tokOut, nil), logf: func(string, ...any) {},
+		notify: func(_ context.Context, _ TaskRecord, kind, text string) { lines = append(lines, kind+" "+text) }}
+	reply := "```" + TestPlanFence + "\n" + `{"cases":[{"action":"link","caseCode":"TC-OUTREG-004","note":"n"}]}` + "\n```"
+	c, _ := st.APICardGet(ctx, "p-1", card.ID, "", "")
+	tp.afterRun(ctx, c, reply)
+	failed, _ := st.APICardGet(ctx, "p-1", card.ID, "", "")
+	want := "qa-tool-error: the QA tools answered HTTP 400: " + why
+	if failed.Status != StatusFailed || failed.BlockReason != want {
+		t.Fatalf("a refused plan must fail the card with the QA tool's reason, got %s %q, want %q", failed.Status, failed.BlockReason, want)
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], why) {
+		t.Errorf("the bundle:failure line must carry the QA tool's reason, got %v", lines)
+	}
+	// What is not the reason: a plain-text body, a body that names a secret, an over-long reason.
+	for body, wantErr := range map[string]string{
+		"no such route":                                "the QA tools answered HTTP 400",
+		`{"error":"token=` + tokOut + `"}`:             "the QA tools answered HTTP 400",
+		`{"error":""}`:                                 "the QA tools answered HTTP 400",
+		`{"error":"` + strings.Repeat("x", 500) + `"}`: "the QA tools answered HTTP 400: " + strings.Repeat("x", qaRefusalMax),
+	} {
+		if got := qaRefusal(400, []byte(body)).Error(); got != wantErr {
+			t.Errorf("qaRefusal(400, %.40q) = %q, want %.80q", body, got, wantErr)
+		}
 	}
 }
 
