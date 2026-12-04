@@ -111,6 +111,9 @@ type PREvent struct {
 	// MergeChecked is set by the flow when GitHub confirmed a pr.merged (D-102):
 	// only then may the merge close a review defect. Never read from the town.
 	MergeChecked bool
+	// ProjectID is a GitLab frame's project id (D-114): the flow checks it
+	// against the entry's pinned id before it plans anything. 0 for GitHub.
+	ProjectID int64
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its
@@ -539,6 +542,10 @@ func (c *btConsumer) handle(raw, event string, id *int64) {
 		c.marker(seq)
 		return
 	}
+	if f.Source == forgeGitLab {
+		c.handleGitLab(f.Type, f.ID, seq, f.Payload)
+		return
+	}
 	org := trimField(f.OrgLogin, btConsumerFieldMax)
 	repo := trimField(f.ProductKey, btConsumerFieldMax)
 	if org == "" || repo == "" {
@@ -566,6 +573,48 @@ func (c *btConsumer) handle(raw, event string, id *int64) {
 			if t, err := time.Parse(time.RFC3339, at); err == nil {
 				ev.At = t.UTC()
 			}
+		}
+	}
+	c.hand(ev)
+}
+
+// handleGitLab is the GitLab edge (D-114, design §4.3). The repository comes
+// from the frame's data.gitlab (host, full path, project id; Brain Town D1),
+// never from orgLogin/productKey, and must be listed by a product on the one
+// configured GitLab host. Of the rest of the frame only the type, the merge
+// request's iid (data.pr), the draft flag and the time are read. When the
+// products cannot be read the event is handed over and the flow answers
+// flowRetry, as for GitHub: the full path names the repository, nothing is guessed.
+func (c *btConsumer) handleGitLab(typ, id string, seq int64, payload map[string]any) {
+	host := strings.ToLower(trimField(strField(payload, "data", "gitlab", "host"), btConsumerFieldMax))
+	path := trimField(strField(payload, "data", "gitlab", "pathWithNamespace"), btConsumerFieldMax)
+	pid := int64(numField(payload, "data", "gitlab", "projectId"))
+	if host == "" || path == "" || pid <= 0 {
+		c.skip("gitlab-frame-incomplete")
+		c.marker(seq)
+		return
+	}
+	entry := host + "/" + path
+	ref, ok := parseRepo(entry)
+	if !ok || ref.Forge != forgeGitLab {
+		c.skip("not-owned")
+		c.marker(seq)
+		return
+	}
+	if owned, known := c.ownsRepoKnown(entry); known && !owned {
+		c.skip("not-owned")
+		c.marker(seq)
+		return
+	}
+	i := strings.LastIndex(entry, "/")
+	ev := PREvent{Kind: forgeGitLab, Type: typ, EventID: id, Seq: seq,
+		Org: entry[:i], Repo: entry[i+1:], ProjectID: pid, At: time.Now().UTC()}
+	ev.Title = cleanConsumerTitle(strField(payload, "task", "title"))
+	ev.PRNumber = int(numField(payload, "data", "pr"))
+	ev.Draft = boolField(payload, "data", "draft")
+	if at := strField(payload, "at"); at != "" {
+		if t, err := time.Parse(time.RFC3339, at); err == nil {
+			ev.At = t.UTC()
 		}
 	}
 	c.hand(ev)

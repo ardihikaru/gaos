@@ -148,6 +148,17 @@ func (p *fixPRPoller) bundleGH() bundleSource {
 	return nil
 }
 
+// newFixPRPollerForges is newFixPRPoller with the whole router (D-114): the
+// GitLab client reads the pull-request states of GitLab entries too.
+func newFixPRPollerForges(st Store, fg *forges) *fixPRPoller {
+	p := newFixPRPoller(st, nil)
+	if fg != nil {
+		p.fg = fg
+		p.gh = fg
+	}
+	return p
+}
+
 func newFixPRPoller(st Store, gh *ghClient) *fixPRPoller {
 	p := &fixPRPoller{st: st, now: time.Now, logf: log.Printf,
 		due: map[string]time.Time{}, fails: map[string]int{}, baseTried: map[string]bool{}}

@@ -126,6 +126,10 @@
     until someone dismisses it. Use a bot account's token before configuring a product.</p>
   </div>
 
+  <p>On GitLab &ldquo;request changes&rdquo; is an unresolved thread and the review is advisory
+  (<a href="../product/decision-log.html#d-114">D-114</a>): the reviewer, triager, test planner and e2e cards work
+  there; the fixer, the automation planner and the unit-test watcher do not yet. See <a href="gitlab.html">GitLab</a>.</p>
+
   <h2 id="review-fix">Low findings fixed by an agent</h2>
   <p>A low finding can become a <em>review fix</em>. GAOS records it as a defect of kind <code>review</code>, already
   triaged easy, and the <a href="autofix.html">auto-fix</a> pipeline does the rest: the fixer agent edits the code, and

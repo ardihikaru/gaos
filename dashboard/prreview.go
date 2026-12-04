@@ -268,6 +268,17 @@ type prReader interface {
 	branchProtected(ctx context.Context, owner, repo, branch string) (bool, error)
 }
 
+// selfLoginOf is the posting token's login on the entry's forge (D-114): the
+// router answers per forge, a test fake its own selfLogin.
+func selfLoginOf(ctx context.Context, rd prReader, entry string) (string, error) {
+	if f, ok := rd.(interface {
+		selfLoginFor(ctx context.Context, entry string) (string, error)
+	}); ok {
+		return f.selfLoginFor(ctx, entry)
+	}
+	return rd.selfLogin(ctx)
+}
+
 // prReviewer is the after-run hook for a pr-reviewer card.
 type prReviewer struct {
 	st     Store
@@ -346,7 +357,7 @@ func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n in
 	if !ok || !forgeHas(p.rd, owner+"/"+repo) {
 		return false
 	}
-	self, err := p.rd.selfLogin(ctx)
+	self, err := selfLoginOf(ctx, p.rd, owner+"/"+repo)
 	if err != nil || self == "" {
 		return false
 	}
@@ -514,7 +525,7 @@ func (p *prReviewer) authorIsOther(ctx context.Context, pr ghPR, have bool) bool
 	if !have || p.rd == nil || pr.User.Login == "" {
 		return false
 	}
-	self, err := p.rd.selfLogin(ctx)
+	self, err := selfLoginOf(ctx, p.rd, pr.Base.Repo.FullName)
 	if err != nil || self == "" {
 		if err != nil {
 			p.logf("prreview: the review account's login could not be read: %s", ghErrorClass(err))

@@ -497,7 +497,7 @@ func TestUnitChecksRouteAndSection(t *testing.T) {
 		body  string
 		setup func()
 	}{
-		"GitHub is not configured; unit checks need it.":          {on, func() { srv.codeSrc, srv.btConsumer = nil, &btConsumer{} }},
+		"No forge token is configured for this repository.":       {on, func() { srv.codeSrc, srv.btConsumer = nil, &btConsumer{} }},
 		"Brain Town is not connected; no merge would reach GAOS.": {on, func() { srv.codeSrc, srv.btConsumer = fakeCode{}, nil }},
 		"The daily cap is 1 to 20.":                               {"dailyCap=many", func() {}},
 		"Turn auto-fix on first.": {on, func() {

@@ -314,6 +314,7 @@ type StatusChip struct{ Label, Tone string }
 // PRFlowRow is the pull-request flow on the Integrations view.
 type PRFlowRow struct {
 	GitHub       string // on | off (<reason>)
+	GitLab       string // on | off (<reason>) (D-114)
 	WriteToken   string // the auto-fix write token's KIND: fine-grained | classic (broad) | not configured
 	StagingState string
 	StagingLast  []StagingSeen
@@ -322,7 +323,7 @@ type PRFlowRow struct {
 	ContactCount int
 
 	// The per-row chips (D-098), filled by integChips.
-	GitHubChip, StagingChip, WAChip StatusChip
+	GitHubChip, GitLabChip, StagingChip, WAChip StatusChip
 }
 
 // StagingSeen is the last accepted staging callback of a product.
