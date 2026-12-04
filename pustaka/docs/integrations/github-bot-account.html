@@ -304,6 +304,24 @@ docker restart gaos-prod-dashboard-1                        <span class="c"># GA
   </ul>
   <p>A later release may let GAOS treat a list of earlier logins as its own, which closes both gaps.</p>
 
+  <h2 id="interim">An existing shared account, for the interim</h2>
+  <p>Signing up a dedicated account can wait on a mailbox or an approval. In the meantime an operator may point GAOS
+  at an account the organisation already has, and move to the dedicated bot later with one more token swap
+  (<a href="../product/decision-log.html#d-126">D-126</a>). It works the same day and needs no code change and no team
+  script, but check the account first, because a shared account brings back what a bot was meant to fix:</p>
+  <table class="tbl">
+    <thead><tr><th>Check</th><th>How</th><th>If it is so</th></tr></thead>
+    <tbody>
+      <tr><td>Do people open pull requests with it?</td><td><code>gh api "search/issues?q=org:acme+author:&lt;login&gt;" --jq .total_count</code></td><td>Their pull requests get only a comment from GAOS, and their reviews read as GAOS&rsquo;s to the revision loop.</td></tr>
+      <tr><td>What does it reach?</td><td><code>GET /user/repos</code> with the token: count <code>push</code> and <code>admin</code></td><td>A leaked token reaches all of it, other products included. Prefer an account whose reach is the product.</td></tr>
+      <tr><td>Do its tokens expire?</td><td>The <code>github-authentication-token-expiration</code> header of any API answer; absent means never</td><td>Give the next token an expiry.</td></tr>
+    </tbody>
+  </table>
+  <p>Install its tokens exactly as in <a href="#step-check">steps 6&ndash;9</a>, keep the old files as backups, and
+  write down which account is in use. When the dedicated account exists: run the team script for it, accept the
+  invitation, create its two tokens and repeat steps 6&ndash;9. The <a href="#switchover">switchover</a> applies
+  again, from the shared login to the bot&rsquo;s.</p>
+
   <h2 id="maintain">Later: a new repository, rotation, offboarding</h2>
   <table class="tbl">
     <thead><tr><th>Task</th><th>How</th></tr></thead>

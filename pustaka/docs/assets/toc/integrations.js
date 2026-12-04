@@ -215,6 +215,7 @@ window.DOCS.nav.push({
         { anchor: "tokens", title: "The two tokens", text: "Separate review and write tokens; classic repo scope with GAOS_AUTOFIX_ALLOW_CLASSIC=1, or fine-grained; an expiry date." },
         { anchor: "tutorial", title: "Step by step", text: "Account, repository list, team script, accept the invitation, two tokens, check them, a quiet moment, install in place, restart, verify, revoke the old tokens." },
         { anchor: "switchover", title: "The switchover", text: "Past reviews from the old login read as a person's; a review card posting at the change may post twice." },
+        { anchor: "interim", title: "An existing shared account, for the interim", text: "D-126: an account the organisation already has, until the dedicated bot exists; check who uses it, its reach and its tokens' expiry; swap again later." },
         { anchor: "maintain", title: "Later: a new repository, rotation, offboarding", text: "Add or remove a repository from the team, rotate or revoke a token, a second instance, retire the bot." },
         { anchor: "troubleshooting", title: "Troubleshooting", text: "Token kind, mode 0600, classic refused, an editor that replaced the file, github-token, fine-grained approval." }
       ]
