@@ -129,7 +129,7 @@
       <tr data-tags="technical pull request bundle detach operator new"><td><a href="#oq-43">OQ-43</a></td><td>Technical</td><td>Should an operator be able to detach a pull request from a bundle?</td><td>D-100</td><td>Open &mdash; raised 2026-11-27 (today: a wrong link holds the bundle until the pull request is closed or its row expires)</td></tr>
       <tr data-tags="technical third-party platform second kind binding tracker new"><td><a href="#oq-44">OQ-44</a></td><td>Technical</td><td>Should a second third-party platform kind share the product binding the task tracker uses?</td><td>D-104, D-118</td><td>Open &mdash; raised 2026-11-27 (today: the binding has four fields; only <code>task-tracker</code> exists)</td></tr>
       <tr data-tags="operations reviewer deny-list secrets prod files harness new"><td><a href="#oq-45">OQ-45</a></td><td>Operations</td><td>Should the design reviewers&rsquo; deny-list name every <code>deploy/stacks/prod.*</code> secret, and be enforced by the harness rather than by instruction?</td><td>D-104&rsquo;s security review</td><td>Open &mdash; raised 2026-11-27 (since D-118 the permission deny-list covers <code>deploy/stacks/prod.*</code>; a shell tool is still not bound by it)</td></tr>
-      <tr data-tags="operations history rewrite private name residue d-096 d-118 new"><td><a href="#oq-46">OQ-46</a></td><td>Operations</td><td>Should git history be rewritten again to remove the private tracker&rsquo;s name, and what is done about the residue outside the repository?</td><td>D-118</td><td>Open &mdash; raised 2026-12-04 (today: the name is gone from the tree, not from history)</td></tr>
+      <tr data-tags="operations history rewrite private name residue d-096 d-118 d-119 answered"><td><a href="#oq-46">OQ-46</a></td><td>Operations</td><td>Should git history be rewritten again to remove the private tracker&rsquo;s name, and what is done about the residue outside the repository?</td><td>D-118</td><td>Answered &rarr; <a href="decision-log.html#d-119">D-119</a></td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="oq-empty">No question matches — try a broader word.</div>
@@ -982,6 +982,7 @@
   <p><strong>Why it is open:</strong> <a href="decision-log.html#d-118">D-118</a> removed the private tracker&rsquo;s name and internals from every tracked file, but every commit before it still carries them. Outside the repository the name also remains in the unknown-code comments GAOS already posted on public pull requests, in archived copies of the old docs URL, and in the comments GAOS wrote on the tracker&rsquo;s own tasks.</p>
   <p><strong>The options:</strong> rewrite history once more by <a href="decision-log.html#d-096">D-096</a>&rsquo;s procedure (every SHA changes; every checkout and worktree moves); or accept the history and keep the tree clean.</p>
   <p><strong>What it blocks:</strong> nothing; the tree is clean and the operator&rsquo;s forbidden-strings list guards it.</p>
+  <p><strong>Answered</strong> (2026-12-04, the operator) &rarr; <a href="decision-log.html#d-119">D-119</a>: rewrite. History was rewritten the same day by D-096&rsquo;s procedure; the residue outside the repository is recorded there.</p>
 
   <div class="adm warn">
     <p class="adm-title">Nothing here is rhetorical</p>
