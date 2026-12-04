@@ -20,11 +20,11 @@ type ThirdPartyLink struct {
 	ProductCode string `json:"productCode"`
 }
 
-// ThirdPartyTracker is the Tracker kind.
-const ThirdPartyTracker = "tracker"
+// ThirdPartyTaskTracker is the Tracker kind.
+const ThirdPartyTaskTracker = "tracker"
 
 // thirdPartyKinds is the closed set of kinds.
-var thirdPartyKinds = map[string]bool{ThirdPartyTracker: true}
+var thirdPartyKinds = map[string]bool{ThirdPartyTaskTracker: true}
 
 // thirdPartyCodePattern is a platform's product code.
 var thirdPartyCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$`)

@@ -323,9 +323,9 @@ func (t *trafficRecorder) out(o trafficOut) {
 	t.enqueue(trafficRecord{stream: "out:" + o.label, fields: f})
 }
 
-// tmFailed is the rule for a failed Tracker call (§7.6): the outcomes the
+// trFailed is the rule for a failed Tracker call (§7.6): the outcomes the
 // client itself treats as failures. notfound and invalid are answers.
-func tmFailed(outcome string) bool { return outcome == "auth" || outcome == "unavailable" }
+func trFailed(outcome string) bool { return outcome == "auth" || outcome == "unavailable" }
 
 // recordingTransport records one outbound record per round trip. The request,
 // the response and the error go back unchanged; the body is not wrapped, so a

@@ -247,8 +247,8 @@ func TestRecordingTransportKeepsNoSecret(t *testing.T) {
 
 // ---------------------------------------------------------------- TC-889
 
-// tmTrafficServer is an h2c Tracker that answers by mode.
-func tmTrafficServer(t *testing.T, mode *string, mu *sync.Mutex) string {
+// trTrafficServer is an h2c Tracker that answers by mode.
+func trTrafficServer(t *testing.T, mode *string, mu *sync.Mutex) string {
 	t.Helper()
 	var p http.Protocols
 	p.SetUnencryptedHTTP2(true)
@@ -366,17 +366,17 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 	// outcome.
 	var mu sync.Mutex
 	mode := "16"
-	tmTestEnv(t, tmTrafficServer(t, &mode, &mu))
+	trTestEnv(t, trTrafficServer(t, &mode, &mu))
 	cl := newTrackerClient(trackerConfigFromEnv())
 	if cl == nil {
 		t.Fatal("fixture: the Tracker client is off")
 	}
-	tmCase := func(m, wantS, wantG, wantX string, failed bool) {
+	trCase := func(m, wantS, wantG, wantX string, failed bool) {
 		t.Helper()
 		mu.Lock()
 		mode = m
 		mu.Unlock()
-		_, _ = cl.do(context.Background(), "/tracker.v1.TaskService/GetTask", []byte{}, 2*time.Second, "gaos", tmTestSecret)
+		_, _ = cl.do(context.Background(), "/tracker.v1.TaskService/GetTask", []byte{}, 2*time.Second, "gaos", trTestSecret)
 		rs := drain(rec)
 		if len(rs) != 1 || rs[0].stream != "out:tracker" {
 			t.Fatalf("mode %s made %d records, want exactly one on out:tracker", m, len(rs))
@@ -385,22 +385,22 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 		if f["s"] != wantS || f["g"] != wantG || f["x"] != wantX || f["u"] != "/tracker.v1.TaskService/GetTask" || f["m"] != "POST" {
 			t.Errorf("mode %s recorded s=%s g=%s x=%s u=%s, want s=%s g=%s x=%s", m, f["s"], f["g"], f["x"], f["u"], wantS, wantG, wantX)
 		}
-		if got := tmFailed(f["x"]); got != failed {
+		if got := trFailed(f["x"]); got != failed {
 			t.Errorf("mode %s: failed is %v, want %v", m, got, failed)
 		}
 		for _, v := range rs[0].fields {
-			if strings.Contains(v, tmTestSecret) {
+			if strings.Contains(v, trTestSecret) {
 				t.Errorf("a Tracker record holds the credential")
 			}
 		}
 	}
-	tmCase("trailer-16", "200", "16", "auth", true)
-	tmCase("5", "200", "5", "notfound", false)
-	tmCase("3", "200", "3", "invalid", false)
-	tmCase("big", "200", "-1", "unavailable", true)
-	tmTestEnv(t, dead)
+	trCase("trailer-16", "200", "16", "auth", true)
+	trCase("5", "200", "5", "notfound", false)
+	trCase("3", "200", "3", "invalid", false)
+	trCase("big", "200", "-1", "unavailable", true)
+	trTestEnv(t, dead)
 	down := newTrackerClient(trackerConfigFromEnv())
-	_, _ = down.do(context.Background(), "/tracker.v1.TaskService/GetTask", nil, time.Second, "gaos", tmTestSecret)
+	_, _ = down.do(context.Background(), "/tracker.v1.TaskService/GetTask", nil, time.Second, "gaos", trTestSecret)
 	rs := drain(rec)
 	if len(rs) != 1 || fieldsOf(rs[0])["s"] != "0" || fieldsOf(rs[0])["x"] != "unavailable" || fieldsOf(rs[0])["e"] != "refused" {
 		t.Errorf("a transport error recorded %v, want one record s=0 x=unavailable e=refused", rs)
@@ -666,7 +666,7 @@ func TestEveryExternalClientIsRecorded(t *testing.T) {
 	if got := (&AIMClient{Base: "https://aim.example", HTTP: injected}).client(); got != injected {
 		t.Error("an injected AI-manager client was not returned as is")
 	}
-	tmTestEnv(t, "127.0.0.1:1")
+	trTestEnv(t, "127.0.0.1:1")
 	if cl := newTrackerClient(trackerConfigFromEnv()); cl == nil {
 		t.Fatal("fixture: the Tracker client is off")
 	} else if _, ok := cl.hc.Transport.(*http.Transport); !ok {

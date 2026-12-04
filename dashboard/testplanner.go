@@ -162,7 +162,7 @@ type testPlanner struct {
 	logf   func(string, ...any)
 	// tm and direct are D-104's two Tracker uses after a DONE: the QA's notice and the write-back.
 	// nil: neither runs.
-	tm     *trackerLink
+	tracker     *trackerLink
 	direct func(ctx context.Context, t TaskRecord, kind, text, dest, alias string)
 }
 
@@ -299,7 +299,7 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 			refused++
 			continue
 		}
-		if apiCaseCodePattern.MatchString(r.CaseCode) && len(codes) < tmCommentCodes {
+		if apiCaseCodePattern.MatchString(r.CaseCode) && len(codes) < trCommentCodes {
 			codes = append(codes, r.CaseCode)
 		}
 	}
@@ -315,33 +315,33 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 func (p *testPlanner) afterDone(ctx context.Context, t TaskRecord, productID, bundleKey string, rows []PullRequest,
 	created, linked, refused int, codes []string) {
 	code, ok := strings.CutPrefix(bundleKey, "tracker:")
-	if p.tm == nil || !ok || code == "" {
+	if p.tracker == nil || !ok || code == "" {
 		return
 	}
 	m, err := p.st.Master(ctx, productID)
 	if err != nil {
 		return
 	}
-	b, ok := p.tm.ready(m)
+	b, ok := p.tracker.ready(m)
 	if !ok {
 		return
 	}
-	chk, err := p.tm.check(ctx, b, code, true)
+	chk, err := p.tracker.check(ctx, b, code, true)
 	if err != nil || chk.Result != "ok" {
 		p.logf("testplanner: Tracker does not confirm the task of %s (%s); nothing is written", bundleKey,
-			map[bool]string{true: "unknown", false: tmErrorClass(err)}[err == nil])
+			map[bool]string{true: "unknown", false: trErrorClass(err)}[err == nil])
 		return
 	}
 	if created+linked > 0 && p.direct != nil {
 		dest, alias := "", "group"
-		if qa, ok := p.tm.people.person(chk.QAID); ok && qa.usable() {
+		if qa, ok := p.tracker.people.person(chk.QAID); ok && qa.usable() {
 			dest, alias = qa.jid(), "tm:"+sanitizeIDPart(qa.Username)
 		}
 		p.direct(ctx, t, KindBundlePlanned, fmt.Sprintf("A test plan is ready: %d draft case(s), %d link(s)", created, linked), dest, alias)
 	}
 	text := trackerWriteBack(bundleKey, t.ID, rows, created, linked, refused, codes)
-	if err := p.tm.cl.addComment(ctx, code, text); err != nil {
-		p.logf("testplanner: the Tracker comment on %s failed: %s", bundleKey, tmErrorClass(err))
+	if err := p.tracker.cl.addComment(ctx, code, text); err != nil {
+		p.logf("testplanner: the Tracker comment on %s failed: %s", bundleKey, trErrorClass(err))
 	}
 }
 
@@ -363,15 +363,15 @@ func trackerWriteBack(bundleKey, cardID string, rows []PullRequest, created, lin
 		}
 	}
 	lines := []string{fmt.Sprintf("GAOS: the pull requests of this task are finished: %d merged, %d closed without merging.", merged, closed)}
-	if len(urls) > tmCommentURLs {
-		k := len(urls) - tmCommentURLs
-		urls = append(urls[:tmCommentURLs:tmCommentURLs], fmt.Sprintf("… and %d more", k))
+	if len(urls) > trCommentURLs {
+		k := len(urls) - trCommentURLs
+		urls = append(urls[:trCommentURLs:trCommentURLs], fmt.Sprintf("… and %d more", k))
 	}
 	lines = append(lines, urls...)
 	plan := fmt.Sprintf("Test plan: %d draft case(s) created, %d linked, %d refused", created, linked, refused)
 	var keep []string
 	for _, c := range codes {
-		if apiCaseCodePattern.MatchString(c) && len(keep) < tmCommentCodes {
+		if apiCaseCodePattern.MatchString(c) && len(keep) < trCommentCodes {
 			keep = append(keep, c)
 		}
 	}
@@ -381,7 +381,7 @@ func trackerWriteBack(bundleKey, cardID string, rows []PullRequest, created, lin
 	lines = append(lines, plan+".")
 	marker := "[gaos bundle " + bundleKey + " · card " + cardID + "]"
 	body := []rune(strings.Join(lines, "\n"))
-	room := tmCommentRunes - len([]rune(marker)) - 1
+	room := trCommentRunes - len([]rune(marker)) - 1
 	if room < 0 {
 		room = 0
 	}

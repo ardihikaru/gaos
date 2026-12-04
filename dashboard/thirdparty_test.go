@@ -24,7 +24,7 @@ func TestThirdPartyBinding(t *testing.T) {
 	}
 	a, b := ps[0].ID, ps[1].ID
 	on := func(code string) ThirdPartyLink {
-		return ThirdPartyLink{Kind: ThirdPartyTracker, Enabled: true, ProductCode: code}
+		return ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, ProductCode: code}
 	}
 	if _, err := st.SetThirdParty(ctx, a, ThirdPartyLink{Kind: "jira", Enabled: true, ProductCode: "DEMO"}, testEmail); !errors.Is(err, ErrRejected) {
 		t.Errorf("an unknown kind gave %v, want a rejection", err)
@@ -49,10 +49,10 @@ func TestThirdPartyBinding(t *testing.T) {
 	if _, err := st.SetThirdParty(ctx, b, on("OTHER"), testEmail); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), a) {
 		t.Errorf("a second enabled binding gave %v, want ErrConflict naming %s", err, a)
 	}
-	if _, err := st.SetThirdParty(ctx, b, ThirdPartyLink{Kind: ThirdPartyTracker, ProductCode: "OTHER"}, testEmail); err != nil {
+	if _, err := st.SetThirdParty(ctx, b, ThirdPartyLink{Kind: ThirdPartyTaskTracker, ProductCode: "OTHER"}, testEmail); err != nil {
 		t.Errorf("a disabled binding on a second product must be allowed: %v", err)
 	}
-	if _, err := st.SetThirdParty(ctx, a, ThirdPartyLink{Kind: ThirdPartyTracker, ProductCode: "DEMO"}, testEmail); err != nil {
+	if _, err := st.SetThirdParty(ctx, a, ThirdPartyLink{Kind: ThirdPartyTaskTracker, ProductCode: "DEMO"}, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	if m, _ := st.Master(ctx, a); len(m.ThirdParty) != 1 || m.ThirdParty[0].Enabled || m.ThirdParty[0].ProductCode != "DEMO" {
@@ -67,8 +67,8 @@ func TestThirdPartyBinding(t *testing.T) {
 
 	// The route.
 	srv, sst := newTestServer(t)
-	srv.tm = newTrackerLink(sst, trackerConfig{})
-	srv.tm.checks.put(taskCheckKey("DEMO", "DEMO-FEATURE-00001"), taskCheck{Result: "ok", At: time.Now()})
+	srv.tracker = newTrackerLink(sst, trackerConfig{})
+	srv.tracker.checks.put(taskCheckKey("DEMO", "DEMO-FEATURE-00001"), taskCheck{Result: "ok", At: time.Now()})
 	form := url.Values{"kind": {"tracker"}, "enabled": {"on"}, "productCode": {"DEMO"}}
 	path := "/products/" + a + "/third-party"
 	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
@@ -85,7 +85,7 @@ func TestThirdPartyBinding(t *testing.T) {
 	if m, _ := sst.Master(ctx, a); len(m.ThirdParty) != 1 || !m.ThirdParty[0].Enabled {
 		t.Errorf("the route did not save the binding: %+v", m.ThirdParty)
 	}
-	if n := srv.tm.checks.len(); n != 0 {
+	if n := srv.tracker.checks.len(); n != 0 {
 		t.Errorf("the validation cache kept %d entr(ies) across a binding change", n)
 	}
 	if rec := do(t, srv, "POST", "/products/"+b+"/third-party", form, boCookies()...); rec.Code != http.StatusConflict {

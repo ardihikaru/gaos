@@ -418,12 +418,12 @@ func TestIntegrationsShowTracker(t *testing.T) {
 		t.Errorf("with no settings the block must read Off and carry the Third-party mark: %s", b)
 	}
 
-	f.srv.tm = tmTestLink(t, st, tmFlowFake())
+	f.srv.tracker = trTestLink(t, st, trFlowFake())
 	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", pid)
-	if _, err := st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTracker, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
+	if _, err := st.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, ProductCode: "DEMO"}, testEmail); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.srv.tm.people.refresh(ctx); err != nil {
+	if err := f.srv.tracker.people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	b := block()
@@ -431,17 +431,17 @@ func TestIntegrationsShowTracker(t *testing.T) {
 		!strings.Contains(b, `<td class="mono">2 &middot; 2 &middot; 2 &middot; 0</td>`) {
 		t.Errorf("a bound, refreshed product must read Connected with its code and the counts: %s", b)
 	}
-	for _, leak := range []string{"Dev One", "dev.one", maskDestination(tmNumberDev), tmNumberDev, tmNumberQA, "third-party\" hx-target", "/third-party"} {
+	for _, leak := range []string{"Dev One", "dev.one", maskDestination(trNumberDev), trNumberDev, trNumberQA, "third-party\" hx-target", "/third-party"} {
 		if strings.Contains(b, leak) {
 			t.Errorf("an account that is not an admin sees %q", leak)
 		}
 	}
 	autoFixAdminsFile(t, 0o600, testEmail)
 	b = block()
-	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(tmNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) {
+	if !strings.Contains(b, "Dev One") || !strings.Contains(b, maskDestination(trNumberDev)) || !strings.Contains(b, `hx-post="products/`+pid+`/third-party"`) {
 		t.Errorf("an admin must see the people, masked, and the binding form: %s", b)
 	}
-	if strings.Contains(b, tmNumberDev) || strings.Contains(b, tmNumberQA) || strings.Contains(b, tmTestSecret) {
+	if strings.Contains(b, trNumberDev) || strings.Contains(b, trNumberQA) || strings.Contains(b, trTestSecret) {
 		t.Error("the block renders a whole number or the credential")
 	}
 
@@ -460,10 +460,10 @@ func TestIntegrationsShowTracker(t *testing.T) {
 		{"never refreshed", TrackerRow{State: "on", Product: "p-1", InTemplates: true}, "Off"},
 		{"no binding", TrackerRow{State: "on", Refreshed: "1m ago"}, "Off"},
 	} {
-		p := &IntegrationsPage{TM: c.row}
+		p := &IntegrationsPage{Tracker: c.row}
 		integChips(p)
-		if p.TMChip.Label != c.want || !chipLabels[p.TMChip.Label] {
-			t.Errorf("%s reads %q, want %q", c.name, p.TMChip.Label, c.want)
+		if p.TrackerChip.Label != c.want || !chipLabels[p.TrackerChip.Label] {
+			t.Errorf("%s reads %q, want %q", c.name, p.TrackerChip.Label, c.want)
 		}
 	}
 }

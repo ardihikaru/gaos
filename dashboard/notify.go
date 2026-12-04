@@ -31,7 +31,7 @@ type notifier struct {
 	logf func(string, ...any)
 	// tm is the Tracker link (D-104 §5.3): a login with no contact reaches the Tracker person with
 	// that checked GitHub login before the group. nil: contacts only.
-	tm *trackerLink
+	tracker *trackerLink
 	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
 	publicURL string
 }
@@ -58,7 +58,7 @@ func (n *notifier) cardLines(t TaskRecord) string {
 // contact exists for the login at all: a contact that filters a kind out keeps its opt-out. An
 // approval and every bundle kind keep their group routing.
 func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, login, kind, dest, alias string) (string, string) {
-	if dest != "" || n.tm == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
+	if dest != "" || n.tracker == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
 		return dest, alias
 	}
 	if _, ok := book.Find(productID, login); ok {
@@ -68,10 +68,10 @@ func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, 
 	if err != nil {
 		return dest, alias
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	if _, ok := n.tracker.ready(m); !ok {
 		return dest, alias
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
+	if p, ok := n.tracker.people.login(login); ok && p.usable() {
 		return p.jid(), "tm:" + sanitizeIDPart(p.Username)
 	}
 	return dest, alias
@@ -191,17 +191,17 @@ func (n *notifier) destFor(ctx context.Context, productID, login, dest string) s
 	if dest != DestTracker {
 		return dest
 	}
-	if n.tm == nil || login == "" {
+	if n.tracker == nil || login == "" {
 		return ""
 	}
 	m, err := n.st.Master(ctx, productID)
 	if err != nil {
 		return ""
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	if _, ok := n.tracker.ready(m); !ok {
 		return ""
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
+	if p, ok := n.tracker.people.login(login); ok && p.usable() {
 		return p.jid()
 	}
 	return ""

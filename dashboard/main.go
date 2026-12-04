@@ -112,7 +112,7 @@ type server struct {
 	// nt sends the manual-review notices of an operator's relabel (D-101); nil sends nothing.
 	nt *notifier
 	// tm is the Tracker link (D-104, tracker.go); nil in tests that do not set it.
-	tm *trackerLink
+	tracker *trackerLink
 
 	// inbox delivers the operator's answers to the QA tool's questions
 	// (inbox_worker.go); nil in tests that do not exercise it.
@@ -446,8 +446,8 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	case tmcfg.off != "":
 		log.Printf("tracker: client off (%s)", tmcfg.off)
 	}
-	srv.tm = tm
-	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tm: tm}
+	srv.tracker = tm
+	nt := &notifier{st: store, wa: wa, gh: authors, logf: log.Printf, tracker: tm}
 	if raw := os.Getenv("GAOS_PUBLIC_URL"); raw != "" {
 		if u, ok := parsePublicURL(raw); ok {
 			nt.publicURL = u
@@ -513,12 +513,12 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			rv.rd = ghc     // D-102: the fresh read before posting, and the review fix's reads
 			fx.review = ghc // the "draft fix" line, with the review token
 		}
-		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tm: tm, direct: nt.notifyTo}
+		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tracker: tm, direct: nt.notifyTo}
 		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
 		if ghw != nil {
 			ap.w = ghw
 		}
-		poller.tm = tm
+		poller.tracker = tm
 		if srv.qaOut.usable() {
 			tp.qa = srv.qaOut
 		}

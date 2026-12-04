@@ -1117,7 +1117,7 @@
 <div class="block">
   <div class="integ-h">
     <h4>Tracker</h4>
-    <span class="chip st-{{.TMChip.Tone}}">{{.TMChip.Label}}</span>
+    <span class="chip st-{{.TrackerChip.Tone}}">{{.TrackerChip.Label}}</span>
     <span class="chip need-opt">Optional</span>
     <span class="chip third-party">Third-party</span>
     <button type="button" class="info-btn" popovertarget="ip-tracker" aria-label="Tracker: info">i</button>
@@ -1130,19 +1130,19 @@
   </div>
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <tbody>
-      <tr><th scope="row">State</th><td class="mono">{{.TM.State}}{{if .TM.Breaker}} &middot; paused ({{.TM.Breaker}}){{end}}</td></tr>
-      <tr><th scope="row">Address</th><td class="mono">{{if .TM.Host}}{{.TM.Host}}{{else}}&mdash;{{end}}</td></tr>
-      <tr><th scope="row">Bound product</th><td class="mono">{{if .TM.Product}}{{.TM.Product}} &middot; {{.TM.Code}}{{if not .TM.InTemplates}} &middot; not in GAOS_PR_TEMPLATE_PRODUCTS{{end}}{{else}}none{{end}}</td></tr>
-      <tr><th scope="row">Last refresh</th><td>{{if .TM.Refreshed}}{{.TM.Refreshed}}{{else}}never{{end}}{{if .TM.Stale}} &middot; stale ({{.TM.LastErr}}){{else if .TM.LastErr}} &middot; {{.TM.LastErr}}{{end}}</td></tr>
-      <tr><th scope="row">People &middot; GitHub-linked &middot; usable numbers &middot; login conflicts</th><td class="mono">{{.TM.Counts.People}} &middot; {{.TM.Counts.Linked}} &middot; {{.TM.Counts.Usable}} &middot; {{.TM.Counts.Conflicts}}</td></tr>
+      <tr><th scope="row">State</th><td class="mono">{{.Tracker.State}}{{if .Tracker.Breaker}} &middot; paused ({{.Tracker.Breaker}}){{end}}</td></tr>
+      <tr><th scope="row">Address</th><td class="mono">{{if .Tracker.Host}}{{.Tracker.Host}}{{else}}&mdash;{{end}}</td></tr>
+      <tr><th scope="row">Bound product</th><td class="mono">{{if .Tracker.Product}}{{.Tracker.Product}} &middot; {{.Tracker.Code}}{{if not .Tracker.InTemplates}} &middot; not in GAOS_PR_TEMPLATE_PRODUCTS{{end}}{{else}}none{{end}}</td></tr>
+      <tr><th scope="row">Last refresh</th><td>{{if .Tracker.Refreshed}}{{.Tracker.Refreshed}}{{else}}never{{end}}{{if .Tracker.Stale}} &middot; stale ({{.Tracker.LastErr}}){{else if .Tracker.LastErr}} &middot; {{.Tracker.LastErr}}{{end}}</td></tr>
+      <tr><th scope="row">People &middot; GitHub-linked &middot; usable numbers &middot; login conflicts</th><td class="mono">{{.Tracker.Counts.People}} &middot; {{.Tracker.Counts.Linked}} &middot; {{.Tracker.Counts.Usable}} &middot; {{.Tracker.Counts.Conflicts}}</td></tr>
     </tbody>
   </table></div>
-  {{if .TM.Admin}}
-  {{if .TM.People}}
+  {{if .Tracker.Admin}}
+  {{if .Tracker.People}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <thead><tr><th>Name</th><th>Role</th><th>GitHub</th><th>Number</th></tr></thead>
     <tbody>
-    {{range .TM.People}}<tr><td>{{.Name}}</td><td>{{.Role}}</td><td class="mono">{{if .Login}}{{.Login}}{{else}}&mdash;{{end}}</td><td class="mono">{{if .Number}}{{.Number}}{{else}}&mdash;{{end}}</td></tr>
+    {{range .Tracker.People}}<tr><td>{{.Name}}</td><td>{{.Role}}</td><td class="mono">{{if .Login}}{{.Login}}{{else}}&mdash;{{end}}</td><td class="mono">{{if .Number}}{{.Number}}{{else}}&mdash;{{end}}</td></tr>
     {{end}}
     </tbody>
   </table></div>
@@ -1150,7 +1150,7 @@
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <thead><tr><th>Product</th><th>Tracker code</th><th>Enabled</th><th></th></tr></thead>
     <tbody>
-    {{range .TM.Products}}<tr><td>{{.Name}} <span class="mono">{{.ID}}</span></td>
+    {{range .Tracker.Products}}<tr><td>{{.Name}} <span class="mono">{{.ID}}</span></td>
       <td colspan="3"><form hx-post="products/{{.ID}}/third-party" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="kind" value="tracker"><input name="productCode" value="{{.Code}}" aria-label="Tracker product code of {{.ID}}" placeholder="DEMO" required> <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> enabled</label> <button class="btn" type="submit">Save</button></form></td></tr>
     {{end}}
     </tbody>

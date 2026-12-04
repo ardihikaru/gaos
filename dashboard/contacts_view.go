@@ -37,8 +37,8 @@ func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, 
 			v.Rows = append(v.Rows, row)
 		}
 	}
-	if v.CanEdit && s.tm != nil {
-		for _, p := range s.tm.people.snapshot().People {
+	if v.CanEdit && s.tracker != nil {
+		for _, p := range s.tracker.people.snapshot().People {
 			if p.Checked && strings.TrimSpace(p.GitHub) != "" {
 				v.People = append(v.People, PersonOption{Login: p.GitHub, Name: p.Name})
 			}

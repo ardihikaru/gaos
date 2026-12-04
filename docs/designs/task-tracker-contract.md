@@ -1,6 +1,6 @@
 # The task-tracker contract: any private tracker, bound per product
 
-> **Status:** In Review (revision 3)
+> **Status:** Approved (revision 3, the operator, 2026-12-04)
 > **Author:** the GAOS team
 > **Reviews:**
 > - Round 1 (revision 1): `docs/designs/reviews/task-tracker-contract-review-1.md` (comprehension, zoom-out,

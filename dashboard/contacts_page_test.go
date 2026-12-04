@@ -37,8 +37,8 @@ func contactOf(t *testing.T, st Store, productID, login string) (Contact, bool) 
 func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	ctx := context.Background()
 	srv, st := newTestServer(t)
-	srv.tm = tmTestLink(t, st, tmFlowFake())
-	if err := srv.tm.people.refresh(ctx); err != nil {
+	srv.tracker = trTestLink(t, st, trFlowFake())
+	if err := srv.tracker.people.refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "kept", Destination: "6285550002222"}, testEmail); err != nil {
@@ -63,7 +63,7 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	if !strings.Contains(body, "Only an auto-fix admin can change contacts") {
 		t.Error("a non-admin's page does not say who can change contacts")
 	}
-	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, tmNumberDev, maskDestination(tmNumberDev)} {
+	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, trNumberDev, maskDestination(trNumberDev)} {
 		if strings.Contains(body, leak) {
 			t.Errorf("a non-admin's page carries %q", leak)
 		}
@@ -80,7 +80,7 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 			t.Errorf("an admin's page lacks %q", want)
 		}
 	}
-	for _, leak := range []string{tmNumberDev, tmNumberQA, maskDestination(tmNumberDev)} {
+	for _, leak := range []string{trNumberDev, trNumberQA, maskDestination(trNumberDev)} {
 		if strings.Contains(body, leak) {
 			t.Errorf("an admin's page carries the Tracker number %q", leak)
 		}

@@ -521,7 +521,7 @@ func (p *fixPRPoller) maybeAlert(ctx context.Context, row PullRequest, tmpl prTe
 // is NO bundle-key condition: every row with a code has one. A row already alerted for a missing
 // code is told once more, now that it names a wrong one.
 func (p *fixPRPoller) maybeAlertUnknown(ctx context.Context, row PullRequest, now time.Time) {
-	if p.tm == nil || row.TaskCode == "" || !row.TemplateSeen || row.State == PRStateDraft || prFinal(row.State) ||
+	if p.tracker == nil || row.TaskCode == "" || !row.TemplateSeen || row.State == PRStateDraft || prFinal(row.State) ||
 		now.Sub(time.Unix(row.OpenedAt, 0)) < alertGraceCode ||
 		(row.Alerted != "" && row.Alerted != alertNoTaskCode) {
 		return
@@ -530,11 +530,11 @@ func (p *fixPRPoller) maybeAlertUnknown(ctx context.Context, row PullRequest, no
 	if err != nil {
 		return
 	}
-	b, ok := p.tm.ready(m)
+	b, ok := p.tracker.ready(m)
 	if !ok {
 		return
 	}
-	res, err := p.tm.check(ctx, b, row.TaskCode, false)
+	res, err := p.tracker.check(ctx, b, row.TaskCode, false)
 	if err != nil || res.Result != "unknown" {
 		return // unchecked or valid: no alert
 	}
