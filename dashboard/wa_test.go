@@ -162,10 +162,23 @@ func TestAnHTTPGatewayNeedsTheExplicitSwitchAndIsSaidToBeUnencrypted(t *testing.
 	}
 	t.Setenv("GAOS_WA_ALLOW_HTTP", "1")
 	t.Setenv("GAOS_WA_PRODUCTS", "p-6")
+	t.Setenv("GAOS_WA_ALERT_FINDINGS_OVER_HTTP", "1")
 	c := waConfigFromEnv()
 	if c.why != "" || !c.clearText || !c.products["p-6"] {
 		t.Fatalf("http with the switch was refused or mis-read: %+v", c)
 	}
+	if c.alertFindingsHTTP {
+		t.Error("the findings-over-http switch must mean nothing on a private http gateway (D-131)")
+	}
+	t.Setenv("GAOS_WA_ALLOW_HTTP", "any")
+	if c := waConfigFromEnv(); !c.publicHTTP || !c.alertFindingsHTTP {
+		t.Errorf("GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1 with =any was not read: %+v", c)
+	}
+	t.Setenv("GAOS_WA_ALERT_FINDINGS_OVER_HTTP", "")
+	if c := waConfigFromEnv(); c.alertFindingsHTTP {
+		t.Error("the findings-over-http switch is on by default (D-131)")
+	}
+	t.Setenv("GAOS_WA_ALLOW_HTTP", "1")
 	st := newWANotifier(c).Status()
 	if !strings.Contains(st.State, "unencrypted") {
 		t.Errorf("the status %q does not say the link is unencrypted", st.State)

@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and twenty-nine entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-131">
+        <td>D-131</td><td>2026-12-04</td>
+        <td><strong>The operator may let the review alert carry its findings over a public-http WhatsApp gateway.</strong>
+        Context: <a href="#d-130">D-130</a>(4) sends the alert&rsquo;s line alone over a gateway that is plain HTTP to a public address; the one instance with WhatsApp on reaches its gateway that way (<code>GAOS_WA_ALLOW_HTTP=any</code>, its login already crossing in clear, <a href="#d-089">D-089</a>), so the findings would never arrive. Decision (the operator&rsquo;s answer of 2026-12-04): <code>GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1</code>, read only with <code>GAOS_WA_ALLOW_HTTP=any</code> and off by default, lets that gateway carry the findings; the operator accepts that they cross the internet in clear text. Every other withheld case of D-130(4) is unchanged. Amends D-130(4).</td>
+        <td><a href="qa-test-plan.html#go-review-alert">TC-1078</a>, TC-605, TC-616; <a href="../integrations/pr-agents.html#review-alert">The high or critical review alert</a>; <code>docs/designs/review-alert-detail.md</code> &sect;9</td>
       </tr>
       <tr id="d-130">
         <td>D-130</td><td>2026-12-04</td>

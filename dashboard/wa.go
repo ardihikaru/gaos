@@ -76,6 +76,10 @@ type waConfig struct {
 	// publicHTTP records that choice (it is shown in the status).
 	clearText  bool
 	publicHTTP bool
+	// alertFindingsHTTP is GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1 (D-131): the operator lets the high or
+	// critical review alert carry its findings over a public-http gateway too. Off, such a gateway
+	// gets the alert's line alone (D-130).
+	alertFindingsHTTP bool
 	// products are the products whose cards may notify (GAOS_WA_PRODUCTS, a
 	// comma list of ids). Empty means none: the group is linked to products by
 	// name, never to all of them by default.
@@ -103,6 +107,7 @@ func waConfigFromEnv() waConfig {
 	case u.Scheme == "https":
 	case u.Scheme == "http" && (allowHTTP == "1" || allowHTTP == "any"):
 		c.clearText, c.publicHTTP = true, allowHTTP == "any"
+		c.alertFindingsHTTP = c.publicHTTP && strings.TrimSpace(os.Getenv("GAOS_WA_ALERT_FINDINGS_OVER_HTTP")) == "1"
 	case u.Scheme == "http":
 		c.why = "GAOS_WA_URL must be https: the credential and the message must not cross a network in clear (GAOS_WA_ALLOW_HTTP=1 allows http to a private address, =any to any address)"
 		return c

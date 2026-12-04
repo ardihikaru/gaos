@@ -360,6 +360,8 @@ has $PROD 'GAOS_WA_PRODUCTS: "${GAOS_WA_PRODUCTS:-}"' "prod passes the products 
 has $PROD 'GAOS_QA_APPROVAL_WAIT_HOURS: "${GAOS_QA_APPROVAL_WAIT_HOURS:-}"' "prod passes the QA approval wait from the deploy shell"
 hasnt $PROD 'GAOS_WA_ALLOW_HTTP: "1"' "prod never hard-codes the WhatsApp http switch"
 hasnt $PROD 'GAOS_WA_ALLOW_HTTP: "any"' "prod never hard-codes the WhatsApp public-http switch"
+has $PROD 'GAOS_WA_ALERT_FINDINGS_OVER_HTTP: "${GAOS_WA_ALERT_FINDINGS_OVER_HTTP:-}"' "prod passes the review-alert findings-over-http switch from the deploy shell, empty (line only) by default"
+hasnt $PROD 'GAOS_WA_ALERT_FINDINGS_OVER_HTTP: "1"' "prod never hard-codes the review-alert findings-over-http switch"
 has $PROD 'GAOS_BO_LABEL' "prod passes the deployment label that binds a session to it"
 # D-083: the QA tool's origin is recorded on every answer it sends; prod's
 # GAOS_QA_URL is a tunnel IP, so the name has to come from the deploy shell.

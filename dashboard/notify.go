@@ -509,7 +509,7 @@ func (n *notifier) NotifyReviewAlert(ctx context.Context, t TaskRecord, severity
 	case strings.HasSuffix(c.Destination, "@g.us"):
 		bare(c.Destination, c.Alias(), "the default recipient is a group; the review alert was sent without findings")
 		return
-	case n.wa.cfg.publicHTTP:
+	case n.wa.cfg.publicHTTP && !n.wa.cfg.alertFindingsHTTP: // D-131: the operator may opt in
 		bare(c.Destination, c.Alias(), "the gateway is public http; the review alert was sent without findings")
 		return
 	}
