@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-83-0">v0.83.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>No news is good news on WhatsApp</strong> (<a href="product/decision-log.html#d-123">D-123</a>, <a href="product/brd.html#rules-gateway">BR-75</a>). A line is sent only for an error, a need-you or an important warning. The automation planner&rsquo;s <code>none</code> and <code>automate</code> decisions are now the quiet kind <code>automation:routine</code>: never sent, not even to a contact that wants everything, and no contact can opt into it; they stay on the card and log <code>wa: quiet automation:routine not sent</code>. A <code>catalog</code> plan and a planner failure still send <code>automation:planned</code>. See <a href="integrations/pr-agents.html#quiet-notices">What is never sent</a>.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-82-2">v0.82.2 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>The Pull requests page said &ldquo;no task code&rdquo; for a pull request that names one.</strong> The chip read the record of the alert, which is kept so the alert is never sent twice; a code added after the alert never cleared it. The chip now shows only while the row still names no code and belongs to no bundle, and the code itself is shown in the Task column and the drawer (<a href="product/decision-log.html#d-100">D-100</a>). TC-1034.</li>

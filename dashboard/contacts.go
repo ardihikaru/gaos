@@ -81,7 +81,7 @@ var notifyKindDocs = []notifyKindDoc{
 	{"unit:failure", "Tests", "Unit tests failed after a merge."},
 	{KindBundlePlanned, "Tests", "A test plan for a task's pull requests is ready."},
 	{"bundle:failure", "Tests", "A test plan failed."},
-	{KindAutomationPlanned, "Tests", "The automation planner decided what a pull request needs tested."},
+	{KindAutomationPlanned, "Tests", "The automation planner opened a catalog pull request for review, or could not plan."},
 	{"defect:complex", "Defects", "A defect needs a person: it is too hard to fix automatically."},
 	{"fix:pr", "Defects", "GAOS opened a draft pull request that fixes a defect."},
 }
@@ -95,8 +95,22 @@ var notifyKinds = func() map[string]bool {
 	return m
 }()
 
-// KindAutomationPlanned is the automation planner's notice (D-111).
+// KindAutomationPlanned is the automation planner's notice (D-111) that a person must act on: a
+// catalog pull request waits for review, or the planner could not plan.
 const KindAutomationPlanned = "automation:planned"
+
+// KindAutomationRoutine is the automation planner's routine decision, none or automate (D-123): good
+// news, recorded on the card and never sent.
+const KindAutomationRoutine = "automation:routine"
+
+// quietKinds are the notices that never reach WhatsApp (D-123, "no news is good news"). WhatsApp is
+// for an error, a need-you (a person must act) or an important warning; anything else is recorded
+// on the card and in the event stream only. A quiet kind is not in notifyKindDocs, so no contact can
+// opt into it.
+var quietKinds = map[string]bool{KindAutomationRoutine: true}
+
+// quietNotice reports whether a notice of this kind is never sent.
+func quietNotice(kind string) bool { return quietKinds[kind] }
 
 // KindBundlePlanned is the test-plan-ready notice (D-104 §5.2), sent to the bundle task's QA.
 const KindBundlePlanned = "bundle:planned"
