@@ -184,7 +184,7 @@ func unitWithoutMark(ex string) string {
 
 // validUnitIn is the store's own check of what the poller screened.
 func validUnitIn(in UnitDefectIn) bool {
-	if !defectRepo.MatchString(in.Repo) || !baseBranchRe.MatchString(in.Base) || strings.Contains(in.Base, "..") ||
+	if !repoOK(in.Repo) || !baseBranchRe.MatchString(in.Base) || strings.Contains(in.Base, "..") ||
 		strings.Contains(in.Base, "~") || len(in.Failing) > unitMaxFailing || (!in.Build && len(in.Failing) == 0) {
 		return false
 	}

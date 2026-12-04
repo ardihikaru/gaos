@@ -46,7 +46,7 @@ func closableFix(m Master, f FixPR) bool {
 	if isRevisionKey(f.DefectKey) {
 		return false
 	}
-	if !strings.HasPrefix(f.Branch, fixRefPrefix) || !defectRepo.MatchString(f.Repo) || f.Number <= 0 {
+	if !strings.HasPrefix(f.Branch, fixRefPrefix) || !repoOK(f.Repo) || f.Number <= 0 {
 		return false
 	}
 	owner, repo, ok := ghOwnerRepo(f.Repo)

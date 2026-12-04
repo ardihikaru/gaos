@@ -83,7 +83,7 @@ type server struct {
 	// writeTokenKind is the kind of the auto-fix write token in use ("" = none).
 	writeTokenKind string
 	// fixWriter is the write-token client, nil when no token is set: the duplicate close (D-108).
-	fixWriter *ghWriter
+	fixWriter forgeWriter
 	// fixPoll is the pull-request poller, for the Auto-fix view's GitHub status; nil when off.
 	fixPoll fixPollSource
 	// wa is the WhatsApp notifier (wa.go); nil when off.
@@ -403,12 +403,14 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	flow := &prFlow{st: store, ctx: &prContextCache{}, logf: log.Printf}
 	srv.flow = flow
 	var authors authorSource
+	// D-113: the read holders get the per-repo router; the revision loop stays GitHub's.
+	fg := newForges(ghc, nil)
 	if ghc != nil {
-		flow.gh = ghc
-		flow.rv = ghc // D-112: the revision loop's review reads
-		authors = ghc
-		srv.codeSrc = ghc
-		srv.branches = ghc
+		flow.gh = fg
+		flow.rv = ghc // D-112: the revision loop's review reads (GitHub only)
+		authors = fg
+		srv.codeSrc = fg
+		srv.branches = fg
 		srv.ghState = "on"
 		log.Printf("pull requests: GitHub client on")
 	} else {
@@ -418,8 +420,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// The auto-fix's write token: its own file, its own client (D-091).
 	wtcfg := ghWriteConfigFromEnv()
 	ghw := newGHWriter(wtcfg)
+	fgw := newForges(nil, ghw) // D-113: the write holders' router
 	if ghw != nil {
-		srv.fixWriter = ghw
+		srv.fixWriter = fgw
 		srv.writeTokenKind = ghTokenKind(wtcfg.token)
 		log.Printf("auto-fix: write token on (%s)", srv.writeTokenKind)
 	} else {
@@ -504,19 +507,22 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		rv := &prReviewer{st: store, logf: log.Printf, notify: nt.Notify}
 		dt := &defectTriager{st: store, logf: log.Printf, notify: nt.Notify}
 		fx := &defectFixer{st: store, gh: ghw, tokenKind: srv.writeTokenKind, notify: nt.Notify, logf: log.Printf}
+		if ghw != nil { // D-115: the fix path writes and reads through the router
+			fx.fw, fx.rd = fgw, fgw
+		}
 		go autoFixLoop(ctx, store, srv.codeSrc)
 		go fx.resumeFixPRs(ctx)
 		poller := newFixPRPoller(store, ghc)
 		srv.fixPoll = poller
 		if ghc != nil {
-			rv.gh = ghc
-			rv.rd = ghc     // D-102: the fresh read before posting, and the review fix's reads
-			fx.review = ghc // the "draft fix" line, with the review token
+			rv.gh = fg
+			rv.rd = fg     // D-102: the fresh read before posting, and the review fix's reads
+			fx.review = fg // the "draft fix" line, with the review token
 		}
 		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tm: tm, direct: nt.notifyTo}
 		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
 		if ghw != nil {
-			ap.w = ghw
+			ap.w = fgw
 		}
 		poller.tm = tm
 		if srv.qaOut.usable() {
@@ -529,7 +535,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		srv.unitNotify = poller.unitNotify // D-106: the unit-results route's withheld and conflict lines
 		if ghc != nil {
-			poller.alert.post = ghc
+			poller.alert.post = fg
 		}
 		go poller.Run(ctx) // after tm and alert are set: the poll goroutine reads both
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
