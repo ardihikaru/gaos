@@ -107,6 +107,9 @@ type ProductCard struct {
 	Diagrams int
 	Vertices int
 	Coverage int
+	// NoBlueprint: nothing is published yet. The card says so (D-122): such a product's agents
+	// run without its rules, and the workspace guard cannot check its turns.
+	NoBlueprint bool
 }
 
 type ProductDetail struct {

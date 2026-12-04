@@ -375,6 +375,7 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 				Problem: clipEllipsis(m.BRD.Problem, 110),
 				Stories: len(m.Stories), Diagrams: len(m.Diagrams),
 				Vertices: pr.Vertices, Coverage: m.Coverage(),
+				NoBlueprint: m.Blueprint.Current() == nil,
 			})
 		}
 		return bo

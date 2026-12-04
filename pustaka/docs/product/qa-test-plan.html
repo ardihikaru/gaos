@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and thirty-one cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and thirty-two cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and thirty-one cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and thirty-two cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1120,6 +1120,7 @@
       <tr data-tags="dashboard go test foreign workspace sync refused reviewer copy provision first sync instance collision d-122 positive negative implemented"><td>TC-1038</td><td>dashboard (go test)</td><td>Negative</td><td>A Blueprint sync and a reviewer reset never write into a workspace that already exists on ai-manager and that this instance never provisioned (<code>foreign-workspace</code>); once free, the first sync provisions and records it, and later syncs write (<code>TestASyncNeverWritesIntoAnotherInstancesWorkspace</code>).</td><td>Implemented</td></tr>
       <tr data-tags="rebuild-restart prod pre-flight gaos_aim_tenant missing unusable refused before the stack is touched d-122 negative positive implemented"><td>TC-1039</td><td>rebuild-restart.sh</td><td>Negative and positive</td><td>A prod deploy or restart whose <code>prod.dashboard.env</code> has no usable <code>GAOS_AIM_TENANT</code> stops in the pre-flight, before the running stack is touched; a usable one passes; only the plain form <code>GAOS_AIM_TENANT=name</code> is read, exactly as Docker reads it, and <code>restart</code> is not checked.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test foreign pool disagree antigravity not overwritten instance collision d-122 negative implemented"><td>TC-1040</td><td>dashboard (go test)</td><td>Negative</td><td>A pool whose members disagree, for a workspace this instance never provisioned, is refused as <code>foreign-workspace</code> and not written over (<code>TestAForeignPoolThatDisagreesIsNotOverwritten</code>).</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test blueprint missing alert product tabs board card chip no blueprint fill in d-122 positive negative implemented"><td>TC-1041</td><td>dashboard (go test)</td><td>Positive</td><td>A product with no published Blueprint shows an alert on every tab (with a link to the Blueprint, and what to do on the Blueprint tab) and a <em>no Blueprint</em> chip on its card; both disappear once a Blueprint is published (<code>TestAProductWithNoBlueprintIsFlagged</code>).</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5068,6 +5069,9 @@
   <p><strong>TC-1038, negative and positive</strong> (<code>TestASyncNeverWritesIntoAnotherInstancesWorkspace</code>): <code>the sync into another instance's workspace was not refused with %s: %+v</code>, <code>the other instance's workspace was written: %+v</code>, <code>the reviewer copy was provisioned after the refusal: %+v</code>, <code>the reviewer copy of a product this instance never provisioned answered %+v</code>, <code>the provisioned workspace was not recorded: %q</code>, <code>a sync into this instance's own workspace failed: %v</code>, <code>this instance's own workspace was not written: %+v</code>; an adopted folder (<code>GAOS_AIM_ADOPT_WORKSPACES</code>) &mdash; <code>an adopted workspace was refused: %v %+v</code>.</p>
   <p><strong>TC-1040, negative</strong> (<code>TestAForeignPoolThatDisagreesIsNotOverwritten</code>): <code>a disagreeing pool this instance never provisioned answered %v %+v; want foreign-workspace</code>, <code>the foreign pool was written over</code>.</p>
   <p><strong>TC-1039, negative and positive</strong> (<code>rebuild-restart.sh</code>, the pre-flight): with no value it prints <code>FAIL GAOS_AIM_TENANT is not set in deploy/stacks/prod.dashboard.env -- refusing to deploy (D-122)</code> and the command that adds it, and stops; with an unusable value (or a quoted, exported or commented one) <code>FAIL GAOS_AIM_TENANT in deploy/stacks/prod.dashboard.env is not usable (lower-case letters, digits and dashes, at most 32; the plain form GAOS_AIM_TENANT=name, no quotes or comment) -- refusing to deploy (D-122)</code>; with a usable one <code>ok   GAOS_AIM_TENANT is set (&lt;name&gt;)</code> and the deploy continues. Run against a sandbox copy of the block on 2026-12-04, and live on both prods.</p>
+
+  <h3 id="no-blueprint-flag">The missing-Blueprint flag (TC-1041)</h3>
+  <p><strong>TC-1041, positive and negative</strong> (<code>TestAProductWithNoBlueprintIsFlagged</code>, D-122): <code>the Board tab of a product with no Blueprint does not flag it with a link to the Blueprint</code>, <code>the Blueprint tab does not say what to do</code>, <code>the product card does not flag a missing Blueprint</code>, <code>the flag stays after a Blueprint was published</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the

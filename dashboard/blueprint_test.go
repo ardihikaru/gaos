@@ -204,3 +204,33 @@ func TestTheBlueprintTabRendersAndPublishes(t *testing.T) {
 		t.Fatalf("publishing without a back-office session = %d, want 401", w.Code)
 	}
 }
+
+// TC-1041: a product with no published Blueprint says so on every tab and on its card, and asks for
+// one (D-122: the workspace guard cannot check such a product's turns).
+func TestAProductWithNoBlueprintIsFlagged(t *testing.T) {
+	s, _ := newTestServer(t)
+	get := func(path string) string {
+		w := do(t, s, "GET", path, nil, boCookies()...)
+		if w.Code != 200 {
+			t.Fatalf("GET %s = %d", path, w.Code)
+		}
+		return w.Body.String()
+	}
+	board := get("/products/p-1?tab=board")
+	if !strings.Contains(board, `id="noBlueprint"`) || !strings.Contains(board, "fill it in as soon as possible") ||
+		!strings.Contains(board, `hx-get="products/p-1?tab=blueprint"`) {
+		t.Errorf("the Board tab of a product with no Blueprint does not flag it with a link to the Blueprint")
+	}
+	if bp := get("/products/p-1?tab=blueprint"); !strings.Contains(bp, `id="noBlueprint"`) || !strings.Contains(bp, "Add at least the coding policy below") {
+		t.Errorf("the Blueprint tab does not say what to do")
+	}
+	if list := get("/products"); !strings.Contains(list, ">no Blueprint</span>") {
+		t.Errorf("the product card does not flag a missing Blueprint")
+	}
+	form := url.Values{"key": {"go-style"}, "kind": {"coding"}, "title": {"Go style"}, "body": {"gofmt"}, "order": {"1"}}
+	do(t, s, "POST", "/products/p-1/blueprint/policies", form, boCookies()...)
+	do(t, s, "POST", "/products/p-1/blueprint/publish", nil, boCookies()...)
+	if board := get("/products/p-1?tab=board"); strings.Contains(board, `id="noBlueprint"`) {
+		t.Errorf("the flag stays after a Blueprint was published")
+	}
+}
