@@ -269,6 +269,15 @@ func integChips(p *IntegrationsPage) {
 	} else {
 		p.PR.GitHubChip = chip("Off", toneBad)
 	}
+	// D-114: GitLab is optional: Disabled when not configured, Unusable when its setting is refused.
+	switch {
+	case p.PR.GitLab == "on":
+		p.PR.GitLabChip = chip("On", toneOK)
+	case p.PR.GitLab == "" || strings.Contains(p.PR.GitLab, "GAOS_GITLAB_HOST is not set"):
+		p.PR.GitLabChip = chip("Disabled", toneBad)
+	default:
+		p.PR.GitLabChip = chip("Unusable", toneBad)
+	}
 	switch {
 	case p.PR.StagingState == "enabled":
 		p.PR.StagingChip = chip("Enabled", toneOK)
@@ -291,11 +300,11 @@ func integChips(p *IntegrationsPage) {
 	// A sub-part that is only not configured is a choice, not a fault.
 	broken := func(c StatusChip) bool { return c.Label == "Unusable" || c.Label == "Degraded" }
 	switch {
-	case p.PR.GitHubChip.Tone != toneOK:
+	case p.PR.GitHubChip.Tone != toneOK && p.PR.GitLabChip.Tone != toneOK:
 		p.PRChip = chip("Off", toneBad)
 	case p.BrainTownConsumerChip.Tone != toneOK:
 		p.PRChip = chip("Partly connected", toneWarn)
-	case broken(p.PR.StagingChip) || broken(p.PR.WAChip):
+	case broken(p.PR.StagingChip) || broken(p.PR.WAChip) || broken(p.PR.GitLabChip):
 		p.PRChip = chip("Partly connected", toneWarn)
 	default:
 		p.PRChip = chip("Connected", toneOK)
@@ -321,7 +330,7 @@ var chipLabels = map[string]bool{"Connected": true, "Off": true, "Enabled": true
 // prFlowRow is the pull-request flow's rows (D-088). A destination is masked
 // here, so no template can render one whole.
 func (s *server) prFlowRow(ctx context.Context, products []Product, now time.Time) PRFlowRow {
-	r := PRFlowRow{GitHub: s.ghState, WA: s.wa.Status(), WriteToken: tokenKindLabel(s.writeTokenKind)}
+	r := PRFlowRow{GitHub: s.ghState, GitLab: s.glState, WA: s.wa.Status(), WriteToken: tokenKindLabel(s.writeTokenKind)}
 	if r.GitHub == "" {
 		r.GitHub = "off"
 	}

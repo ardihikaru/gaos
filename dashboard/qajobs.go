@@ -285,7 +285,7 @@ func (r *qaJobRunner) caseCodeFor(ctx context.Context, c TaskRecord, mode string
 	revKey := strings.TrimSuffix(c.DedupKey, prJobE2EBuild) + prJobReviewer
 	if v, ok := r.cache.get(revKey); ok {
 		body = v.Body
-	} else if owner, repo, n, ok := prKeyParts(c.DedupKey); ok && r.src != nil {
+	} else if owner, repo, n, ok := prKeyParts(c.DedupKey); ok && forgeHas(r.src, owner+"/"+repo) {
 		if pr, err := r.src.pullRequest(ctx, owner, repo, n); err == nil {
 			body = pr.Body
 		}
@@ -570,7 +570,7 @@ func (r *qaJobRunner) doneReason(t *qaTracked, j qaJob) string {
 	reason := "qa job succeeded"
 	if mode, _ := isE2ECard(t.card.Labels); mode == "create" && j.PRURL != "" {
 		if owner, repo, n, ok := parseGitHubPRURL(j.PRURL); ok {
-			reason = fmt.Sprintf("spec PR open (https://github.com/%s/%s/pull/%d); %s", owner, repo, n, autoMergeOutcome(j.AutoMerge))
+			reason = fmt.Sprintf("spec PR open (%s); %s", prPageURL(owner+"/"+repo, n), autoMergeOutcome(j.AutoMerge))
 		} else {
 			reason = "spec PR open; " + autoMergeOutcome(j.AutoMerge)
 		}

@@ -106,8 +106,12 @@ type FixPollStatus struct {
 
 // fixPRPoller is the loop's state.
 type fixPRPoller struct {
-	st   Store
-	gh   *ghClient // nil: only the retention runs
+	st Store
+	// gh is the per-repo reader (D-113): pullState, the bundle pass and the unit
+	// context; fg is the router behind it, for the unit checks' GitHub-only reads
+	// (fg.github()). Both nil: only the retention runs.
+	gh   forgeReader
+	fg   *forges
 	now  func() time.Time
 	logf func(string, ...any)
 
@@ -144,9 +148,25 @@ func (p *fixPRPoller) bundleGH() bundleSource {
 	return nil
 }
 
+// newFixPRPollerForges is newFixPRPoller with the whole router (D-114): the
+// GitLab client reads the pull-request states of GitLab entries too.
+func newFixPRPollerForges(st Store, fg *forges) *fixPRPoller {
+	p := newFixPRPoller(st, nil)
+	if fg != nil {
+		p.fg = fg
+		p.gh = fg
+	}
+	return p
+}
+
 func newFixPRPoller(st Store, gh *ghClient) *fixPRPoller {
-	return &fixPRPoller{st: st, gh: gh, now: time.Now, logf: log.Printf,
+	p := &fixPRPoller{st: st, now: time.Now, logf: log.Printf,
 		due: map[string]time.Time{}, fails: map[string]int{}, baseTried: map[string]bool{}}
+	if gh != nil { // never a typed nil in the interface
+		p.fg = newForges(gh, nil)
+		p.gh = p.fg
+	}
+	return p
 }
 
 // Status answers the poller's last poll and last error class.

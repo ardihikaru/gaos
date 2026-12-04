@@ -211,7 +211,7 @@ func buildPlannerContext(ctx context.Context, st Store, gh bundleSource, t TaskR
 				row = x
 			}
 		}
-		if row.Title == "" && gh != nil {
+		if row.Title == "" && forgeHas(gh, o+"/"+r) {
 			if pr, err := gh.pullRequest(ctx, o, r, n); err == nil {
 				row.Title, row.Author = pr.Title, pr.User.Login
 			}
@@ -234,7 +234,7 @@ func buildPlannerContext(ctx context.Context, st Store, gh bundleSource, t TaskR
 	var dev []string
 	for _, r := range members {
 		o, rp, _ := ghOwnerRepo(r.Repo)
-		if gh == nil {
+		if !forgeHas(gh, r.Repo) {
 			break
 		}
 		if pr, err := gh.pullRequest(ctx, o, rp, r.Number); err == nil {
@@ -503,17 +503,14 @@ func validAutomationPlan(p automationPlan, epics map[string]bool, cases map[stri
 
 // ---------------------------------------------------------------- after the run (§7.5)
 
-// catalogWriter is the slice of ghWriter the catalog write uses (§7.6).
+// catalogWriter is the slice of forgeWriter the catalog write uses (§7.6; D-115,
+// docs/designs/gitlab-forge.md §4.5).
 type catalogWriter interface {
 	head(ctx context.Context, owner, repo, override string) (branch, sha string, err error)
 	repoPrivate(ctx context.Context, owner, repo string) (bool, error)
-	commit(ctx context.Context, owner, repo, sha string) (ghCommit, error)
-	treeEntry(ctx context.Context, owner, repo, commitSHA, filePath string) (ghTreeEntry, error)
-	workflows(ctx context.Context, owner, repo, sha string) (map[string]string, []string, error)
-	createBlob(ctx context.Context, owner, repo, content string) (string, error)
-	createTree(ctx context.Context, owner, repo, baseTree string, items []ghTreeItem) (string, error)
-	createCommit(ctx context.Context, owner, repo, message, tree, parent string) (string, error)
-	createCatalogRef(ctx context.Context, owner, repo, branch, sha string, allowed []string) error
+	fileEntry(ctx context.Context, owner, repo, sha, path string) (ghTreeEntry, error)
+	ciFiles(ctx context.Context, owner, repo, sha string) (kind string, files map[string]string, unreadable []string, err error)
+	commitFiles(ctx context.Context, owner, repo string, w FileWrite) (sha string, created bool, err error)
 	findPR(ctx context.Context, owner, repo, branch string) (int, string, bool, error)
 	createPR(ctx context.Context, owner, repo, title, head, base, body string) (int, string, error)
 	addLabels(ctx context.Context, owner, repo string, number int, labels []string) error
@@ -564,12 +561,12 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 	if err != nil {
 		return "", class(err)
 	}
-	if ent, err := w.treeEntry(ctx, owner, repo, head, e.Path); err != nil {
+	if ent, err := w.fileEntry(ctx, owner, repo, head, e.Path); err != nil {
 		return "", class(err)
 	} else if ent.Exists {
 		return "", errCatalog{"catalog-file-exists"}
 	}
-	wfs, unreadable, err := w.workflows(ctx, owner, repo, head)
+	_, wfs, unreadable, err := w.ciFiles(ctx, owner, repo, head)
 	if err != nil {
 		return "", class(err)
 	}
@@ -581,24 +578,10 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 	if _, risky := ciSecretsRiskSkipCI(wfs, branch, base, []string{e.Path}); risky {
 		return "", errCatalog{"ci-secrets"}
 	}
-	hc, err := w.commit(ctx, owner, repo, head)
-	if err != nil {
-		return "", class(err)
-	}
-	blob, err := w.createBlob(ctx, owner, repo, e.Content)
-	if err != nil {
-		return "", class(err)
-	}
-	tree, err := w.createTree(ctx, owner, repo, hc.Tree, []ghTreeItem{{Path: e.Path, Mode: "100644", Type: "blob", SHA: blob}})
-	if err != nil {
-		return "", class(err)
-	}
 	title := capRunes(stripBidi(stripBR53("test-catalog: "+e.Title)), plannerTitleMax)
-	commit, err := w.createCommit(ctx, owner, repo, title+" [skip ci]", tree, head)
-	if err != nil {
-		return "", class(err)
-	}
-	if err := w.createCatalogRef(ctx, owner, repo, branch, commit, repos); err != nil && !errors.Is(err, errRefExists) {
+	if _, _, err := w.commitFiles(ctx, owner, repo, FileWrite{Kind: writeKindCatalog, Branch: branch, ParentSHA: head,
+		Message: title + " [skip ci]", Files: []FileChange{{Path: e.Path, Content: e.Content, Mode: "100644"}},
+		Allowed: repos}); err != nil {
 		return "", class(err)
 	}
 	var body strings.Builder

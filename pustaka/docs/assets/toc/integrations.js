@@ -188,6 +188,20 @@ window.DOCS.nav.push({
         { anchor: "integrations", title: "The Integrations block", text: "Connections, bindings, people for admins, and the chip rules." }
       ]
     },
+    {
+      id: "gitlab", file: "integrations/gitlab.html", title: "GitLab",
+      desc: "A self-hosted GitLab as the second code host: the one host and its review token, project pinning, advisory reviews, the neutraliser, the Brain Town frame and what is not on GitLab yet.",
+      tags: ["integration", "gitlab", "merge request", "review", "forge"],
+      sections: [
+        { anchor: "what", title: "What works on GitLab", text: "The reviewer, triager, test planner and e2e cards; the writes, unit checks and revision loop are not on GitLab yet." },
+        { anchor: "settings", title: "The settings", text: "GAOS_GITLAB_HOST, GAOS_GITLAB_TOKEN_FILE, GAOS_GITLAB_CA_FILE and the reader's kinds." },
+        { anchor: "repository", title: "The repository entry and its pin", text: "A path on the host, pinned to its project id; a rename onto the path is refused." },
+        { anchor: "review", title: "The advisory review", text: "A note or an unresolved thread; never approve, resolve or merge; forks refused." },
+        { anchor: "neutraliser", title: "Text GAOS sends to GitLab", text: "Quick actions, mentions and closing keywords neutralised." },
+        { anchor: "brain-town", title: "The Brain Town frame", text: "data.gitlab: host, full path and project id, matched exactly." },
+        { anchor: "troubleshooting", title: "Troubleshooting", text: "Disabled, Unusable, a merge request that plans nothing, project-id-changed." }
+      ]
+    },
     /* pustaka:insert — `pustaka new` adds entries above this marker */
   ]
 });

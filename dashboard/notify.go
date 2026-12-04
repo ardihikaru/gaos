@@ -270,7 +270,7 @@ func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, 
 		return
 	}
 	login := ""
-	if strings.HasPrefix(kind, "pr:") && n.gh != nil {
+	if strings.HasPrefix(kind, "pr:") && forgeHas(n.gh, owner+"/"+repo) {
 		if pr, err := n.gh.pullRequest(ctx, owner, repo, num); err == nil {
 			login = pr.User.Login
 		}

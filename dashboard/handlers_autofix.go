@@ -218,7 +218,7 @@ func (s *server) handleSaveUnitChecks(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case u.Enabled && s.codeSrc == nil:
-		err = reject("GitHub is not configured; unit checks need it.")
+		err = reject("No forge token is configured for this repository.")
 	case u.Enabled && s.btConsumer == nil:
 		err = reject("Brain Town is not connected; no merge would reach GAOS.")
 	case u.Enabled && u.SourceName() == unitSourceJenkins && !s.unitResults.has(id):

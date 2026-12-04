@@ -236,7 +236,7 @@ func (p *testPlanner) afterRun(ctx context.Context, t TaskRecord, reply string) 
 	taskCode := bundleTaskCode(bundleKey)
 	for _, r := range rows {
 		if r.BundleKey == bundleKey && r.State == PRStateMerged {
-			urls = append(urls, "https://github.com/"+r.Repo+"/pull/"+itoa(r.Number))
+			urls = append(urls, prPageURL(r.Repo, r.Number))
 		}
 	}
 	epics, known := map[string]bool{}, map[string]bool{}
@@ -359,7 +359,7 @@ func trackerWriteBack(bundleKey, cardID string, rows []PullRequest, created, lin
 		switch r.State {
 		case PRStateMerged:
 			merged++
-			urls = append(urls, "https://github.com/"+r.Repo+"/pull/"+itoa(r.Number))
+			urls = append(urls, prPageURL(r.Repo, r.Number))
 		case PRStateClosed:
 			closed++
 		}

@@ -36,7 +36,7 @@
   <div class="clog">
 
     <section class="rel rv">
-      <h3 id="v0-76-0">v0.76.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <h3 id="v0-78-0">v0.78.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The task-tracker contract</strong>, <code>gaos.tasktracker.v1.TaskTracker</code>, published as <a href="downloads/task-tracker-v1.proto" download><code>task-tracker-v1.proto</code></a>: <code>ListPeople</code>, <code>GetTask</code> and <code>AddComment</code> over gRPC with TLS. Any task tracker that implements it can be bound to a product; GAOS no longer speaks one tracker&rsquo;s private API (<a href="product/decision-log.html#d-118">D-118</a>, <a href="product/brd.html#rules-gateway">BR-73</a>).</li>
         <li><span class="chg add">Added</span> <strong>Connection profiles.</strong> <code>GAOS_TRACKERS_DIR</code> holds one folder per tracker credential (<code>endpoint</code>, <code>ca.pem</code>, <code>credentials</code>, <code>products</code>; mode 700 and 600), installed by the deployer; prod mounts <code>deploy/stacks/prod.pr-trackers</code>, which a deploy creates empty when missing (<code>deploy/ensure-trackers-dir.sh</code>).</li>
@@ -44,6 +44,21 @@
         <li><span class="chg change">Changed</span> <strong>Stored names.</strong> Bundle keys are <code>task:&lt;code&gt;</code> (unplanned bundles move at start-up), the contact destination is <code>tracker</code>, the alias <code>ext:&lt;username&gt;</code>; a write-back reads its task code from the bundle key. A task state GAOS cannot read is <em>unchecked</em> and never pauses the connection.</li>
         <li><span class="chg add">Added</span> <strong>The tutorial</strong> <a href="guide/connect-a-task-tracker.html">Connect a task tracker</a>, and the concept page <a href="integrations/task-tracker.html">Task tracker</a>. The agents&rsquo; deny-list covers <code>deploy/stacks/prod.*</code>.</li>
         <li><span class="chg remove">Removed</span> The three former tracker variables and their two secret files, and every tracked mention of the private tracker&rsquo;s name and internals. TC-1004&hellip;TC-1024; TC-849 retired.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
+      <h3 id="v0-77-0">v0.77.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>GitLab reads and advisory reviews</strong> (<a href="product/decision-log.html#d-114">D-114</a>; PR 2 of <code>docs/designs/gitlab-forge.md</code>). One self-hosted GitLab host per instance (<code>GAOS_GITLAB_HOST</code>) and a review token (<code>GAOS_GITLAB_TOKEN_FILE</code>, a <code>glpat-</code> project access token): the reviewer, the triager&rsquo;s reads and the test planner work on GitLab merge requests. A review is a note, or an unresolved thread for a medium or worse finding, and never blocks, approves or merges. Each GitLab repository is pinned to its project id; text sent to GitLab has its quick actions, mentions and closing keywords neutralised; the Brain Town reader takes GitLab frames only with their host, full path and project id. The Integrations view gains a GitLab client row and the Traffic page a GitLab platform. See <a href="integrations/gitlab.html">GitLab</a>.</li>
+        <li><span class="chg change">Changed</span> Two refusals name the forge, not GitHub: turning unit checks on with no forge token, and a retarget whose branch cannot be read. BR-61, BR-63 and BR-66 amended; BR-70 and BR-71 added; TC-963&hellip;TC-975.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
+      <h3 id="v0-76-0">v0.76.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The forge seam for a second code host</strong> (<a href="product/decision-log.html#d-113">D-113</a>; PR 1 of <code>docs/designs/gitlab-forge.md</code>). A repository entry may name a GitLab path on one configured host; every holder of a forge client reaches it through a per-repository router; the fix and catalog writes go through one <code>commitFiles</code>; pull-request links are built and read for either forge. No GitLab host is configured in this release, so nothing a GitHub product does changes. BR-68 is amended; TC-954&hellip;TC-962 assert it.</li>
       </ul>
     </section>
 

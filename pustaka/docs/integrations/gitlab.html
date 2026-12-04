@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>GitLab — GAOS</title>
+<meta name="description" content="A self-hosted GitLab as the second code host: the one host and its review token, project pinning, advisory reviews, the neutraliser, the Brain Town frame and what is not on GitLab yet.">
+<link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-page="gitlab">
+
+<div class="shell">
+<main class="doc">
+
+  <p class="eyebrow">Integrations</p>
+  <h1>GitLab</h1>
+  <p class="lede">An instance may serve a product whose code lives on a <strong>self-hosted GitLab</strong>. GAOS
+  then reads its merge requests and reviews them exactly as it does a GitHub pull request, with one difference
+  that matters: on GitLab the review is <strong>advisory</strong>. It never blocks, approves or merges
+  (<a href="../product/decision-log.html#d-114">D-114</a>, design <code>docs/designs/gitlab-forge.md</code>).
+  The names on this page are invented: <code>gitlab.example.com</code> and <code>acme/route-api</code>.</p>
+
+  <div class="page-meta"
+       data-tags="integration, gitlab, merge request, review, forge"
+       data-hashtags="integrations, gitlab"
+       data-published="2026-12-04"
+       data-updated="2026-12-04"
+       data-version-from="0.77.0"
+       data-version-to=""></div>
+
+  <h2 id="what">What works on GitLab</h2>
+  <table class="tbl">
+    <thead><tr><th>Agent or flow</th><th>On GitLab</th></tr></thead>
+    <tbody>
+      <tr><td>Reviewer</td><td>Yes. A note, or an unresolved thread for a medium or worse finding.</td></tr>
+      <tr><td>Triager, test planner, e2e cards</td><td>Yes: they read the merge request, its files and its code.</td></tr>
+      <tr><td>Fixer and automation planner</td><td>Not yet: the GitLab write token is a later release.</td></tr>
+      <tr><td>Unit-test watcher</td><td>Not yet: a GitLab repository&rsquo;s watch ends inconclusive until the GitLab pipeline source exists.</td></tr>
+      <tr><td>Revision loop</td><td>No. A GitLab review event does not start it.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="settings">The settings</h2>
+  <table class="tbl">
+    <thead><tr><th>Setting</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><td><code>GAOS_GITLAB_HOST</code></td><td>The one GitLab host, a bare name such as <code>gitlab.example.com</code>: no scheme, no port, no path. Empty turns GitLab off.</td></tr>
+      <tr><td><code>GAOS_GITLAB_TOKEN_FILE</code></td><td>The review token&rsquo;s file, mode 600: a <code>glpat-</code> project access token, role Reporter, scope <code>api</code>. Deploy, trigger, runner, job, GitHub, Brain Town and GAOS credentials are refused.</td></tr>
+      <tr><td><code>GAOS_GITLAB_CA_FILE</code></td><td>An optional PEM bundle for a private certificate authority. Empty means the system roots. TLS verification cannot be turned off.</td></tr>
+      <tr><td><code>BRAIN_TOWN_CONSUMER_KINDS</code></td><td>Must include <code>gitlab</code> for GitLab events to reach GAOS.</td></tr>
+    </tbody>
+  </table>
+  <p>In the production stack the two files are <code>deploy/stacks/prod.pr-gitlab-token</code> and
+  <code>deploy/stacks/prod.pr-gitlab-ca.pem</code>. The deploy creates either one empty when it is absent, so an
+  instance with no GitLab deploys unchanged. The client starts only on GitLab 15.7 or later, follows no redirect
+  and sends its token to the configured host alone; the token&rsquo;s expiry is logged at start.</p>
+
+  <h2 id="repository">The repository entry and its pin</h2>
+  <p>A GitLab repository is written with its host, for example <code>gitlab.example.com/acme/route-api</code>;
+  nested groups are allowed. The first time GAOS needs it, it resolves the path to its project id and pins that
+  id on every product that lists the entry. If the path later names another project &mdash; a rename or a
+  transfer &mdash; the entry is refused (<code>project-id-changed</code>) until an operator clears the pin. A
+  project the token cannot read is refused as <code>token-cannot-read</code>. A project access token reads one
+  project; a group access token serves a group&rsquo;s projects with no change in GAOS.</p>
+
+  <h2 id="review">The advisory review</h2>
+  <ul>
+    <li>A comment review is a note; a request for changes is an unresolved thread.</li>
+    <li>GAOS never approves, never resolves a thread and never merges.</li>
+    <li>A merge request from a fork is refused, whatever <code>GAOS_PR_ALLOW_FORKS</code> says.</li>
+    <li>A member below Developer counts as a stranger.</li>
+    <li>More than 300 changed files is refused, not retried.</li>
+    <li>Every GitLab login is written <code>gitlab:&lt;username&gt;</code>, so a contact for a GitLab user never
+    matches a GitHub login.</li>
+  </ul>
+
+  <h2 id="neutraliser">Text GAOS sends to GitLab</h2>
+  <p>GitLab runs <em>quick actions</em> written in a note or a description, such as a line <code>/approve</code>.
+  Review text is written by a model from content anyone can steer, so every body GAOS sends passes through one
+  neutraliser first: a line that starts with <code>/</code> gets an empty code span in front of it, every
+  <code>@</code> mention is written as an entity, and a closing keyword such as <code>Closes #1</code> gets a
+  zero-width space before its reference. The text still reads the same.</p>
+
+  <h2 id="brain-town">The Brain Town frame</h2>
+  <p>A GitLab merge-request event reaches GAOS through the Brain Town reader. GAOS takes it only when the frame
+  carries <code>data.gitlab</code> &mdash; the host, the full path and the project id, which Brain Town takes
+  from the integration&rsquo;s own instance &mdash; and the host and path name a repository a product lists. The
+  project id must be the pinned one. A frame without the three fields is skipped as
+  <code>gitlab-frame-incomplete</code>; the owner and name fields of the frame are never used for GitLab. See
+  <a href="brain-town-consumer.html">the Brain Town reader</a>.</p>
+
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <table class="tbl">
+    <thead><tr><th>You see</th><th>Why, and what to do</th></tr></thead>
+    <tbody>
+      <tr><td><em>Disabled</em> on the Integrations view</td><td><code>GAOS_GITLAB_HOST</code> is not set.</td></tr>
+      <tr><td><em>Unusable</em>: GitLab older than 15.7</td><td>Upgrade GitLab; the merge-request diffs need 15.7.</td></tr>
+      <tr><td><em>Unusable</em>: the token file</td><td>The file is missing, empty, not mode 600, or holds another kind of token.</td></tr>
+      <tr><td>A merge request plans nothing</td><td>The repository is not listed, the reader&rsquo;s kinds lack <code>gitlab</code>, the frame has no <code>data.gitlab</code>, or the project id does not match the pin.</td></tr>
+      <tr><td><code>project-id-changed</code> in the log</td><td>The path now names another project. Check it; then clear the product&rsquo;s pin for that entry with the dashboard stopped.</td></tr>
+    </tbody>
+  </table>
+
+</main>
+</div>
+
+<script src="../assets/toc.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

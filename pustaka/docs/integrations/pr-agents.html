@@ -92,6 +92,11 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
   reason on the card: <code>github-token</code> (401, 403, 404: the token may not write there),
   <code>github-refused</code> (422), <code>github-rate</code>, <code>github-error</code>.</p>
 
+  <p>On a GitLab repository (<a href="../product/decision-log.html#d-114">D-114</a>) the same review is a note, or an
+  unresolved thread for a medium or worse finding. It is advisory: it blocks no merge, and GAOS never approves,
+  resolves or merges. Every text GAOS sends there has its quick actions, mentions and closing keywords neutralised;
+  see <a href="gitlab.html">GitLab</a>.</p>
+
   <h2 id="settings">The settings</h2>
   <table class="tbl">
     <thead><tr><th>Setting</th><th>Meaning</th></tr></thead>
