@@ -366,7 +366,7 @@ func (p *prReviewer) planLowFix(ctx context.Context, t TaskRecord, owner, repo s
 	if why := p.st.ReviewPlanRefusal(ctx, t.DeskID, ownerRepo, pr.Head.Ref); why != "" {
 		return why
 	}
-	if p.rd == nil || p.src == nil || p.cache == nil || pr.Head.SHA == "" {
+	if !forgeHas(p.rd, ownerRepo) || !forgeHas(p.src, ownerRepo) || p.cache == nil || pr.Head.SHA == "" {
 		return "; no GitHub reader"
 	}
 	seen, ok := p.cache.get(t.DedupKey)
@@ -403,7 +403,7 @@ type fileReader interface {
 // §6.2 step 4; shared with the revision loop, D-112 §4.2 step 5): the source
 // slice, the landed paths, and "" or a refusal suffix.
 func reviewFileContext(ctx context.Context, rd fileReader, src codeSource, owner, repo string, n int, pr ghPR) (DefectContext, []string, string) {
-	if rd == nil || src == nil || pr.Head.SHA == "" {
+	if !forgeHas(rd, owner+"/"+repo) || !forgeHas(src, owner+"/"+repo) || pr.Head.SHA == "" {
 		return DefectContext{}, nil, "; no GitHub reader"
 	}
 	files, err := rd.pullFiles(ctx, owner, repo, n)

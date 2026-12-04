@@ -363,6 +363,11 @@ var detectors = []detector{
 	{"openai-key", ClassCredentials, regexp.MustCompile(`\bsk-(?:proj-)?[A-Za-z0-9]{20,}`)},
 	{"aws-access-key-id", ClassCredentials, regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA)[0-9A-Z]{16}\b`)},
 	{"github-token", ClassCredentials, regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}\b`)},
+	// The GitLab credential family (D-114): personal/project, deploy, trigger, runner, job,
+	// feed, feature-flag, OAuth, incoming-mail, agent and service-account tokens, and the
+	// legacy runner registration prefix.
+	{"gitlab-token", ClassCredentials, regexp.MustCompile(`\bgl(?:pat|dt|ptt|rt|cbt|ft|ffct|oas|imt|agent|soat)-[A-Za-z0-9_\-]{20,}`)},
+	{"gitlab-runner-registration", ClassCredentials, regexp.MustCompile(`\bGR1348941[A-Za-z0-9_\-]{20,}`)},
 	{"google-api-key", ClassCredentials, regexp.MustCompile(`\bAIza[0-9A-Za-z_\-]{35}\b`)},
 	{"slack-token", ClassCredentials, regexp.MustCompile(`\bxox[abprs]-[0-9A-Za-z\-]{10,}\b`)},
 	{"basic-auth-url", ClassCredentials, regexp.MustCompile(`\b[a-z][a-z0-9+.\-]*://[^\s/:@]+:[^\s/@]{3,}@`)},

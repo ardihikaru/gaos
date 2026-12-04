@@ -129,6 +129,7 @@ func TestTrafficSettings(t *testing.T) {
 	}
 	// The caps and the window are the §5 constants.
 	want := map[string]int{"out:qa-tool": 5000, "out:ai-manager": 5000, "out:github": 3000, "out:github-write": 1000,
+		"out:gitlab":   3000, // D-114
 		"out:whatsapp": 1000, "out:brain-town": 1000, "out:brain-town-reader": 1000, "out:task-tracker": 1000,
 		"in:direct:auth": 2000, "in:direct:other": 2000, "in:auth": 2000, "in:anon": 1000}
 	total := 0
@@ -138,8 +139,8 @@ func TestTrafficSettings(t *testing.T) {
 		}
 		total += s.Cap
 	}
-	if len(trafficStreams()) != 12 || total != 25000 || trafficWindow != 48*time.Hour || trafficQueueLen != 4096 {
-		t.Errorf("%d streams holding %d records, a %v window and a %d queue; want 12, 25000, 48h, 4096",
+	if len(trafficStreams()) != 13 || total != 28000 || trafficWindow != 48*time.Hour || trafficQueueLen != 4096 {
+		t.Errorf("%d streams holding %d records, a %v window and a %d queue; want 13, 28000, 48h, 4096",
 			len(trafficStreams()), total, trafficWindow, trafficQueueLen)
 	}
 }
@@ -473,11 +474,11 @@ func TestTrafficWriterTrimsByLengthAndAge(t *testing.T) {
 	rec.now = func() time.Time { return clock }
 	w := &trafficWriterLoop{t: rec, backoff: trafficBackoff1}
 
-	// The trim: twelve XTRIM … MINID ~ <now − 48 h>-0, after AUTH.
+	// The trim: thirteen XTRIM … MINID ~ <now − 48 h>-0, after AUTH (D-114 added out:gitlab).
 	w.trim()
 	cmds := f.commands()
-	if len(cmds) != 13 || cmds[0][0] != "AUTH" || cmds[0][1] != "gaos" {
-		t.Fatalf("the trim sent %d commands starting %v, want AUTH gaos then twelve XTRIM", len(cmds), cmds[0])
+	if len(cmds) != 14 || cmds[0][0] != "AUTH" || cmds[0][1] != "gaos" {
+		t.Fatalf("the trim sent %d commands starting %v, want AUTH gaos then thirteen XTRIM", len(cmds), cmds[0])
 	}
 	minID := fmt.Sprintf("%d-0", clock.Add(-48*time.Hour).UnixMilli())
 	seen := map[string]bool{}
@@ -487,8 +488,8 @@ func TestTrafficWriterTrimsByLengthAndAge(t *testing.T) {
 		}
 		seen[c[1]] = true
 	}
-	if len(seen) != 12 {
-		t.Errorf("the trim covered %d streams, want 12", len(seen))
+	if len(seen) != 13 {
+		t.Errorf("the trim covered %d streams, want 13", len(seen))
 	}
 	if !rec.firstWriteAt.Equal(clock) {
 		t.Errorf("firstWriteAt is %v after the first write, want %v", rec.firstWriteAt, clock)
@@ -502,7 +503,7 @@ func TestTrafficWriterTrimsByLengthAndAge(t *testing.T) {
 		{stream: "out:task-tracker", fields: []string{"t", "1", "h", "noperm"}},
 	}
 	w.write(batch)
-	adds := f.commands()[13:]
+	adds := f.commands()[14:]
 	if len(adds) != 4 || strings.Join(adds[0][:6], " ") != "XADD gaos:traffic:out:github MAXLEN ~ 3000 *" ||
 		strings.Join(adds[1][:6], " ") != "XADD gaos:traffic:in:anon MAXLEN ~ 1000 *" ||
 		strings.Join(adds[2][:6], " ") != "XADD gaos:traffic:out:qa-tool MAXLEN ~ 5000 *" {

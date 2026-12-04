@@ -152,10 +152,7 @@ func prHref(f PRFilter, live ...string) string {
 
 // prGitHubURL rebuilds a pull request's address from its validated parts; "" when they are not valid.
 func prGitHubURL(repo string, n int) string {
-	if n <= 0 || !defectRepo.MatchString(repo) {
-		return ""
-	}
-	return "https://github.com/" + repo + "/pull/" + strconv.Itoa(n)
+	return prWebURL(repo, n)
 }
 
 // prChipState maps a record's state to the chip's class and label.

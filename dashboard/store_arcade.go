@@ -572,6 +572,9 @@ func (s *ArcadeStore) SetRepoKinds(ctx context.Context, productID string, kinds 
 		return s.proj.SetRepoKinds(ctx, productID, kinds, staging, autoMerge, actor)
 	})
 }
+func (s *ArcadeStore) PinGitLabProject(ctx context.Context, productID, entry string, id int64) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.PinGitLabProject(ctx, productID, entry, id) })
+}
 func (s *ArcadeStore) PlanStagingCards(ctx context.Context, productID string, ev PREvent) (planned, existing []string, creates int, res Result, err error) {
 	res, err = s.mutate(ctx, func() (Result, error) {
 		var r Result
@@ -986,6 +989,12 @@ func (s *ArcadeStore) writeMaster(ctx context.Context, tx *ArcadeTx, m Master) e
 		kinds = map[string]string{}
 	}
 	props["repoKinds"] = kinds
+	// D-114: the pinned GitLab project ids, a schema-less document property.
+	pins := m.GitLabProjects
+	if pins == nil {
+		pins = map[string]int64{}
+	}
+	props["gitLabProjects"] = pins
 	props["stagingCreates"] = m.StagingCreates
 	props["autoMergeSpecs"] = m.AutoMergeSpecs
 	// D-105: the unit-check setting, a schema-less document property like autoFix.
@@ -1667,6 +1676,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		StagingC  *bool             `json:"stagingCreates"`
 		AutoMerge *bool             `json:"autoMergeSpecs"`
 		UnitCheck json.RawMessage   `json:"unitChecks"`
+		GLPins    map[string]int64  `json:"gitLabProjects"`
 	}
 	if err := s.arc.Query(ctx, arcadeProductSelect(), map[string]any{"t": s.tenant}, &prows); err != nil {
 		return false, err
@@ -1730,6 +1740,9 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		}
 		if len(r.RepoKinds) > 0 {
 			mr.RepoKinds = r.RepoKinds
+		}
+		if len(r.GLPins) > 0 {
+			mr.GitLabProjects = r.GLPins
 		}
 		mr.StagingCreates = r.StagingC != nil && *r.StagingC
 		mr.AutoMergeSpecs = r.AutoMerge != nil && *r.AutoMerge
@@ -2370,6 +2383,7 @@ func decodeInto(raw json.RawMessage, out any) error {
 func arcadeProductSelect() string {
 	return `SELECT id, name, repo, goal, slug, code, owner, priority, stage, repos,
 		        brd, stories, diagrams, decisions, policies, knowledgeSources, workspace, vendorPolicy, qaState, autoFix,
-		        assignedAgents, assignedSet, thirdParty, repoKinds, stagingCreates, autoMergeSpecs, unitChecks
+		        assignedAgents, assignedSet, thirdParty, repoKinds, stagingCreates, autoMergeSpecs, unitChecks,
+		        gitLabProjects
 		 FROM Product WHERE tenantId = :t ORDER BY id`
 }

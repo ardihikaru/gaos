@@ -289,7 +289,7 @@ func buildBundleContext(ctx context.Context, st Store, gh bundleSource, productI
 	for _, r := range members {
 		fmt.Fprintf(&b, "### %s (%s)\n%s\n%s\n%s\n", prSelfRef(r), r.State, open, r.Title, shut)
 		o, rp, _ := ghOwnerRepo(r.Repo)
-		if gh != nil {
+		if forgeHas(gh, r.Repo) {
 			if pr, err := gh.pullRequest(ctx, o, rp, r.Number); err == nil {
 				if n := parsePRTemplate(pr.Body).TestNotes; n != "" {
 					notes = append(notes, prSelfRef(r)+":\n"+n)
@@ -382,7 +382,7 @@ func (p *fixPRPoller) bundlePass(ctx context.Context, now time.Time) {
 					continue
 				}
 				o, rp, n, ok := parsePRRef(l)
-				if !ok || !productOwns(m.Repos, o, rp) || src == nil {
+				if !ok || !productOwns(m.Repos, o, rp) || !forgeHas(src, o+"/"+rp) {
 					unfollowed[r.BundleKey] = append(unfollowed[r.BundleKey], l)
 					continue
 				}

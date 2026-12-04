@@ -87,6 +87,9 @@ type ghFile struct {
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
 	Patch     string `json:"patch"`
+	// PreviousFilename is a renamed file's old path (GitHub previous_filename,
+	// GitLab old_path; D-114): a QA classification reads both paths.
+	PreviousFilename string `json:"previous_filename"`
 }
 
 // ghReview is the review GAOS posts.
@@ -197,13 +200,11 @@ func newGHClient(cfg ghConfig) *ghClient {
 }
 
 // ghOwnerRepo splits a product's repository entry into its owner and name.
-// The entry is an "owner/repo" pair (dashboard/model.go:388).
+// The entry is a GitHub "owner/repo" pair or a GitLab path on the configured
+// host (D-113, repoid.go); it splits at the last "/", so owner+"/"+repo is the
+// entry again. The name is kept for its 44 call sites.
 func ghOwnerRepo(entry string) (string, string, bool) {
-	parts := strings.Split(strings.TrimSpace(entry), "/")
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
-	}
-	return parts[0], parts[1], true
+	return splitRepoEntry(strings.TrimSpace(entry))
 }
 
 // pullRequest reads one pull request.
@@ -336,6 +337,10 @@ func (e *ghError) Error() string { return fmt.Sprintf("github answered %d", e.St
 // ghErrorClass names a failure for a log line and a card's reason: the class,
 // never the body (§7).
 func ghErrorClass(err error) string {
+	var fr *forgeRefusal
+	if errors.As(err, &fr) {
+		return fr.Reason
+	}
 	var ge *ghError
 	if !errors.As(err, &ge) {
 		return "transport"

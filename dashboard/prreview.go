@@ -268,6 +268,17 @@ type prReader interface {
 	branchProtected(ctx context.Context, owner, repo, branch string) (bool, error)
 }
 
+// selfLoginOf is the posting token's login on the entry's forge (D-114): the
+// router answers per forge, a test fake its own selfLogin.
+func selfLoginOf(ctx context.Context, rd prReader, entry string) (string, error) {
+	if f, ok := rd.(interface {
+		selfLoginFor(ctx context.Context, entry string) (string, error)
+	}); ok {
+		return f.selfLoginFor(ctx, entry)
+	}
+	return rd.selfLogin(ctx)
+}
+
 // prReviewer is the after-run hook for a pr-reviewer card.
 type prReviewer struct {
 	st     Store
@@ -343,10 +354,10 @@ func (p *prReviewer) release(id string) {
 // carries this card's marker: a crash after the post must not post it twice.
 func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n int, cardID string) bool {
 	rl, ok := p.rd.(reviewLister)
-	if !ok || p.rd == nil {
+	if !ok || !forgeHas(p.rd, owner+"/"+repo) {
 		return false
 	}
-	self, err := p.rd.selfLogin(ctx)
+	self, err := selfLoginOf(ctx, p.rd, owner+"/"+repo)
 	if err != nil || self == "" {
 		return false
 	}
@@ -400,14 +411,14 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		}
 		return
 	}
-	if p.gh == nil {
+	if !forgeHas(p.gh, owner+"/"+repo) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, "github-not-configured")
 		return
 	}
 	_, configured := configuredProduct(ctx, p.st, t.DeskID)
 	var fresh ghPR
 	haveFresh := false
-	if p.rd != nil {
+	if forgeHas(p.rd, owner+"/"+repo) {
 		if pr, err := p.rd.pullRequest(ctx, owner, repo, n); err == nil {
 			fresh, haveFresh = pr, true
 		}
@@ -514,7 +525,7 @@ func (p *prReviewer) authorIsOther(ctx context.Context, pr ghPR, have bool) bool
 	if !have || p.rd == nil || pr.User.Login == "" {
 		return false
 	}
-	self, err := p.rd.selfLogin(ctx)
+	self, err := selfLoginOf(ctx, p.rd, pr.Base.Repo.FullName)
 	if err != nil || self == "" {
 		if err != nil {
 			p.logf("prreview: the review account's login could not be read: %s", ghErrorClass(err))
