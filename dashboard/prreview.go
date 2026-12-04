@@ -423,8 +423,11 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 			fresh, haveFresh = pr, true
 		}
 	}
+	// A review planned at merge (D-116) reviews a merged pull request on purpose:
+	// comments only, no review fix, no review defect, no unresolved thread.
+	mergedReview := keyJob(t.DedupKey) == prJobReviewerMerged
 	// A pull request closed or merged since the run gets no review (D-112 §4.6).
-	if haveFresh && (fresh.Merged || strings.EqualFold(fresh.State, "closed")) {
+	if !mergedReview && haveFresh && (fresh.Merged || strings.EqualFold(fresh.State, "closed")) {
 		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, "pull request closed")
 		return
 	}
@@ -433,7 +436,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
 	// medium and worse, and only when both logins are known and differ.
 	event, body, reason := ghEventComment, stripMarkers(rv.Body), "review posted"
-	if configured && !agent && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
+	if configured && !agent && !mergedReview && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
 		if p.authorIsOther(ctx, fresh, haveFresh) {
 			event, body, reason = ghEventRequestChanges, body+prChangesLine, "changes requested"
 		} else {
@@ -442,6 +445,9 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	}
 	if agent {
 		reason = "review posted (agent pull request)"
+	}
+	if mergedReview {
+		reason = "review posted (" + reasonMergedReview + ")"
 	}
 	body += reviewMarker(t.ID, rv.Severity)
 	if haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID) {
@@ -479,6 +485,8 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		_, _ = p.st.SetTaskLabel(ctx, t.DeskID, t.ID, LabelPRReviewNeedsManual, "gaos")
 		p.notifyIf(ctx, t, "review", rv.Severity, "Review posted ("+rv.Severity+"): a person must take over")
 		return
+	case mergedReview:
+		_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, reason)
 	case rv.Severity == "low" && configured && !agent && p.lowFix != nil:
 		// The card is resolved once, after the review defect (D-102 §6.2).
 		reason += p.lowFix(ctx, t, owner, repo, n, fresh, rv.Body)

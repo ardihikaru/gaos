@@ -392,6 +392,13 @@ func (p *fixPRPoller) bundlePass(ctx context.Context, now time.Time) {
 					unfollowed[r.BundleKey] = append(unfollowed[r.BundleKey], l)
 					continue
 				}
+				// D-116: a QA merge request gets no review row. A file read that fails falls back
+				// to writing the row; the merge path still classifies by files.
+				if dir := automationDir(m.AutoFix, o+"/"+rp); dir != "" {
+					if files, ferr := src.pullFiles(ctx, o, rp, n); ferr == nil && qaMR(files, dir, qaCISet(o+"/"+rp)) {
+						continue
+					}
+				}
 				state := prRowStateOf(ghPRState{Draft: pr.Draft, Merged: pr.Merged, State: pr.State})
 				if _, err := p.st.UpsertPullRequest(ctx, PullRequest{ProductID: productID, Repo: o + "/" + rp, Number: n,
 					Kind: PRKindReview, State: state, Title: afLineText(pr.Title, 200), Author: pr.User.Login, OpenedAt: now.Unix()}); err == nil {

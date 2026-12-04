@@ -41,14 +41,17 @@ func prWorkflowID(productID string) string { return "wf-pr-" + productID }
 
 // The jobs a card can be, and the key suffix each one carries.
 const (
-	prJobReviewer   = "pr-reviewer"
-	prJobE2EBuild   = "e2e-automation"
-	prJobE2ERun     = "e2e-run"
-	prJobUnitTest   = "unit-test"
-	prTypeOpened    = "pr.opened"
-	prTypeMerged    = "pr.merged"
-	prTypeStaging   = "staging.deployed"
-	prDefaultMaxOpn = 5
+	prJobReviewer = "pr-reviewer"
+	// prJobReviewerMerged is a review planned at merge for a merge request that was
+	// a QA merge request at open and is not one at merge (D-116): comments only.
+	prJobReviewerMerged = "pr-reviewer-merged"
+	prJobE2EBuild       = "e2e-automation"
+	prJobE2ERun         = "e2e-run"
+	prJobUnitTest       = "unit-test"
+	prTypeOpened        = "pr.opened"
+	prTypeMerged        = "pr.merged"
+	prTypeStaging       = "staging.deployed"
+	prDefaultMaxOpn     = 5
 )
 
 // prMaxOpen is the number of open PR cards a product may hold (GAOS_PR_MAX_OPEN,
@@ -225,6 +228,14 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 		return nil, nil, Result{}, fmt.Errorf("no such product")
 	}
 	specs := withRepoKind(*m, ev, prCardsFor(ev))
+	// A merge request that was a QA merge request at open and is not one at merge was
+	// never reviewed: it gets a review at merge, comments only (D-116). Its job is not
+	// a reviewer job, so the moot-cancel below leaves it alone.
+	if ev.Type == prTypeMerged && ev.QA == QANo && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
+		!s.hasReviewRowLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber) {
+		specs = append(specs, prCardSpec{Job: prJobReviewerMerged, Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto},
+			Title: "Review at merge " + ev.Repo + "#" + strconv.Itoa(ev.PRNumber)})
+	}
 	if len(specs) == 0 {
 		return nil, nil, Result{}, nil
 	}
@@ -506,13 +517,21 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				}
 			}
 		}
+		// D-116: in a repository with an automation directory, a QA merge request
+		// (every changed path inside the directory, no CI file) plans nothing, at open
+		// and again at merge, before any unit watch is planted.
+		if out, stop := f.classifyQA(ctx, m, &ev); stop {
+			return out
+		}
 		var pr ghPR
+		var mergedPR ghPR
 		if ev.Type == prTypeMerged && forgeHas(f.gh, ev.Org+"/"+ev.Repo) {
 			// The event alone never closes a review defect (D-102 §7): GitHub must agree.
 			got, err := f.gh.pullRequest(ctx, ev.Org, ev.Repo, ev.PRNumber)
 			if err == nil && got.Merged {
 				ev.MergeChecked = true
 			}
+			mergedPR = got
 			// A watched repository's merge plants the watch of its unit check (D-105 §4.2).
 			// Planting is idempotent, so a transient failure replays the event.
 			if m.UnitChecks.Enabled && unitFixTarget(m, ev.Org+"/"+ev.Repo) {
@@ -559,6 +578,10 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			f.logf("prflow: planned %d card(s) on %s", len(planned), m.ID)
 			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContext(ctx, ev, pr)
+			}
+			// A review planned at merge (D-116) reads the merged pull request's diff.
+			if ev.Type == prTypeMerged && ev.QA == QANo && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
+				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR)
 			}
 			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && templateProducts()[m.ID] {
 				key := pullRequestKey(m.ID, ev.Org+"/"+ev.Repo, ev.PRNumber)

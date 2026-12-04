@@ -334,8 +334,8 @@ func (s *MemStore) fixPRReplacedLocked(cur FixPR, d *Defect) (replaced, pending 
 // answers the rows that changed. A merge event writes none, and none is written for a pull request
 // that already is a fix record (a fix pull request's merge must not shadow it). s.mu is held.
 func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
-	if ev.Type != prTypeOpened || ev.PRNumber <= 0 {
-		return nil
+	if ev.Type != prTypeOpened || ev.PRNumber <= 0 || ev.QA == QAYes {
+		return nil // D-116: a QA merge request's row is the QA tool's to write
 	}
 	repo := ev.Org + "/" + ev.Repo
 	for _, f := range s.fixPRs {
@@ -354,6 +354,12 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 		return nil
 	}
 	return []PullRequest{row}
+}
+
+// hasReviewRowLocked reports whether a review row exists for repo#n. s.mu is held.
+func (s *MemStore) hasReviewRowLocked(productID, repo string, n int) bool {
+	r, ok := s.pullRequests[pullRequestKey(productID, repo, n)]
+	return ok && r.Kind == PRKindReview
 }
 
 // BackfillReviewRows writes a row for every pull request that has a live review card and no row

@@ -196,8 +196,13 @@
       <tr><td><code>ciConfirmed</code></td><td>The operator confirms that the repositories' CI runs no secrets on <code>gaos/fix-*</code> branches. GAOS also reads the workflows itself. A <a href="pr-agents.html#revision-loop">revision</a> pushes to the pull request&rsquo;s own branch instead, so GAOS checks that branch and the pull request&rsquo;s base, and refuses the push if a secret-using workflow would run (D-112).</td><td>false</td></tr>
       <tr><td><code>reviseCap</code></td><td>Revision rounds per agent pull request (<a href="pr-agents.html#revision-loop">the revision loop</a>, D-112), 0&ndash;10. 0 is off.</td><td>0</td></tr>
       <tr><td><code>baseBranch</code></td><td>The branch the fix branches from and the pull request targets.</td><td>the repository's default branch</td></tr>
+      <tr><td><code>automationDirs</code></td><td>One line per automation repository that is also a fix target: <code>&lt;repository&gt; &lt;directory&gt;</code>, the directory 1 to 4 segments of <code>[a-z0-9_-]</code> (D-116). Fixes never write into it, and an allowed glob that could reach into it is refused. A merge request whose every changed path is inside it is a QA merge request and gets no review, e2e or unit card; the automation planner writes the catalog under <code>&lt;directory&gt;/docs/test-catalog/</code>. Recorded in the event as <code>dirs=</code>.</td><td>none (an automation repository is automation only)</td></tr>
     </tbody>
   </table>
+  <p>A <strong>monorepo</strong> (application code and the automation suite in one repository) lists the repository in
+  both the target and the automation repositories and names the suite&rsquo;s directory in <code>automationDirs</code>.
+  A merge request that is QA at open but gains application code before it merges is read again at merge: it gets the
+  unit watch and a review at merge that only comments (no review fix, no unresolved thread).</p>
 
   <h2 id="route">The QA tool's route</h2>
   <pre>POST /api/v1/products/{id}/qa/defects

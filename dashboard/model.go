@@ -557,6 +557,10 @@ type AutoFix struct {
 	// ReviseCap is the revision rounds per agent pull request (D-112): 0 = the
 	// revision loop is off (unlike ReviewFixCap, 0 is not a default), at most 10.
 	ReviseCap int
+	// AutomationDirs (D-116) name, per automation repository (lower-cased entry),
+	// the directory that holds its automation suite: such a repository may also be
+	// a fix target, and fixes never write into the directory. At most 4.
+	AutomationDirs map[string]string
 }
 
 // Auto-fix cap defaults and ceilings (design §6.1).
@@ -594,6 +598,13 @@ func (a AutoFix) Clone() AutoFix {
 	a.AllowedBases = append([]string(nil), a.AllowedBases...)
 	a.AutomationRepos = append([]string(nil), a.AutomationRepos...)
 	a.ReviewFixHeads = append([]string(nil), a.ReviewFixHeads...)
+	if a.AutomationDirs != nil {
+		d := make(map[string]string, len(a.AutomationDirs))
+		for k, v := range a.AutomationDirs {
+			d[k] = v
+		}
+		a.AutomationDirs = d
+	}
 	return a
 }
 

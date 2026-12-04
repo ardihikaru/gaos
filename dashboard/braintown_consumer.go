@@ -114,6 +114,9 @@ type PREvent struct {
 	// ProjectID is a GitLab frame's project id (D-114): the flow checks it
 	// against the entry's pinned id before it plans anything. 0 for GitHub.
 	ProjectID int64
+	// QA is the D-116 classification in a repository with an automation directory:
+	// set by prFlow from the changed files at open and again at merge, never stored.
+	QA qaKind
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its

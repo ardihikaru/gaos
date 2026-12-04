@@ -88,6 +88,9 @@ func validateAutoFix(a AutoFix, tokenKind string) error {
 	if len(a.AutomationRepos) > 4 || !validTargetRepos(a.AutomationRepos) {
 		return reject("Each automation repository must be owner/repo, at most 4.")
 	}
+	if err := validateAutomationDirs(a); err != nil {
+		return err
+	}
 	if a.ReviewFixCap < 0 || a.ReviewFixCap > reviewFixCapMax {
 		return reject(fmt.Sprintf("The review-fix cap is between 1 and %d (0 for the default %d).", reviewFixCapMax, reviewFixCapDefault))
 	}

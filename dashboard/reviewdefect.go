@@ -103,7 +103,7 @@ func (s *MemStore) reviewPlanRefusalLocked(m *Master, repo, branch string, now i
 		return "; auto-fix off"
 	case len(af.ReviewFixHeads) == 0 || !reviewHeadAllowed(af.ReviewFixHeads, branch):
 		return "; branch not allowed for review fixes"
-	case !containsFold(af.TargetRepos, repo) || containsFold(af.AutomationRepos, repo):
+	case !containsFold(af.TargetRepos, repo) || automationOnly(af, repo):
 		return "; repository not a fix target"
 	}
 	planned := 0
@@ -236,7 +236,7 @@ func reviewFixRefusal(d Defect, pr ghPR, files []ghFile, repoDefault string, pro
 		return ReviewBranchNotAllow
 	case len(files) != pr.ChangedFiles:
 		return ReviewFilesIncomplete
-	case !containsFold(af.TargetRepos, d.Repo) || containsFold(af.AutomationRepos, d.Repo):
+	case !containsFold(af.TargetRepos, d.Repo) || automationOnly(af, d.Repo):
 		return ReviewNotTarget
 	case !m.AssignedSet || !roleAssigned(m, "fixer"):
 		return ReviewUnassigned
