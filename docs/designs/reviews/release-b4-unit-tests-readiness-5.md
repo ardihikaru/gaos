@@ -107,7 +107,7 @@ Lens: Tech Lead, zero-decision rule. I checked the design against the repository
 - Finding: the row cites TC-853. TC-853 is `TestQAUnitKindCollisionIsRefused`; the `gateUnassigned` exemption is asserted in TC-854.
 - Recommendation: cite TC-854.
 
-### `main.go` anchors drifted after the Tracker merge - Severity: Nit
+### `main.go` anchors drifted after the tracker merge - Severity: Nit
 - Affected scope: §4.1, §5.1, §7.5, §8.2
 - Finding:
   - `newQAJobRunner` is at `main.go:440`, not 425.

@@ -103,20 +103,23 @@ count_check() {
   fi
 }
 
-qa_max=$(grep -oE "TC-[0-9]{3}" pustaka/docs/product/qa-test-plan.html | sort -u | tail -1 | tr -d 'TC-')
-qa_rows=$(grep -oE "<td>TC-[0-9]{3}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
-if [ "$qa_rows" = "$qa_max" ]; then
-  ok "QA register: $qa_rows cases, highest TC-$qa_max"
+# TC-954…TC-1003 are reserved by docs/designs/gitlab-forge.md and not yet in the register; D-118
+# took TC-1004 onward. Lower qa_reserved as those rows land.
+qa_reserved=50
+qa_max=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | grep -oE "[0-9]+" | sort -n | tail -1)
+qa_rows=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
+if [ "$((qa_rows + qa_reserved))" = "$qa_max" ]; then
+  ok "QA register: $qa_rows cases ($qa_reserved reserved), highest TC-$qa_max"
 else
-  bad "QA register: $qa_rows rows but the highest id is TC-$qa_max"
+  bad "QA register: $qa_rows rows and $qa_reserved reserved but the highest id is TC-$qa_max"
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "eight hundred and thirteen" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "813" ]; then
+if grep -q "eight hundred and twenty-eight" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "828" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says eight hundred and thirteen"
+  bad "Go test count: $go_tests tests on disk, register says eight hundred and twenty-eight"
 fi
 
 prose_check() {
@@ -127,11 +130,11 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "nine hundred and fifty-three"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "nine hundred and fifty-three"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and eleven entries"
-prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-five in one place"
-prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Sixty-nine rules"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "nine hundred and seventy-four"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "nine hundred and seventy-four"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and twelve entries"
+prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
+prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy rules"
 
 # The README's figures are compared with what this script computes, never with
 # a fixed string: a pinned string is how the README went stale while this check

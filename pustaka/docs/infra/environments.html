@@ -167,7 +167,7 @@ docker compose -f $S ps --format '{{.Service}}\t{{.Status}}\t{{.Ports}}'</pre>
     <tbody>
       <tr><td><code>deploy/stacks/{dev,prod}.dashboard.env</code></td><td>ArcadeDB user and password</td><td><code>600</code></td></tr>
       <tr><td><code>deploy/stacks/{dev,prod}.docs.env</code></td><td>The docs login (off since D-093) and its cookie secret</td><td><code>600</code></td></tr>
-      <tr><td><code>deploy/stacks/prod.pr-*</code></td><td>The pull-request flow&rsquo;s files: the GitHub tokens, the staging and WhatsApp logins, the pinned group, the auto-fix admin list, and Tracker&rsquo;s credential and pinned certificate (<code>prod.pr-tracker-auth</code>, <code>prod.pr-tracker-ca.pem</code>, <a href="../product/decision-log.html#d-104">D-104</a>). Each is mounted read-only; an empty one keeps its part off</td><td><code>600</code></td></tr>
+      <tr><td><code>deploy/stacks/prod.pr-*</code></td><td>The pull-request flow&rsquo;s files: the GitHub tokens, the staging and WhatsApp logins, the pinned group, the auto-fix admin list, and the task-tracker profiles folder <code>prod.pr-trackers/</code> (mode <code>700</code>, one sub-folder per tracker credential, <a href="../product/decision-log.html#d-118">D-118</a>). Each is mounted read-only; an empty one keeps its part off</td><td><code>600</code></td></tr>
     </tbody>
   </table>
 

@@ -103,7 +103,7 @@ I checked the design against the rubric, the BRD business rules and the code at 
   - The delegated-amendment list in §0/§10 (BR-38, BR-44, BR-54, D-091 (8)) is therefore incomplete, and so is the summary the operator will see.
 - Recommendation: Amend BR-61 ("…a card the QA-job runner drives is not gated by assignment"). Alternatively give `unit:qa` a role that is not an agent role. Add the amendment to §0, §10 and the operator summary.
 
-### Anchors drifted after the Tracker merge - Severity: Nit
+### Anchors drifted after the tracker merge - Severity: Nit
 - Affected scope: §0, §4.1, §5.1, §5.5, §7.5, §8.2, §10
 - Finding and rationale: The code has moved, so these anchors are wrong:
 

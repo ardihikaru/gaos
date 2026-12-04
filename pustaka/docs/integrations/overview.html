@@ -66,7 +66,7 @@
       <tr><td>GAOS → GitHub: auto-fix writes</td><td>read the base, create blobs, a tree, a commit and a <code>gaos/fix-</code> branch, open a draft pull request, label and comment it, and close only its own drafts a retarget replaced or an admin closed as a duplicate</td><td>Bearer, a separate write token</td><td><code>GAOS_GITHUB_WRITE_TOKEN_FILE</code></td><td>a finished fix card, a retarget, an admin&rsquo;s duplicate close (<a href="autofix.html">Defect auto-fix</a>, <a href="../product/decision-log.html#d-108">D-108</a>)</td></tr>
       <tr><td>GAOS → WhatsApp gateway</td><td>one line per notice, to a person or the pinned group</td><td>HTTP Basic</td><td><code>GAOS_WA_BASIC_AUTH_FILE</code>, <code>GAOS_WA_URL</code></td><td>a notice (<a href="pr-agents.html#whatsapp">WhatsApp and the contacts</a>)</td></tr>
       <tr><td>GAOS → QA tools: case proposals</td><td><code>POST /api/v1/gaos/case-proposals</code></td><td>Bearer, outbound</td><td><code>GAOS_QA_TOKEN_FILE</code></td><td>a bundle&rsquo;s test plan (<a href="../product/decision-log.html#d-100">D-100</a>)</td></tr>
-      <tr><td>GAOS → Tracker (optional)</td><td>gRPC <code>ListUsers</code>, <code>GetTask</code>, <code>AddComment</code>, over TLS to a pinned certificate</td><td>HTTP Basic, an integration grant</td><td><code>GAOS_TRACKER_AUTH_FILE</code>, <code>GAOS_TRACKER_CA_FILE</code>, <code>GAOS_TRACKER_GRPC_ADDR</code></td><td>GAOS: the directory refresh, a polled pull request, a finished test plan (<a href="tracker.html">Tracker</a>, <a href="../product/decision-log.html#d-104">D-104</a>)</td></tr>
+      <tr><td>GAOS → a task tracker (optional)</td><td>The task-tracker contract over gRPC: <code>ListPeople</code>, <code>GetTask</code>, <code>AddComment</code>, over TLS to a pinned certificate</td><td>HTTP Basic, a credential limited to the three methods</td><td><code>GAOS_TRACKERS_DIR</code> (one profile folder per tracker credential)</td><td>GAOS: the directory refresh, a polled pull request, a finished test plan (<a href="task-tracker.html">Task tracker</a>, <a href="../product/decision-log.html#d-118">D-118</a>)</td></tr>
     </tbody>
   </table>
 
@@ -181,14 +181,14 @@ duplicate: admin ── POST /products/p-1/prs/{fixPRID}/close ──▶ GAOS �
   <div class="codeblock">
     <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
     <pre>GitHub PR body ──▶ GAOS poller: the code, the cross-repo links, the QA notes
-                   bundle key  tracker:&lt;code&gt;   or   pr:&lt;owner/repo#n&gt; of the linker
+                   bundle key  task:&lt;code&gt;      or   pr:&lt;owner/repo#n&gt; of the linker
                    no code, no source → one comment + one WhatsApp line (missing code)
-                   bound to Tracker → GetTask(&lt;code&gt;); unknown → one comment + one line
+                   bound to a tracker → GetTask(&lt;code&gt;); unknown → one comment + one line
 every member merged or closed, one merged, 10 min quiet
                    GAOS: one Test plan card (role test-planner) → a model turn proposes cases
                    GAOS ── POST /api/v1/gaos/case-proposals ──▶ QA tools: draft cases, links to the PR URLs
                    the card ends DONE  (each member's review card moved to DONE on its own merge, rule pr-merged)
-                   bound to Tracker → bundle:planned to the task's QA; one note on the task</pre>
+                   bound to a tracker → bundle:planned to the task's QA; one note on the task</pre>
   </div>
 
   <h2 id="notice">A notice</h2>
@@ -199,26 +199,27 @@ every member merged or closed, one merged, 10 min quiet
     <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
     <pre>event on a card ──▶ notifier: the login (the PR author, or the last committer)
    GAOS contact for the login?         yes → that contact, if its filter wants the kind; else the group
-   no contact, product bound to Tracker → the Tracker person with that checked login (alias tm:&lt;user&gt;)
+   no contact, product bound to a tracker → its person with that verified login (alias ext:&lt;user&gt;)
    nobody                              → the pinned group
    ContactNotified {alias, kind, outcome}   (never the number, never the text)</pre>
   </div>
 
-  <h2 id="tracker">Tracker, a bound platform</h2>
-  <p>One product per instance can be bound to Tracker, the team&rsquo;s task manager
-  (<a href="../product/decision-log.html#d-104">D-104</a>). GAOS reads people and tasks over gRPC with TLS and writes one
-  note per finished bundle; the people stay in memory (<a href="../product/brd.html#rules-gateway">BR-63</a>).</p>
+  <h2 id="task-tracker">A bound task tracker</h2>
+  <p>A product can be bound to a task tracker that implements the task-tracker contract GAOS publishes
+  (<a href="../product/decision-log.html#d-104">D-104</a>, <a href="../product/decision-log.html#d-118">D-118</a>). GAOS
+  reads people and tasks over gRPC with TLS and writes one note per finished bundle; the people stay in memory
+  (<a href="../product/brd.html#rules-gateway">BR-63</a>).</p>
   <div class="flow rv">
-    <div class="node"><b>Tracker</b><span>people, tasks</span></div>
+    <div class="node"><b>Task tracker</b><span>people, tasks</span></div>
     <div class="arrow">⇄</div>
     <div class="node"><b>GAOS</b><span>directory, validation, notifier</span></div>
     <div class="arrow">→</div>
     <div class="node"><b>WhatsApp</b><span>a person or the group</span></div>
   </div>
-  <p><code>ListUsers</code> fills the directory every fifteen minutes; <code>GetTask</code> checks a pull request&rsquo;s
+  <p><code>ListPeople</code> fills the directory every fifteen minutes; <code>GetTask</code> checks a pull request&rsquo;s
   code and, again, a finished test plan&rsquo;s task; <code>AddComment</code> writes the note. A refused credential or an
   outage opens a circuit breaker, and every use falls back to the contact, the group and no validation. The whole
-  path is on the <a href="tracker.html">Tracker</a> page.</p>
+  path is on the <a href="task-tracker.html">Task tracker</a> page, and <a href="../guide/connect-a-task-tracker.html">Connect a task tracker</a> shows how to connect one.</p>
 
 </main>
 </div>

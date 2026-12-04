@@ -16,7 +16,7 @@
   <p class="eyebrow">Integrations</p>
   <h1>Traffic</h1>
   <p class="lede">The <strong>Traffic</strong> page in the back office shows the calls GAOS made to other platforms
-  &mdash; the QA tool, the AI manager, GitHub, the WhatsApp gateway, Brain Town and Tracker &mdash; and the calls made
+  &mdash; the QA tool, the AI manager, GitHub, the WhatsApp gateway, Brain Town and a bound task tracker &mdash; and the calls made
   to GAOS: every machine-API call, and every request that reached GAOS without passing through the edge. It keeps at
   most 48 hours, each kind only its newest records, and every direct caller since the dashboard started. It is for
   periodic monitoring; it blocks nobody (<a href="../product/decision-log.html#d-107">D-107</a>,
@@ -36,7 +36,7 @@
   <table class="tbl">
     <thead><tr><th>Direction</th><th>A record holds</th><th>Never</th></tr></thead>
     <tbody>
-      <tr><td>Outbound</td><td>The platform, the time, the method, the status (or the error class &mdash; timeout, canceled, dns, refused, reset, tls, other), the duration, the sizes, the host, and the path relative to the platform&rsquo;s configured base with identifiers replaced: <code>{base}</code> for the configured part, <code>{n}</code> and <code>{id}</code> for numbers and identifiers, <code>{ref}</code> after a branch, <code>{path}</code> after a file path. A Tracker call adds its gRPC code and outcome.</td><td rowspan="2">A header, a body, a query string, a fragment, a cookie, a token, a password, an error&rsquo;s text, a configured base path, a branch name or a file path.</td></tr>
+      <tr><td>Outbound</td><td>The platform, the time, the method, the status (or the error class &mdash; timeout, canceled, dns, refused, reset, tls, other), the duration, the sizes, the host, and the path relative to the platform&rsquo;s configured base with identifiers replaced: <code>{base}</code> for the configured part, <code>{n}</code> and <code>{id}</code> for numbers and identifiers, <code>{ref}</code> after a branch, <code>{path}</code> after a file path. A task-tracker call adds its gRPC code and outcome.</td><td rowspan="2">A header, a body, a query string, a fragment, a cookie, a token, a password, an error&rsquo;s text, a configured base path, a branch name or a file path.</td></tr>
       <tr><td>Inbound</td><td>For an API call: the route pattern (never the path), the method, the status, the duration, the sizes, the source address, whether it came through the edge, the authenticated client&rsquo;s name and the product id. For any other direct request: only the time, the method, the status, the duration, the route class, the source and <em>direct</em>.</td></tr>
     </tbody>
   </table>

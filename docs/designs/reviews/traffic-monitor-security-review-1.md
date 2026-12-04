@@ -8,7 +8,7 @@ The brief said the back-office cookie "checks nothing". That is not true of this
 
 ### What this proposes
 - **Recording:** GAOS records two kinds of call:
-  - every call it makes through its eight external HTTP clients (the QA tool, the AI manager, Brain Town and its reader, GitHub read and write, WhatsApp, Tracker; ArcadeDB is excluded);
+  - every call it makes through its eight external HTTP clients (the QA tool, the AI manager, Brain Town and its reader, GitHub read and write, WhatsApp, the tracker; ArcadeDB is excluded);
   - every call made to its machine API (the bearer routes, the two Basic routes, and `/v1/` paths that match no route).
 - **What a record holds:** a short, fixed set of fields. For an outbound call: the host and a templated path. For an inbound call: the route pattern, the source address from `jenkinsSource`, an `edge`/`direct` flag based on whether that address is public, and the label of the authenticated client. It never holds headers, bodies, queries or error text.
 - **Storage:** a new Redis container that keeps nothing on disk. It sits on a new `internal: true` network shared only with the dashboard. It has no published port and no password, and is capped at 64 MB with `noeviction`. Records go into two capped streams, by default 5000 records per direction and nothing older than 48 h.

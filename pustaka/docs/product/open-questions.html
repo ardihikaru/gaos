@@ -14,7 +14,7 @@
 
   <p class="eyebrow">Product</p>
   <h1>Open questions</h1>
-  <p class="lede">Forty-five decisions the <a href="brd.html">BRD</a> refuses to invent, each with
+  <p class="lede">Forty-six decisions the <a href="brd.html">BRD</a> refuses to invent, each with
   the options actually available, the trade-off each one carries, and what it blocks. Twenty-five are
   answered — the entire commercial block, the licence, the budget guard, the submodule boundary,
   and now what success means, what Mission Control is, the provider strategy, tenancy, the
@@ -73,7 +73,7 @@
   </div>
 
   <h2 id="index">The register</h2>
-  <p>All forty-five in one place. Filter by any word in a question, or by theme.</p>
+  <p>All forty-six in one place. Filter by any word in a question, or by theme.</p>
   <div class="filterbox">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
          stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -127,8 +127,9 @@
       <tr data-tags="technical github whatsapp contact task manager mapping answered"><td><a href="#oq-41">OQ-41</a></td><td>Technical</td><td>Should the GitHub-account-to-WhatsApp mapping come from the team&rsquo;s task manager instead of GAOS&rsquo;s contact registry?</td><td>D-101, the notices</td><td>Answered → <a href="decision-log.html#d-104">D-104</a></td></tr>
       <tr data-tags="technical external tasks api automation case code no pull request new"><td><a href="#oq-42">OQ-42</a></td><td>Technical</td><td>Should an outside client create an e2e automation from a case code alone, with no pull request?</td><td>D-099</td><td>Open &mdash; raised 2026-11-27 (today: <code>automation-create</code> needs a pull request)</td></tr>
       <tr data-tags="technical pull request bundle detach operator new"><td><a href="#oq-43">OQ-43</a></td><td>Technical</td><td>Should an operator be able to detach a pull request from a bundle?</td><td>D-100</td><td>Open &mdash; raised 2026-11-27 (today: a wrong link holds the bundle until the pull request is closed or its row expires)</td></tr>
-      <tr data-tags="technical third-party platform second kind binding tracker new"><td><a href="#oq-44">OQ-44</a></td><td>Technical</td><td>Should a second third-party platform kind share the product binding Tracker uses?</td><td>D-104</td><td>Open &mdash; raised 2026-11-27 (today: the binding allows it; only <code>tracker</code> exists)</td></tr>
-      <tr data-tags="operations reviewer deny-list secrets prod files harness new"><td><a href="#oq-45">OQ-45</a></td><td>Operations</td><td>Should the design reviewers&rsquo; deny-list name every <code>deploy/stacks/prod.*</code> secret, and be enforced by the harness rather than by instruction?</td><td>D-104&rsquo;s security review</td><td>Open &mdash; raised 2026-11-27 (today: an instruction naming three secret classes)</td></tr>
+      <tr data-tags="technical third-party platform second kind binding tracker new"><td><a href="#oq-44">OQ-44</a></td><td>Technical</td><td>Should a second third-party platform kind share the product binding the task tracker uses?</td><td>D-104, D-118</td><td>Open &mdash; raised 2026-11-27 (today: the binding has four fields; only <code>task-tracker</code> exists)</td></tr>
+      <tr data-tags="operations reviewer deny-list secrets prod files harness new"><td><a href="#oq-45">OQ-45</a></td><td>Operations</td><td>Should the design reviewers&rsquo; deny-list name every <code>deploy/stacks/prod.*</code> secret, and be enforced by the harness rather than by instruction?</td><td>D-104&rsquo;s security review</td><td>Open &mdash; raised 2026-11-27 (since D-118 the permission deny-list covers <code>deploy/stacks/prod.*</code>; a shell tool is still not bound by it)</td></tr>
+      <tr data-tags="operations history rewrite private name residue d-096 d-118 new"><td><a href="#oq-46">OQ-46</a></td><td>Operations</td><td>Should git history be rewritten again to remove the private tracker&rsquo;s name, and what is done about the residue outside the repository?</td><td>D-118</td><td>Open &mdash; raised 2026-12-04 (today: the name is gone from the tree, not from history)</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="oq-empty">No question matches — try a broader word.</div>
@@ -967,14 +968,20 @@
   <p><strong>What it blocks:</strong> nothing; the page shows which member a bundle waits on.</p>
 
   <h3 id="oq-44">OQ-44 · Should a second platform kind share the binding?</h3>
-  <p><strong>Why it is open:</strong> <a href="decision-log.html#d-104">D-104</a> made the binding general &mdash; a closed set of kinds, one product per kind &mdash; but only <code>tracker</code> exists, so nothing has tested whether another platform fits the same three fields.</p>
+  <p><strong>Why it is open:</strong> <a href="decision-log.html#d-104">D-104</a> made the binding general &mdash; a closed set of kinds, one product per kind &mdash; but only <code>task-tracker</code> exists, so nothing has tested whether another platform fits the same fields. Since <a href="decision-log.html#d-118">D-118</a> the binding has four &mdash; kind, enabled, connection and product code &mdash; and the kind is <code>task-tracker</code>.</p>
   <p><strong>The options:</strong> add a kind to the set when a second platform arrives; or give each platform its own setting.</p>
   <p><strong>What it blocks:</strong> nothing today.</p>
 
   <h3 id="oq-45">OQ-45 · Should the reviewers&rsquo; deny-list name every prod secret, enforced by the harness?</h3>
-  <p><strong>Why it is open:</strong> the design reviewers are told not to open three classes of secret file. The pull-request and Brain Town classes, and the Tracker credential, are not named, and the rule is an instruction, not a permission the harness enforces.</p>
+  <p><strong>Why it is open:</strong> the design reviewers are told not to open three classes of secret file. The pull-request and Brain Town classes, and the tracker credential, are not named, and the rule is an instruction, not a permission the harness enforces.</p>
   <p><strong>The options:</strong> one pattern for <code>deploy/stacks/prod.*</code> and <code>/run/secrets/**</code>, enforced by deny rules; or keep the instruction and name each class.</p>
   <p><strong>What it blocks:</strong> nothing; no reviewer has read a secret.</p>
+  <p><strong>Since D-118:</strong> the permission deny-list in <code>.claude/settings.json</code> covers <code>deploy/stacks/prod.*</code> and everything under it, and <code>check-workspace.sh</code> asserts it. A shell tool is not bound by a <code>Read</code> rule, so the harness question stays open.</p>
+
+  <h3 id="oq-46">OQ-46 · Should history be rewritten again to remove the private tracker&rsquo;s name?</h3>
+  <p><strong>Why it is open:</strong> <a href="decision-log.html#d-118">D-118</a> removed the private tracker&rsquo;s name and internals from every tracked file, but every commit before it still carries them. Outside the repository the name also remains in the unknown-code comments GAOS already posted on public pull requests, in archived copies of the old docs URL, and in the comments GAOS wrote on the tracker&rsquo;s own tasks.</p>
+  <p><strong>The options:</strong> rewrite history once more by <a href="decision-log.html#d-096">D-096</a>&rsquo;s procedure (every SHA changes; every checkout and worktree moves); or accept the history and keep the tree clean.</p>
+  <p><strong>What it blocks:</strong> nothing; the tree is clean and the operator&rsquo;s forbidden-strings list guards it.</p>
 
   <div class="adm warn">
     <p class="adm-title">Nothing here is rhetorical</p>

@@ -30,8 +30,8 @@ Findings that several lenses raised appear once, with every lens that raised the
 
 | Finding | Lenses | Severity | Disposition | Note |
 |---|---|---|---|---|
-| Auto-fill shows and stores a Tracker number (BR-63) | sec, critic, comp, ready | Blocker | PROPOSE FIX | v2 §6.3: a contact's destination may be `tracker`, which is resolved at send time. No number reaches a page or storage. BR-63 is unchanged. |
-| The Tracker datalist is visible to every account | sec, critic, ready | Blocker | PROPOSE FIX | v2 §6.4: `People` is filled only for auto-fix admins. |
+| Auto-fill shows and stores a tracker number (BR-63) | sec, critic, comp, ready | Blocker | PROPOSE FIX | v2 §6.3: a contact's destination may be `tracker`, which is resolved at send time. No number reaches a page or storage. BR-63 is unchanged. |
+| The tracker datalist is visible to every account | sec, critic, ready | Blocker | PROPOSE FIX | v2 §6.4: `People` is filled only for auto-fix admins. |
 | Any account can make itself the default recipient | sec, critic | Blocker | PROPOSE FIX | v2 §6.3: every contact write is admin-only (403). This is part of BR-68. |
 | The catalog push skips the workflow-secrets check | sec, critic | Blocker | PROPOSE FIX | v2 §7.6 step 5 runs `ciSecretsRisk`, as auto-fix does. |
 | Untrusted text reaches a spec that runs before anyone approves it | sec | Blocker | PROPOSE FIX | v2 §7.5: every outcome keeps the e2e card BLOCKED until a person releases it. The note is stripped. The QA tool's approval stays. |
@@ -53,7 +53,7 @@ Findings that several lenses raised appear once, with every lens that raised the
 | `automation:planned` reaches the first committer | comp, ready | Major | PROPOSE FIX | `automation:` added to the author branch. |
 | The planner's `cases` duplicate the test planner | zoom | Major | PROPOSE FIX | Dropped. |
 | The QA tool's `update` mode is out of scope | zoom | Major | CONTEST | The operator asked for the planner to "create new/update automation script". The mode stays, behind a capability. Execution still needs a person's release and the QA tool's approval. |
-| The handoff skips the Tracker write-back | critic | Major | PROPOSE FIX | The handoff calls `afterDone` with zero counts. |
+| The handoff skips the tracker write-back | critic | Major | PROPOSE FIX | The handoff calls `afterDone` with zero counts. |
 | Unbounded Opus spend and shared caps | critic, sec | Major | PROPOSE FIX | `GAOS_PLANNER_DAILY` (default 10). An `automation/` key never counts toward `bundleMaxPlanners`. |
 | The model is hard-coded; BR-36 | critic, comp | Major | PROPOSE FIX | Added `GAOS_MODEL_AUTOMATION_PLANNER`. The BR-36 exception is recorded in D-111. Antigravity is stated. |
 | The write token's scope | sec, critic | Major | PROPOSE FIX | The class `catalog-token-refused`, a rollout step, and a D-111 note. |
