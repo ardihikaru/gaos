@@ -1,0 +1,88 @@
+{{define "confirm"}}<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Confirm a merged pull request · GAOS</title>
+<meta name="color-scheme" content="dark light">
+{{/* D-132 §5.4: the merge confirmation page. Standalone: no top bar, no navigation, no htmx.
+     The token is in the URL fragment, which no request ever carries; confirm.js reads it, drops
+     it from the address bar and posts it in a body. The base is the mount point, as page.html. */}}
+<base href="{{.Prefix}}/">
+<link rel="icon" href="static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/fonts.css">
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "confirm.js"}}" defer></script>
+</head>
+<body class="mc-body">
+<main class="mc" aria-live="polite">
+  <header class="mc-head">
+    <span class="mc-brand">GAOS</span>
+    <span class="mc-kicker">Merged pull request</span>
+  </header>
+  <section id="mc-frag" class="mc-card">
+    <p class="mc-msg">Opening the confirmation…</p>
+  </section>
+  <noscript><section class="mc-card"><p class="mc-msg">This page needs JavaScript to read its one-time link.</p></section></noscript>
+</main>
+</body>
+</html>{{end}}
+
+{{define "confirm-frag"}}{{if eq .State "valid"}}
+<h1 class="mc-title">Mark {{.TaskCode}} development-done?</h1>
+<p class="mc-lede">Your pull request merged while its task is still in development.</p>
+<dl class="mc-facts">
+  <dt>Pull request</dt><dd><a href="{{.PRURL}}" rel="noreferrer noopener" target="_blank">{{.PRRef}}</a>{{if .PRTitle}}<span class="mc-sub">{{.PRTitle}}</span>{{end}}</dd>
+  {{if .PRAuthor}}<dt>Author</dt><dd>{{.PRAuthor}}</dd>{{end}}
+  {{if .MergedAt}}<dt>Merged</dt><dd>{{.MergedAt}}</dd>{{end}}
+  <dt>Task</dt><dd>{{if .TaskURL}}<a href="{{.TaskURL}}" rel="noreferrer noopener" target="_blank">{{.TaskCode}}</a>{{else}}{{.TaskCode}}{{end}}{{if .TaskTitle}}<span class="mc-sub">{{.TaskTitle}}</span>{{end}}</dd>
+  <dt>Confirming as</dt><dd>{{.PersonName}}</dd>
+</dl>
+<div class="mc-choices">
+  <div class="mc-choice">
+    <button type="button" class="mc-btn mc-btn--go" data-action="accept">Accept</button>
+    <p class="mc-explain">The task tracker marks {{.TaskCode}} development-done on your behalf, then sets its deployment status to MERGED.</p>
+  </div>
+  <div class="mc-choice">
+    <button type="button" class="mc-btn" data-action="reject">Reject</button>
+    <p class="mc-explain">Nothing changes in the task tracker. This link stops working.</p>
+  </div>
+</div>
+<p class="mc-foot">One use. Valid until {{.ValidUntil}}.</p>
+{{else if eq .State "done"}}
+<h1 class="mc-title mc-title--ok">Done</h1>
+<p class="mc-msg">{{.Message}}</p>
+{{if .TaskURL}}<p class="mc-foot"><a href="{{.TaskURL}}" rel="noreferrer noopener" target="_blank">Open {{.TaskCode}} in the task tracker</a></p>{{end}}
+{{else if eq .State "rejected"}}
+<h1 class="mc-title">Rejected</h1>
+<p class="mc-msg">Nothing was changed in the task tracker.</p>
+{{else if eq .State "refused"}}
+<h1 class="mc-title mc-title--warn">Not changed</h1>
+<p class="mc-msg">{{.Message}}</p>
+{{else if eq .State "released"}}
+<h1 class="mc-title mc-title--warn">The task tracker did not answer</h1>
+<p class="mc-msg">Nothing changed. Try again in a minute.</p>
+{{else if eq .State "cooling"}}
+<h1 class="mc-title mc-title--warn">The task tracker did not answer</h1>
+<p class="mc-msg">Try again in a minute.</p>
+{{else if eq .State "busy"}}
+<h1 class="mc-title">Sending your answer</h1>
+<p class="mc-msg">Your answer is being sent to the task tracker. Reload in a moment.</p>
+{{else if eq .State "used"}}
+<h1 class="mc-title">Already answered</h1>
+<p class="mc-msg">{{.Message}}</p>
+{{if .When}}<p class="mc-foot">{{.When}}</p>{{end}}
+{{else if eq .State "expired"}}
+<h1 class="mc-title mc-title--warn">This link expired</h1>
+<p class="mc-msg">It expired on {{.When}}.{{if .TaskCode}} Task {{.TaskCode}}, {{.PRRef}}.{{end}}</p>
+{{else if eq .State "replay"}}
+<h1 class="mc-title mc-title--warn">GAOS is restarting</h1>
+<p class="mc-msg">Try again in a minute.</p>
+{{else if eq .State "limited"}}
+<h1 class="mc-title mc-title--warn">Too many requests</h1>
+<p class="mc-msg">Wait a minute and reload.</p>
+{{else}}
+<h1 class="mc-title mc-title--warn">This link is not valid</h1>
+{{end}}{{end}}

@@ -521,6 +521,10 @@ var publicPatterns = map[string]bool{
 	"POST /auth/logout": true,
 	"GET /ui/needs":     true,
 	"GET /ui/bo":        true,
+	// D-132 §5.4: the merge confirmation page, whose credential is the token in the body.
+	"GET /m":       true,
+	"POST /m/look": true,
+	"POST /m/act":  true,
 }
 
 type routeClass int

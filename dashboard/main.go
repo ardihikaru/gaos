@@ -120,6 +120,8 @@ type server struct {
 	nt *notifier
 	// tracker is the task-tracker link (D-104, D-118, tasktracker.go); nil in tests that do not set it.
 	tracker *trackerLink
+	// confirmLimit bounds the merge confirmation page's requests per source (D-132 §5.7).
+	confirmLimit confirmLimiter
 
 	// inbox delivers the operator's answers to the QA tool's questions
 	// (inbox_worker.go); nil in tests that do not exercise it.
@@ -730,6 +732,10 @@ func (s *server) routes() http.Handler {
 		handle("GET /"+v.ID, s.handlePage(v.ID))
 	}
 	handle("GET /c/{taskId}", s.handleCardLink) // D-110: a notification line's card link
+	// D-132: the merge confirmation page; the token travels in the fragment and the bodies only.
+	handle("GET /m", s.handleConfirmShell)
+	handle("POST /m/look", s.handleConfirmLook)
+	handle("POST /m/act", s.handleConfirmAct)
 	handle("GET /p/{ref}", s.handleProductPage)
 	handle("GET /p/{ref}/{section}", s.handleProductPage)
 	handle("GET /healthz", s.handleHealth)
