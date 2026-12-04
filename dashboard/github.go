@@ -197,13 +197,11 @@ func newGHClient(cfg ghConfig) *ghClient {
 }
 
 // ghOwnerRepo splits a product's repository entry into its owner and name.
-// The entry is an "owner/repo" pair (dashboard/model.go:388).
+// The entry is a GitHub "owner/repo" pair or a GitLab path on the configured
+// host (D-113, repoid.go); it splits at the last "/", so owner+"/"+repo is the
+// entry again. The name is kept for its 44 call sites.
 func ghOwnerRepo(entry string) (string, string, bool) {
-	parts := strings.Split(strings.TrimSpace(entry), "/")
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
-	}
-	return parts[0], parts[1], true
+	return splitRepoEntry(strings.TrimSpace(entry))
 }
 
 // pullRequest reads one pull request.

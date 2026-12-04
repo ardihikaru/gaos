@@ -44,5 +44,5 @@ func githubPRURL(owner, repo string, n int) string {
 	if owner == "" || repo == "" || n <= 0 {
 		return ""
 	}
-	return "https://github.com/" + owner + "/" + repo + "/pull/" + itoa(n)
+	return prPageURL(owner+"/"+repo, n)
 }

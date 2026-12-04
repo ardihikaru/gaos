@@ -578,3 +578,133 @@ func (w *ghWriter) prState(ctx context.Context, owner, repo string, number int) 
 	}
 	return "open", nil
 }
+
+// ---------------------------------------------------------------- the forge write surface (D-115)
+
+// fileEntry is treeEntry under its forge-neutral name (docs/designs/gitlab-forge.md §4.5).
+func (w *ghWriter) fileEntry(ctx context.Context, owner, repo, sha, path string) (ghTreeEntry, error) {
+	return w.treeEntry(ctx, owner, repo, sha, path)
+}
+
+// ciFileKindGitHub is the kind of ciFiles' answer on GitHub: the workflow files.
+const ciFileKindGitHub = "github-actions"
+
+// ciFiles is workflows with the kind of CI it read.
+func (w *ghWriter) ciFiles(ctx context.Context, owner, repo, sha string) (string, map[string]string, []string, error) {
+	files, unreadable, err := w.workflows(ctx, owner, repo, sha)
+	return ciFileKindGitHub, files, unreadable, err
+}
+
+// commitFiles writes one commit on a new gaos/ branch through the git-object API.
+func (w *ghWriter) commitFiles(ctx context.Context, owner, repo string, fw FileWrite) (string, bool, error) {
+	return ghCommitFilesFromPrimitives(ctx, w, owner, repo, fw)
+}
+
+// ghPrimitives are the git-object calls a commit is built from.
+type ghPrimitives interface {
+	commit(ctx context.Context, owner, repo, sha string) (ghCommit, error)
+	createBlob(ctx context.Context, owner, repo, content string) (string, error)
+	createTree(ctx context.Context, owner, repo, baseTree string, items []ghTreeItem) (string, error)
+	createCommit(ctx context.Context, owner, repo, message, tree, parent string) (string, error)
+}
+
+// ghFixRefs creates or adopts a gaos/fix- branch.
+type ghFixRefs interface {
+	refSHA(ctx context.Context, owner, repo, branch string) (string, bool, error)
+	createRef(ctx context.Context, owner, repo, branch, sha string) error
+}
+
+// ghCatalogRefs creates a gaos/catalog- branch in an automation repository only.
+type ghCatalogRefs interface {
+	createCatalogRef(ctx context.Context, owner, repo, branch, sha string, allowed []string) error
+}
+
+// ghCommitFilesFromPrimitives is the GitHub commitFiles, moved unchanged from the fix path
+// (autofixpr.go) and the catalog write (automationplanner.go): the parent's tree, one blob per
+// file, a tree, a commit, then the branch. A fix adopts a branch that is already there only when
+// its head carries the trailer and its tree equals ours; a catalog write keeps today's tolerance
+// of a branch that exists.
+func ghCommitFilesFromPrimitives(ctx context.Context, p ghPrimitives, owner, repo string, fw FileWrite) (string, bool, error) {
+	var fixRefs ghFixRefs
+	var catRefs ghCatalogRefs
+	switch fw.Kind {
+	case writeKindFix:
+		r, ok := p.(ghFixRefs)
+		if !ok || !strings.HasPrefix(fw.Branch, fixRefPrefix) {
+			return "", false, errors.New("a fix write goes to a " + fixRefPrefix + " branch")
+		}
+		fixRefs = r
+	case writeKindCatalog:
+		r, ok := p.(ghCatalogRefs)
+		if !ok || !strings.HasPrefix(fw.Branch, catalogRefPrefix) {
+			return "", false, errors.New("a catalog write goes to a " + catalogRefPrefix + " branch")
+		}
+		catRefs = r
+	default:
+		return "", false, errors.New("unknown write kind")
+	}
+	parent, err := p.commit(ctx, owner, repo, fw.ParentSHA)
+	if err != nil {
+		return "", false, err
+	}
+	items := make([]ghTreeItem, 0, len(fw.Files))
+	for _, f := range fw.Files {
+		if f.Delete {
+			return "", false, errors.New("a delete is not supported by the GitHub write")
+		}
+		blob, err := p.createBlob(ctx, owner, repo, f.Content)
+		if err != nil {
+			return "", false, err
+		}
+		mode := f.Mode
+		if mode == "" {
+			mode = "100644"
+		}
+		items = append(items, ghTreeItem{Path: f.Path, Mode: mode, Type: "blob", SHA: blob})
+	}
+	tree, err := p.createTree(ctx, owner, repo, parent.Tree, items)
+	if err != nil {
+		return "", false, err
+	}
+	commit, err := p.createCommit(ctx, owner, repo, fw.Message, tree, fw.ParentSHA)
+	if err != nil {
+		return "", false, err
+	}
+	if catRefs != nil {
+		if err := catRefs.createCatalogRef(ctx, owner, repo, fw.Branch, commit, fw.Allowed); err != nil && !errors.Is(err, errRefExists) {
+			return "", false, err
+		}
+		return commit, true, nil
+	}
+	return ghAdoptOrCreate(ctx, p, fixRefs, owner, repo, fw.Branch, commit, tree, fw.Trailer)
+}
+
+// ghAdoptOrCreate creates the branch, or adopts one that is already there only
+// when its head commit carries our trailer and its tree equals ours. A ref is
+// never moved or overwritten. created says this run made the ref.
+func ghAdoptOrCreate(ctx context.Context, p ghPrimitives, refs ghFixRefs, owner, repo, branch, commit, tree, key string) (string, bool, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		sha, exists, err := refs.refSHA(ctx, owner, repo, branch)
+		if err != nil {
+			return "", false, err
+		}
+		if exists {
+			cm, err := p.commit(ctx, owner, repo, sha)
+			if err != nil {
+				return "", false, err
+			}
+			if !hasTrailer(cm.Message, key) || cm.Tree != tree {
+				return "", false, &fixBlock{BlockBranchExists, "the branch is not ours"}
+			}
+			return sha, false, nil
+		}
+		err = refs.createRef(ctx, owner, repo, branch, commit)
+		if err == nil {
+			return commit, true, nil
+		}
+		if !errors.Is(err, errRefExists) {
+			return "", false, err
+		}
+	}
+	return "", false, &fixBlock{BlockBranchExists, "the branch appeared while it was created"}
+}

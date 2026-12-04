@@ -69,7 +69,6 @@ const (
 
 var (
 	defectIDRe = regexp.MustCompile(`^DEF-\d{1,6}$`)
-	defectRepo = regexp.MustCompile(`^[A-Za-z0-9_.\-]{1,100}/[A-Za-z0-9_.\-]{1,100}$`)
 	defectOpRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.\-/]{0,80}$`)
 )
 
@@ -258,7 +257,7 @@ func validateDefectItem(it DefectItem, now int64) string {
 		return "bad-run-at"
 	}
 	for _, r := range it.TargetRepos {
-		if !defectRepo.MatchString(r) {
+		if !repoOK(r) {
 			return "bad-repo"
 		}
 	}
@@ -808,7 +807,7 @@ func (s *server) buildDefectContexts(ctx context.Context, productID string, keys
 }
 
 // reasonList renders branch or repository names for an event reason. They are validated names
-// (baseBranchRe, defectRepo), not secrets; an empty list is "-".
+// (baseBranchRe, repoOK), not secrets; an empty list is "-".
 func reasonList(xs []string) string {
 	var out []string
 	for _, x := range xs {
