@@ -211,6 +211,9 @@ type Store interface {
 	SetThirdParty(ctx context.Context, productID string, link ThirdPartyLink, actor string) (Result, error)
 	// SetRepoKinds replaces a product's repository kinds and sets its two Release B switches (D-103).
 	SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error)
+	// PinGitLabProject pins a GitLab entry of a product to its project id (D-114): it
+	// writes only when no id is pinned; another id already pinned is ErrProjectPinned.
+	PinGitLabProject(ctx context.Context, productID, entry string, id int64) (Result, error)
 	// PlanStagingCards is the staging callback's planner (D-103 §3.1).
 	PlanStagingCards(ctx context.Context, productID string, ev PREvent) (planned, existing []string, creates int, res Result, err error)
 	// Review defects (D-102, reviewdefect.go).
@@ -569,6 +572,9 @@ func (readOnly) SetThirdParty(context.Context, string, ThirdPartyLink, string) (
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) SetRepoKinds(context.Context, string, map[string]string, bool, bool, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) PinGitLabProject(context.Context, string, string, int64) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) PlanStagingCards(context.Context, string, PREvent) ([]string, []string, int, Result, error) {

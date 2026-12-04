@@ -47,7 +47,7 @@
       <tr><td><code>BRAIN_TOWN_CONSUMER_TOKEN_FILE</code></td><td>unset</td><td>A file holding the reader's bearer token, mode 600. In production it is <code>deploy/stacks/prod.bt-consumer-token</code>. The token must start with <code>bt_c_</code>: a <code>bt_live_</code> token (the town's <em>input</em> credential) and a <code>gaos_</code> token are refused. A file others can read is refused, not warned about.</td></tr>
       <tr><td><code>BRAIN_TOWN_CONSUMER_CURSOR_FILE</code></td><td>unset</td><td>A file, mode 600, holding the last event the reader handed over. It is what makes a restart resume instead of replaying the whole retention.</td></tr>
       <tr><td><code>BRAIN_TOWN_CONSUMER_TYPES</code></td><td><code>pr.opened,pr.merged</code></td><td>The town event types the reader accepts. An empty list means these two.</td></tr>
-      <tr><td><code>BRAIN_TOWN_CONSUMER_KINDS</code></td><td><code>github</code></td><td>The event kinds the reader accepts. It is sent as the stream's <code>kind</code> parameter and filtered again on the client.</td></tr>
+      <tr><td><code>BRAIN_TOWN_CONSUMER_KINDS</code></td><td><code>github</code></td><td>The event kinds the reader accepts, a comma list. It is sent as the stream's <code>kind</code> parameter and filtered again on the client. Add <code>gitlab</code> for a GitLab product (<a href="gitlab.html">GitLab</a>).</td></tr>
     </tbody>
   </table>
   <p>An unusable setting never stops GAOS: the reader stays off, the boot log says why
@@ -78,6 +78,13 @@ data: {"seq":1975,"id":"gh-…","type":"pr.opened","source":"github","at":"…",
                   "data":{"pr":4931,"draft":false}}}</pre>
   <p>The pull request's title is <strong>untrusted text</strong>: it is capped at 200 characters, stripped of
   control characters and screened for anything that looks like a credential before it reaches a card.</p>
+
+  <p>A GitLab frame (<a href="../product/decision-log.html#d-114">D-114</a>) is read differently: GAOS takes the
+  repository only from <code>payload.data.gitlab</code> &mdash; <code>host</code>, <code>pathWithNamespace</code> and
+  <code>projectId</code>, which Brain Town takes from the integration&rsquo;s own instance &mdash; never from
+  <code>productKey</code> or <code>orgLogin</code>. A frame without the three is skipped as
+  <code>gitlab-frame-incomplete</code>; one whose path no product lists is skipped as <code>not-owned</code>; the
+  project id must be the one the repository is pinned to.</p>
 
   <h2 id="delivery">Reading, losing and replaying</h2>
   <ul>

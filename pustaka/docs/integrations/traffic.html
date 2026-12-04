@@ -43,6 +43,10 @@
   <p>ArcadeDB, GAOS&rsquo;s own database, is not recorded; its health is on <code>/api/healthz</code>. Recording never
   delays or fails a call: a record that cannot be stored is counted, and the page shows the count.</p>
 
+  <p>GitLab calls (<a href="../product/decision-log.html#d-114">D-114</a>) are their own platform, <code>gitlab</code>,
+  capped at 3&nbsp;000 records. The project is named by its number, and a file path or branch name in the path is
+  replaced, as for GitHub.</p>
+
   <h2 id="edge-direct">Edge and direct</h2>
   <p>Every request carries the hop that delivered it to GAOS&rsquo;s proxy. When that hop is the edge, the request came
   through the public site and is <em>edge</em>; otherwise it is <em>direct</em> &mdash; a machine on the tunnel, or a
