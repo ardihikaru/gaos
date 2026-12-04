@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -126,7 +128,32 @@ func (r *Renderer) RenderWithChrome(w http.ResponseWriter, name string, v *View)
 	_, _ = buf.WriteTo(w)
 }
 
+// staticV is the embedded static files' fingerprint: the first 12 hex digits of a SHA-256 over
+// every file's path and content. Every asset URL carries it as ?v= ({{asset "app.css"}}), so the
+// week-long cache is busted exactly when a static file changes, and no release has to remember
+// to bump a number. One value for all files, because app.js passes its own ?v= to the modules it
+// imports (board.js).
+var staticV = staticFingerprint(assets, "static")
+
+func staticFingerprint(fsys fs.FS, root string) string {
+	h := sha256.New()
+	_ = fs.WalkDir(fsys, root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
+		h.Write(b)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
 var funcs = template.FuncMap{
+	"asset":     func(name string) string { return "static/" + name + "?v=" + staticV },
 	"money":     func(v float64) string { return fmt.Sprintf("$%.2f", v) },
 	"pct":       func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
 	"seq":       RenderSequence,

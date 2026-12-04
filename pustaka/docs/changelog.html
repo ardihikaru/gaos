@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-85-1">v0.85.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The static files&rsquo; cache-buster is no longer a number to remember.</strong> <code>app.css</code>, <code>app.js</code> and <code>live.js</code> carried <code>?v=</code> with the product version by hand, and two docs-only releases (v0.84.2, v0.84.4) left it behind, failing the static-asset test on <code>main</code>. The page now renders it with <code>{{asset "…"}}</code> as a fingerprint of the embedded static files&rsquo; content, so it changes exactly when they do and a release no longer has to touch it. TC-690 amended.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-85-0">v0.85.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Linked repositories on the product page.</strong> A <em>Repositories</em> block lists the repositories whose pull requests start GAOS&rsquo;s flows. An auto-fix admin links one by name &mdash; GAOS first checks that its review token can read it, then reports whether the write token can push and warns on a public repository, a different owner or another product&rsquo;s auto-fix repository &mdash; and unlinks one with a confirmation. A link or unlink clears the Brain Town reader&rsquo;s cache, so no pull request opened just after is lost. <a href="product/decision-log.html#d-127">D-127</a>; <a href="integrations/pr-agents.html#linked-repos">Linked repositories</a>. TC-1049&hellip;TC-1056.</li>

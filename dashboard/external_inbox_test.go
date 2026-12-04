@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -887,29 +889,43 @@ func TestTheAnswerSheetExplainsADisabledSend(t *testing.T) {
 	}
 }
 
-// The static files are cached for a week and versioned by ?v=. It stayed at 0.36.2 for sixteen
-// releases, so browsers kept an old app.js and app.css after every release since. It must equal
-// the product's version.
-func TestStaticAssetsAreVersionedByTheProductVersion(t *testing.T) {
-	toc, err := os.ReadFile("../pustaka/docs/assets/toc.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`semver:\s*"([0-9.]+)"`).FindSubmatch(toc)
-	if m == nil {
-		t.Fatal("toc.js declares no semver")
-	}
+// The static files are cached for a week and versioned by ?v=. A hand-kept number stayed at 0.36.2
+// for sixteen releases, and later docs-only releases left it behind twice, so browsers kept an old
+// app.js. It is the static files' content fingerprint now: the page carries it on all three, and it
+// moves when, and only when, a static file changes.
+func TestStaticAssetsAreVersionedByTheirContent(t *testing.T) {
 	page, err := os.ReadFile("templates/page.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := regexp.MustCompile(`static/(?:app\.css|app\.js|live\.js)\?v=([0-9.]+)`).FindAllSubmatch(page, -1)
-	if len(found) != 3 {
-		t.Fatalf("page.html versions %d of app.css, app.js and live.js; want 3", len(found))
+	if regexp.MustCompile(`\?v=[0-9]`).Match(page) {
+		t.Error("page.html carries a hand-written ?v=; use {{asset \"…\"}}")
 	}
-	for _, f := range found {
-		if string(f[1]) != string(m[1]) {
-			t.Errorf("a static file is versioned ?v=%s but the product is %s; bump it with the release", f[1], m[1])
-		}
+	r, err := NewRenderer(false, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, _ := r.tmpl()
+	tm, err := base.Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tm = template.Must(tm.New("asset-probe").Parse(`{{asset "app.css"}} {{asset "app.js"}} {{asset "live.js"}}`))
+	var b strings.Builder
+	if err := tm.ExecuteTemplate(&b, "asset-probe", nil); err != nil {
+		t.Fatal(err)
+	}
+	want := "static/app.css?v=" + staticV + " static/app.js?v=" + staticV + " static/live.js?v=" + staticV
+	if len(staticV) != 12 || b.String() != want {
+		t.Fatalf("the assets render as %q; want %q", b.String(), want)
+	}
+	a := fstest.MapFS{"static/app.js": {Data: []byte("one")}, "static/app.css": {Data: []byte("x")}}
+	same := fstest.MapFS{"static/app.js": {Data: []byte("one")}, "static/app.css": {Data: []byte("x")}}
+	changed := fstest.MapFS{"static/app.js": {Data: []byte("two")}, "static/app.css": {Data: []byte("x")}}
+	if staticFingerprint(a, "static") != staticFingerprint(same, "static") {
+		t.Error("the same files gave two fingerprints")
+	}
+	if staticFingerprint(a, "static") == staticFingerprint(changed, "static") {
+		t.Error("a changed static file kept the fingerprint; browsers would keep the old one")
 	}
 }
