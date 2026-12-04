@@ -95,6 +95,11 @@ services:
       # dashboard asked for the graph store which quietly served fixtures would
       # look completely healthy while losing every write.
       GAOS_STORE: "arcadedb"
+      # The database tenant. It may repeat across instances only because each has its own
+      # database. It is ALSO the ai-manager namespace unless GAOS_AIM_TENANT is set: every
+      # instance that shares ai-manager must set its own GAOS_AIM_TENANT in prod.dashboard.env
+      # (D-122, .claude/rules/multi-instance.md), or two products with the same id share one
+      # workspace.
       GAOS_ARCADE_TENANT: "loop-eng"
       # "1" IN BOTH TIERS, and this is not a copy-paste slip: the browser
       # reaches both over real TLS at the edge, so the session cookie must keep

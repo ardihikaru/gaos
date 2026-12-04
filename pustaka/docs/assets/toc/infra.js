@@ -54,6 +54,25 @@ window.DOCS.nav.push({
       ]
     },
     {
+      id: "infra-instances",
+      file: "infra/instances.html",
+      title: "Several GAOS instances",
+      desc: "More than one production instance, each on its own domain: what they may share, the namespace each shared service needs, and the 2026-12-04 workspace collision.",
+      tags: ["instances", "isolation", "multi-domain", "ai-manager", "brain town", "tenant"],
+      sections: [
+        { anchor: "invariant", title: "The invariant",
+          text: "Two instances share no state and no namespace; product ids restart at p-1 in every database, so a shared service needs a unique namespace set explicitly." },
+        { anchor: "shared", title: "Every shared surface",
+          text: "ArcadeDB, ai-manager, Brain Town, GitHub and GitLab, the QA tool, WhatsApp, the back office, the edge and the secrets: shared or not, and on what condition." },
+        { anchor: "checklist", title: "Before you add an instance, or a product to one",
+          text: "Name the ai-manager tenant before the first sync, look for an existing workspace folder, give each instance its own Brain Town consumer, never rename a tenant that ran work." },
+        { anchor: "incident", title: "What happened on 2026-12-04",
+          text: "Two prods with tenant loop-eng and one ai-manager: a new p-6 overwrote the other prod's p-6 workspace, and its drift gate refused every dispatch until the repair." },
+        { anchor: "check", title: "How to check two instances",
+          text: "Compare the tenants of instances that share ai-manager, list the Brain Town consumers, and recognise the drift symptom." }
+      ]
+    },
+    {
       id: "infra-neighbours",
       file: "infra/neighbours.html",
       title: "Living beside other products",

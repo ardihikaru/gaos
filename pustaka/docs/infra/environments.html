@@ -220,8 +220,10 @@ docker compose -f $S ps --format '{{.Service}}\t{{.Status}}\t{{.Ports}}'</pre>
       <tr><td><code>GAOS_API_AUTORUN_PRODUCTS</code>, <code>GAOS_API_AUTORUN_DAILY</code></td><td colspan="2">Under <code>GAOS_RUNNER=manual</code>, the comma list of products whose API and bundle cards GAOS starts without an operator, and the most such starts per product per UTC day (default 20). Empty (off) by default; an amendment of <a href="../product/brd.html">BR-56</a> (<a href="../product/decision-log.html#d-099">D-099</a>).</td></tr>
     </tbody>
   </table>
-  <p>The tenant is part of the workspace id, so the two tiers can never share a product's workspace
-  even though they share one ai-manager. The full list of variables is in
+  <p>The tenant is part of the workspace id, so two tiers or instances share no product's workspace
+  even though they share one ai-manager &mdash; <em>provided their tenants differ</em>. Product ids restart at
+  <code>p-1</code> in every database, so every instance that shares ai-manager sets its own
+  <code>GAOS_AIM_TENANT</code> (<a href="instances.html">Several GAOS instances</a>, D-122). The full list of variables is in
   <a href="../architecture/gateway.html#configuration">The gateway §configuration</a>.</p>
 
   <h2 id="verify">Verifying over the tunnel</h2>
