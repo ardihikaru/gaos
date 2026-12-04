@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and thirty-eight cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and thirty-nine cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and thirty-eight cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and thirty-nine cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1127,6 +1127,7 @@
       <tr data-tags="dashboard go test pull requests re-sync open row poll read unknown code busy 90 days d-124 positive negative implemented"><td>TC-1045</td><td>dashboard (go test)</td><td>Positive</td><td>A re-sync of an open row is a poll read (one unknown-code comment), is refused while a poll reads the row, and records only the code past 90 days.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pull requests re-sync refusals admin replay rate forge error template d-124 negative implemented"><td>TC-1046</td><td>dashboard (go test)</td><td>Negative</td><td>A re-sync is refused, always with a 4xx toast, without a session, for a non-admin, an unknown or coded row, an unlisted product, no forge, an unfollowed repository, a forge error, the eleventh in a minute, and in replay.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test qa tool case proposals refused 400 reason test planner card bundle failure negative positive implemented"><td>TC-1047</td><td>dashboard (go test)</td><td>Negative</td><td>A test plan the QA tool refuses fails its card with the QA tool's own reason on the card and the <code>bundle:failure</code> line; a body that is not its JSON error, or a reason the egress detectors fire on, leaves only the status (<code>TestTheQAToolsRefusalReasonReachesTheCard</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test qa tool case proposals deadline timeout slow answer test planner qa_proposal_call positive negative implemented"><td>TC-1048</td><td>dashboard (go test)</td><td>Positive</td><td>The case-proposals call has its own deadline: an answer later than the 15 s of every other QA call is still read, the client's own deadline is unchanged, and an answer later than the proposals deadline still fails as unreachable (<code>TestTheCaseProposalsCallOutlivesTheShortDeadline</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5097,6 +5098,9 @@
 
   <h3 id="qa-tool-refusal-reason">The QA tool's refusal reason (TC-1047)</h3>
   <p><strong>TC-1047, negative and positive</strong> (<code>TestTheQAToolsRefusalReasonReachesTheCard</code>): a fake QA tool answers the case-proposals route with <code>400 {"error":"…"}</code>, and the card must end FAILED with <code>qa-tool-error: the QA tools answered HTTP 400: &lt;reason&gt;</code> &mdash; else <code>a refused plan must fail the card with the QA tool's reason, got %s %q, want %q</code>, and <code>the bundle:failure line must carry the QA tool's reason, got %v</code>. A plain-text body, an empty reason and a reason holding a token leave only the status, and an over-long reason is cut to 160 bytes: <code>qaRefusal(400, %.40q) = %q, want %.80q</code>.</p>
+
+  <h3 id="qa-proposal-deadline">The case-proposals deadline (TC-1048)</h3>
+  <p><strong>TC-1048, positive and negative</strong> (<code>TestTheCaseProposalsCallOutlivesTheShortDeadline</code>): the QA tool writes every proposed case before it answers, about a second each, so the call has its own deadline (<code>qaProposalCall</code>, 120 s) in place of the 15 s of every other QA call. A fake QA tool answers after the shortened short deadline: a plain call must time out (<code>the short deadline did not cut a slow answer (HTTP %d); the case is not testing anything</code>) and the proposals call must still read the answer (<code>a plan the QA tool answers after qaOutCall must still be read, got %+v, %v</code>), without changing the client (<code>the case-proposals call changed the client's own deadline to %v</code>). Past its own deadline it fails: <code>an answer later than qaProposalCall must fail as unreachable, got %v</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the
