@@ -94,6 +94,10 @@ func (n *notifier) notifyTo(ctx context.Context, t TaskRecord, kind, text, dest,
 		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
 		return
 	}
+	if bellOnlyNotice(kind) {
+		n.logf("wa: %s kept in GAOS only, not sent", kind) // D-129: the bell holds it
+		return
+	}
 	if dest == "" {
 		alias = "group"
 	}
@@ -262,6 +266,10 @@ func (n *notifier) Notify(ctx context.Context, t TaskRecord, kind, text string) 
 		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
 		return
 	}
+	if bellOnlyNotice(kind) {
+		n.logf("wa: %s kept in GAOS only, not sent", kind) // D-129: the bell holds it
+		return
+	}
 	dest, alias := n.route(ctx, t, kind)
 	err := n.wa.Send(ctx, dest, text+" · card "+t.ID+n.cardLines(t))
 	outcome := "accepted"
@@ -297,6 +305,10 @@ func (n *notifier) NotifyPR(ctx context.Context, productID, owner, repo string, 
 	}
 	if quietNotice(kind) {
 		n.logf("wa: quiet %s not sent", kind) // D-123: no news is good news
+		return
+	}
+	if bellOnlyNotice(kind) {
+		n.logf("wa: %s kept in GAOS only, not sent", kind) // D-129: the bell holds it
 		return
 	}
 	login := ""

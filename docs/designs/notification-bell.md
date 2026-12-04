@@ -539,3 +539,21 @@ and no `FAIL`; "no tests to run" is a failure. Each of phases 1–3 also ends wi
 - **The read mark is per browser** (§3.8): a second browser shows the last day's notices as unread
   until it has shown the page, and an expired session leaves its mark to the next account on that
   browser.
+
+## 10. Amendment (D-129, v0.87.0): GAOS-only notices
+
+**Operator's request, 2026-12-04:** the test-plan-ready line ("A test plan is ready: 16 draft case(s),
+0 link(s) · card …") is to be kept in GAOS's notifications only, with no WhatsApp message.
+
+A third notice class joins sent and quiet (D-123): **GAOS-only**. `bellOnlyKinds` in `contacts.go`
+names it; `bundle:planned` is the only member. In each of the three notifier entry points, `raise`
+runs first as before (§3.2), so the notice is kept; right after the existing `quietNotice` check a
+`bellOnlyNotice` check returns before any routing or send, logging
+`wa: <kind> kept in GAOS only, not sent`. No `ContactNotified` is written. The kind leaves
+`notifyKindDocs` (the Contacts page's boxes); `ValidContact` skips a GAOS-only kind instead of
+refusing it, so a contact saved with the box ticked stays valid and the tick is inert. The test
+planner's tracker note is unchanged. One test, TC-1072 (`TestBellOnlyNoticeIsKeptNotSent`).
+
+This is an amendment of an approved design, not a new feature: it adds no route, store method,
+event type or schema statement — one closed set gains a member and one check — so it was not sent
+through another review round.

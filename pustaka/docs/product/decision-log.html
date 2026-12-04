@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and twenty-seven entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and twenty-eight entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-129">
+        <td>D-129</td><td>2026-12-04</td>
+        <td><strong>A ready test plan is kept in GAOS only: it is a notice on the Notifications page, and it is never sent to WhatsApp.</strong>
+        Context: with <a href="#d-128">D-128</a> every notifier line is kept in GAOS; the operator found the test-plan-ready line (&ldquo;A test plan is ready: 16 draft case(s), 0 link(s) &middot; card &hellip;&rdquo;) not worth a WhatsApp message to the group or the task&rsquo;s QA. Decision (the operator&rsquo;s request of 2026-12-04): (1) a third notice class, <em>GAOS-only</em>, between sent and quiet (<a href="#d-123">D-123</a>): the notifier records the line as a <code>NoticeRaised</code> as for any notice, then sends nothing &mdash; not to a contact, the tracker&rsquo;s person, the default recipient or the group &mdash; and writes no <code>ContactNotified</code>; it logs <code>wa: &lt;kind&gt; kept in GAOS only, not sent</code>; (2) <code>bundle:planned</code> is the first and only GAOS-only kind; the test planner still writes its note on the tracker&rsquo;s task; (3) the Contacts page drops its <code>bundle:planned</code> box; a contact that ticked it before keeps the tick, accepted and inert. Amends <a href="#d-104">D-104</a> &sect;5.2 and BR-75. Design: <code>docs/designs/notification-bell.md</code> &sect;10 (an amendment of the approved design).</td>
+        <td><a href="qa-test-plan.html#go-bell-only">TC-1072</a>; <a href="../integrations/pr-agents.html#quiet-notices">What is never sent, and what stays in GAOS</a></td>
       </tr>
       <tr id="d-128">
         <td>D-128</td><td>2026-12-04</td>

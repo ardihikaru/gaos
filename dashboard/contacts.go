@@ -79,7 +79,6 @@ var notifyKindDocs = []notifyKindDoc{
 	{"e2e:failure", "Tests", "An end-to-end run or automation failed."},
 	{"e2e:approval", "Tests", "A generated spec waits for approval in the QA tool."},
 	{"unit:failure", "Tests", "Unit tests failed after a merge."},
-	{KindBundlePlanned, "Tests", "A test plan for a task's pull requests is ready."},
 	{"bundle:failure", "Tests", "A test plan failed."},
 	{KindAutomationPlanned, "Tests", "The automation planner opened a catalog pull request for review, or could not plan."},
 	{"defect:complex", "Defects", "A defect needs a person: it is too hard to fix automatically."},
@@ -112,7 +111,17 @@ var quietKinds = map[string]bool{KindAutomationRoutine: true}
 // quietNotice reports whether a notice of this kind is never sent.
 func quietNotice(kind string) bool { return quietKinds[kind] }
 
-// KindBundlePlanned is the test-plan-ready notice (D-104 §5.2), sent to the bundle task's QA.
+// bellOnlyKinds are the notices kept in GAOS only (D-129): the bell and the Notifications page
+// (D-128) record them, and WhatsApp never receives them, neither the group nor a person. Unlike a
+// quiet kind, a bell-only kind IS recorded as a notice. It is not in notifyKindDocs, so the Contacts
+// page offers no box for it; a contact that opted into one before D-129 keeps it, inert.
+var bellOnlyKinds = map[string]bool{KindBundlePlanned: true}
+
+// bellOnlyNotice reports whether a notice of this kind stays in GAOS and is never sent.
+func bellOnlyNotice(kind string) bool { return bellOnlyKinds[kind] }
+
+// KindBundlePlanned is the test-plan-ready notice (D-104 §5.2). Since D-129 it is bell-only: kept on
+// the Notifications page, never sent to WhatsApp.
 const KindBundlePlanned = "bundle:planned"
 
 // notifyKindList is the vocabulary, sorted, for an error message.
@@ -142,6 +151,9 @@ func contactID(c Contact) string { return contactKey(c) }
 // ValidContact refuses a contact that would not work.
 func ValidContact(c Contact) error {
 	for _, k := range c.NotifyOn {
+		if bellOnlyKinds[strings.TrimSpace(k)] {
+			continue // D-129: an opt-in from before bell-only is accepted and inert
+		}
 		if !notifyKinds[strings.TrimSpace(k)] {
 			return fmt.Errorf("notifyOn %q is not one of %s", k, notifyKindList())
 		}

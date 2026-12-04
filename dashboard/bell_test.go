@@ -488,3 +488,30 @@ func TestUnreadIsZeroSignedOut(t *testing.T) {
 		t.Errorf("signed in, the bar's bell does not show one unread notice")
 	}
 }
+
+// TC-1072
+func TestBellOnlyNoticeIsKeptNotSent(t *testing.T) {
+	n, st, phones := notifyFixture(t, 200)
+	ctx := context.Background()
+	card := TaskRecord{ID: "wf-pr-p-1-bundle-e5de3ceb", DeskID: "p-1", DedupKey: "bundle:task:ABC-1"}
+	// The test planner's line, to the task's QA and to the group (D-104 §5.2).
+	n.notifyTo(ctx, card, KindBundlePlanned, "A test plan is ready: 16 draft case(s), 0 link(s)", "6281200000555@s.whatsapp.net", "ext:qa")
+	n.notifyTo(ctx, card, KindBundlePlanned, "A test plan is ready: 3 draft case(s), 0 link(s)", "", "group")
+	n.Notify(ctx, card, KindBundlePlanned, "A test plan is ready: 1 draft case(s), 1 link(s)")
+	if len(*phones) != 0 {
+		t.Fatalf("a bell-only notice reached WhatsApp: %v", *phones)
+	}
+	ns := noticesOf(st)
+	if len(ns) != 3 || ns[0].Text != "A test plan is ready: 16 draft case(s), 0 link(s) · card wf-pr-p-1-bundle-e5de3ceb" || ns[0].Payload.Rule != KindBundlePlanned {
+		t.Fatalf("notices %+v, want the three test-plan lines kept in GAOS", ns)
+	}
+	if c := countType(st, ContactNotified); c != 0 {
+		t.Errorf("a bell-only notice left %d ContactNotified; nothing was sent", c)
+	}
+	if notifyKinds[KindBundlePlanned] {
+		t.Error("bundle:planned is still a Notify-on box on the Contacts page")
+	}
+	if err := ValidContact(Contact{GitHubLogin: "dev", Destination: "555@g.us", NotifyOn: []string{KindBundlePlanned, "unit:failure"}}); err != nil {
+		t.Errorf("a contact that opted into bundle:planned before D-129 is refused: %v", err)
+	}
+}
