@@ -75,6 +75,8 @@ type server struct {
 	jenkinsOrigin string
 	// ghState is the GitHub client's row on the Integrations view.
 	ghState string
+	// glState is the GitLab client's row (D-114).
+	glState string
 	// codeSrc reads application source for a defect's packet (D-091); nil when
 	// the GitHub client is off.
 	codeSrc codeSource
@@ -403,19 +405,45 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	flow := &prFlow{st: store, ctx: &prContextCache{}, logf: log.Printf}
 	srv.flow = flow
 	var authors authorSource
+	// D-114: the one GitLab host. Its entries parse once the host is set, whether
+	// or not the token works; a forge with no client is skipped like a missing token.
+	glcfg := glConfigFromEnv()
+	if h, why := glHostFromEnv(); h != "" {
+		configuredGitLabHost = func() string { return h }
+	} else if why != "" {
+		log.Printf("gitlab: %s", why)
+	}
+	glc := newGLClient(glcfg, store)
+	if glc != nil {
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		if err := glc.startCheck(cctx); err != nil {
+			glcfg.why = err.Error()
+			glc = nil
+		}
+		cancel()
+	}
+	if glc != nil {
+		srv.glState = "on"
+		log.Printf("pull requests: GitLab client on (%s)", glcfg.host)
+	} else {
+		srv.glState = "off (" + glcfg.why + ")"
+		log.Printf("pull requests: GitLab client off (%s)", glcfg.why)
+	}
 	// D-113: the read holders get the per-repo router; the revision loop stays GitHub's.
-	fg := newForges(ghc, nil)
+	fg := newForges(ghc, nil).withGitLab(glc)
 	if ghc != nil {
-		flow.gh = fg
 		flow.rv = ghc // D-112: the revision loop's review reads (GitHub only)
-		authors = fg
-		srv.codeSrc = fg
-		srv.branches = fg
 		srv.ghState = "on"
 		log.Printf("pull requests: GitHub client on")
 	} else {
 		srv.ghState = "off (" + gcfg.why + ")"
 		log.Printf("pull requests: GitHub client off (%s); no fork check, no review post", gcfg.why)
+	}
+	if fg != nil {
+		flow.gh = fg
+		authors = fg
+		srv.codeSrc = fg
+		srv.branches = fg
 	}
 	// The auto-fix's write token: its own file, its own client (D-091).
 	wtcfg := ghWriteConfigFromEnv()
@@ -512,9 +540,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		go autoFixLoop(ctx, store, srv.codeSrc)
 		go fx.resumeFixPRs(ctx)
-		poller := newFixPRPoller(store, ghc)
+		poller := newFixPRPollerForges(store, fg)
 		srv.fixPoll = poller
-		if ghc != nil {
+		if fg != nil {
 			rv.gh = fg
 			rv.rd = fg     // D-102: the fresh read before posting, and the review fix's reads
 			fx.review = fg // the "draft fix" line, with the review token
@@ -534,7 +562,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			nt.NotifyPR(ctx, productID, "", "", pr, "unit:failure", text, cardID)
 		}
 		srv.unitNotify = poller.unitNotify // D-106: the unit-results route's withheld and conflict lines
-		if ghc != nil {
+		if fg != nil {
 			poller.alert.post = fg
 		}
 		go poller.Run(ctx) // after tm and alert are set: the poll goroutine reads both

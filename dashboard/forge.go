@@ -24,6 +24,39 @@ var errFileAbsent = errors.New("the file is not there")
 type forges struct {
 	gh  *ghClient // the review token's client
 	ghw *ghWriter // the write token's client
+	gl  *glClient // the GitLab review token's client (D-114); writes are PR 4
+}
+
+// withGitLab adds the GitLab client; a nil router becomes one when gl is set.
+func (f *forges) withGitLab(gl *glClient) *forges {
+	if gl == nil {
+		return f
+	}
+	if f == nil {
+		return &forges{gl: gl}
+	}
+	f.gl = gl
+	return f
+}
+
+// glFor routes a GitLab entry: isGL is true for a GitLab entry, with
+// errNoForge when no GitLab client is configured.
+func (f *forges) glFor(owner, repo string) (*glClient, bool, error) {
+	if forgeOf(owner, repo) != forgeGitLab {
+		return nil, false, nil
+	}
+	if f == nil || f.gl == nil {
+		return nil, true, errNoForge
+	}
+	return f.gl, true, nil
+}
+
+// gitlab is the GitLab review client; nil when it is not configured.
+func (f *forges) gitlab() *glClient {
+	if f == nil {
+		return nil
+	}
+	return f.gl
 }
 
 // newForges returns nil when no client is configured, so a holder that is
@@ -57,7 +90,10 @@ func (f *forges) has(entry string) bool {
 	if f == nil {
 		return false
 	}
-	return forgeOfEntry(entry) == forgeGitHub && (f.gh != nil || f.ghw != nil)
+	if forgeOfEntry(entry) == forgeGitLab {
+		return f.gl != nil
+	}
+	return f.gh != nil || f.ghw != nil
 }
 
 // hasWrite reports a write client for the entry's forge.
@@ -65,7 +101,7 @@ func (f *forges) hasWrite(entry string) bool {
 	if f == nil {
 		return false
 	}
-	return forgeOfEntry(entry) == forgeGitHub && f.ghw != nil
+	return forgeOfEntry(entry) == forgeGitHub && f.ghw != nil // GitLab writes are PR 4
 }
 
 // github is the GitHub review client, for calls that exist only there (the unit
@@ -173,6 +209,12 @@ type forgeReader interface {
 var _ forgeReader = (*forges)(nil)
 
 func (f *forges) pullRequest(ctx context.Context, owner, repo string, n int) (ghPR, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return ghPR{}, err
+		}
+		return g.pullRequest(ctx, owner, repo, n)
+	}
 	c, err := f.shared(owner, repo)
 	if err != nil {
 		return ghPR{}, err
@@ -181,6 +223,12 @@ func (f *forges) pullRequest(ctx context.Context, owner, repo string, n int) (gh
 }
 
 func (f *forges) pullFiles(ctx context.Context, owner, repo string, n int) ([]ghFile, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.pullFiles(ctx, owner, repo, n)
+	}
 	c, err := f.shared(owner, repo)
 	if err != nil {
 		return nil, err
@@ -189,6 +237,12 @@ func (f *forges) pullFiles(ctx context.Context, owner, repo string, n int) ([]gh
 }
 
 func (f *forges) pullCommitAuthors(ctx context.Context, owner, repo string, n int) ([]string, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.pullCommitAuthors(ctx, owner, repo, n)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return nil, err
@@ -197,6 +251,12 @@ func (f *forges) pullCommitAuthors(ctx context.Context, owner, repo string, n in
 }
 
 func (f *forges) commitAuthor(ctx context.Context, owner, repo, sha string) (string, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return "", err
+		}
+		return g.commitAuthor(ctx, owner, repo, sha)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return "", err
@@ -205,11 +265,40 @@ func (f *forges) commitAuthor(ctx context.Context, owner, repo, sha string) (str
 }
 
 func (f *forges) pullState(ctx context.Context, owner, repo string, n int) (ghPRState, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return ghPRState{}, err
+		}
+		return g.pullState(ctx, owner, repo, n)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return ghPRState{}, err
 	}
 	return c.pullState(ctx, owner, repo, n)
+}
+
+// selfLoginFor is the login of the token that posts on the entry's forge.
+func (f *forges) selfLoginFor(ctx context.Context, entry string) (string, error) {
+	if forgeOfEntry(entry) == forgeGitLab {
+		if f == nil || f.gl == nil {
+			return "", errNoForge
+		}
+		return f.gl.selfLogin(ctx)
+	}
+	return f.selfLogin(ctx)
+}
+
+// checkGitLabProject is the Brain Town frame's project-id check (D-114).
+func (f *forges) checkGitLabProject(ctx context.Context, owner, repo string, id int64) error {
+	g, isGL, err := f.glFor(owner, repo)
+	if !isGL {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return g.checkProject(ctx, owner, repo, id)
 }
 
 // selfLogin names no repository: it is the GitHub token's login.
@@ -226,6 +315,12 @@ func (f *forges) selfLogin(ctx context.Context) (string, error) {
 }
 
 func (f *forges) repoDefault(ctx context.Context, owner, repo string) (string, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return "", err
+		}
+		return g.repoDefault(ctx, owner, repo)
+	}
 	c, err := f.shared(owner, repo)
 	if err != nil {
 		return "", err
@@ -234,6 +329,12 @@ func (f *forges) repoDefault(ctx context.Context, owner, repo string) (string, e
 }
 
 func (f *forges) branchProtected(ctx context.Context, owner, repo, branch string) (bool, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return false, err
+		}
+		return g.branchProtected(ctx, owner, repo, branch)
+	}
 	c, err := f.shared(owner, repo)
 	if err != nil {
 		return false, err
@@ -242,6 +343,12 @@ func (f *forges) branchProtected(ctx context.Context, owner, repo, branch string
 }
 
 func (f *forges) branchExists(ctx context.Context, owner, repo, name string) (bool, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return false, err
+		}
+		return g.branchExists(ctx, owner, repo, name)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return false, err
@@ -250,6 +357,12 @@ func (f *forges) branchExists(ctx context.Context, owner, repo, name string) (bo
 }
 
 func (f *forges) defaultHead(ctx context.Context, owner, repo, branch string) (string, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return "", err
+		}
+		return g.defaultHead(ctx, owner, repo, branch)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return "", err
@@ -258,6 +371,12 @@ func (f *forges) defaultHead(ctx context.Context, owner, repo, branch string) (s
 }
 
 func (f *forges) searchCode(ctx context.Context, owner, repo, term string) ([]ghCodeHit, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.searchCode(ctx, owner, repo, term)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return nil, err
@@ -266,6 +385,12 @@ func (f *forges) searchCode(ctx context.Context, owner, repo, term string) ([]gh
 }
 
 func (f *forges) fileAt(ctx context.Context, owner, repo, filePath, sha string) (ghBlob, bool, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return ghBlob{}, false, err
+		}
+		return g.fileAt(ctx, owner, repo, filePath, sha)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return ghBlob{}, false, err
@@ -274,6 +399,12 @@ func (f *forges) fileAt(ctx context.Context, owner, repo, filePath, sha string) 
 }
 
 func (f *forges) dirAt(ctx context.Context, owner, repo, dir, sha string) ([]string, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.dirAt(ctx, owner, repo, dir, sha)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return nil, err
@@ -282,6 +413,12 @@ func (f *forges) dirAt(ctx context.Context, owner, repo, dir, sha string) ([]str
 }
 
 func (f *forges) postReview(ctx context.Context, owner, repo string, n int, body, event string) error {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return err
+		}
+		return g.postReview(ctx, owner, repo, n, body, event)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return err
@@ -291,6 +428,12 @@ func (f *forges) postReview(ctx context.Context, owner, repo string, n int, body
 
 // postReviewAt keeps the reviewer's pinned post (pinnedPoster, D-112 §4.6).
 func (f *forges) postReviewAt(ctx context.Context, owner, repo string, n int, body, event, commitID string) error {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return err
+		}
+		return g.postReviewAt(ctx, owner, repo, n, body, event, commitID)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return err
@@ -299,6 +442,12 @@ func (f *forges) postReviewAt(ctx context.Context, owner, repo string, n int, bo
 }
 
 func (f *forges) postComment(ctx context.Context, owner, repo string, n int, body string) error {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return err
+		}
+		return g.postComment(ctx, owner, repo, n, body)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return err
@@ -307,6 +456,12 @@ func (f *forges) postComment(ctx context.Context, owner, repo string, n int, bod
 }
 
 func (f *forges) issueComments(ctx context.Context, owner, repo string, n int) ([]ghIssueComment, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.issueComments(ctx, owner, repo, n)
+	}
 	c, err := f.shared(owner, repo)
 	if err != nil {
 		return nil, err
@@ -315,6 +470,12 @@ func (f *forges) issueComments(ctx context.Context, owner, repo string, n int) (
 }
 
 func (f *forges) pullReviews(ctx context.Context, owner, repo string, n int) ([]ghReviewRead, error) {
+	if g, isGL, err := f.glFor(owner, repo); isGL {
+		if err != nil {
+			return nil, err
+		}
+		return g.pullReviews(ctx, owner, repo, n)
+	}
 	c, err := f.rc(owner, repo)
 	if err != nil {
 		return nil, err

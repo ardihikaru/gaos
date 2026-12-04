@@ -460,6 +460,10 @@ const (
 // lookupTransient reports whether a GitHub lookup failure may pass on a retry:
 // the network, a 5xx or a rate limit. A 403, 404, 410 or 422 will not.
 func lookupTransient(err error) bool {
+	var fr *forgeRefusal
+	if errors.As(err, &fr) {
+		return false // a GitLab refusal is deterministic (D-114)
+	}
 	var ge *ghError
 	if errors.As(err, &ge) {
 		return ge.Status >= 500 || ge.Status == http.StatusTooManyRequests
@@ -486,6 +490,21 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		}
 		if ev.Type == prTypeReviewed {
 			return f.onReviewed(ctx, m, ev) // D-112
+		}
+		// D-114: a GitLab frame names its project id; it must be the entry's pinned one.
+		if ev.ProjectID != 0 {
+			if pc, ok := f.gh.(interface {
+				checkGitLabProject(ctx context.Context, owner, repo string, id int64) error
+			}); ok && forgeHas(f.gh, ev.Org+"/"+ev.Repo) {
+				if err := pc.checkGitLabProject(ctx, ev.Org, ev.Repo, ev.ProjectID); err != nil {
+					if lookupTransient(err) {
+						f.logf("prflow: gitlab project check failed %s; retrying", ghErrorClass(err))
+						return flowRetry
+					}
+					f.logf("prflow: skip %s", ghErrorClass(err))
+					return flowDone
+				}
+			}
 		}
 		var pr ghPR
 		if ev.Type == prTypeMerged && forgeHas(f.gh, ev.Org+"/"+ev.Repo) {

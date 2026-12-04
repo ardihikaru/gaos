@@ -69,6 +69,7 @@ var trafficPlatforms = []trafficPlatform{
 	{"brain-town-reader", "Brain Town reader", 1000},
 	{"github", "GitHub", 3000},
 	{"github-write", "GitHub (auto-fix)", 1000},
+	{"gitlab", "GitLab", 3000}, // D-114; gitlab-write comes with the GitLab writes
 	{"whatsapp", "WhatsApp gateway", 1000},
 	{"taskmgr", "TaskMgr", 1000},
 }
@@ -415,6 +416,12 @@ func trafficPath(basePath, p string) string {
 			case "branches":
 				segs = append(segs, seg, "{ref}")
 			case "contents":
+				segs = append(segs, seg, "{path}")
+			case "files": // GitLab repository/files/<path> (D-114); GitHub's pulls/{n}/files stays
+				if len(segs) == 0 || segs[len(segs)-1] != "repository" {
+					segs = append(segs, trafficSegment(seg))
+					continue
+				}
 				segs = append(segs, seg, "{path}")
 			default:
 				segs = append(segs, trafficSegment(seg))

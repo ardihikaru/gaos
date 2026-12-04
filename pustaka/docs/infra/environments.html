@@ -190,6 +190,12 @@ docker compose -f $S ps --format '{{.Service}}\t{{.Status}}\t{{.Ports}}'</pre>
     not a secret.</p>
   </div>
 
+  <p>A production instance that serves a GitLab product (<a href="../product/decision-log.html#d-114">D-114</a>) sets
+  <code>GAOS_GITLAB_HOST</code> in its instance environment and writes the review token to
+  <code>deploy/stacks/prod.pr-gitlab-token</code> (mode 600). The deploy creates that file and
+  <code>prod.pr-gitlab-ca.pem</code> empty when they are absent, so an instance without GitLab is unchanged. See
+  <a href="../integrations/gitlab.html">GitLab</a>.</p>
+
   <h2 id="model-gateway">The model gateway, per tier</h2>
   <p>Once <a href="../delivery/implementation-plan.html#sub-m14-2">M14.2</a> lands, a tier that runs
   real work sets <code>GAOS_MODEL_MODE=aimanager</code> and points at ai-manager. The two secrets are

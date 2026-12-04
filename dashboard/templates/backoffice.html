@@ -1104,6 +1104,7 @@
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <tbody>
       <tr><th scope="row">GitHub client</th><td><span class="chip st-{{.PR.GitHubChip.Tone}}">{{.PR.GitHubChip.Label}}</span> <span class="mono">{{.PR.GitHub}}</span></td></tr>
+      <tr><th scope="row">GitLab client</th><td><span class="chip st-{{.PR.GitLabChip.Tone}}">{{.PR.GitLabChip.Label}}</span> <span class="mono">{{.PR.GitLab}}</span></td></tr>
       <tr><th scope="row">Auto-fix write token</th><td class="mono">{{.PR.WriteToken}}</td></tr>
       <tr><th scope="row">Staging callback</th><td><span class="chip st-{{.PR.StagingChip.Tone}}">{{.PR.StagingChip.Label}}</span> <span class="mono">{{.PR.StagingState}}</span></td></tr>
       <tr><th scope="row">Last staging callback</th><td>{{range .PR.StagingLast}}<span class="mono">{{.Product}}</span> {{.At}} &middot; {{else}}none yet{{end}}</td></tr>

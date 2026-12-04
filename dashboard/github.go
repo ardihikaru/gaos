@@ -87,6 +87,9 @@ type ghFile struct {
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
 	Patch     string `json:"patch"`
+	// PreviousFilename is a renamed file's old path (GitHub previous_filename,
+	// GitLab old_path; D-114): a QA classification reads both paths.
+	PreviousFilename string `json:"previous_filename"`
 }
 
 // ghReview is the review GAOS posts.
@@ -334,6 +337,10 @@ func (e *ghError) Error() string { return fmt.Sprintf("github answered %d", e.St
 // ghErrorClass names a failure for a log line and a card's reason: the class,
 // never the body (§7).
 func ghErrorClass(err error) string {
+	var fr *forgeRefusal
+	if errors.As(err, &fr) {
+		return fr.Reason
+	}
 	var ge *ghError
 	if !errors.As(err, &ge) {
 		return "transport"
