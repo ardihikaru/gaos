@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-88-1">v0.88.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong><code>GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1</code>.</strong> With <code>GAOS_WA_ALLOW_HTTP=any</code>, the high or critical review alert carries its findings over the public-http gateway too, in clear text; unset, such a gateway still gets the line alone (<a href="product/decision-log.html#d-131">D-131</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-88-0">v0.88.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A high or critical review now reaches the default recipient, findings included.</strong> The alert goes to the product&rsquo;s default recipient (<code>*</code> on the Contacts page) whatever its <em>Notify on</em> says, and no longer to the pull request&rsquo;s author. A default recipient that is a number gets the line, its links and the review&rsquo;s high and critical findings, quoted, with every address defanged, at most 3500 characters. With no default recipient the group gets the line alone; a group id, a secret detector or a public-HTTP gateway also gets the line alone (<a href="product/decision-log.html#d-130">D-130</a>). <strong>On upgrade</strong>, a default recipient that is a number starts receiving findings at once: check the Contacts page before you deploy.</li>

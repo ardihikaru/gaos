@@ -344,7 +344,15 @@ func TestAHighReviewAlertWithheldGoesWithoutFindings(t *testing.T) {
 			t.Errorf("%s: ContactNotified %+v, want alias %s", tc.name, ev, tc.alias)
 		}
 	}
+	// D-131: the operator's opt-in lets a public-http gateway carry the findings.
 	n, st, sent := notifyFixtureFull(t)
+	n.wa.cfg.publicHTTP, n.wa.cfg.alertFindingsHTTP = true, true
+	st.UpsertContact(ctx, Contact{ProductID: "p-1", GitHubLogin: DefaultRecipient, Destination: "6281200000777"}, "o@x.y")
+	n.NotifyReviewAlert(ctx, alertTask, "critical", alertBody)
+	if len(*sent) != 1 || !strings.Contains((*sent)[0].Message, alertCaveat) || !strings.Contains((*sent)[0].Message, "charge[.]go:88") {
+		t.Errorf("a public-http gateway with GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1 must carry the findings, sent %+v", *sent)
+	}
+	n, st, sent = notifyFixtureFull(t)
 	st.UpsertContact(ctx, Contact{ProductID: "p-2", GitHubLogin: DefaultRecipient, Destination: "6281200000777"}, "o@x.y")
 	n.NotifyReviewAlert(ctx, TaskRecord{ID: "c2", DeskID: "p-2", DedupKey: "acme/route-api#9:pr-reviewer"}, "critical", alertBody)
 	if len(*sent) != 0 || len(noticesOf(st)) != 1 {

@@ -156,6 +156,7 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
       <tr><td><code>GAOS_JENKINS_ORIGIN</code></td><td>Optional: the <code>https</code> origin of the organisation&rsquo;s Jenkins; only a build link of that origin is shown as a link on the Auto-fix page.</td></tr>
       <tr><td><code>GAOS_WA_URL</code></td><td>The WhatsApp gateway's address. <strong>https by default, no default host.</strong> An <code>http</code> address is refused unless <code>GAOS_WA_ALLOW_HTTP=1</code>; any other scheme always is. Unset: no notifications.</td></tr>
       <tr><td><code>GAOS_WA_ALLOW_HTTP</code></td><td><code>1</code> lets the gateway be <code>http</code> on a private link only (loopback, RFC 1918, CGNAT, link-local), checked on every connection. <code>any</code> also allows a public address, which sends the login in clear text. The status always says the link is unencrypted. Unset: https only.</td></tr>
+      <tr><td><code>GAOS_WA_ALERT_FINDINGS_OVER_HTTP</code></td><td><code>1</code>, with <code>GAOS_WA_ALLOW_HTTP=any</code> only, lets the <a href="#review-alert">high or critical review alert</a> carry its findings over the public-http gateway, in clear text (<a href="../product/decision-log.html#d-131">D-131</a>). Unset: such a gateway gets the alert&rsquo;s line alone.</td></tr>
       <tr><td><code>GAOS_PUBLIC_URL</code></td><td>The dashboard&rsquo;s public address, for the card link in a line (<a href="../product/decision-log.html#d-109">D-109</a>): <code>https</code> with a host and any path, no userinfo, query or fragment; <code>http</code> only for <code>localhost</code> and <code>127.0.0.1</code>; a trailing <code>/</code> is trimmed. The log says <em>notify: card links on</em> when it is accepted. Unset or refused: lines carry no card link.</td></tr>
       <tr><td><code>GAOS_WA_PRODUCTS</code></td><td>The products the notifier serves, group and contacts alike, comma separated. Empty: none, and it stays silent. With none linked, the boot group check (which would send the login) is skipped. A v0.48 deployment that sets <code>GAOS_WA_URL</code> must now set this too.</td></tr>
       <tr><td><code>GAOS_QA_APPROVAL_WAIT_HOURS</code></td><td>The total time one QA job may wait for a person to approve its spec. Default 24, at most 720.</td></tr>
@@ -374,7 +375,7 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
   findings are text the reviewer wrote from the pull request, so every line is quoted, invisible characters are removed, every address is
   defanged (<code>hxxps[:]//</code>, <code>[.]</code>) and <code>@</code> is broken: the only live links stay the two above. The line alone,
   without findings, is sent when the product has no default recipient (to the group), when the default recipient is a group id, when the
-  findings trip a secret detector, and over a gateway that is plain HTTP to a public address. The bell keeps the line only. For example,
+  findings trip a secret detector, and over a gateway that is plain HTTP to a public address unless the operator set <code>GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1</code> (<a href="../product/decision-log.html#d-131">D-131</a>). The bell keeps the line only. For example,
   with the invented product <em>Route Planner</em>:</p>
   <div class="codeblock">
     <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>

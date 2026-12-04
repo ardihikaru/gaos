@@ -495,3 +495,20 @@ The Contacts help text is also checked by eye on the rendered page.
 - No per-product "alert number" setting. The default recipient is that setting.
 - No retry, outbox or rate cap.
 - No change to the seed reviewer instruction (§3.1).
+
+## 9. Amendment (D-131, v0.88.1): findings over a public-http gateway, by opt-in
+
+At deploy time the one instance with WhatsApp on reached its gateway as `GAOS_WA_ALLOW_HTTP=any` (plain HTTP to a
+public address, `wa.go:98-102`), so §3.4 step 4 row 3 would have withheld the findings there for good. The operator
+chose an explicit opt-in (2026-12-04):
+
+- `GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1` sets `waConfig.alertFindingsHTTP`, read in `waConfigFromEnv` only when
+  `publicHTTP` is true; unset or with `=1`/https it is false.
+- §3.4 step 4 row 3 becomes `n.wa.cfg.publicHTTP && !n.wa.cfg.alertFindingsHTTP`.
+- `deploy/stacks/compose.prod.yaml` passes it from the deploy shell, empty by default; `deploy/check-stacks.sh`
+  asserts the pass-through and that it is never hard-coded (TC-616).
+- Tests: TC-605 (the env read, off by default, ignored without `=any`) and TC-1078 (with the opt-in a public-http
+  gateway carries the findings). No new `func Test`.
+
+The residual risk of §7 widens accordingly: with the opt-in, findings cross the internet in clear text, as the
+gateway's login already does. The other withheld cases are unchanged.
