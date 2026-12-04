@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-83-4">v0.83.4 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A test plan the QA tool refuses now says why.</strong> The card and its <em>A test plan failed</em> line carried only <code>qa-tool-error</code>, and the log only the HTTP status, so a <code>400</code> had to be traced into the QA tool&rsquo;s source. They now carry the QA tool&rsquo;s own reason (one line, at most 160 bytes, never one the egress detectors fire on), e.g. <code>qa-tool-error: the QA tools answered HTTP 400: bundleKey must be …</code>. The refusal that prompted it &mdash; the QA tool did not yet accept the <code>task:</code> bundle keys of <a href="product/decision-log.html#d-118">D-118</a> &mdash; is fixed on the QA tool&rsquo;s side. TC-1042.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-83-3">v0.83.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A product with no Blueprint is flagged.</strong> Every tab of such a product shows an alert &mdash; <em>No Blueprint yet, fill it in as soon as possible</em> &mdash; with a link to the Blueprint (on the Blueprint tab: what to add, publish and sync), and its card in the product list carries <em>no Blueprint</em>. Until a Blueprint is published the product&rsquo;s agents run without its rules, and the workspace guard cannot check its turns (<a href="infra/instances.html#guards">Several GAOS instances</a>, <a href="product/decision-log.html#d-122">D-122</a>). TC-1041.</li>

@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand and thirty-two cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand and thirty-three cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand and thirty-two cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand and thirty-three cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1121,6 +1121,7 @@
       <tr data-tags="rebuild-restart prod pre-flight gaos_aim_tenant missing unusable refused before the stack is touched d-122 negative positive implemented"><td>TC-1039</td><td>rebuild-restart.sh</td><td>Negative and positive</td><td>A prod deploy or restart whose <code>prod.dashboard.env</code> has no usable <code>GAOS_AIM_TENANT</code> stops in the pre-flight, before the running stack is touched; a usable one passes; only the plain form <code>GAOS_AIM_TENANT=name</code> is read, exactly as Docker reads it, and <code>restart</code> is not checked.</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test foreign pool disagree antigravity not overwritten instance collision d-122 negative implemented"><td>TC-1040</td><td>dashboard (go test)</td><td>Negative</td><td>A pool whose members disagree, for a workspace this instance never provisioned, is refused as <code>foreign-workspace</code> and not written over (<code>TestAForeignPoolThatDisagreesIsNotOverwritten</code>).</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test blueprint missing alert product tabs board card chip no blueprint fill in d-122 positive negative implemented"><td>TC-1041</td><td>dashboard (go test)</td><td>Positive</td><td>A product with no published Blueprint shows an alert on every tab (with a link to the Blueprint, and what to do on the Blueprint tab) and a <em>no Blueprint</em> chip on its card; both disappear once a Blueprint is published (<code>TestAProductWithNoBlueprintIsFlagged</code>).</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test qa tool case proposals refused 400 reason test planner card bundle failure negative positive implemented"><td>TC-1042</td><td>dashboard (go test)</td><td>Negative</td><td>A test plan the QA tool refuses fails its card with the QA tool's own reason on the card and the <code>bundle:failure</code> line; a body that is not its JSON error, or a reason the egress detectors fire on, leaves only the status (<code>TestTheQAToolsRefusalReasonReachesTheCard</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5072,6 +5073,9 @@
 
   <h3 id="no-blueprint-flag">The missing-Blueprint flag (TC-1041)</h3>
   <p><strong>TC-1041, positive and negative</strong> (<code>TestAProductWithNoBlueprintIsFlagged</code>, D-122): <code>the Board tab of a product with no Blueprint does not flag it with a link to the Blueprint</code>, <code>the Blueprint tab does not say what to do</code>, <code>the product card does not flag a missing Blueprint</code>, <code>the flag stays after a Blueprint was published</code>.</p>
+
+  <h3 id="qa-tool-refusal-reason">The QA tool's refusal reason (TC-1042)</h3>
+  <p><strong>TC-1042, negative and positive</strong> (<code>TestTheQAToolsRefusalReasonReachesTheCard</code>): a fake QA tool answers the case-proposals route with <code>400 {"error":"…"}</code>, and the card must end FAILED with <code>qa-tool-error: the QA tools answered HTTP 400: &lt;reason&gt;</code> &mdash; else <code>a refused plan must fail the card with the QA tool's reason, got %s %q, want %q</code>, and <code>the bundle:failure line must carry the QA tool's reason, got %v</code>. A plain-text body, an empty reason and a reason holding a token leave only the status, and an over-long reason is cut to 160 bytes: <code>qaRefusal(400, %.40q) = %q, want %.80q</code>.</p>
 
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the

@@ -47,8 +47,8 @@ every check identical are exempt.
    <tr data-tags="short keywords for the filter, incl. positive|negative"><td>TC-0nn</td><td>the script or package</td><td>Positive|Negative</td><td>one sentence, what is being asserted</td><td>Implemented|Not implemented|Retired</td></tr>
    ```
 
-   IDs are sequential and never reused. **The highest in use is `TC-1041`;
-   next free number is `TC-1042`.** `TC-995`…`TC-1003` are still reserved by
+   IDs are sequential and never reused. **The highest in use is `TC-1042`;
+   next free number is `TC-1043`.** `TC-995`…`TC-1003` are still reserved by
    `docs/designs/gitlab-forge.md`; `check-workspace.sh` counts them as reserved. If a case is retired, strike the row, set its
    Status to `Retired` and say why on the row, naming the case that replaces it
    — do not delete it and do not renumber anything after it. `TC-076` is the
@@ -71,7 +71,7 @@ every check identical are exempt.
      `t.Fatalf` / `t.Errorf` message — same rule, read it from the file.
 
 3. **The counts, which must agree.** Changing the number of cases means
-   changing all four or none. They are currently all "one thousand and thirty-two", so
+   changing all four or none. They are currently all "one thousand and thirty-three", so
    `grep -rn "six hundred and" pustaka/docs/product/qa-test-plan.html pustaka/docs/assets/toc/product.js`
    finds every one. Retired rows still count: the register is every ID ever
    issued, and `TC-076` is one of the eight hundred and twenty-nine. Older
@@ -81,7 +81,7 @@ every check identical are exempt.
    - the register intro on the same page ("All one thousand and twenty-seven cases…")
    - the `qa-test-plan` `desc` in `pustaka/docs/assets/toc/product.js`
    - that entry's `register` section `text` in the same file — which also carries
-     the Go unit-test count, currently "eight hundred and eighty-four"
+     the Go unit-test count, currently "eight hundred and eighty-five"
 
    The same pages carry four more counts that move together with the registers:
    "Seventy-five rules" in `pustaka/docs/product/brd.html`, "One hundred and twenty-two entries"
@@ -120,7 +120,7 @@ grep -oE '<td>TC-0[0-9][0-9]</td><td>[^<]*' pustaka/docs/product/qa-test-plan.ht
 | `ensure-trackers-dir.sh` | Implemented | TC-1022, TC-1023 |
 | private-name guard (manual) | Implemented | TC-1013 |
 | `seed.sh` | Implemented | TC-411 |
-| `dashboard (go test)` | Implemented | TC-050, TC-051, TC-054…TC-075, TC-077…TC-086, TC-109…TC-126, TC-131…TC-146, TC-149, TC-156…TC-179, TC-185, TC-191, TC-193…TC-219, TC-227…TC-230, TC-247…TC-261, TC-266, TC-267, TC-274…TC-299, TC-304…TC-309, TC-311…TC-356, TC-359…TC-379, TC-382…TC-410, TC-412…TC-434, TC-439…TC-450, TC-453…TC-498, TC-500…TC-509, TC-511, TC-512, TC-513…TC-522, TC-524…TC-598, TC-601…TC-615, TC-617…TC-621, TC-624…TC-686, TC-689…TC-720, TC-722…TC-732, TC-734…TC-750, TC-753…TC-783, TC-785…TC-838, TC-839…TC-848, TC-850…TC-882, TC-884…TC-901, TC-904…TC-988, TC-1004…TC-1012, TC-1014…TC-1019, TC-1034…TC-1036 |
+| `dashboard (go test)` | Implemented | TC-050, TC-051, TC-054…TC-075, TC-077…TC-086, TC-109…TC-126, TC-131…TC-146, TC-149, TC-156…TC-179, TC-185, TC-191, TC-193…TC-219, TC-227…TC-230, TC-247…TC-261, TC-266, TC-267, TC-274…TC-299, TC-304…TC-309, TC-311…TC-356, TC-359…TC-379, TC-382…TC-410, TC-412…TC-434, TC-439…TC-450, TC-453…TC-498, TC-500…TC-509, TC-511, TC-512, TC-513…TC-522, TC-524…TC-598, TC-601…TC-615, TC-617…TC-621, TC-624…TC-686, TC-689…TC-720, TC-722…TC-732, TC-734…TC-750, TC-753…TC-783, TC-785…TC-838, TC-839…TC-848, TC-850…TC-882, TC-884…TC-901, TC-904…TC-988, TC-1004…TC-1012, TC-1014…TC-1019, TC-1034…TC-1036, TC-1042 |
 | `pustaka (go test)` | Implemented | TC-087…TC-108, TC-721, TC-752, TC-784 |
 | `dashboard (go test)` | Retired | TC-076, TC-180…TC-184, TC-186…TC-190, TC-192, TC-220…TC-226, TC-231…TC-242, TC-262…TC-265 |
 | `check-stacks.sh` | Retired | TC-849 |
