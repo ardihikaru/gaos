@@ -132,7 +132,7 @@ prose_check() {
 }
 prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand and thirty-eight"
 prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand and thirty-eight"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and twenty-three entries"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and twenty-four entries"
 prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
 prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-five rules"
 

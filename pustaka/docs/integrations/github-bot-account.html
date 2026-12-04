@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>The GitHub bot account — GAOS</title>
+<meta name="description" content="Why GAOS posts on GitHub as a bot account of its own and not as a person, why the bot reaches its repositories through one team, which repositories and which permission, and the step-by-step setup: the account, the team, the two tokens, the install and the switchover.">
+<link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-page="github-bot-account">
+
+<div class="shell">
+<main class="doc">
+
+  <p class="eyebrow">Integrations</p>
+  <h1>The GitHub bot account</h1>
+  <p class="lede">GAOS reviews pull requests, comments on them and opens draft fixes with two GitHub tokens. Those
+  tokens belong to a <strong>bot account of their own</strong>, never to a person, and the bot reaches the
+  product&rsquo;s repositories through <strong>one organisation team</strong>
+  (<a href="../product/decision-log.html#d-125">D-125</a>). This page says why, then walks through the setup step
+  by step. The names on it are invented: the organisation <code>acme</code>, the bot <code>acme-gaos-bot</code>,
+  the person <code>jdoe</code> and repositories such as <code>acme/route-api</code>.</p>
+
+  <div class="page-meta"
+       data-tags="integration, github, bot, token, team, review, auto-fix"
+       data-hashtags="integrations, github, operations"
+       data-published="2026-12-04"
+       data-updated="2026-12-04"
+       data-version-from="0.84.2"
+       data-version-to=""></div>
+
+  <h2 id="why">Why a bot, not a person</h2>
+  <p>GAOS has no GitHub identity of its own: it is whoever owns the token in its file. GAOS asks GitHub
+  &ldquo;who am I?&rdquo; (<code>GET /user</code>) and treats that login as itself. When the token is a
+  person&rsquo;s, GAOS and that person become one login, and five things go wrong:</p>
+  <table class="tbl">
+    <thead><tr><th>What happens</th><th>Why it matters</th></tr></thead>
+    <tbody>
+      <tr><td>Every review, comment and draft pull request shows the person&rsquo;s name and avatar.</td><td>Readers cannot tell a machine review from a human one, and the person is answerable for text they never wrote.</td></tr>
+      <tr><td>The person&rsquo;s own pull requests get only a comment, never <em>Request changes</em>.</td><td>GAOS requests changes only when the author is someone else, because GitHub refuses a request for changes on your own pull request. With a shared login, every pull request that person opens is &ldquo;their own&rdquo; to GAOS, so a high finding on it blocks nothing.</td></tr>
+      <tr><td>The revision loop cannot tell the person&rsquo;s review from GAOS&rsquo;s.</td><td>GAOS recognises its own past reviews by login and a hidden marker. A review the person writes by hand comes from GAOS&rsquo;s login, so the loop&rsquo;s rule &ldquo;a person&rsquo;s review is a request; GAOS&rsquo;s is a finding&rdquo; rests on the marker alone.</td></tr>
+      <tr><td>The person leaves, rotates a token or loses access, and GAOS stops.</td><td>The tokens live and die with one human account: its password, its two-factor device, its employment.</td></tr>
+      <tr><td>The audit trail is wrong.</td><td>The organisation&rsquo;s log, the notifications and every &ldquo;Review posted&rdquo; line name the person for actions a machine took.</td></tr>
+    </tbody>
+  </table>
+  <p>A bot account fixes all five with no change to GAOS: the bot is a login of its own, so the person&rsquo;s pull
+  requests are &ldquo;someone else&rsquo;s&rdquo; again and their reviews count as a person&rsquo;s.</p>
+
+  <h2 id="choices">The three ways, and the one chosen</h2>
+  <table class="tbl">
+    <thead><tr><th>Way</th><th>Shows as</th><th>Code change in GAOS</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>A person&rsquo;s token (how it started)</td><td><code>jdoe</code></td><td>None</td><td>Retired: the five problems above.</td></tr>
+      <tr><td><strong>A bot account</strong> (a machine user) with its own tokens</td><td><code>acme-gaos-bot</code></td><td>None: swap the two token files</td><td><strong>Chosen (D-125).</strong> Live the same day.</td></tr>
+      <tr><td>A GitHub App</td><td><code>acme-gaos[bot]</code></td><td>Yes: a design and a release</td><td>Possible later. It needs code that does not exist yet.</td></tr>
+    </tbody>
+  </table>
+  <p>A GitHub App is the more &ldquo;official&rdquo; bot: GitHub labels it <em>bot</em>, it takes no seat and its
+  tokens live one hour. GAOS cannot use one today, for three reasons:</p>
+  <ul>
+    <li>The token check accepts only <code>ghp_</code> and <code>github_pat_</code> tokens. An App&rsquo;s token starts with <code>ghs_</code> and is refused.</li>
+    <li>GAOS learns its own login from <code>GET /user</code>, which an App&rsquo;s token cannot call. The App&rsquo;s name has to come from <code>GET /app</code> instead.</li>
+    <li>An App&rsquo;s token expires after an hour, so GAOS would have to sign a JWT with the App&rsquo;s private key and renew the token before it lapses. Today it reads one token at start and keeps it.</li>
+  </ul>
+  <p>A bot account needs none of that. If the App is ever built, the team and the repository list on this page
+  carry over unchanged: the App is installed on the same repositories.</p>
+  <div class="adm note">
+    <p class="adm-title">Seats</p>
+    <p>On GitHub&rsquo;s free plan for organisations, a bot account costs nothing. On a paid plan it takes one seat,
+    like any member. GitHub&rsquo;s terms allow one machine account per person or organisation that runs it;
+    it must be run by a person who is responsible for it.</p>
+  </div>
+
+  <h2 id="why-team">Why a team</h2>
+  <p>A bot can be given access in three ways. The team wins on every point an operator cares about:</p>
+  <table class="tbl">
+    <thead><tr><th>Way</th><th>What it costs</th></tr></thead>
+    <tbody>
+      <tr><td>An outside collaborator on each repository</td><td>One invitation per repository, each accepted by hand; no single place that lists what the bot can reach; removing it means visiting every repository.</td></tr>
+      <tr><td>The organisation&rsquo;s base permission (every member gets Write)</td><td>The bot reaches <em>every</em> repository of the organisation, including other products&rsquo;. Too wide.</td></tr>
+      <tr><td><strong>One team, <code>gaos-bot</code>, with Write on the listed repositories</strong></td><td>One invitation. One page (<em>Organisation &rarr; Teams &rarr; gaos-bot &rarr; Repositories</em>) that lists exactly what the bot can reach. A new repository is one call. Offboarding is removing the bot from one team.</td></tr>
+    </tbody>
+  </table>
+  <p>The team holds <strong>only the bot</strong>. GitHub makes the person who creates a team its maintainer, so the
+  setup script removes that person again: a person added to the team would silently gain Write on every
+  repository in it. The team is <em>closed</em> (visible to the organisation&rsquo;s members), so anyone can see
+  what GAOS can touch.</p>
+  <p>The team is also the boundary that makes a classic token acceptable (see <a href="#tokens">the tokens</a>): a
+  classic token reaches everything its account reaches, and the bot&rsquo;s account reaches only the team&rsquo;s
+  repositories.</p>
+
+  <h2 id="which-repos">Which repositories</h2>
+  <p><strong>Every sibling repository of the product</strong>, not only the ones GAOS watches today. A product is
+  usually many repositories: the application, its frontend, shared modules, message consumers, integrations, a
+  data layer, release notes and the QA automation repository. GAOS&rsquo;s own lists name only what it acts on
+  now:</p>
+  <table class="tbl">
+    <thead><tr><th>GAOS list (per product)</th><th>What being on it does</th></tr></thead>
+    <tbody>
+      <tr><td>Repositories (<code>Master.Repos</code>)</td><td>GAOS watches it: every pull request plans review cards, and the after-merge and staging flows use it.</td></tr>
+      <tr><td>Auto-fix target repositories</td><td>A defect fix may open a draft pull request there.</td></tr>
+      <tr><td>Automation repositories</td><td>The QA tool opens its spec pull requests there.</td></tr>
+    </tbody>
+  </table>
+  <p>Each of those lists <em>switches something on</em>, so an operator adds a repository to it only when GAOS should
+  start acting there. The bot&rsquo;s access is wider on purpose: when the operator adds a repository to a list,
+  the bot can already read and write it, and nothing fails at the moment the feature is switched on. GAOS has no
+  inactive &ldquo;known repositories&rdquo; list yet; a later release may add one, with a page that checks the
+  bot&rsquo;s access to each.</p>
+  <h3 id="sibling-list">Building the list</h3>
+  <p>Start from the product&rsquo;s own record of its repositories, for example an index file in its workspace,
+  and check every name against the organisation before you grant anything:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre><span class="c"># every repository of the organisation, with its last push and whether it is archived</span>
+gh repo list acme --limit 500 --json name,isArchived,pushedAt \
+  --jq '.[] | [.name, .isArchived, .pushedAt[:10]] | @tsv' | LC_ALL=C sort &gt; org.tsv
+<span class="c"># names in your list that the organisation does not have</span>
+cut -f1 org.tsv &gt; org-names.txt
+LC_ALL=C sort -u repos.txt | LC_ALL=C comm -23 - org-names.txt</pre>
+  </div>
+  <p>When this check was first run, it found four kinds of mistakes, which is why it is worth running:</p>
+  <ul>
+    <li>A name misspelled in the index (<code>websocker</code> for <code>websocket</code>). Fix the spelling.</li>
+    <li>A &ldquo;service&rdquo; that is only a folder inside another repository. Leave it out.</li>
+    <li>An external open-source project the product uses but does not own. Leave it out.</li>
+    <li>Real sibling repositories that the index had forgotten (the database migrations, the manual, a query library). Add them.</li>
+  </ul>
+  <p>Leave out an archived repository, and a repository no one has pushed to for a year or more unless you know it is
+  still deployed. Keep the final list in a private place beside the instance&rsquo;s other private material, never
+  in this repository: product and repository names are the operator&rsquo;s.</p>
+
+  <h2 id="permission">Which permission</h2>
+  <table class="tbl">
+    <thead><tr><th>Role</th><th>Enough?</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Read</td><td>Reviews only</td><td>A reviewer may read and review. It cannot push a fix branch, add a label or open the auto-fix&rsquo;s draft pull request.</td></tr>
+      <tr><td>Triage</td><td>No</td><td>Adds labels, but still cannot push a branch.</td></tr>
+      <tr><td><strong>Write</strong> (<code>push</code>)</td><td><strong>Yes</strong></td><td>Push <code>gaos/fix-*</code> and <code>gaos/catalog-*</code> branches, open draft pull requests, add labels, comment, review.</td></tr>
+      <tr><td>Maintain, Admin</td><td>Never</td><td>Settings, branch protection, deletion: nothing GAOS does needs them.</td></tr>
+    </tbody>
+  </table>
+  <p>Branch protection still applies to the bot: it cannot push to a protected branch or merge past a required
+  review. One thing to know: a <em>Request changes</em> review from an account with Write access blocks the merge
+  when the branch requires approving reviews, until the bot&rsquo;s review is dismissed or a later GAOS review
+  replaces it. That is the point of the review, and it is new only for pull requests the person who owned the old
+  token opened (see <a href="#why">why</a>).</p>
+
+  <h2 id="tokens">The two tokens</h2>
+  <p>GAOS reads two token files, and the bot gets <strong>two separate tokens</strong> for them, so each can be
+  revoked without the other:</p>
+  <table class="tbl">
+    <thead><tr><th>File on the host (mode 600)</th><th>Setting</th><th>What GAOS does with it</th></tr></thead>
+    <tbody>
+      <tr><td><code>deploy/stacks/prod.pr-github-token</code></td><td><code>GAOS_GITHUB_TOKEN_FILE</code></td><td>Reads pull requests, their files and checks; posts the review; posts the &ldquo;draft fix&rdquo; comment. Traced as <code>github</code>.</td></tr>
+      <tr><td><code>deploy/stacks/prod.pr-github-write-token</code></td><td><code>GAOS_GITHUB_WRITE_TOKEN_FILE</code></td><td>The auto-fix: blobs, trees, commits, branches, draft pull requests, labels, comments, closing a replaced pull request. Traced as <code>github-write</code>.</td></tr>
+    </tbody>
+  </table>
+  <h3 id="token-kind">Classic or fine-grained</h3>
+  <ul>
+    <li><strong>Classic, scope <code>repo</code> only.</strong> The simplest, and safe here because the bot&rsquo;s account is the boundary: the token reaches only the team&rsquo;s repositories. The write token needs <code>GAOS_AUTOFIX_ALLOW_CLASSIC=1</code> in the instance&rsquo;s settings, or GAOS refuses it. Never tick <code>workflow</code>, <code>admin:org</code>, <code>delete_repo</code> or any <code>write:</code>/<code>admin:</code> scope outside <code>repo</code>.</li>
+    <li><strong>Fine-grained</strong>, if the organisation allows them: resource owner <code>acme</code>, <em>All repositories</em> (the account&rsquo;s reach is still the team), permissions Contents, Pull requests and Issues read and write; Actions, Checks, Commit statuses and Metadata read. An organisation may require an owner to approve a fine-grained token before it works.</li>
+  </ul>
+  <p>Give every token an expiry (90 days is a sensible default) and put the date in a calendar: an expired token turns
+  that part of GAOS off with a log line, not an alarm.</p>
+
+  <h2 id="tutorial">Step by step</h2>
+  <p>Steps 1&ndash;6 are on GitHub and the workstation; steps 7&ndash;9 are on the GAOS host. Nothing in GAOS is
+  released or redeployed: only two files change and the dashboard restarts.</p>
+
+  <h3 id="step-account">1. Create the account</h3>
+  <ul>
+    <li>Sign up a new GitHub account, for example <code>acme-gaos-bot</code>, with a shared team mailbox, not a person&rsquo;s address, so that more than one person can recover it.</li>
+    <li>Turn on two-factor authentication. Store the password, the two-factor secret and the recovery codes in the team&rsquo;s password vault.</li>
+    <li>Set the profile&rsquo;s name to something a reader understands, such as <em>GAOS (automated reviews)</em>, and add a short bio that says who runs it.</li>
+  </ul>
+
+  <h3 id="step-list">2. Write the repository list</h3>
+  <p>Put one repository name per line in <code>repos.txt</code> (names only, no owner), checked as in
+  <a href="#sibling-list">Building the list</a>.</p>
+
+  <h3 id="step-team">3. Create the team and grant it Write</h3>
+  <p>Run this as an organisation owner, with <code>gh</code> logged in. It is a dry run unless you pass
+  <code>--apply</code>, and running it twice changes nothing.</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>#!/usr/bin/env bash
+<span class="c"># ./gaos-bot-team.sh &lt;org&gt; &lt;bot-login&gt; &lt;repos.txt&gt; [--apply]</span>
+set -euo pipefail
+ORG=${1:?org}; BOT=${2:?bot login}; LIST=${3:?repos file}; APPLY=${4:-}
+TEAM=gaos-bot
+run() { if [ "$APPLY" = --apply ]; then "$@"; else printf 'would run:'; printf ' %q' "$@"; echo; fi; }
+
+me=$(gh api user --jq .login)
+gh api "users/$BOT" --jq .login &gt;/dev/null || { echo "no GitHub user $BOT"; exit 1; }
+
+<span class="c"># 1. the team, closed (visible to members); the creator is removed again</span>
+if gh api "orgs/$ORG/teams/$TEAM" &gt;/dev/null 2&gt;&amp;1; then echo "ok   team $TEAM exists"
+else
+  run gh api -X POST "orgs/$ORG/teams" -f name="$TEAM" -f privacy=closed \
+    -f description="GAOS bot: write access to the product's repositories"
+  run gh api -X DELETE "orgs/$ORG/teams/$TEAM/memberships/$me"
+fi
+
+<span class="c"># 2. Write ("push") on every listed repository; a missing one is reported</span>
+while read -r r; do
+  [ -z "$r" ] &amp;&amp; continue
+  gh api "repos/$ORG/$r" --jq .name &gt;/dev/null 2&gt;&amp;1 || { echo "SKIP $r: not found"; continue; }
+  run gh api -X PUT "orgs/$ORG/teams/$TEAM/repos/$ORG/$r" -f permission=push &gt;/dev/null
+done &lt; "$LIST"
+
+<span class="c"># 3. the bot joins; a non-member gets an organisation invitation by email</span>
+run gh api -X PUT "orgs/$ORG/teams/$TEAM/memberships/$BOT" -f role=member --jq .state</pre>
+  </div>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>./gaos-bot-team.sh acme acme-gaos-bot repos.txt            <span class="c"># read the plan</span>
+./gaos-bot-team.sh acme acme-gaos-bot repos.txt --apply    <span class="c"># do it; the last line prints "pending"</span></pre>
+  </div>
+
+  <h3 id="step-accept">4. Accept the invitation as the bot</h3>
+  <p>Sign in as the bot and accept the invitation at <code>https://github.com/orgs/acme/invitation</code> (or from
+  the email). Until then the membership stays <em>pending</em> and the bot reaches nothing. Then check, as the
+  owner:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>gh api orgs/acme/teams/gaos-bot/memberships/acme-gaos-bot --jq .state     <span class="c"># active</span>
+gh api orgs/acme/teams/gaos-bot/members --jq '.[].login'                  <span class="c"># the bot, and no one else</span>
+gh api orgs/acme/teams/gaos-bot/repos --paginate --jq '.[].name' | wc -l   <span class="c"># the length of repos.txt</span></pre>
+  </div>
+
+  <h3 id="step-tokens">5. Create the two tokens</h3>
+  <p>Still signed in as the bot: <em>Settings &rarr; Developer settings &rarr; Personal access tokens</em>. Create
+  two, as <a href="#tokens">the tokens</a> describes, named so the next operator knows them:
+  <code>gaos review &lt;instance&gt;</code> and <code>gaos write &lt;instance&gt;</code>. Copy each once; GitHub
+  never shows it again. Never paste a token into a chat, an issue or a terminal history.</p>
+
+  <h3 id="step-check">6. Check each token before it goes near GAOS</h3>
+  <p>Save each token to a file first (mode 600), then ask GitHub who it is and what it may do. The commands print the
+  login and the permissions, never the token:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>(umask 077; read -rs -p 'review token: ' t; echo; printf '%s\n' "$t" &gt; review.token)
+(umask 077; read -rs -p 'write token: '  t; echo; printf '%s\n' "$t" &gt; write.token)
+for f in review.token write.token; do
+  curl -fsS -H "Authorization: Bearer $(cat $f)" https://api.github.com/user \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["login"])'
+  curl -fsS -H "Authorization: Bearer $(cat $f)" https://api.github.com/repos/acme/route-api \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["permissions"])'
+done
+<span class="c"># expected: acme-gaos-bot, then {'admin': False, 'maintain': False, 'push': True, ...} twice</span></pre>
+  </div>
+
+  <h3 id="step-switch-check">7. Pick a quiet moment</h3>
+  <p>Read <a href="#switchover">The switchover</a> first. On the Pull requests page, make sure no review card is
+  <em>Running</em>: a review card that is in the middle of posting when the login changes may post its review a
+  second time.</p>
+
+  <h3 id="step-install">8. Install the tokens on the host</h3>
+  <p>On the GAOS host, in the deploy checkout. Keep the old files for a rollback, and <strong>write the new token
+  into the existing file</strong> with <code>cat &gt;</code>: the dashboard container has the file mounted, and an
+  editor that saves by replacing the file leaves the container reading the old one.</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>cd /path/to/gaos
+for f in prod.pr-github-token prod.pr-github-write-token; do
+  cp -p deploy/stacks/$f deploy/stacks/$f.bak-$(date +%Y%m%d)
+done
+read -rs -p 'review token: ' t; echo; printf '%s\n' "$t" &gt; deploy/stacks/prod.pr-github-token
+read -rs -p 'write token: '  t; echo; printf '%s\n' "$t" &gt; deploy/stacks/prod.pr-github-write-token
+unset t
+stat -c '%a %U %n' deploy/stacks/prod.pr-github*-token     <span class="c"># 600, the deploy user</span>
+docker restart gaos-prod-dashboard-1                        <span class="c"># GAOS reads the tokens once, at start</span></pre>
+  </div>
+  <p>The write token is used only when <code>GAOS_AUTOFIX_ALLOW_CLASSIC=1</code> is in the instance&rsquo;s settings
+  (for a classic token). A restart keeps every setting the last deploy gave the container; there is no need to
+  redeploy.</p>
+
+  <h3 id="step-verify">9. Verify</h3>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>docker logs --since 5m gaos-prod-dashboard-1 2&gt;&amp;1 | grep -E 'GitHub client|write token'
+<span class="c"># pull requests: GitHub client on</span>
+<span class="c"># auto-fix: write token on (classic (broad))      -- or (fine-grained)</span></pre>
+  </div>
+  <ul>
+    <li>The Integrations view of the back office shows the GitHub client <em>on</em>.</li>
+    <li>The next pull request in a watched repository gets its review from <code>acme-gaos-bot</code>.</li>
+    <li>After a day of normal traffic, revoke the person&rsquo;s two old tokens on GitHub and delete the <code>.bak-</code> files.</li>
+  </ul>
+  <p>To roll back, copy the <code>.bak-</code> files over the token files with <code>cat old &gt; new</code> and
+  restart the dashboard again.</p>
+
+  <h2 id="switchover">The switchover</h2>
+  <p>GAOS knows its own past reviews and comments by two things together: the login that posted them and a hidden
+  marker in their text. Neither is enough alone, because anyone can paste a marker. When the token changes from
+  <code>jdoe</code> to <code>acme-gaos-bot</code>, the reviews GAOS posted earlier still carry the marker but
+  now come from &ldquo;someone else&rdquo;:</p>
+  <ul>
+    <li><strong>A review card that was posting at the moment of the change</strong> does not find the review it already posted, and may post it again. Step 7 avoids this.</li>
+    <li><strong>An open pull request whose newest commit already has a GAOS review from <code>jdoe</code></strong>: when the revision loop next runs on it, it reads that review as a person&rsquo;s. A high finding no longer holds the pull request for a person, and a low or medium one is treated as a person&rsquo;s request. A new push moves the pull request to a new commit, and the old review stops counting. If such a pull request matters, re-run its review from the card after the switch.</li>
+    <li><strong>Everything new</strong> is posted and recognised as the bot&rsquo;s.</li>
+  </ul>
+  <p>A later release may let GAOS treat a list of earlier logins as its own, which closes both gaps.</p>
+
+  <h2 id="maintain">Later: a new repository, rotation, offboarding</h2>
+  <table class="tbl">
+    <thead><tr><th>Task</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>The product gains a repository</td><td>Add its name to <code>repos.txt</code> and re-run the script with <code>--apply</code>, or one call: <code>gh api -X PUT orgs/acme/teams/gaos-bot/repos/acme/&lt;repo&gt; -f permission=push</code>. Then add it to a GAOS list if GAOS should act there.</td></tr>
+      <tr><td>A repository leaves the product</td><td><code>gh api -X DELETE orgs/acme/teams/gaos-bot/repos/acme/&lt;repo&gt;</code>.</td></tr>
+      <tr><td>A token is about to expire</td><td>Create the new token, then steps 6, 8 and 9 for that one file. Revoke the old one after the restart.</td></tr>
+      <tr><td>A token may have leaked</td><td>Revoke it on GitHub first, then install a new one. GAOS turns that part off until then, with a log line.</td></tr>
+      <tr><td>A second GAOS instance</td><td>Its own tokens, named for that instance. Instances share nothing (<a href="../infra/instances.html">Instances</a>); they may share the bot account if both serve the same organisation, never a token.</td></tr>
+      <tr><td>Retire the bot</td><td>Remove it from the team (it then reaches nothing), revoke its tokens, empty the two files and restart: GAOS turns GitHub off.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="troubleshooting">Troubleshooting</h2>
+  <table class="tbl">
+    <thead><tr><th>You see</th><th>Why, and what to do</th></tr></thead>
+    <tbody>
+      <tr><td><code>GitHub client off (the token is not a GitHub token)</code></td><td>The file holds something other than a <code>ghp_</code> or <code>github_pat_</code> token, such as a GitHub App&rsquo;s <code>ghs_</code> token. See <a href="#choices">the three ways</a>.</td></tr>
+      <tr><td><code>GitHub client off (... must be mode 0600)</code></td><td><code>chmod 600</code> the file and restart.</td></tr>
+      <tr><td><code>auto-fix: write token off (a classic ghp_ token is refused ...)</code></td><td>Set <code>GAOS_AUTOFIX_ALLOW_CLASSIC=1</code> in the instance&rsquo;s settings and redeploy, or use a fine-grained token.</td></tr>
+      <tr><td>The log says <em>on</em>, but reviews still show the person</td><td>The container reads the old file: an editor replaced it instead of writing into it. Write it again with <code>cat &gt;</code> and recreate the container through a normal deploy.</td></tr>
+      <tr><td>A card fails with <code>github-token</code></td><td>GitHub answered 401, 403 or 404. On every repository: the token expired or was revoked, or the invitation is still pending. On one repository only: it is not in the team; add it (<a href="#maintain">a new repository</a>).</td></tr>
+      <tr><td>A fine-grained token answers 403 everywhere</td><td>The organisation requires an owner to approve fine-grained tokens. Approve it under <em>Organisation &rarr; Settings &rarr; Personal access tokens &rarr; Pending requests</em>.</td></tr>
+    </tbody>
+  </table>
+
+</main>
+</div>
+
+<script src="../assets/toc.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

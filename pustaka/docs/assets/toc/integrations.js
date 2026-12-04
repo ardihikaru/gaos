@@ -202,6 +202,23 @@ window.DOCS.nav.push({
         { anchor: "troubleshooting", title: "Troubleshooting", text: "Disabled, Unusable, a merge request that plans nothing, project-id-changed." }
       ]
     },
+    {
+      id: "github-bot-account", file: "integrations/github-bot-account.html", title: "The GitHub bot account",
+      desc: "Why GAOS posts on GitHub as a bot account of its own, why the bot reaches its repositories through one team, which repositories and which permission, and the step-by-step setup: account, team, two tokens, install and switchover.",
+      tags: ["integration", "github", "bot", "token", "team", "machine user", "review", "auto-fix"],
+      sections: [
+        { anchor: "why", title: "Why a bot, not a person", text: "A person's token makes GAOS and the person one login: their name on every review, comment-only on their own pull requests, a confused revision loop, a single point of failure, a wrong audit trail." },
+        { anchor: "choices", title: "The three ways, and the one chosen", text: "A person's token, a bot account (chosen, D-125, no code change) or a GitHub App (ghs_ tokens refused, no GET /user, hourly renewal: needs a release)." },
+        { anchor: "why-team", title: "Why a team", text: "One team gaos-bot with Write: one invitation, one list of what the bot reaches, one call per new repository, offboarding in one step; the creator is removed." },
+        { anchor: "which-repos", title: "Which repositories", text: "Every sibling repository of the product, not only the watched ones; check the list against the organisation first." },
+        { anchor: "permission", title: "Which permission", text: "Write (push): branches, draft pull requests, labels, reviews; never Maintain or Admin; branch protection still applies." },
+        { anchor: "tokens", title: "The two tokens", text: "Separate review and write tokens; classic repo scope with GAOS_AUTOFIX_ALLOW_CLASSIC=1, or fine-grained; an expiry date." },
+        { anchor: "tutorial", title: "Step by step", text: "Account, repository list, team script, accept the invitation, two tokens, check them, a quiet moment, install in place, restart, verify, revoke the old tokens." },
+        { anchor: "switchover", title: "The switchover", text: "Past reviews from the old login read as a person's; a review card posting at the change may post twice." },
+        { anchor: "maintain", title: "Later: a new repository, rotation, offboarding", text: "Add or remove a repository from the team, rotate or revoke a token, a second instance, retire the bot." },
+        { anchor: "troubleshooting", title: "Troubleshooting", text: "Token kind, mode 0600, classic refused, an editor that replaced the file, github-token, fine-grained approval." }
+      ]
+    },
     /* pustaka:insert — `pustaka new` adds entries above this marker */
   ]
 });
