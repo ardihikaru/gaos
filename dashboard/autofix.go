@@ -265,6 +265,9 @@ func (readOnly) AutoDispatch(context.Context, string, string) (Result, error) {
 // prWarm fills missing reviewer contexts; main sets it to the flow's warmContexts.
 var prWarm func(ctx context.Context) int
 
+// prReplan plans the pull requests the card cap refused; main sets it to the flow's replanCapped.
+var prReplan func(ctx context.Context) int
+
 // autoFixLoop looks for work every 15 seconds until ctx ends.
 func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 	tk := time.NewTicker(autoFixTick)
@@ -277,6 +280,9 @@ func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 			autoFixPass(ctx, st, src)
 			if prWarm != nil {
 				prWarm(ctx) // D-112 §4.6: reviewer contexts, outside every lock, before the start
+			}
+			if prReplan != nil {
+				prReplan(ctx) // D-120 §2.2: a pull request the card cap refused, once there is room
 			}
 			apiAutoPass(ctx, st)
 		}

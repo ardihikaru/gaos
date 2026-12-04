@@ -41,7 +41,7 @@
   <p>The cards live on a separate <em>PR workflow</em> of the product, so a pull request never resets the product's own
   plan. A replay plans nothing: the card carries its key, <code>owner/repo#n:role</code>, and a second event with the
   same key is a no-op. A draft, a pull request from a fork and one from an author who is not an owner, member or
-  collaborator open nothing; <code>GAOS_PR_MAX_OPEN</code> (default 5) bounds the open cards of a product;
+  collaborator open nothing; <code>GAOS_PR_MAX_OPEN</code> (default 5) bounds the open cards of a product (<a href="#card-cap">When the card cap is full</a>);
   <code>GAOS_PR_ALLOW_FORKS=1</code> admits forks.</p>
 
   <h2 id="assignment">Which agents a product has</h2>
@@ -111,7 +111,7 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
       <tr><td><code>GAOS_WA_PRODUCTS</code></td><td>The products the notifier serves, group and contacts alike, comma separated. Empty: none, and it stays silent. With none linked, the boot group check (which would send the login) is skipped. A v0.48 deployment that sets <code>GAOS_WA_URL</code> must now set this too.</td></tr>
       <tr><td><code>GAOS_QA_APPROVAL_WAIT_HOURS</code></td><td>The total time one QA job may wait for a person to approve its spec. Default 24, at most 720.</td></tr>
       <tr><td><code>GAOS_WA_BASIC_AUTH_FILE</code>, <code>GAOS_WA_GROUP_FILE</code></td><td>Files, mode 600: the gateway login <code>user:password</code> and the pinned group id (<code>&hellip;@g.us</code>).</td></tr>
-      <tr><td><code>GAOS_PR_MAX_OPEN</code>, <code>GAOS_PR_ALLOW_FORKS</code></td><td>The cap on open PR cards (5) and whether forks open cards (no).</td></tr>
+      <tr><td><code>GAOS_PR_MAX_OPEN</code>, <code>GAOS_PR_ALLOW_FORKS</code></td><td>The cap on open PR cards (5) and whether forks open cards (no). The Pull requests page shows each product&rsquo;s count against the cap; see <a href="#card-cap">When the card cap is full</a>.</td></tr>
     </tbody>
   </table>
   <p>In production the files are <code>deploy/stacks/prod.pr-github-token</code>, <code>prod.pr-staging-auth</code>,
@@ -378,6 +378,36 @@ https://gaos.example/app/c/wf-pr-p-6-c</pre>
     even when the row was alerted for a missing code before. The bundle is unchanged. When the test plan ends DONE,
     the task&rsquo;s QA gets a <code>bundle:planned</code> line and the tracker&rsquo;s task gets one note.</li>
   </ul>
+
+  <h2 id="card-cap">When the card cap is full</h2>
+  <p>A product holds at most <code>GAOS_PR_MAX_OPEN</code> open pull-request cards (<a href="../product/decision-log.html#d-120">D-120</a>,
+  <a href="../product/brd.html#rules-gateway">BR-74</a>). The count is <em>cards</em>, not pull requests: an opened pull
+  request plans two (review and e2e), so a cap of 20 is about ten pull requests in flight. It counts review, e2e,
+  unit-test, re-review and staging-run cards that are not done, failed or canceled &mdash; a <em>blocked</em> card counts.
+  Defect, API, bundle and automation-planner cards do not.</p>
+  <div class="flow">
+    <div class="node"><b>1 · pr.opened</b><span>the cap is full, or others wait</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>2 · GAOS</b><span>no card; the row is marked <em>waiting for room</em></span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>3 · Cards finish</b><span>done, failed, canceled, or freed by a merge</span></div>
+    <div class="arrow">→</div>
+    <div class="node"><b>4 · GAOS</b><span>plans the oldest waiting pull request</span></div>
+  </div>
+  <ol>
+    <li><strong>At the cap</strong> a newly opened pull request plans no card. It is not dropped: its row on the
+      <a href="pull-requests.html#cap">Pull requests page</a> shows the chip <em>waiting for room</em>.</li>
+    <li><strong>In order.</strong> A pull request that opens while others wait joins the queue behind them, even if a
+      slot is free; GAOS checks every 15 seconds and plans the oldest waiting one, one per product at a time.</li>
+    <li><strong>Re-checked first.</strong> Before planning, GAOS reads the pull request again; one that closed, merged,
+      became a draft or comes from a stranger stops waiting.</li>
+    <li><strong>A merge is never refused.</strong> Its unit-test card or review at merge is planned whatever the count.</li>
+    <li><strong>A merge frees its slots.</strong> Pending review and e2e cards are canceled as before, and now so is a
+      <em>blocked</em> e2e card &mdash; unless a catalog pull request is in review, a planned case waits to be moved to Ready,
+      or an automation planner is still at work.</li>
+  </ol>
+  <p>The page shows, per product, <code>open / max</code>, the room left or the waiting count with the oldest&rsquo;s age.
+  A growing waiting count means cards are stuck: open the board&rsquo;s blocked cards, or raise the cap.</p>
 
   <h2 id="failure">When something is down</h2>
   <table class="tbl">

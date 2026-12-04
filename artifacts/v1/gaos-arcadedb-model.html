@@ -1733,6 +1733,10 @@ CREATE PROPERTY UnitWatch.conflictNoticeSent IF NOT EXISTS BOOLEAN;
 -- notice) are done. (23 is the QA catalog's MOB level, D-111's release.)
 CREATE PROPERTY Defect.reviseReviews IF NOT EXISTS STRING;
 CREATE PROPERTY FixPR.reviseDone     IF NOT EXISTS BOOLEAN;
+
+-- 25 - The pull-request card cap (D-120; docs/designs/pr-card-cap.md §2.2): when GAOS_PR_MAX_OPEN first
+-- refused an opened pull request's cards (epoch seconds, 0 = not waiting); planned oldest first once there is room.
+CREATE PROPERTY PullRequest.capSkippedAt IF NOT EXISTS LONG;
 </pre>
   </div>
 </section>

@@ -152,6 +152,11 @@ type Store interface {
 	// merged (docs/designs/gaos-external-tasks-and-pr-bundles.md §3.1).
 	HoldReview(ctx context.Context, productID, taskID string) (Result, error)
 	FinishMergedReviews(ctx context.Context) (Result, error)
+	// The card cap (D-120, prcap.go): the count, the mark of a refused pull request, and the
+	// poller's cancel of a merged pull request's blocked e2e card.
+	OpenPRCards(ctx context.Context, productID string) (int, error)
+	ClearCapSkipped(ctx context.Context, productID, repo string, n int) (Result, error)
+	CancelMergedBlockedE2E(ctx context.Context) (Result, error)
 	// The external-tasks API (D-099, api_cards.go): the lookup and the read are reads;
 	// adoption, planning, cancel and the unattended start are writes.
 	APICardLookup(ctx context.Context, productID string, in APICardIn) (TaskRecord, APILookup, error)

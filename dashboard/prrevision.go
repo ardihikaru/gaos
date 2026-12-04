@@ -994,6 +994,14 @@ func (p *defectFixer) finishRevision(ctx context.Context, rec FixPR) {
 			}
 		}
 	}
+	// Re-read before writing: the poller may have moved the record meanwhile (D-120 §2.4).
+	if recs, err := p.st.FixPRs(ctx, rec.ProductID); err == nil {
+		for _, r := range recs {
+			if r.ID == rec.ID {
+				rec = r
+			}
+		}
+	}
 	rec.ReviseDone, rec.UpdatedAt = true, autoFixNow()
 	if _, err := p.st.UpsertFixPR(ctx, rec); err != nil {
 		p.logf("revise: reviseDone could not be stored: %v", err)
@@ -1013,7 +1021,13 @@ func (p *defectFixer) resumeRevisions(ctx context.Context) {
 			if !isRevisionKey(r.DefectKey) || r.ReviseDone || r.State == FixPRPreparing || fixPRFinal(r.State) {
 				continue
 			}
+			// The claim afterRun holds through runRevision → finishRevision: the two never
+			// overlap now that this runs every 5 minutes (D-120 §2.4).
+			if !p.claim(r.DefectKey) {
+				continue
+			}
 			p.finishRevision(ctx, r)
+			p.release(r.DefectKey)
 		}
 	}
 }

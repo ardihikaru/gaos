@@ -204,6 +204,10 @@ func (p *fixPRPoller) Pass(ctx context.Context) {
 	if _, err := p.st.FinishMergedReviews(ctx); err != nil {
 		p.logf("pull requests: merged reviews could not be finished: %v", err)
 	}
+	// D-120: a merged pull request's blocked e2e card nobody waits on frees the card cap.
+	if _, err := p.st.CancelMergedBlockedE2E(ctx); err != nil {
+		p.logf("pull requests: merged e2e cards could not be canceled: %v", err)
+	}
 	if p.gh == nil {
 		return
 	}

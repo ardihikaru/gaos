@@ -174,9 +174,13 @@ func TestTheCapRefusesABurst(t *testing.T) {
 	if _, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", 1)); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", 2))
-	if !errors.Is(err, ErrPRSkipped) {
-		t.Fatalf("the third and fourth cards answered %v, want the cap", err)
+	planned, _, res, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", 2))
+	if err != nil || !res.Capped || len(planned) != 0 {
+		t.Fatalf("the third and fourth cards answered %v %v capped=%v, want the cap", planned, err, res.Capped)
+	}
+	// D-120: the refused pull request is remembered, not dropped.
+	if len(res.PullRequests) != 1 || res.PullRequests[0].CapSkippedAt == 0 {
+		t.Errorf("the capped pull request was not remembered: %+v", res.PullRequests)
 	}
 }
 
