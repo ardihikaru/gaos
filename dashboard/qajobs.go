@@ -608,7 +608,7 @@ func qaRunCode(key string) string {
 
 // proposeCases sends a bundle's test plan to the QA tool (D-100 §7.7).
 func (o *qaOutbound) proposeCases(ctx context.Context, in caseProposalIn) (caseProposalOut, error) {
-	code, body, err := o.do(ctx, "POST", "/api/v1/gaos/case-proposals", nil, in)
+	code, body, err := o.doWithin(ctx, qaProposalCall, "POST", "/api/v1/gaos/case-proposals", nil, in)
 	if err != nil {
 		return caseProposalOut{}, err
 	}

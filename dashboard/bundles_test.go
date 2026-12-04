@@ -588,6 +588,40 @@ func TestTheQAToolsRefusalReasonReachesTheCard(t *testing.T) {
 	}
 }
 
+// TestTheCaseProposalsCallOutlivesTheShortDeadline: the QA tool writes every proposed case before it
+// answers, so the case-proposals call has its own deadline (qaProposalCall) and is not cut at
+// qaOutCall like the other calls; past its own deadline it still fails.
+func TestTheCaseProposalsCallOutlivesTheShortDeadline(t *testing.T) {
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[{"index":0,"outcome":"linked","caseCode":"TC-OUTREG-004"}]}`))
+	}))
+	defer srv.Close()
+	o := newQaOutbound(srv.URL, tokOut, nil)
+	o.hc.Timeout = 50 * time.Millisecond // qaOutCall, shortened
+	saved := qaProposalCall
+	defer func() { qaProposalCall = saved }()
+	qaProposalCall = 5 * time.Second
+	in := caseProposalIn{Product: "p-1", BundleKey: "task:RUN-4", PRURLs: []string{"https://github.com/loop/laundry-api/pull/4"},
+		Cases: []testPlanCase{{Action: "link", CaseCode: "TC-OUTREG-004"}}}
+	if code, _, err := o.do(ctx, "POST", "/api/v1/gaos/case-proposals", nil, in); err == nil {
+		t.Fatalf("the short deadline did not cut a slow answer (HTTP %d); the case is not testing anything", code)
+	}
+	out, err := o.proposeCases(ctx, in)
+	if err != nil || len(out.Results) != 1 || out.Results[0].Outcome != "linked" {
+		t.Fatalf("a plan the QA tool answers after qaOutCall must still be read, got %+v, %v", out, err)
+	}
+	if o.hc.Timeout != 50*time.Millisecond {
+		t.Errorf("the case-proposals call changed the client's own deadline to %v", o.hc.Timeout)
+	}
+	qaProposalCall = 100 * time.Millisecond
+	if _, err := o.proposeCases(ctx, in); err == nil || !strings.Contains(err.Error(), "could not be reached") {
+		t.Errorf("an answer later than qaProposalCall must fail as unreachable, got %v", err)
+	}
+}
+
 // qaCatalogStore serves a one-epic, one-case catalog to the planner.
 type qaCatalogStore struct{ *MemStore }
 

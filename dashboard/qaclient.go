@@ -63,6 +63,11 @@ type qaOutbound struct {
 
 const qaCapsTTL = 10 * time.Minute
 
+// qaProposalCall is the case-proposals call's own deadline: the QA tool writes each proposed case
+// before it answers (about a second each, two on a retry, at most 20 cases), so the 15 s of every
+// other call is too short for a full plan. A variable so a test can shorten it.
+var qaProposalCall = 120 * time.Second
+
 // capabilities answers what the QA tool says it supports.
 func (o *qaOutbound) capabilities(ctx context.Context) map[string]bool {
 	o.capsMu.Lock()
@@ -205,6 +210,21 @@ func (o *qaOutbound) begin() (release func(), code, reason string, wait time.Dur
 // do sends one request and reads at most qaOutMaxBody. It returns the status
 // and the body; a body over the cap is an error, not a truncation.
 func (o *qaOutbound) do(ctx context.Context, method, path string, q url.Values, body any) (int, []byte, error) {
+	return o.doWith(ctx, o.hc, method, path, q, body)
+}
+
+// doWithin is do with its own deadline in place of qaOutCall; the redirect refusal and the
+// traffic record are the client's and stay.
+func (o *qaOutbound) doWithin(ctx context.Context, d time.Duration, method, path string, q url.Values, body any) (int, []byte, error) {
+	if o == nil || o.hc == nil {
+		return o.do(ctx, method, path, q, body)
+	}
+	hc := *o.hc
+	hc.Timeout = d
+	return o.doWith(ctx, &hc, method, path, q, body)
+}
+
+func (o *qaOutbound) doWith(ctx context.Context, hc *http.Client, method, path string, q url.Values, body any) (int, []byte, error) {
 	if !o.usable() {
 		// qaOutboundFromEnv always returns a client; an unconfigured one has no base
 		// URL and must never be dereferenced (it panicked the QA-job runner).
@@ -230,7 +250,7 @@ func (o *qaOutbound) do(ctx context.Context, method, path string, q url.Values, 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := o.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		// url.Error carries the URL, never the header; say only what failed.
 		var ue *url.Error
