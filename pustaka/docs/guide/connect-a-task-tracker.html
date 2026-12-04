@@ -17,7 +17,7 @@
   <h1>Connect a task tracker</h1>
   <p class="lede">This tutorial connects a private task tracker to a GAOS product in seven steps. The tracker
   implements the contract GAOS publishes; GAOS never learns anything about the tracker except an address, a
-  certificate, a credential and the products it may serve. The example tracker is an invented one, <em>Acme
+  certificate, a credential, the products it may serve and, optionally, its web base. The example tracker is an invented one, <em>Acme
   Tasks</em>, running on a private address. What a binding then does is described on
   <a href="../integrations/task-tracker.html">Task tracker</a> (<a href="../product/decision-log.html#d-118">D-118</a>).</p>
 
@@ -44,21 +44,62 @@
     <thead><tr><th>Method</th><th>Your server must</th></tr></thead>
     <tbody>
       <tr><td><code>ListPeople</code></td><td>Return <strong>active people only</strong>, in a stable order (by id), one page at a time; honour any <code>page_size</code> up to 100; set <code>total</code> to the number of active people across all pages. Set <code>github_verified</code> only for a login you have checked belongs to the person, and <code>whatsapp_active</code> only when the person agreed to receive messages.</td></tr>
-      <tr><td><code>GetTask</code></td><td>Answer <code>NOT_FOUND</code> for a missing task <em>and</em> for a task outside the credential&rsquo;s products; never <code>OK</code> without a <code>task</code>. Map your states to <code>ACTIVE</code> (anything not archived or deleted), <code>ARCHIVED</code> or <code>DELETED</code>; set <code>product_code</code> and the QA&rsquo;s person id.</td></tr>
+      <tr><td><code>GetTask</code></td><td>Answer <code>NOT_FOUND</code> for a missing task <em>and</em> for a task outside the credential&rsquo;s products; never <code>OK</code> without a <code>task</code>. Map your states to <code>ACTIVE</code> (anything not archived or deleted), <code>ARCHIVED</code> or <code>DELETED</code>; set <code>product_code</code> and the QA&rsquo;s person id. Since v0.89.0 also set <code>url</code> (the task&rsquo;s page), <code>title</code> (one line) and <code>assignee_ids</code> (every assignee&rsquo;s person id), or leave them empty.</td></tr>
       <tr><td><code>AddComment</code></td><td>Add the text (at most 1500 characters) to the task&rsquo;s discussion. You may rate-limit it.</td></tr>
+      <tr><td><code>RecordMerge</code></td><td>Since v0.89.0 (optional: without it GAOS only pauses its merge write-back). Set the task&rsquo;s release status to merged and no further, for a task of <code>product_code</code> assigned to <code>person_id</code>; answer <code>RECORDED</code>, <code>ALREADY</code>, <code>NEEDS_DEV_DONE</code> with a nonce, or <code>REFUSED</code> with a reason. The rules are below and on <a href="../integrations/task-tracker.html#record-merge">Recording the merge</a>.</td></tr>
     </tbody>
   </table>
   <p>Answer <code>UNAUTHENTICATED</code> or <code>PERMISSION_DENIED</code> for a refused credential, and
   <code>RESOURCE_EXHAUSTED</code> when GAOS should stop calling (a lock-out after failed logins, or a rate limit): GAOS
   then pauses this connection for up to an hour. <code>INVALID_ARGUMENT</code> is for a malformed request; any other
   code is read as &ldquo;unavailable&rdquo;. Keep each answer to one uncompressed message under 1 MiB. The contract is
-  v1: it may gain fields, never enum values.</p>
+  v1: it may gain fields, methods and enum types, and a published enum never gains a value (<a href="../product/decision-log.html#d-132">D-132</a>).</p>
+
+  <h3 id="implement-record-merge">Implementing <code>RecordMerge</code></h3>
+  <p>GAOS calls <code>RecordMerge</code> once per task, after the last open pull request naming it has merged or closed.
+  First map your own states onto the contract&rsquo;s four work states &mdash; <em>in development</em> (started, not yet
+  declared finished), <em>development-done</em> (declared finished, including any later review step), <em>not
+  started</em> and <em>on hold</em> &mdash; and name the first step of your release status, <em>merged</em>.</p>
+  <ul>
+    <li><strong>Scope and person.</strong> A task outside the credential&rsquo;s products, or of another product than
+    <code>product_code</code>, answers <code>NOT_FOUND</code>. A <code>person_id</code> that is not an active assignee of the
+    task answers <code>REFUSED</code>, on every call.</li>
+    <li><strong>A plain call</strong> (<code>mark_dev_done=false</code>): development-done and below merged &rarr; write
+    merged, <code>RECORDED</code>; at merged or later &rarr; <code>ALREADY</code> with <code>release_label</code>; in development
+    &rarr; write nothing, answer <code>NEEDS_DEV_DONE</code> with a <code>confirm_nonce</code>; anything else &rarr;
+    <code>REFUSED</code>. The same plain request twice writes at most once. If your tracker has no separate
+    development-done step, treat &ldquo;finished&rdquo; as development-done and never answer
+    <code>NEEDS_DEV_DONE</code>.</li>
+    <li><strong>The nonce.</strong> Issue it for that task and that person, for one use within 24 hours, and keep it on your
+    side. GAOS stores it only until its one-time link is finished, and never shows it.</li>
+    <li><strong>The void.</strong> A plain call that carries a <code>confirm_nonce</code> is a Reject: void the nonce and
+    write nothing else.</li>
+    <li><strong>The accept</strong> (<code>mark_dev_done=true</code> with the nonce): use the nonce up atomically &mdash; of two
+    concurrent calls, at most one writes &mdash; move the task from in development to development-done on the
+    person&rsquo;s behalf under every rule you apply to that person, then record merged, and answer
+    <code>RECORDED</code>. A voided, expired or unknown nonce answers <code>REFUSED</code>.</li>
+    <li><strong>The replay clause.</strong> A nonce already redeemed successfully, presented again for the same task and
+    person, answers <code>RECORDED</code> (or <code>ALREADY</code>) and writes nothing. GAOS retries an accept whose call
+    timed out, and relies on this to show the person the truth.</li>
+    <li><strong>History.</strong> Record every write as made &ldquo;through the GAOS integration&rdquo; with the
+    <code>pr_url</code>; for an accept, add that it was accepted through a one-time link sent to the person, whose holder
+    was not authenticated. Never record it as the person&rsquo;s own session.</li>
+    <li><strong>Not granted.</strong> Answer <code>UNIMPLEMENTED</code> or <code>PERMISSION_DENIED</code>. GAOS pauses its
+    merge write-back for an hour and shows <code>nomerge</code>; it never counts this against the breaker that guards
+    the other three methods.</li>
+  </ul>
 
   <h2 id="credential">2. Issue a narrow credential</h2>
   <p>Create a client account for GAOS that authenticates with HTTP Basic (<code>client-id:secret</code>) and may call
-  <strong>only</strong> the three methods above, on <strong>only</strong> the tracker products GAOS should see (here,
+  <strong>only</strong> the methods above, on <strong>only</strong> the tracker products GAOS should see (here,
   <code>ACME</code>). Give it an expiry. Never give it an administrator role: the credential lives in a file on the
   GAOS host.</p>
+  <p><code>RecordMerge</code> has two halves, and they are <strong>separate grants</strong>. The plain half lets GAOS set
+  the release status to merged and nothing else. The development-done half (<code>mark_dev_done</code>) lets GAOS mark an
+  in-development task development-done on an assignee&rsquo;s behalf after that person accepted on GAOS&rsquo;s one-time
+  link. Grant it only if you accept that whoever holds this credential could do the same for any in-development task of
+  the granted products (a nonce stops a caller without the credential, not its holder). Withheld, GAOS answers the
+  author &ldquo;the task tracker does not accept confirmations from GAOS&rdquo; and leaves the task as it is.</p>
 
   <h2 id="tls">3. Serve TLS</h2>
   <p>GAOS pins the tracker&rsquo;s certificate as its only root and checks the IP, so a self-signed certificate for the
@@ -85,6 +126,7 @@ install -d -m 700 prod.pr-trackers/acme
 echo "10.20.0.5:9443"   &gt; prod.pr-trackers/acme/endpoint
 install -m 600 /path/to/acme-grpc.crt prod.pr-trackers/acme/ca.pem
 printf 'p-1 ACME\n'     &gt; prod.pr-trackers/acme/products
+echo "https://tasks.acme.example/" &gt; prod.pr-trackers/acme/web   <span class="c"># optional: task links</span>
 <span class="c"># the credential: type it into an editor, never on a command line you keep</span>
 install -m 600 /dev/null prod.pr-trackers/acme/credentials
 "${EDITOR:-vi}" prod.pr-trackers/acme/credentials      <span class="c"># one line: client-id:secret</span>
@@ -97,6 +139,7 @@ chmod 600 prod.pr-trackers/acme/*</pre>
       <tr><td><code>ca.pem</code></td><td>The tracker&rsquo;s certificate. Required unless the IP is loopback.</td></tr>
       <tr><td><code>credentials</code></td><td><code>client-id:secret</code>. Leave it empty to install the profile switched off.</td></tr>
       <tr><td><code>products</code></td><td>One line per GAOS product allowed to use the profile: <code>&lt;product-id&gt; &lt;tracker-code&gt;</code>, or <code>&lt;product-id&gt; *</code> for any code. <code>#</code> starts a comment.</td></tr>
+      <tr><td><code>web</code></td><td>Optional: the tracker&rsquo;s web base, <code>https://host[:port]/[path/]</code>, ending in <code>/</code>. A task&rsquo;s <code>url</code> is shown in a merge notice or on the confirmation page only when it lies under this base. Leave it out for no task links.</td></tr>
     </tbody>
   </table>
   <p>The folder must be mode 700 and every file mode 600; links are refused. <code>deploy/check-stacks.sh</code> checks
@@ -149,6 +192,9 @@ set -o history</pre>
       <tr><td>Chip <em>Degraded</em>: unchecked 10 of 10</td><td>The tracker answers <code>GetTask</code> without a <code>state</code> GAOS knows, or <code>OK</code> without a task. Fix the mapping (step 1).</td></tr>
       <tr><td>Chip <em>Degraded</em>: not in the template list</td><td>Add the product to <code>GAOS_PR_TEMPLATE_PRODUCTS</code> and redeploy.</td></tr>
       <tr><td>A notice still goes to the group</td><td>The author has a GAOS contact (it wins), the login is not verified in the tracker, or the number is not active.</td></tr>
+      <tr><td>Connection row: <code>merge write-back: nomerge</code></td><td>The tracker does not implement <code>RecordMerge</code>, or the credential is not granted it. Merges wait, are retried hourly and are given up after 24 hours, to the bell only.</td></tr>
+      <tr><td>Connection row: <code>merge write-back: confirmations not granted</code></td><td>The tracker refused <code>mark_dev_done</code>. Plain merges still record; for an hour no confirmation link is sent. Grant the development-done half (step 2) if you want it.</td></tr>
+      <tr><td><code>the web file is not an https base ending in /</code></td><td>Fix <code>web</code>: <code>https</code>, a host, and a trailing <code>/</code>. Until then notices carry no task link.</td></tr>
       <tr><td>A valid code is called unknown</td><td>The case differs (codes are matched exactly), the task belongs to another tracker product, or the credential cannot see that product.</td></tr>
     </tbody>
   </table>

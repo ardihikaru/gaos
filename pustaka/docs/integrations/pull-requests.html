@@ -25,7 +25,7 @@
        data-tags="integration, pull request, github, auto-fix, review, qa tool, back office"
        data-hashtags="integrations"
        data-published="2026-11-26"
-       data-updated="2026-11-28"
+       data-updated="2026-12-04"
        data-version-from="0.53.0"
        data-version-to=""></div>
 
@@ -70,6 +70,86 @@
   when the event plans none &mdash; the daily review cap, a skip, a duplicate, the card cap &mdash; it is the first poll, which reads
   the template <em>before</em> it records the check. A pull request opened while the cap is full is therefore still
   checked and still alerted.</p>
+
+  <h2 id="merge-write-back">Merge write-back</h2>
+  <p>Since v0.89.0 (<a href="../product/decision-log.html#d-132">D-132</a>, <a href="../product/brd.html#rules-gateway">BR-63</a>), when a review pull request
+  that names a task merges, GAOS moves the task&rsquo;s release status in the bound <a href="task-tracker.html">task
+  tracker</a> to <em>merged</em> and tells the author. It applies to a product bound to a tracker and listed in
+  <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, and to GitHub pull requests only.</p>
+  <ul>
+    <li><strong>Marked at the merge.</strong> The poll that sees a review row move from open to merged, or an admin&rsquo;s
+    re-sync of a row the poller still reads, marks it <em>pending</em> and freezes the task code its body names at that
+    moment, in the same write. A later edit of the body, or a re-sync, never moves that frozen code. A body whose code
+    changed at that very read is refused: the author is told the code changed when the pull request merged, and nothing
+    is recorded. Rows merged before v0.89.0, rows closed unmerged and GitLab rows are never marked.</li>
+    <li><strong>Waits for the siblings.</strong> The pending rows of one task wait until no other pull request naming the
+    same task (by code or by its <code>task:</code> bundle) is open or draft within the poll window. A task is written
+    <strong>once</strong>, after its last open pull request merges or closes, for as long as that takes.</li>
+    <li><strong>One call per wait.</strong> At the end of each poll pass, GAOS checks the code and the author with a fresh
+    <code>GetTask</code>, then makes one <code>RecordMerge</code> for the newest merged row (the <em>carrier</em>), naming its
+    author&rsquo;s tracker person. The other rows of the wait are <em>grouped</em> and silent. At most five tracker calls a
+    pass; a wait that was tried and is still pending waits five minutes.</li>
+    <li><strong>Told to the author only.</strong> The notice, kind <code>pr:merged</code>, goes to the carrier&rsquo;s author:
+    to their contact when they have one and it is a person (a contact that is a group, or empty, keeps it in the bell);
+    with no contact, to their number in the tracker; otherwise to the bell only. It never goes to
+    a group, and it is not a choice on the Contacts page (<a href="pr-agents.html#quiet-notices">What is never sent</a>).
+    Every notice is also kept on the Notifications page, without the task link.</li>
+    <li><strong>Given up after a day.</strong> A wait still pending 24 hours after it became ready (the tracker
+    unavailable, paused, or not yet implementing the method) is <em>skipped</em>, and the author is told GAOS could not
+    record it. When the cause is one no developer can fix &mdash; the tracker does not implement or grant
+    <code>RecordMerge</code> (<code>nomerge</code>), or refused the credential &mdash; the notice stays in the bell.</li>
+  </ul>
+  <table class="tbl">
+    <thead><tr><th>Outcome</th><th>When</th><th>The author gets</th></tr></thead>
+    <tbody>
+      <tr><td><em>recorded</em></td><td>The tracker set the release status to merged.</td><td><code>PR &lt;pr&gt;, linked to task &lt;code&gt; (&lt;task link&gt;), has been merged; its deployment status is now MERGED</code></td></tr>
+      <tr><td><em>already</em></td><td>The task was already at merged or later.</td><td>The same, ending <code>its deployment status is already &lt;label&gt;</code></td></tr>
+      <tr><td><em>confirm</em></td><td>The task is still in development: the tracker issued a confirmation.</td><td>A one-time link (below)</td></tr>
+      <tr><td><em>refused</em></td><td>The tracker refused; the author has no tracker account or is not assigned; the code changed at the merge; the link could not be sent; or the author rejected.</td><td><code>&hellip; has been merged; its deployment status was not changed: &lt;reason&gt;</code> (nothing after a reject)</td></tr>
+      <tr><td><em>unknown</em></td><td>The tracker does not know the code as a task of the bound product.</td><td>The same, with &ldquo;the task tracker does not know task &lt;code&gt;&rdquo;, unless the author was already alerted while the pull request was open</td></tr>
+      <tr><td><em>expired</em></td><td>Nobody answered the link within 24 hours.</td><td>The same, with &ldquo;nobody confirmed within 24 hours&rdquo;</td></tr>
+      <tr><td><em>skipped</em></td><td>Still pending 24 hours after the wait became ready.</td><td>The same, with &ldquo;GAOS could not record it within 24 hours&rdquo; (bell only for <code>nomerge</code> or a refused credential)</td></tr>
+      <tr><td><em>grouped</em>, <em>off</em>, <em>unchecked</em></td><td>Covered by another row of the wait or by a live link; no usable binding; an answer GAOS cannot read.</td><td>Nothing</td></tr>
+    </tbody>
+  </table>
+  <p>The task link in the parenthesis is shown only when it lies under the connection&rsquo;s <code>web</code> base, and the
+  tracker&rsquo;s title, reason and label are kept to one line with every address defanged.</p>
+
+  <h3 id="merge-confirm">The confirmation link</h3>
+  <p>When the task is still in development, the tracker answers with a one-use nonce and GAOS sends the author, on their
+  own number in the tracker and nowhere else, a link <code>&lt;GAOS_PUBLIC_URL&gt;/m#&lt;token&gt;</code> on the second line
+  of the message. The token is 256 random bits; it sits in the URL&rsquo;s fragment, which a browser never sends to a
+  server; GAOS stores only its SHA-256. It is used once and expires 24 hours after it is sent; there is at most one
+  live link per task and person (<a href="../product/brd.html#rules-gateway">BR-76</a>). The bell says a link was sent,
+  without it.</p>
+  <ul>
+    <li><strong>The page</strong> needs no sign-in. It shows the pull request, the task, who is confirming, and two buttons.
+    Opening it changes nothing. <strong>Accept</strong> asks the tracker to mark the task development-done on the
+    author&rsquo;s behalf, then merged; the author gets a confirmation on their own number, with &ldquo;If this was not
+    you, ask your task controller to undo it in the task tracker&rdquo;. <strong>Reject</strong> changes nothing in the
+    tracker and ends the link.</li>
+    <li><strong>Before an accept</strong> GAOS checks again that the binding is unchanged, that the tracker is reachable
+    and that the author is still assigned; otherwise the accept is refused. A tracker that does not answer releases
+    the link for another try after a minute.</li>
+    <li><strong>No link is sent</strong>, and the author is told why, when <code>GAOS_PUBLIC_URL</code> is not https, WhatsApp
+    does not serve the product, the author has no WhatsApp number in the tracker, the tracker issued no nonce or does not
+    accept confirmations from GAOS, or the gateway is reached over plain HTTP at a public address &mdash; unless the
+    operator set <code>GAOS_WA_CONFIRM_LINK_OVER_HTTP=1</code> (<a href="pr-agents.html#settings">The settings</a>), which
+    sends the link across the network in clear.</li>
+    <li><strong>The routes</strong> <code>GET /m</code>, <code>POST /m/look</code> and <code>POST /m/act</code> are public,
+    refuse another origin, take a body of at most 1 KiB, answer 30 requests a minute per source, and are never cached,
+    indexed or sent with a referrer.</li>
+  </ul>
+  <p>Holding the link is enough to make the one accept: a forwarded or intercepted link acts for its assignee. The
+  tracker&rsquo;s history marks every such write as made through GAOS by an unauthenticated link holder, and the real
+  person is told on their own number.</p>
+
+  <h3 id="merge-state">On the Integrations view</h3>
+  <p>The task tracker&rsquo;s connection row reads <code>merge write-back: &lt;state&gt;</code> while GAOS holds its calls:
+  <code>nomerge</code> (the method is not implemented or granted; retried hourly), <code>asked to stop</code>,
+  <code>credential refused</code>, <code>unavailable</code>, or <code>confirmations not granted</code> (no link is sent for an
+  hour). A malformed <code>web</code> file is named on the same row (<a href="task-tracker.html#integrations">The
+  Integrations block</a>).</p>
 
   <h2 id="settings">The settings</h2>
   <p>Both are fields of <code>POST /products/{id}/autofix</code>, for the accounts on the auto-fix admin list. The post replaces the whole configuration, so a field left out is cleared.</p>

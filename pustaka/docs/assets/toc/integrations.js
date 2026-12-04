@@ -19,7 +19,7 @@ window.DOCS.nav.push({
         { anchor: "external-task", title: "A task from an outside platform", text: "POST tasks, the checks, the card, the dispatch answer, polling by externalId." },
         { anchor: "bundle", title: "A bundle to a test plan", text: "PR template, bundle key, all finished, the test-planner card, the QA tool's case proposals, DONE." },
         { anchor: "notice", title: "A notice", text: "The routing order: contact, the task-tracker person by verified login, the group." },
-        { anchor: "task-tracker", title: "A bound task tracker", text: "ListPeople, GetTask and AddComment over TLS through the task-tracker contract; the breaker and the fallback." }
+        { anchor: "task-tracker", title: "A bound task tracker", text: "ListPeople, GetTask, AddComment and RecordMerge over TLS through the task-tracker contract; the breaker and the fallback." }
       ]
     },
     {
@@ -64,12 +64,12 @@ window.DOCS.nav.push({
         { anchor: "assignment", title: "Which agents a product has", text: "Assigned agents switch the flows on per product; see Agents, severity and review fixes." },
         { anchor: "labels", title: "The labels", text: "A closed vocabulary, one per family; manual and QA-tool cards are never dispatched." },
         { anchor: "review", title: "The review", text: "The gaos-pr-review block; GAOS screens and posts it as a comment." },
-        { anchor: "settings", title: "The settings", text: "The GitHub token, the staging credentials, the WhatsApp URL, login and group, the cap." },
+        { anchor: "settings", title: "The settings", text: "The GitHub token, the staging credentials, the WhatsApp URL, login and group, the over-http switches for the review alert and the merge confirmation link, the cap." },
         { anchor: "review-fix", title: "A low finding fixed by an agent", text: "A draft into the reviewed pull request's own branch." },
         { anchor: "staging", title: "The staging callback", text: "HTTP Basic, one credential per product, and every answer." },
         { anchor: "unit-checks", title: "Unit tests come from the repository's CI", text: "A watched repository's merge is read from its own GitHub Actions check; a failure is a defect held for an auto-fix admin (D-105)." },
         { anchor: "qa", title: "The QA tool does the e2e work", text: "A job GAOS starts and polls; the QA-case line; the two routes live in the QA tool." },
-        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and up to three link lines, the pull request's URL and the card link under GAOS_PUBLIC_URL (D-109); who gets it — the person's contact, then their number in the bound task tracker, then the group, and a QA run's defect to the default recipient (D-110); the Contacts page, admin-only writes and the tracker destination; the pinned group." },
+        { anchor: "whatsapp", title: "WhatsApp and the contacts", text: "One line and up to three link lines, the pull request's URL and the card link under GAOS_PUBLIC_URL (D-109); who gets it — the person's contact, then their number in the bound task tracker, then the group, and a QA run's defect to the default recipient (D-110); the Contacts page, admin-only writes and the tracker destination; the pinned group; pr:merged to the author only, never a group (D-132)." },
         { anchor: "bundles", title: "Bundles from the PR template", text: "The task-manager code and links group pull requests; one test plan when all merged; the missing-code and unknown-code alerts." },
         { anchor: "failure", title: "When something is down", text: "What each failure does to the card." }
       ]
@@ -102,6 +102,7 @@ window.DOCS.nav.push({
       sections: [
         { anchor: "kinds", title: "Where each kind comes from", text: "Auto-fix, review and QA-tool pull requests, and the task of each." },
         { anchor: "page", title: "The page", text: "Rows, tabs, filters, the drawer and how the page is kept fresh." },
+        { anchor: "merge-write-back", title: "Merge write-back", text: "A merged pull request moves its task to merged: the mark and the frozen code at the merge, waiting for siblings, the outcomes, the one-time confirmation link and page, the 24-hour give-up and the Integrations row's merge state." },
         { anchor: "settings", title: "The settings", text: "automationRepos and allowedBases, and that a post replaces the configuration." },
         { anchor: "retarget", title: "Change the base branch", text: "The Retarget action: a new fix task and a new draft pull request against another allowed base." },
         { anchor: "never", title: "What it never does", text: "Merge, ready, close, build a link from a supplied URL." }
@@ -175,18 +176,19 @@ window.DOCS.nav.push({
     },
     {
       id: "task-tracker", file: "integrations/task-tracker.html", title: "Task tracker",
-      desc: "A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the three methods, the rules a tracker follows, the status classes, the connection profiles, the people directory and the Integrations block.",
+      desc: "A task tracker bound to a GAOS product through the task-tracker contract GAOS publishes: what a binding gives, the four methods, the rules a tracker follows, the merge write-back, the status classes, the connection profiles, the people directory and the Integrations block.",
       tags: ["integration", "task tracker", "contract", "grpc", "tls", "whatsapp", "third-party", "people", "profile"],
       sections: [
-        { anchor: "what", title: "What a binding gives", text: "Task-code validation, test plan ready, routing by login, the write-back and the directory." },
-        { anchor: "contract", title: "The contract", text: "gaos.tasktracker.v1.TaskTracker: ListPeople, GetTask and AddComment, published as task-tracker-v1.proto." },
+        { anchor: "what", title: "What a binding gives", text: "Task-code validation, test plan ready, routing by login, the write-back, the merge write-back and the directory; the only two changes GAOS makes to a task." },
+        { anchor: "contract", title: "The contract", text: "gaos.tasktracker.v1.TaskTracker: ListPeople, GetTask, AddComment and RecordMerge, published as task-tracker-v1.proto." },
         { anchor: "rules", title: "The rules a tracker follows", text: "TLS and the pinned certificate, Basic auth, scope and NOT_FOUND, status codes, paging, evolution and trust." },
         { anchor: "classes", title: "How GAOS reads an answer", text: "ok, not found, invalid, unchecked, auth and unavailable; the breaker per connection and its blast radius." },
-        { anchor: "profiles", title: "Connection profiles", text: "GAOS_TRACKERS_DIR: endpoint, ca.pem, credentials and products, installed by the deployer, never set from the back office." },
+        { anchor: "profiles", title: "Connection profiles", text: "GAOS_TRACKERS_DIR: endpoint, ca.pem, credentials, products and the optional web base, installed by the deployer, never set from the back office." },
         { anchor: "binding", title: "The binding", text: "A connection and a tracker code per product, 422 and 409, the event, and when the link is ready." },
         { anchor: "people", title: "The people directory", text: "Per connection, in memory only, verified logins, usable numbers, the ext: alias." },
         { anchor: "writeback", title: "The note on the task", text: "The code read from the task: key, when the note is written and its limits." },
-        { anchor: "integrations", title: "The Integrations block", text: "Connections, bindings, people for admins, and the chip rules." }
+        { anchor: "record-merge", title: "Recording the merge", text: "RecordMerge: scope, assignee, merged only, the separate development-done grant, the nonce, the void and the replay clause, history, idempotence; how GAOS reads each answer and its own pause." },
+        { anchor: "integrations", title: "The Integrations block", text: "Connections, bindings, people for admins, the merge write-back state and the chip rules." }
       ]
     },
     {

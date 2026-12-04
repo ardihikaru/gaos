@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-89-0">v0.89.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A merged pull request moves its task to merged.</strong> For a product bound to a task tracker and listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, a GitHub review pull request that names a task freezes that code when it merges; once no other pull request naming the task is open, GAOS makes one <code>RecordMerge</code> call and tells the author the outcome on their own number, never a group (<a href="integrations/pull-requests.html#merge-write-back">Merge write-back</a>, <a href="product/decision-log.html#d-132">D-132</a>). Pull requests merged before this release are not written.</li>
+        <li><span class="chg add">Added</span> <strong>A one-time confirmation link for a task still in development.</strong> The author gets <code>&lt;GAOS_PUBLIC_URL&gt;/m#&lt;token&gt;</code>, valid 24 hours, with no sign-in: <strong>Accept</strong> asks the tracker to mark the task development-done on their behalf, then merged; <strong>Reject</strong> changes nothing. Only the token&rsquo;s hash is stored (<a href="product/brd.html#rules-gateway">BR-76</a>). It needs an https <code>GAOS_PUBLIC_URL</code>; over a public-http WhatsApp gateway it is sent only with <code>GAOS_WA_CONFIRM_LINK_OVER_HTTP=1</code>, in clear text.</li>
+        <li><span class="chg add">Added</span> <strong>The task-tracker contract gains <code>RecordMerge</code></strong> and the <code>Task</code> fields <code>url</code>, <code>title</code> and <code>assignee_ids</code>; v1 may now gain methods and enum types (<a href="integrations/task-tracker.html#record-merge">Recording the merge</a>). A tracker that has not implemented it leaves the write-back paused (<code>nomerge</code> on the Integrations row) and every other use unchanged. A connection profile may hold an optional <code>web</code> file, the tracker&rsquo;s web base, for task links.</li>
+        <li><span class="chg change">Changed</span> <strong>Schema <code>26-merge-confirm.sql</code></strong> adds eight properties to <code>PullRequest</code>, applied by the usual deploy. <strong>On upgrade</strong>, deploy the tracker&rsquo;s <code>RecordMerge</code> first, grant its development-done half only if you accept the risk stated in <a href="product/decision-log.html#d-132">D-132</a>, and install the <code>web</code> file if you want task links.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-88-1">v0.88.1 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong><code>GAOS_WA_ALERT_FINDINGS_OVER_HTTP=1</code>.</strong> With <code>GAOS_WA_ALLOW_HTTP=any</code>, the high or critical review alert carries its findings over the public-http gateway too, in clear text; unset, such a gateway still gets the line alone (<a href="product/decision-log.html#d-131">D-131</a>).</li>
