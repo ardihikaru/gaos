@@ -120,7 +120,34 @@ const (
 	// reports shows instructions GAOS did not write. It refuses the next
 	// dispatch, the way blueprint-drift refuses this one.
 	RuleObservedDrift = "observed-drift"
+	// RuleForeignWorkspace refuses a sync into a workspace that already exists on the gateway
+	// but that this instance never provisioned: another GAOS instance may own it (D-122).
+	RuleForeignWorkspace = "foreign-workspace"
 )
+
+// errForeignWorkspace: the workspace exists on the gateway and this instance never provisioned it.
+var errForeignWorkspace = errors.New("the workspace already exists on ai-manager and this GAOS instance never provisioned it: another instance on the same ai-manager may own it; give this instance its own GAOS_AIM_TENANT, or remove that folder if it is this instance's own (D-122)")
+
+// newWorkspaceSyncer is the gateway's refusing sync for a workspace this instance never provisioned.
+type newWorkspaceSyncer interface {
+	SyncNewWorkspace(ctx context.Context, vendor, workspaceID string, files []BlueprintFile) (string, bool, error)
+}
+
+// ownsWorkspace reports whether this instance provisioned the product workspace target: its
+// record names it, or (a record from before ids were kept) it has synced a version into the
+// product's workspace on some vendor. Two instances on one ai-manager with the same tenant derive
+// the same ids for products with the same id; the record is what says which one provisioned it.
+func ownsWorkspace(cp WorkspaceCopy, target string, vendors []string) bool {
+	if cp.ID != "" {
+		return cp.ID == target
+	}
+	for _, v := range vendors {
+		if cp.Holds(v).Version > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // WorkspaceDigest implements WorkspaceGateway for ai-manager.
 func (a *AIMAdapter) WorkspaceDigest(ctx context.Context, vendor, id string) (string, error) {
@@ -132,12 +159,26 @@ func (a *AIMAdapter) WorkspaceDigest(ctx context.Context, vendor, id string) (st
 // worker has never heard of the workspace; otherwise replace its files
 // (prune, guarded by if_match) unless it already holds this digest.
 func (a *AIMAdapter) SyncWorkspace(ctx context.Context, vendor, id string, files []BlueprintFile) (string, bool, error) {
+	return a.syncWorkspace(ctx, vendor, id, files, false)
+}
+
+// SyncNewWorkspace is SyncWorkspace for a workspace this instance has never provisioned: one
+// that already exists whole on the worker is refused with errForeignWorkspace and left
+// untouched (D-122). A pool whose members disagree is a half-done provisioning and is repaired.
+func (a *AIMAdapter) SyncNewWorkspace(ctx context.Context, vendor, id string, files []BlueprintFile) (string, bool, error) {
+	return a.syncWorkspace(ctx, vendor, id, files, true)
+}
+
+func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files []BlueprintFile, fresh bool) (string, bool, error) {
 	want := BlueprintDigest(files)
 	wire := make([]WorkspaceFile, len(files))
 	for i, f := range files {
 		wire[i] = WorkspaceFile{Path: f.Path, Content: f.Content}
 	}
 	cur, err := a.Client.Files(ctx, vendor, id)
+	if fresh && err == nil {
+		return "", false, fmt.Errorf("%w: %s", errForeignWorkspace, id)
+	}
 	provisioned := false
 	switch {
 	case errors.Is(err, ErrNotProvisioned):
@@ -193,7 +234,7 @@ type syncedWorkspace struct {
 // One place, so the product's workspace and the reviewer's cannot drift apart
 // in how they are written or how they are checked. A vendor that fails does
 // not undo one that succeeded: what each holds is a fact about that vendor.
-func (s *MemStore) syncWorkspaceTo(ctx context.Context, wsID string, files []BlueprintFile, vendors []string) ([]syncedWorkspace, []string, error) {
+func (s *MemStore) syncWorkspaceTo(ctx context.Context, wsID string, files []BlueprintFile, vendors []string, fresh ...bool) ([]syncedWorkspace, []string, error) {
 	gw, ok := s.adapter.(WorkspaceGateway)
 	if !ok {
 		return nil, nil, nil
@@ -201,8 +242,17 @@ func (s *MemStore) syncWorkspaceTo(ctx context.Context, wsID string, files []Blu
 	var done []syncedWorkspace
 	var failed []string
 	var firstErr error
+	sync := gw.SyncWorkspace
+	if len(fresh) > 0 && fresh[0] {
+		if ns, ok := gw.(newWorkspaceSyncer); ok {
+			sync = ns.SyncNewWorkspace // D-122: never write into a workspace another instance may own
+		}
+	}
 	for _, v := range vendors {
-		digest, provisioned, err := gw.SyncWorkspace(ctx, v, wsID, files)
+		digest, provisioned, err := sync(ctx, v, wsID, files)
+		if errors.Is(err, errForeignWorkspace) {
+			return nil, []string{fmt.Sprintf("%s: %v", vendorLabel(v), err)}, err
+		}
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -264,6 +314,12 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 	// again before every review turn.
 	wsID := gw.WorkspaceFor(id)
 	reviewID := gw.ReviewWorkspaceFor(id)
+	s.mu.RLock()
+	fresh := false
+	if m := s.masterPtr(id); m != nil {
+		fresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, wsID, vendors)
+	}
+	s.mu.RUnlock()
 	type synced struct {
 		vendor, digest string
 		provisioned    bool
@@ -277,7 +333,15 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 		id     string
 		review bool
 	}{{wsID, false}, {reviewID, true}} {
-		syncedHere, failedHere, err := s.syncWorkspaceTo(ctx, ws.id, v.Files, vendors)
+		syncedHere, failedHere, err := s.syncWorkspaceTo(ctx, ws.id, v.Files, vendors, fresh)
+		if errors.Is(err, errForeignWorkspace) { // D-122: refused whole, nothing more is written
+			reason := fmt.Sprintf("Blueprint v%d was not written: %v", v.N, err)
+			s.mu.Lock()
+			e := s.emit(DispatchRefused, id, reason, KindFail, EventPayload{Reason: reason, Rule: RuleForeignWorkspace, Version: v.N, Digest: v.Digest})
+			r := s.result(reason, e)
+			s.mu.Unlock()
+			return r, nil
+		}
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}

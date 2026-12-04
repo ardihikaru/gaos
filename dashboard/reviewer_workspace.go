@@ -95,7 +95,13 @@ func (s *MemStore) prepareReviewWorkspace(ctx context.Context, deskID string) *E
 	}
 
 	wsID := gw.ReviewWorkspaceFor(deskID)
-	done, _, err := s.syncWorkspaceTo(ctx, wsID, files, vendors)
+	s.mu.RLock()
+	fresh := false
+	if m := s.masterPtr(deskID); m != nil { // D-122: the reviewer copy follows the product's own record
+		fresh = !ownsWorkspace(m.Workspace.WorkspaceCopy, gw.WorkspaceFor(deskID), vendors) && m.Workspace.Review.ID != wsID
+	}
+	s.mu.RUnlock()
+	done, _, err := s.syncWorkspaceTo(ctx, wsID, files, vendors, fresh)
 	if err != nil {
 		return &EgressVerdict{Rule: RuleBlueprintDrift, Reason: fmt.Sprintf(
 			"the reviewer workspace %s could not be prepared: %v (BR-39)", wsID, err)}
