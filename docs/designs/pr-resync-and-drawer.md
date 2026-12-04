@@ -2,6 +2,9 @@
 
 **Status:** draft, round 3 (reports `reviews/pr-resync-and-drawer-*-1.md` and `-2.md`; triage in §8)
 **Base:** `main` at v0.83.1 (D-123 is the last decision; TC-1036 the last case)
+**Renumbered at merge:** `main` reached v0.83.3 and used TC-1037…TC-1041 while this was built, so the
+cases landed as **TC-1042…TC-1046** (in the order of §2.3), and the counts as 1037 cases and 889 Go
+tests; D-124 and v0.84.0 were still free. The text below keeps the numbers it was reviewed with.
 **Version:** v0.84.0 (minor: two new routes, one decision)
 **Builds on:** D-092 (the Pull requests page), D-100 (the PR template, the missing-code alert, bundles), v0.82.2 (the chip follows the row)
 **Security lens:** applies (a new mutating back-office route that makes an outbound forge read).

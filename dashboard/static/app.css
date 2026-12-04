@@ -1997,7 +1997,7 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
   position:sticky;top:8px;max-height:calc(100vh - 96px);overflow:auto;
   opacity:1;transform:none;transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out);
 }
-@starting-style{ .af-drawer{opacity:0;transform:translateX(12px)} }
+@starting-style{ .af-drawer:not(.is-quiet){opacity:0;transform:translateX(12px)} }
 @media (max-width:1179px){ .af-drawer{position:static;max-height:none;order:-1} }
 @media (prefers-reduced-motion:reduce){ @starting-style{ .af-drawer{transform:none} } }
 .af-drawer:focus{outline:0}
@@ -2078,6 +2078,11 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .prs-rt .btn[disabled],.prs-rt select[disabled]{opacity:.55;cursor:not-allowed}
 .prs-hint{margin:0;font-size:12.5px;color:var(--ink-2);overflow-wrap:anywhere}
 .prs-hint.warn{color:var(--block)}
+.prs-slot{display:contents}
+.prs-resync{display:inline-block;margin:4px 0 0 6px;vertical-align:middle}
+.prs-resync .btn{padding:2px 9px;font-size:12px;min-height:0}
+.prs-resync-box{display:grid;gap:6px;margin:4px 0 12px}
+.prs-resync-box .prs-resync{margin:0}
 
 /* ---- Integrations view: status chips, requirement chips, the info popover (D-098,
    docs/designs/integrations-status-chips.md 3.4). Appended last so .integ-h h4

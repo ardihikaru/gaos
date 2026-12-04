@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-84-0">v0.84.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Re-sync on the Pull requests page.</strong> A row that still shows <em>no task code</em> offers an auto-fix admin a <em>Re-sync</em> button, in the row and in its drawer: GAOS reads that one pull request from the forge now and records the task code its body names. For a merged, closed or 90-day-old pull request, which the poller no longer reads, only the code is recorded. At most ten a minute; one reader per row; every refusal is a toast (<a href="product/decision-log.html#d-124">D-124</a>, amending D-092 and D-100). TC-1043&hellip;TC-1046.</li>
+        <li><span class="chg change">Changed</span> <strong>Opening a pull request&rsquo;s details swaps only the drawer.</strong> The list is no longer re-rendered when a drawer opens or closes, so it keeps its scroll and focus, and the open row stays highlighted through the 30-second refresh. TC-1042.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-83-3">v0.83.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A product with no Blueprint is flagged.</strong> Every tab of such a product shows an alert &mdash; <em>No Blueprint yet, fill it in as soon as possible</em> &mdash; with a link to the Blueprint (on the Blueprint tab: what to add, publish and sync), and its card in the product list carries <em>no Blueprint</em>. Until a Blueprint is published the product&rsquo;s agents run without its rules, and the workspace guard cannot check its turns (<a href="infra/instances.html#guards">Several GAOS instances</a>, <a href="product/decision-log.html#d-122">D-122</a>). TC-1041.</li>

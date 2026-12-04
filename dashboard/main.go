@@ -90,6 +90,9 @@ type server struct {
 	fixWriter forgeWriter
 	// fixPoll is the pull-request poller, for the Auto-fix view's GitHub status; nil when off.
 	fixPoll fixPollSource
+	// prResync reads one pull-request row on an admin's request (D-124); nil when no forge reader
+	// is configured.
+	prResync prResyncer
 	// wa is the WhatsApp notifier (wa.go); nil when off.
 	wa   *waNotifier
 	auth *authority // back-office sessions (auth.go); nil signs nobody in
@@ -597,8 +600,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		srv.fixPoll = poller
 		if fg != nil {
 			rv.gh = fg
-			rv.rd = fg     // D-102: the fresh read before posting, and the review fix's reads
-			fx.review = fg // the "draft fix" line, with the review token
+			rv.rd = fg            // D-102: the fresh read before posting, and the review fix's reads
+			fx.review = fg        // the "draft fix" line, with the review token
+			srv.prResync = poller // D-124: only with a forge reader (never a typed nil)
 		}
 		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tracker: tm, direct: nt.notifyTo}
 		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
@@ -746,7 +750,9 @@ func (s *server) routes() http.Handler {
 	handle("GET /ui/bo/autofix/live", s.handleAutoFixLive)                 // the Auto-fix view's 30 s poll
 	handle("POST /products/{id}/prs/{fixPRID}/retarget", s.handleRetarget) // D-092
 	handle("POST /products/{id}/prs/{fixPRID}/close", s.handleCloseFixPR)  // D-108
+	handle("POST /products/{id}/prs/resync", s.handlePRResync)             // D-124
 	handle("GET /ui/bo/prs/live", s.handlePRsLive)                         // the Pull requests view's 30 s poll (D-092)
+	handle("GET /ui/bo/prs/drawer", s.handlePRDrawer)                      // the Pull requests drawer alone (D-124)
 	handle("GET /ui/bo/traffic/live", s.handleTrafficLive)                 // the Traffic view's 30 s poll (D-107)
 
 	handle("GET /products", s.handleProductList)

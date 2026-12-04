@@ -257,6 +257,7 @@ func TestHashPasswordRoundTrip(t *testing.T) {
 // a state change must be a POST/PUT/DELETE (the origin check covers those), and
 // the reason is written next to each entry.
 var readOnlyGET = map[string]string{
+	"GET /ui/bo/prs/drawer":                          "renders the Pull requests drawer (no forge call)",
 	"GET /events":                                    "reads the event log",
 	"GET /events/stream":                             "a hint stream",
 	"GET /tasks/{id}/context":                        "reads one packet",

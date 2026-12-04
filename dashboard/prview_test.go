@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -323,7 +325,13 @@ func TestThePRAndAutoFixTablesPageByTen(t *testing.T) {
 		if strings.Contains(tabs(p2), "page=") {
 			t.Errorf("%s page 2: a state tab carries the page; a change of state starts on page 1", name)
 		}
-		open := section(get(t, f, "/"+strings.TrimPrefix(hrefs[0], "/")))
+		// The row's hx-get may answer the drawer alone (the Pull requests drawer route, D-124), which
+		// carries no section: read the body then.
+		openBody := get(t, f, "/"+strings.TrimPrefix(hrefs[0], "/"))
+		open := section(openBody)
+		if open == "" {
+			open = openBody
+		}
 		if m := regexp.MustCompile(`data-af-close href="[^"]*" hx-get="([^"]+)"`).FindStringSubmatch(open); m == nil || !strings.Contains(m[1], "page=2") {
 			t.Errorf("%s: the drawer opened from page 2 does not close back to page 2", name)
 		}
@@ -399,5 +407,85 @@ func TestTheNoTaskCodeChipClearsOnceTheRowNamesACode(t *testing.T) {
 	set("", "pr:loop/laundry-api#30")
 	if sec := prSection(prGet(t, f, "/ui/bo/prs")); strings.Contains(sec, "no task code</span>") {
 		t.Fatal("a row adopted into a bundle still shows the no-task-code chip")
+	}
+}
+
+// TC-1042: the drawer route (D-124) answers the drawer alone, out of band, and moves the address
+// unless the request is the quiet refresh after a re-sync.
+func TestThePRDrawerRouteAnswersOnlyTheDrawer(t *testing.T) {
+	f := prFixtureWithRows(t)
+	key := "pr:" + pullRequestKey(f.pid, "loop/laundry-api", 31)
+	path := "/ui/bo/prs/drawer?open=" + url.QueryEscape(key)
+	rec := boardHX(t, f.srv, "GET", path, map[string]string{"HX-Current-URL": "https://gaos.example/prs"})
+	body := rec.Body.String()
+	if rec.Code != 200 {
+		t.Fatalf("the drawer route answered %d: %s", rec.Code, body)
+	}
+	for _, want := range []string{`id="prsDrawerSlot"`, `hx-swap-oob="true"`, `id="prsDrawer"`, `data-key="` + key + `"`, `data-fresh`, `prs-changed from:body`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("the drawer route lacks %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `id="prsLive"`) || strings.Contains(body, `id="boSheet"`) {
+		t.Fatal("the drawer route answered the list or the sheet, not the drawer alone")
+	}
+	if u := rec.Header().Get("HX-Replace-Url"); !strings.HasSuffix(u, "prs?open="+url.QueryEscape(key)) {
+		t.Fatalf("the drawer route did not move the address to the open row: HX-Replace-Url %q", u)
+	}
+	if n := strings.Count(body, "hx-headers="); n != 1 || !strings.Contains(body, `<span hidden hx-get="ui/bo/prs/drawer?`) {
+		t.Fatalf("the refresh header must sit on the drawer's one childless refresher, found %d hx-headers", n)
+	}
+	quiet := boardHX(t, f.srv, "GET", path+"&quiet=1", map[string]string{"HX-Current-URL": "https://gaos.example/prs?page=2", refreshHeader: "1"})
+	qb := quiet.Body.String()
+	if !strings.Contains(qb, "is-quiet") || strings.Contains(qb, "data-fresh") || quiet.Header().Get("HX-Replace-Url") != "" {
+		t.Fatalf("the quiet refresh re-animated, took focus or moved the address: HX-Replace-Url %q", quiet.Header().Get("HX-Replace-Url"))
+	}
+	closed := prGet(t, f, "/ui/bo/prs/drawer")
+	if !strings.Contains(closed, `<div id="prsDrawerSlot" class="prs-slot" hx-swap-oob="true"></div>`) {
+		t.Fatalf("with no open row the drawer route does not answer an empty slot: %s", closed)
+	}
+	if rec := do(t, f.srv, "GET", path, nil); rec.Code != 401 {
+		t.Fatalf("signed out, the drawer route answered %d, want 401", rec.Code)
+	}
+	if page := prSection(prGet(t, f, "/ui/bo/prs")); !strings.Contains(page, `hx-get="ui/bo/prs/drawer?open=`) {
+		t.Fatal("the page's row link does not open the drawer through the drawer route")
+	}
+}
+
+// TC-1043: the Re-sync button (D-124) is an auto-fix admin's, on a template-listed product's
+// alerted review row that still names no code, in the row and in its drawer.
+func TestTheResyncButtonOnlyForAdminsOnRowsWithNoTaskCode(t *testing.T) {
+	f := prFixtureWithRows(t)
+	t.Setenv("GAOS_PR_TEMPLATE_PRODUCTS", f.pid)
+	admins := filepath.Join(t.TempDir(), "admins")
+	if err := os.WriteFile(admins, []byte(testEmail+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GAOS_AUTOFIX_ADMINS", admins)
+	k := pullRequestKey(f.pid, "loop/laundry-api", 31)
+	set := func(code string) {
+		f.s.mu.Lock()
+		row := f.s.pullRequests[k]
+		row.Alerted, row.TaskCode, row.BundleKey = alertNoTaskCode, code, ""
+		if code != "" {
+			row.BundleKey = "task:" + code
+		}
+		f.s.pullRequests[k] = row
+		f.s.mu.Unlock()
+	}
+	open := "/ui/bo/prs?open=" + url.QueryEscape("pr:"+k)
+	set("")
+	sec := prSection(prGet(t, f, open))
+	if strings.Count(sec, `hx-post="products/`+f.pid+`/prs/resync"`) != 2 || !strings.Contains(sec, `name="key" value="`+k+`"`) {
+		t.Fatal("an admin does not see Re-sync in the row and in the drawer of an alerted row with no code")
+	}
+	set("SHOP-FEATURE-00045")
+	if strings.Contains(prSection(prGet(t, f, open)), "/prs/resync") {
+		t.Fatal("a row that names a code offers Re-sync")
+	}
+	set("")
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	if strings.Contains(prSection(prGet(t, f, open)), "/prs/resync") {
+		t.Fatal("an account off the auto-fix admin list sees Re-sync")
 	}
 }

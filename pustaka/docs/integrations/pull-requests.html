@@ -43,7 +43,7 @@
   <ul>
     <li><strong>Per product</strong>, newest first, at most 200 rows. Tabs: Open (open and draft), Merged, Closed, All. Filters: product and kind.</li>
     <li><strong>A row</strong> shows the pull request (a link to GitHub), its kind and state, the title, <code>branch &rarr; base</code> (&ldquo;unknown&rdquo; until GAOS has read it), the task (a button that opens the task&rsquo;s detail sheet, with its status), the defect or the QA case and, when the QA tool sent a link on its own host, a link to the job, and the age.</li>
-    <li><strong>The drawer</strong> adds the related tasks, the branch and base, and the pull requests it replaced or was replaced by. It makes no GitHub call.</li>
+    <li><strong>The drawer</strong> adds the related tasks, the branch and base, the task code, and the pull requests it replaced or was replaced by. It makes no GitHub call; opening and closing it swaps only the drawer, and the list stays as it is.</li>
     <li><strong>Kept fresh</strong> by the poller, not by the page: every 5 minutes for the first 7 days, hourly after, up to 90 days for a review or QA row. A row says &ldquo;not followed since&rdquo; once it is no longer read, and &ldquo;no longer followed&rdquo; when the product stopped following the repository. The page itself refreshes every 30 seconds without touching GitHub.</li>
     <li>A GitHub failure shows a banner and leaves the rows as they were.</li>
   </ul>
@@ -59,6 +59,11 @@
   from the PR template</a>). A member of a bundle that is not planned yet is kept past the 30-day prune. When the
   product is bound to a task tracker, the code is also checked against the tracker&rsquo;s tasks, and a code the tracker does not know
   records the alert <code>unknown-task-code</code> (<a href="task-tracker.html#what">Task tracker</a>).</p>
+
+  <p>An auto-fix admin sees <em>Re-sync</em> on a row that still shows <em>no task code</em>, in the row and in its
+  drawer. It reads that one pull request from the forge now and records the task code its body names; for a merged,
+  closed or 90-day-old pull request only the code is recorded, not its state or links. At most ten re-syncs a minute
+  (<a href="../product/decision-log.html#d-124">D-124</a>).</p>
 
   <p>Both alerts reach only a row GAOS has seen with its template from its first look
   (<a href="../product/brd.html">BR-64</a>). That first look is the <code>pr.opened</code> event when it plans a card;
