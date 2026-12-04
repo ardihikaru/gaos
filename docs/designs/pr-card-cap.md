@@ -1,6 +1,6 @@
 # The pull-request card cap: visible, and nothing dropped
 
-Status: **Approved (rev 2, 2026-12-04; the operator asked for the change end to end)** · Decision: D-120 · Rule: BR-74 · Release: v0.80.0 · Round 1: `reviews/pr-card-cap-consolidated-1.md`
+Status: **Approved (rev 2, 2026-12-04; the operator asked for the change end to end)** · Decision: D-120 · Rule: BR-74 · Release: v0.81.0 · Round 1: `reviews/pr-card-cap-consolidated-1.md`
 
 ## 1. The problem
 
@@ -128,7 +128,7 @@ whose closing writes are not done is two GitHub reads per pass (`selfLogin`, cac
 | `dashboard/prview.go`, `dashboard/templates/backoffice.html` | `PRCap`, the block, the chip |
 | `dashboard/prcap_test.go` (new); `prflow_test.go` (TC-545) and `mergefinish_test.go` amended | tests |
 | `pustaka/docs/integrations/pr-agents.html`, `pustaka/docs/integrations/pull-requests.html` | "When the cap is full", the page block |
-| `pustaka/docs/product/decision-log.html`, `brd.html`, `qa-test-plan.html`, `pustaka/docs/changelog.html`, `artifacts/v1/gaos-arcadedb-model.html` | D-120, BR-74, TC-1025…, v0.80.0, the property |
+| `pustaka/docs/product/decision-log.html`, `brd.html`, `qa-test-plan.html`, `pustaka/docs/changelog.html`, `artifacts/v1/gaos-arcadedb-model.html` | D-120, BR-74, TC-1026…TC-1032, v0.81.0, the property |
 
 ## 5. Phases and tests
 

@@ -111,7 +111,7 @@ func (s *server) handleRetarget(w http.ResponseWriter, r *http.Request) {
 		s.retargetFail(w, r, http.StatusUnprocessableEntity, "That branch does not exist in "+rec.Repo+".")
 		return
 	}
-	res, err := s.mut(r).RetargetFixPR(ctx, id, fixID, base, ss.Email, s.writeTokenKind)
+	res, err := s.mut(r).RetargetFixPR(ctx, id, fixID, base, ss.Email, s.writeTokens())
 	if err != nil {
 		var re *RetargetError
 		switch {

@@ -36,12 +36,22 @@
   <div class="clog">
 
     <section class="rel rv">
-      <h3 id="v0-80-0">v0.80.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <h3 id="v0-81-0">v0.81.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The card cap is visible.</strong> The Pull requests page shows each product&rsquo;s open pull-request cards against <code>GAOS_PR_MAX_OPEN</code>, the waiting count and the oldest&rsquo;s age, and what happens at the cap; a refused row carries <em>waiting for room</em> (<a href="integrations/pr-agents.html#card-cap">When the card cap is full</a>, <a href="product/brd.html#rules-gateway">BR-74</a>, <a href="product/decision-log.html#d-120">D-120</a>).</li>
         <li><span class="chg fix">Fixed</span> <strong>A pull request opened at the cap was lost</strong>: it planned nothing and its event was gone. It now waits on its row (<code>25-pr-cap.sql</code>) and is planned oldest first once there is room; a newer one never overtakes it.</li>
         <li><span class="chg fix">Fixed</span> <strong>A merge at the cap lost its unit-test card or its review at merge.</strong> The cap now refuses only an opened pull request or a staging run.</li>
-        <li><span class="chg fix">Fixed</span> <strong>Blocked e2e cards of merged pull requests filled the cap.</strong> A merge, and the poller for merges already seen, cancels them unless a catalog pull request, a planned case or a planner still waits on a person. A revision&rsquo;s refused next review is retried every 5 minutes. TC-1025&hellip;TC-1031; TC-545, TC-768 and TC-772 amended.</li>
+        <li><span class="chg fix">Fixed</span> <strong>Blocked e2e cards of merged pull requests filled the cap.</strong> A merge, and the poller for merges already seen, cancels them unless a catalog pull request, a planned case or a planner still waits on a person. A revision&rsquo;s refused next review is retried every 5 minutes. TC-1026&hellip;TC-1032; TC-545, TC-768 and TC-772 amended.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
+      <h3 id="v0-80-0">v0.80.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>GitLab writes</strong> (<a href="product/decision-log.html#d-115">D-115</a>; PR 4 of <code>docs/designs/gitlab-forge.md</code>). With <code>GAOS_GITLAB_WRITE_TOKEN_FILE</code> (a project access token of its own, Developer, scope <code>api</code>; mounted from <code>deploy/stacks/prod.pr-gitlab-write-token</code>) the fixer and the automation planner write to the configured GitLab host: one Commits API call per branch, a draft merge request that removes its source branch, neutralised text. A branch already there is adopted only when its merge-base diff is exactly GAOS&rsquo;s change and carries its trailer. Calls are traced as <code>gitlab-write</code>.</li>
+        <li><span class="chg add">Added</span> <strong>The GitLab CI guard.</strong> <code>.gitlab-ci.yml</code> anywhere and <code>.gitlab/**</code> are built-in forbidden, and an allowed glob naming them is refused at save; at write time the CI files are resolved from <code>ci_config_path</code> through local, string and child-pipeline includes, and an include GAOS cannot follow refuses the write. The QA classification (<a href="product/decision-log.html#d-116">D-116</a>) reads the same set.</li>
+        <li><span class="chg change">Changed</span> <strong>Auto-fix preconditions per forge.</strong> Each target repository is checked against its own forge; a GitLab target or automation repository needs the new statement <code>ciConfirmedGitLab</code> (Protected variables, isolated runners for unprotected branches, a Developer-scoped job token). The audit reason gains <code>ciGitLab=</code>, and <code>token=</code> says <code>+gitlab</code> when the GitLab write token is on. <a href="product/brd.html#br-67">BR-67</a> amended.</li>
+        <li><span class="chg fix">Fixed</span> <strong>The deploy&rsquo;s optional secret files.</strong> A checkout whose own <code>rebuild-restart.sh</code> predated a GitLab secret file left it missing, Docker made it a root-owned directory in the tag&rsquo;s worktree, and the next deploy failed. The tag&rsquo;s own inner pass now creates a missing optional GitLab file empty in the checkout and links it, and both passes stop on such a directory with the command that removes it. TC-981&hellip;TC-988, TC-1025.</li>
       </ul>
     </section>
 

@@ -35,7 +35,7 @@
     <tbody>
       <tr><td>Reviewer</td><td>Yes. A note, or an unresolved thread for a medium or worse finding.</td></tr>
       <tr><td>Triager, test planner, e2e cards</td><td>Yes: they read the merge request, its files and its code.</td></tr>
-      <tr><td>Fixer and automation planner</td><td>Not yet: the GitLab write token is a later release.</td></tr>
+      <tr><td>Fixer and automation planner</td><td>Yes, with the GitLab write token (v0.80.0, D-115): a draft merge request on a <code>gaos/fix-</code> or <code>gaos/catalog-</code> branch, never into a CI file. See <a href="autofix.html#config">auto-fix settings</a>.</td></tr>
       <tr><td>Unit-test watcher</td><td>Not yet: a GitLab repository&rsquo;s watch ends inconclusive until the GitLab pipeline source exists.</td></tr>
       <tr><td>Revision loop</td><td>No. A GitLab review event does not start it.</td></tr>
     </tbody>
@@ -47,14 +47,16 @@
     <tbody>
       <tr><td><code>GAOS_GITLAB_HOST</code></td><td>The one GitLab host, a bare name such as <code>gitlab.example.com</code>: no scheme, no port, no path. Empty turns GitLab off.</td></tr>
       <tr><td><code>GAOS_GITLAB_TOKEN_FILE</code></td><td>The review token&rsquo;s file, mode 600: a <code>glpat-</code> project access token, role Reporter, scope <code>api</code>. Deploy, trigger, runner, job, GitHub, Brain Town and GAOS credentials are refused.</td></tr>
+      <tr><td><code>GAOS_GITLAB_WRITE_TOKEN_FILE</code></td><td>The write token&rsquo;s file, mode 600: a <code>glpat-</code> project access token of its own, role Developer, scope <code>api</code>. One token in both files is refused. Empty leaves GitLab writes off. Its calls are traced as <code>gitlab-write</code>.</td></tr>
       <tr><td><code>GAOS_GITLAB_CA_FILE</code></td><td>An optional PEM bundle for a private certificate authority. Empty means the system roots. TLS verification cannot be turned off.</td></tr>
       <tr><td><code>BRAIN_TOWN_CONSUMER_KINDS</code></td><td>Must include <code>gitlab</code> for GitLab events to reach GAOS.</td></tr>
     </tbody>
   </table>
-  <p>In the production stack the two files are <code>deploy/stacks/prod.pr-gitlab-token</code> and
-  <code>deploy/stacks/prod.pr-gitlab-ca.pem</code>. The deploy creates either one empty when it is absent, so an
-  instance with no GitLab deploys unchanged. The client starts only on GitLab 15.7 or later, follows no redirect
-  and sends its token to the configured host alone; the token&rsquo;s expiry is logged at start.</p>
+  <p>In the production stack the three files are <code>deploy/stacks/prod.pr-gitlab-token</code>,
+  <code>deploy/stacks/prod.pr-gitlab-write-token</code> and <code>deploy/stacks/prod.pr-gitlab-ca.pem</code>. The
+  deploy creates any of them empty when it is absent, so an instance with no GitLab deploys unchanged. The clients start
+  only on GitLab 15.7 or later, follow no redirect and send their token to the configured host alone; each
+  token&rsquo;s expiry is logged at start.</p>
 
   <h2 id="repository">The repository entry and its pin</h2>
   <p>A GitLab repository is written with its host, for example <code>gitlab.example.com/acme/route-api</code>;

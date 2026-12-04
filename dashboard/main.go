@@ -84,6 +84,8 @@ type server struct {
 	branches branchChecker
 	// writeTokenKind is the kind of the auto-fix write token in use ("" = none).
 	writeTokenKind string
+	// glWriteOn: the GitLab write token is configured and passed its check (D-115).
+	glWriteOn bool
 	// fixWriter is the write-token client, nil when no token is set: the duplicate close (D-108).
 	fixWriter forgeWriter
 	// fixPoll is the pull-request poller, for the Auto-fix view's GitHub status; nil when off.
@@ -448,13 +450,46 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// The auto-fix's write token: its own file, its own client (D-091).
 	wtcfg := ghWriteConfigFromEnv()
 	ghw := newGHWriter(wtcfg)
-	fgw := newForges(nil, ghw) // D-113: the write holders' router
 	if ghw != nil {
-		srv.fixWriter = fgw
 		srv.writeTokenKind = ghTokenKind(wtcfg.token)
 		log.Printf("auto-fix: write token on (%s)", srv.writeTokenKind)
 	} else {
 		log.Printf("auto-fix: write token off (%s)", wtcfg.why)
+	}
+	// D-115: the GitLab write token, its own file and client (traced as gitlab-write).
+	var glw *glWriter
+	if configuredGitLabHost() != "" {
+		glwcfg := glWriteConfigFromEnv()
+		glw = newGLWriter(glwcfg, store)
+		if glw != nil {
+			cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			if err := glw.c.startCheck(cctx); err != nil {
+				glwcfg.why = err.Error()
+				glw = nil
+			}
+			cancel()
+		}
+		if glw != nil {
+			srv.glWriteOn = true
+			log.Printf("auto-fix: GitLab write token on (%s)", glwcfg.host)
+		} else {
+			log.Printf("auto-fix: GitLab write token off (%s)", glwcfg.why)
+		}
+	}
+	// D-113: the write holders' router; its GitLab reads use the review client.
+	var fgw *forges
+	if ghw != nil || glw != nil {
+		fgw = newForges(nil, ghw).withGitLab(glc).withGitLabWriter(glw)
+		srv.fixWriter = fgw
+	}
+	// D-115: the QA classification reads the resolved GitLab CI files.
+	if glc != nil {
+		qaCIFileSet = func(ctx context.Context, repo string) map[string]bool {
+			if forgeOfEntry(repo) != forgeGitLab {
+				return nil
+			}
+			return glc.ciFileSetCached(ctx, repo)
+		}
 	}
 	wcfg := waConfigFromEnv()
 	wa := newWANotifier(wcfg)
@@ -552,8 +587,8 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	}); ok {
 		rv := &prReviewer{st: store, logf: log.Printf, notify: nt.Notify}
 		dt := &defectTriager{st: store, logf: log.Printf, notify: nt.Notify}
-		fx := &defectFixer{st: store, gh: ghw, tokenKind: srv.writeTokenKind, notify: nt.Notify, logf: log.Printf}
-		if ghw != nil { // D-115: the fix path writes and reads through the router
+		fx := &defectFixer{st: store, gh: ghw, tokens: srv.writeTokens(), notify: nt.Notify, logf: log.Printf}
+		if fgw != nil { // D-115: the fix path writes and reads through the router, GitHub or GitLab
 			fx.fw, fx.rd = fgw, fgw
 		}
 		go autoFixLoop(ctx, store, srv.codeSrc)
@@ -567,7 +602,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		tp := &testPlanner{st: store, logf: log.Printf, notify: nt.Notify, tracker: tm, direct: nt.notifyTo}
 		ap := &automationPlanner{st: store, logf: log.Printf, notify: nt.Notify} // D-111
-		if ghw != nil {
+		if fgw != nil {
 			ap.w = fgw
 		}
 		poller.tracker = tm

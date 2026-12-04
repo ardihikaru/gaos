@@ -25,7 +25,7 @@ func reviseAF(capRounds int) AutoFix {
 func reviseStore(t *testing.T, capRounds int) (*MemStore, string) {
 	t.Helper()
 	s, pid := reviewStore(t)
-	if _, err := s.SetAutoFix(context.Background(), pid, reviseAF(capRounds), "ops", tokenKindFine); err != nil {
+	if _, err := s.SetAutoFix(context.Background(), pid, reviseAF(capRounds), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	return s, pid
@@ -501,12 +501,14 @@ func TestRevisionRefusalsAndPlan(t *testing.T) {
 		t.Errorf("the next round %+v", r3)
 	}
 	for want, mod := range map[string]func(*MemStore){
-		ReviseOff:        func(s *MemStore) { _, _ = s.SetAutoFix(ctx, pid, reviseAF(0), "ops", tokenKindFine) },
+		ReviseOff: func(s *MemStore) {
+			_, _ = s.SetAutoFix(ctx, pid, reviseAF(0), "ops", forgeTokens{GitHub: tokenKindFine})
+		},
 		ReviseUnassigned: func(s *MemStore) { _, _ = s.SetAssigned(ctx, pid, []string{"a-10"}, true, testEmail) },
 		ReviseNotTarget: func(s *MemStore) {
 			a := reviseAF(1)
 			a.TargetRepos = nil
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 	} {
 		s, _ := reviseStore(t, 1)
@@ -516,10 +518,10 @@ func TestRevisionRefusalsAndPlan(t *testing.T) {
 		}
 	}
 	// The cap is bounded.
-	if err := validateAutoFix(reviseAF(11), tokenKindFine); err == nil {
+	if err := validateAutoFix(reviseAF(11), forgeTokens{GitHub: tokenKindFine}); err == nil {
 		t.Error("a revision cap of 11 was accepted")
 	}
-	_, _ = s.SetAutoFix(ctx, pid, reviseAF(99), "ops", tokenKindFine)
+	_, _ = s.SetAutoFix(ctx, pid, reviseAF(99), "ops", forgeTokens{GitHub: tokenKindFine})
 	if a, _ := s.AutoFixOf(ctx, pid); a.ReviseCap != reviseCapMax {
 		t.Errorf("the store kept a cap of %d", a.ReviseCap)
 	}
@@ -533,7 +535,7 @@ func TestRevisionSurvivesARestart(t *testing.T) {
 	first := newArcadeTestStore(t, arc, tenant)
 	ms, _ := first.Masters(ctx)
 	m := ms[0]
-	if _, err := first.SetAutoFix(ctx, m.ID, reviseAF(2), "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, m.ID, reviseAF(2), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.SetAssigned(ctx, m.ID, []string{"a-13"}, true, testEmail); err != nil {
@@ -590,7 +592,7 @@ func revisionEnv(t *testing.T, capRounds int, mod func(f *fakeGHW)) (*fixEnv, De
 		mod(f)
 	}
 	e := &fixEnv{s: s, pid: pid, key: d.Key, gh: f}
-	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, f), tokenKind: tokenKindFine, logf: func(string, ...any) {},
+	e.fx = &defectFixer{st: s, gh: newFakeWriter(t, f), tokens: forgeTokens{GitHub: tokenKindFine}, logf: func(string, ...any) {},
 		notify: func(_ context.Context, _ TaskRecord, kind, text string) { e.notes = append(e.notes, kind+"|"+text) }}
 	e.card = *cardByKey(s, defectCardKey(d.Key, 1, "fix"))
 	return e, d

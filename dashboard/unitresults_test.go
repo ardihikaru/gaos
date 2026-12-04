@@ -344,14 +344,14 @@ func TestAPostedResultFinishesTheWatch(t *testing.T) {
 	}
 	a := unitAF()
 	a.AutomationRepos = []string{defRepo}
-	if _, err := st.SetAutoFix(ctx, pid, a, "ops", tokenKindFine); err != nil {
+	if _, err := st.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := urPost(srv, 7, "passed"); rec.Code != http.StatusAccepted || urWatch(t, st, pid, 7).Outcome != UnitInconclusive {
 		t.Errorf("a watch no longer a target answered %d %s", rec.Code, rec.Body.String())
 	}
 	// The poller-race re-read: a watch the poller ended first is answered for the stored state.
-	if _, err := st.SetAutoFix(ctx, pid, unitAF(), "ops", tokenKindFine); err != nil {
+	if _, err := st.SetAutoFix(ctx, pid, unitAF(), "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	key := watchOn(t, st, pid, "develop", 9, 9000)
@@ -504,7 +504,7 @@ func TestTheDocumentedJenkinsBodyIsAccepted(t *testing.T) {
 	st.mu.Unlock()
 	af := unitAF()
 	af.TargetRepos = append(af.TargetRepos, repo)
-	if _, err := st.SetAutoFix(ctx, pid, af, "ops", tokenKindFine); err != nil {
+	if _, err := st.SetAutoFix(ctx, pid, af, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	const commit = "0123456789abcdef0123456789abcdef01234567"

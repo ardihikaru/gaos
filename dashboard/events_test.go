@@ -536,7 +536,7 @@ func defectDrive(t *testing.T, s *MemStore) {
 		t.Fatalf("ResolveTriage: %v", err)
 	}
 	report(t, s, pid, defItem(DefectKindXpass, "DEF-102", defCase2))
-	if _, err := s.SetAutoFix(ctx, pid, AutoFix{}, "ops", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, AutoFix{}, "ops", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatalf("SetAutoFix: %v", err)
 	}
 	if _, err := s.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, Connection: "acme", ProductCode: "DEMO"}, "ops"); err != nil {

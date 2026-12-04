@@ -51,7 +51,7 @@ func globOK(g string) bool {
 
 // validateAutoFix is §6.1's validation. Enabling needs globs, a confirmed CI, a
 // good template and the write token; the other rules hold whether it is on or off.
-func validateAutoFix(a AutoFix, tokenKind string) error {
+func validateAutoFix(a AutoFix, tokens forgeTokens) error {
 	if a.FixCap < 0 || a.FixCap > autoFixFixCapMax {
 		return reject(fmt.Sprintf("The fix cap is between 1 and %d (0 for the default %d).", autoFixFixCapMax, autoFixFixCapDefault))
 	}
@@ -66,6 +66,11 @@ func validateAutoFix(a AutoFix, tokenKind string) error {
 			if !globOK(g) {
 				return reject("A glob is not a relative path pattern without `..`.")
 			}
+		}
+	}
+	for _, g := range a.AllowedGlobs {
+		if globTargetsGitLabCI(g) {
+			return reject("An allowed glob names GitLab CI configuration (.gitlab-ci.yml, .gitlab/); a fix never writes there.")
 		}
 	}
 	for _, g := range a.TestGlobs {
@@ -117,7 +122,7 @@ func validateAutoFix(a AutoFix, tokenKind string) error {
 		}
 	}
 	if a.Enabled {
-		if err := autoFixPreconditions(a, tokenKind); err != nil {
+		if err := autoFixPreconditions(a, tokens); err != nil {
 			return err
 		}
 	}
@@ -140,9 +145,58 @@ func validTargetRepos(rs []string) bool {
 	return true
 }
 
+// forgeTokens names the write tokens in use (D-115): the GitHub token's kind
+// ("" = none) and whether the GitLab write token is on.
+type forgeTokens struct {
+	GitHub string
+	GitLab bool
+}
+
+// reason is the token field of the AutoFixConfigured reason: the GitHub kind,
+// "none" without one, and "+gitlab" when the GitLab write token is on.
+func (t forgeTokens) reason() string {
+	k := t.GitHub
+	if k == "" {
+		k = "none"
+	}
+	if t.GitLab {
+		k += "+gitlab"
+	}
+	return k
+}
+
+// gitlabCIStatement is the operator's GitLab CI statement (D-115, §4.5): the
+// form's ciConfirmedGitLab checkbox confirms it.
+const gitlabCIStatement = "Every CI/CD variable that holds a secret is Protected. Pipelines on unprotected branches " +
+	"(gaos/*, qa-auto/*) can run only on ephemeral, container- or VM-isolated runners: no shell executor, no mounted " +
+	"Docker socket, and no runner on the host that runs GAOS or holds its secrets. The CI job token of such a pipeline " +
+	"may read only what a Developer may read."
+
+// autoFixForges reports which forges a product's auto-fix writes to: GitHub
+// when a target is on GitHub or none is named (as before D-115), GitLab when a
+// target is; and whether any target or automation repository is on GitLab.
+func autoFixForges(a AutoFix) (github, gitlabTargets, gitlabAny bool) {
+	github = len(a.TargetRepos) == 0
+	for _, r := range a.TargetRepos {
+		if forgeOfEntry(r) == forgeGitLab {
+			gitlabTargets = true
+		} else {
+			github = true
+		}
+	}
+	gitlabAny = gitlabTargets
+	for _, r := range a.AutomationRepos {
+		if forgeOfEntry(r) == forgeGitLab {
+			gitlabAny = true
+		}
+	}
+	return github, gitlabTargets, gitlabAny
+}
+
 // autoFixPreconditions are the conditions a product must meet for auto-fix to
 // be on. They are re-checked before a pull request, whoever dispatched the card.
-func autoFixPreconditions(a AutoFix, tokenKind string) error {
+// Each target repository is checked against its own forge (D-115).
+func autoFixPreconditions(a AutoFix, tokens forgeTokens) error {
 	switch {
 	case len(a.AllowedGlobs) == 0:
 		return reject("Auto-fix needs at least one allowed path.")
@@ -151,11 +205,18 @@ func autoFixPreconditions(a AutoFix, tokenKind string) error {
 	case a.BaseBranch != "" && !baseBranchRe.MatchString(a.BaseBranch):
 		return reject("The base branch is not a valid branch name.")
 	case !validTargetRepos(a.TargetRepos):
-		return reject("Each target repository must be owner/repo, at most 8.")
-	case !a.CIConfirmed:
+		return reject("Each target repository must be owner/repo or a path on the configured GitLab host, at most 8.")
+	}
+	gh, glTargets, glAny := autoFixForges(a)
+	switch {
+	case gh && !a.CIConfirmed:
 		return reject("Confirm that the repositories' CI runs no secrets on gaos/fix-* branches.")
-	case tokenKind == "":
+	case gh && tokens.GitHub == "":
 		return reject("Auto-fix needs the GitHub write token (GAOS_GITHUB_WRITE_TOKEN_FILE).")
+	case glTargets && !tokens.GitLab:
+		return reject("Auto-fix needs the GitLab write token (GAOS_GITLAB_WRITE_TOKEN_FILE).")
+	case glAny && !a.CIConfirmedGitLab:
+		return reject("Confirm the GitLab CI statement before switching auto-fix on.")
 	}
 	return nil
 }
@@ -480,4 +541,9 @@ func (s *ArcadeStore) OpenFixPR(ctx context.Context, productID, taskID string, f
 
 func (readOnly) OpenFixPR(context.Context, string, string, FixPR) (Result, error) {
 	return Result{}, reject(replayRefusal)
+}
+
+// writeTokens is the server's write tokens, for the preconditions (D-115).
+func (s *server) writeTokens() forgeTokens {
+	return forgeTokens{GitHub: s.writeTokenKind, GitLab: s.glWriteOn}
 }

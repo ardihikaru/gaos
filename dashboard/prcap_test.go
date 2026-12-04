@@ -25,7 +25,7 @@ func capOpen(t *testing.T, s *MemStore, n int) ([]string, Result) {
 	return planned, res
 }
 
-// TC-1025
+// TC-1026
 func TestPRCapRemembersAndOrders(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	ctx := context.Background()
@@ -74,7 +74,7 @@ func prCardsOf(s *MemStore, pid string) []TaskRecord {
 	return cs
 }
 
-// TC-1026
+// TC-1027
 func TestPRCapNeverRefusesAMerge(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	ctx := context.Background()
@@ -102,7 +102,7 @@ func TestPRCapNeverRefusesAMerge(t *testing.T) {
 	}
 }
 
-// TC-1027
+// TC-1028
 func TestPRCapReplanOutcomes(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	ctx := context.Background()
@@ -142,7 +142,7 @@ func TestPRCapReplanOutcomes(t *testing.T) {
 	}
 }
 
-// TC-1028
+// TC-1029
 func TestPRCapFreesAMergedBlockedE2E(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
@@ -191,7 +191,7 @@ func TestPRCapFreesAMergedBlockedE2E(t *testing.T) {
 	}
 }
 
-// TC-1029
+// TC-1030
 func TestPRCapIsShownOnThePullRequestsPage(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	f := prFixtureWithRows(t)
@@ -211,7 +211,7 @@ func TestPRCapIsShownOnThePullRequestsPage(t *testing.T) {
 	}
 }
 
-// TC-1030
+// TC-1031
 func TestResumeRevisionsHonoursTheClaim(t *testing.T) {
 	ctx := context.Background()
 	e, _ := revisionEnv(t, 2, nil)
@@ -233,7 +233,7 @@ func TestResumeRevisionsHonoursTheClaim(t *testing.T) {
 	}
 }
 
-// TC-1031
+// TC-1032
 func TestPRCapSurvivesARestart(t *testing.T) {
 	arc := arcadeTestTarget(t)
 	ctx := t.Context()

@@ -963,7 +963,7 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"ResolveTriage": func() (Result, error) {
 			return ro.ResolveTriage(ctx, "p-1", "t-1", TriageVerdict{})
 		},
-		"SetAutoFix": func() (Result, error) { return ro.SetAutoFix(ctx, "p-1", AutoFix{}, "x", "") },
+		"SetAutoFix": func() (Result, error) { return ro.SetAutoFix(ctx, "p-1", AutoFix{}, "x", forgeTokens{GitHub: ""}) },
 		"SetThirdParty": func() (Result, error) {
 			return ro.SetThirdParty(ctx, "p-1", ThirdPartyLink{Kind: ThirdPartyTaskTracker, ProductCode: "DEMO"}, "x")
 		},
@@ -1956,7 +1956,7 @@ func caseDefectReportRoundTrips(t *testing.T, s Store) {
 	if _, err := s.DefectByKey(ctx, pid, pid+"/DEF-1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an unknown record gave %v, want ErrNotFound", err)
 	}
-	if _, err := s.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TriageCap: 99, AllowedGlobs: []string{"pkg/**"}}, "ops", "fine-grained"); err != nil {
+	if _, err := s.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TriageCap: 99, AllowedGlobs: []string{"pkg/**"}}, "ops", forgeTokens{GitHub: "fine-grained"}); err != nil {
 		t.Fatalf("SetAutoFix: %v", err)
 	}
 	af, err := s.AutoFixOf(ctx, pid)

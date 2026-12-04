@@ -209,10 +209,10 @@ type Store interface {
 	MigrateBundleKeys(ctx context.Context) (res Result, skipped []string, err error)
 	// RetargetFixPR changes the base of an open fix pull request by raising the defect's generation
 	// and planning a fix card against the new base (retarget.go, D-092).
-	RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor, tokenKind string) (Result, error)
+	RetargetFixPR(ctx context.Context, productID, fixPRID, base, actor string, tokens forgeTokens) (Result, error)
 	ExpireExcerpts(ctx context.Context, now int64) (Result, error)
 	AutoFixOf(ctx context.Context, productID string) (AutoFix, error)
-	SetAutoFix(ctx context.Context, productID string, a AutoFix, actor, tokenKind string) (Result, error)
+	SetAutoFix(ctx context.Context, productID string, a AutoFix, actor string, tokens forgeTokens) (Result, error)
 	// SetAssigned saves (set) or resets the agents assigned to a product (D-102, assign.go).
 	SetAssigned(ctx context.Context, productID string, agentIDs []string, set bool, actor string) (Result, error)
 	// SetThirdParty saves a product's binding of one third-party kind (D-104, thirdparty.go).
@@ -570,7 +570,7 @@ func (readOnly) CloseDefect(context.Context, string, string, string, bool) (Resu
 func (readOnly) UpsertFixPR(context.Context, FixPR) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
-func (readOnly) SetAutoFix(context.Context, string, AutoFix, string, string) (Result, error) {
+func (readOnly) SetAutoFix(context.Context, string, AutoFix, string, forgeTokens) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) SetAssigned(context.Context, string, []string, bool, string) (Result, error) {

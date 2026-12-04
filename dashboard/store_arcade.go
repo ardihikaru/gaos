@@ -564,8 +564,8 @@ func (s *ArcadeStore) UpsertFixPR(ctx context.Context, f FixPR) (Result, error) 
 func (s *ArcadeStore) AutoFixOf(ctx context.Context, productID string) (AutoFix, error) {
 	return s.proj.AutoFixOf(ctx, productID)
 }
-func (s *ArcadeStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, actor, tokenKind string) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.SetAutoFix(ctx, productID, a, actor, tokenKind) })
+func (s *ArcadeStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, actor string, tokens forgeTokens) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.SetAutoFix(ctx, productID, a, actor, tokens) })
 }
 func (s *ArcadeStore) SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) {

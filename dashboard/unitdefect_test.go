@@ -204,12 +204,12 @@ func TestUnitDefectGateAndCaps(t *testing.T) {
 		"autofix-off": func(s *MemStore, pid string) {
 			a := unitAF()
 			a.Enabled = false
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 		"not-target": func(s *MemStore, pid string) {
 			a := unitAF()
 			a.AutomationRepos = []string{defRepo}
-			_, _ = s.SetAutoFix(ctx, pid, a, "ops", tokenKindFine)
+			_, _ = s.SetAutoFix(ctx, pid, a, "ops", forgeTokens{GitHub: tokenKindFine})
 		},
 		"defect-cap": func(s *MemStore, pid string) {
 			s.mu.Lock()
@@ -365,7 +365,7 @@ func TestUnitDefectFieldsSurviveARestart(t *testing.T) {
 	first := newArcadeTestStore(t, arc, tenant)
 	pid := "p-1"
 	repo := "loop/laundry-api"
-	if _, err := first.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TargetRepos: []string{repo}}, "ops", tokenKindFine); err != nil {
+	if _, err := first.SetAutoFix(ctx, pid, AutoFix{Enabled: true, TargetRepos: []string{repo}}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := first.SetAssigned(ctx, pid, []string{"a-12", "a-13"}, true, testEmail); err != nil {
@@ -601,18 +601,18 @@ func TestTheUnitBaseIsRecheckedAndNeverRetargeted(t *testing.T) {
 	d := Defect{Key: "p-1/unit:" + defRepo + "~develop~0123456789abcdef", CaseID: "unit:" + defRepo + "~develop~0123456789abcdef",
 		Kind: DefectKindUnit, FixTask: "c-1", Difficulty: "easy", AutomationType: "be", Gen: 2, Regression: true,
 		State: DefectStateTriaged, Repo: defRepo, TargetRepos: []string{defRepo}, UnitBase: "develop"}
-	if why := fixEligible(d, "c-1", 2, af, tokenKindFine, UnitChecks{}, "develop"); why != "" {
+	if why := fixEligible(d, "c-1", 2, af, forgeTokens{GitHub: tokenKindFine}, UnitChecks{}, "develop"); why != "" {
 		t.Errorf("a reopened unit defect on its base: %q; want eligible", why)
 	}
-	if why := fixEligible(d, "c-1", 2, af, tokenKindFine, UnitChecks{Bases: []string{"develop"}}, "main"); why != "" {
+	if why := fixEligible(d, "c-1", 2, af, forgeTokens{GitHub: tokenKindFine}, UnitChecks{Bases: []string{"develop"}}, "main"); why != "" {
 		t.Errorf("a unit defect on a listed base: %q; want eligible", why)
 	}
-	if why := fixEligible(d, "c-1", 2, af, tokenKindFine, UnitChecks{}, "main"); why != "the unit-test base is no longer allowed" {
+	if why := fixEligible(d, "c-1", 2, af, forgeTokens{GitHub: tokenKindFine}, UnitChecks{}, "main"); why != "the unit-test base is no longer allowed" {
 		t.Errorf("a unit base no longer allowed: %q", why)
 	}
 	qa := d
 	qa.Kind = DefectKindFail
-	if why := fixEligible(qa, "c-1", 2, af, tokenKindFine, UnitChecks{}, ""); why != "the defect is a regression" {
+	if why := fixEligible(qa, "c-1", 2, af, forgeTokens{GitHub: tokenKindFine}, UnitChecks{}, ""); why != "the defect is a regression" {
 		t.Errorf("a QA regression: %q; want refused", why)
 	}
 	if b := fixBranch(d); b != "gaos/fix-unit-01234567-acme-org-sample-service-develop-2" {
@@ -659,7 +659,7 @@ func TestTheUnitBaseIsRecheckedAndNeverRetargeted(t *testing.T) {
 	f := FixPR{ID: "fx-1", ProductID: pid, DefectKey: re.Key, Repo: defRepo, Number: 5, State: FixPRDraft, Branch: fixBranch(re), Base: "develop"}
 	s.mu.Lock()
 	s.fixPRs[f.ID] = f
-	err = s.retargetChecksLocked(s.masterPtr(pid), f, s.defects[re.Key], "main", tokenKindFine)
+	err = s.retargetChecksLocked(s.masterPtr(pid), f, s.defects[re.Key], "main", forgeTokens{GitHub: tokenKindFine})
 	s.mu.Unlock()
 	if err == nil || err.Error() != unitNoRetarget {
 		t.Errorf("a unit fix's retarget answered %v", err)

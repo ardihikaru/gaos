@@ -107,13 +107,13 @@ func globCovers(g, dir string) bool {
 }
 
 // qaCIStaticGlobs are the CI configuration paths a QA merge request may not
-// touch on either forge. PR 4 (D-115) adds the resolved GitLab include set
-// through glCIFileSet; until then the static set below is the whole rule.
+// touch on either forge. On GitLab the resolved include set (glCIFileSet,
+// D-115) is added through qaCIFileSet.
 var qaCIStaticGlobs = []string{".github/**", ".gitlab-ci.yml", "**/.gitlab-ci.yml", ".gitlab/**"}
 
-// qaCIFileSet is the hook PR 4 fills with the CI files resolved for a repository
-// at a base (glCIFileSet on GitLab). nil = the static globs only.
-var qaCIFileSet func(repo string) map[string]bool
+// qaCIFileSet resolves the CI files of a repository at its default branch
+// (glCIFileSet on GitLab, set by main.go). nil = the static globs only.
+var qaCIFileSet func(ctx context.Context, repo string) map[string]bool
 
 // qaMR reports whether a merge request is a QA merge request (D-116, BR-72):
 // every Filename and every non-empty PreviousFilename is under dir/, and none
@@ -162,12 +162,13 @@ func automationDirPairs(a AutoFix) []string {
 	return out
 }
 
-// qaCISet is the resolved CI file set of repo, nil when no resolver is set (PR 3).
-func qaCISet(repo string) map[string]bool {
+// qaCISet is the resolved CI file set of repo, nil when no resolver is set or
+// the set cannot be read (the static globs still apply).
+func qaCISet(ctx context.Context, repo string) map[string]bool {
 	if qaCIFileSet == nil {
 		return nil
 	}
-	return qaCIFileSet(repo)
+	return qaCIFileSet(ctx, repo)
 }
 
 // classifyQA sets ev.QA for a repository with an automation directory (D-116,
@@ -187,7 +188,7 @@ func (f *prFlow) classifyQA(ctx context.Context, m Master, ev *PREvent) (flowOut
 		return flowRetry, true
 	case err != nil:
 		ev.QA = QANo
-	case qaMR(files, dir, qaCISet(entry)):
+	case qaMR(files, dir, qaCISet(ctx, entry)):
 		ev.QA = QAYes
 		f.logf("prflow: skip qa-mr")
 		return flowDone, true
