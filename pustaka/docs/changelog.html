@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-84-4">v0.84.4 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>An interim shared account for GitHub.</strong> The GitHub bot account page gains a section on using an organisation account that already exists until a dedicated bot does: what to check first (people who use it, its reach, its tokens&rsquo; expiry), what it costs, and how to move to the dedicated bot later. D-126 amends D-125 for the interim. Documentation only; no change to GAOS.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-84-3">v0.84.3 <time datetime="2026-12-04">2026-12-04</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A test plan with more than a dozen cases no longer fails on a timeout.</strong> The QA tool writes every proposed case before it answers, about a second each, and GAOS cut the call at the 15 s every QA call gets, so the card failed with <code>qa-tool-error: the QA tools could not be reached: context deadline exceeded</code> while the QA tool was still writing. The case-proposals call now has its own deadline of 120 s; every other QA call keeps 15 s. TC-1048.</li>
