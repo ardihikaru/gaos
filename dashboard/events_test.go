@@ -539,7 +539,7 @@ func defectDrive(t *testing.T, s *MemStore) {
 	if _, err := s.SetAutoFix(ctx, pid, AutoFix{}, "ops", "fine-grained"); err != nil {
 		t.Fatalf("SetAutoFix: %v", err)
 	}
-	if _, err := s.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTracker, Enabled: true, ProductCode: "DEMO"}, "ops"); err != nil {
+	if _, err := s.SetThirdParty(ctx, pid, ThirdPartyLink{Kind: ThirdPartyTaskTracker, Enabled: true, Connection: "acme", ProductCode: "DEMO"}, "ops"); err != nil {
 		t.Fatalf("SetThirdParty: %v", err)
 	}
 }

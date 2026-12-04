@@ -17,14 +17,14 @@ The design does not hold up. Its fix for BR-38 would let model turns run outside
 
 ### D-104, BR-63 and TC-839…TC-849 are already taken on `main` - Severity: Blocker
 - **Affected scope:** §9 (TC map), §10 (all register rows), §12 register files, §5.5 / §12 `notify.go` and `contacts.go` edits.
-- **Finding and rationale:** This worktree is behind `main`. On `main` these IDs already belong to the third-party Tracker feature:
+- **Finding and rationale:** This worktree is behind `main`. On `main` these IDs already belong to the third-party tracker feature:
   - D-104: `gaos/pustaka/docs/product/decision-log.html:2154-2157`, pointing at `docs/designs/gaos-third-party-tracker.md`.
   - BR-63: `gaos/pustaka/docs/product/brd.html:1309`.
   - TC-839…TC-849: `gaos/pustaka/docs/product/qa-test-plan.html:930-940`.
   - OQ-41, OQ-44 and OQ-45 already cite D-104 (`open-questions.html:127-131`).
 
   Code the design edits has also moved on `main`:
-  - `loginFor` now has a Tracker branch (`gaos/dashboard/notify.go:40`).
+  - `loginFor` now has a tracker branch (`gaos/dashboard/notify.go:40`).
   - `ValidContact`'s text is now built by `notifyKindList()`, and `notifyKinds` has D-104 entries (`gaos/dashboard/contacts.go:67-70, 101`).
 
   Every register row, every TC number and the §5.5/§12 notice edits would collide or apply to code that no longer exists. The worktree's own registers stop at D-103 and BR-62 (`gaos-unit-design/pustaka/docs/product/decision-log.html:2148`, `brd.html:1308`), which is why this was missed.

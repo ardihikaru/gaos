@@ -17,6 +17,7 @@
 #      digest its SOURCE.md records
 #   7  no tracked or untracked-not-ignored file names a private instance: the
 #      patterns come from a git-ignored list (D-085), never from this script
+#   9  the agents' deny-list covers every prod secret under deploy/stacks/ (D-118)
 #
 # WHO RUNS IT.  The product owner, by hand, like every other check.  D-025 makes
 # the product owner the runner for every acceptance test and this repository has
@@ -102,20 +103,23 @@ count_check() {
   fi
 }
 
-qa_max=$(grep -oE "TC-[0-9]{3}" pustaka/docs/product/qa-test-plan.html | sort -u | tail -1 | tr -d 'TC-')
-qa_rows=$(grep -oE "<td>TC-[0-9]{3}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
-if [ "$qa_rows" = "$qa_max" ]; then
-  ok "QA register: $qa_rows cases, highest TC-$qa_max"
+# TC-976…TC-1003 are still reserved by docs/designs/gitlab-forge.md and not yet in the register;
+# D-118 took TC-1004 onward. Lower qa_reserved as those rows land.
+qa_reserved=28
+qa_max=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | grep -oE "[0-9]+" | sort -n | tail -1)
+qa_rows=$(grep -oE "<td>TC-[0-9]{3,4}</td>" pustaka/docs/product/qa-test-plan.html | sort -u | wc -l | tr -d ' ')
+if [ "$((qa_rows + qa_reserved))" = "$qa_max" ]; then
+  ok "QA register: $qa_rows cases ($qa_reserved reserved), highest TC-$qa_max"
 else
-  bad "QA register: $qa_rows rows but the highest id is TC-$qa_max"
+  bad "QA register: $qa_rows rows and $qa_reserved reserved but the highest id is TC-$qa_max"
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "eight hundred and thirty-five" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "835" ]; then
+if grep -q "eight hundred and fifty" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "850" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says eight hundred and thirty-five"
+  bad "Go test count: $go_tests tests on disk, register says eight hundred and fifty"
 fi
 
 prose_check() {
@@ -126,11 +130,11 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "nine hundred and seventy-five"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "nine hundred and seventy-five"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and thirteen entries"
-prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-five in one place"
-prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-one rules"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "nine hundred and ninety-six"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "nine hundred and ninety-six"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and fourteen entries"
+prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-six in one place"
+prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Seventy-two rules"
 
 # The README's figures are compared with what this script computes, never with
 # a fixed string: a pinned string is how the README went stale while this check
@@ -410,6 +414,17 @@ if command -v node >/dev/null 2>&1; then
   [ "$toc_bad" -eq 0 ] && ok "every ToC part is valid JavaScript"
 else
   info "skip ToC syntax: node not installed"
+fi
+
+# ------------------------------------------------------- 9. deny-list ---
+# D-118 (TC-1024): the agents' deny-list covers every prod secret class under deploy/stacks/,
+# the task-tracker profiles included. GAOS_SETTINGS_FILE points the check at another file (a test).
+settings="${GAOS_SETTINGS_FILE:-.claude/settings.json}"
+if grep -qF '"Read(**/deploy/stacks/prod.*)"' "$settings" 2>/dev/null \
+   && grep -qF '"Read(**/deploy/stacks/prod.*/**)"' "$settings" 2>/dev/null; then
+  ok "the deny-list covers deploy/stacks/prod.*"
+else
+  bad "the deny-list does not cover deploy/stacks/prod.*"
 fi
 
 # --------------------------------------------------------------------- done ---

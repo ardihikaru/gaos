@@ -58,10 +58,10 @@ The Redis stream with last-N retention is what the operator asked for, and nothi
   - Drop `GAOS_TUNNEL_IP` from the dashboard's environment, §4.3, the §4.4 dashboard line, TC-886 and TC-893.
   - The fallback then fails closed (the request is recorded) and needs no setting.
 
-### Tracker gets a special deferred mode in the generic transport when `do` is already its single choke point - Severity: Nit
-- **Affected scope:** §7.6, §7.2 (the note on `TestTrackerConfig`), §17 item 19, TC-892 (the Tracker part).
+### The tracker gets a special deferred mode in the generic transport when `do` is already its single choke point - Severity: Nit
+- **Affected scope:** §7.6, §7.2 (the note on `TestTrackerConfig`), §17 item 19, TC-892 (the tracker part).
 - **Simplicity rationale:**
-  - Every Tracker call goes through `trackerClient.do` (`dashboard/tracker.go:326-359`). It already has:
+  - Every the tracker call goes through `trackerClient.do` (`dashboard/tasktracker.go:326-359`). It already has:
     - the start time;
     - the method (always `POST`);
     - `path`;
@@ -69,10 +69,10 @@ The Redis stream with last-N retention is what the operator asked for, and nothi
     - `resp.StatusCode` (`:345`);
     - the gRPC code (`:348-351`).
   - Instead, §7.6 makes the shared `recordingTransport` read a context flag, build a record without sending it, and hand it back to `do` through a `defer`. That couples the generic transport to one client.
-  - It also keeps the `TestTrackerConfig` type assertion (`tracker_test.go:409`) dependent on the wrap being a no-op.
+  - It also keeps the `TestTrackerConfig` type assertion (`tasktracker_test.go:409`) dependent on the wrap being a no-op.
 - **Recommendation:**
-  - Do not wrap Tracker's transport. Have `do` call `rec.out` once, in a `defer`, with `errClass(err)` and the code it read.
-  - Same fields, same TC-889 assertions, no deferred mode in the transport, and `tracker.go:233` stays unchanged.
+  - Do not wrap the tracker's transport. Have `do` call `rec.out` once, in a `defer`, with `errClass(err)` and the code it read.
+  - Same fields, same TC-889 assertions, no deferred mode in the transport, and `tasktracker.go:233` stays unchanged.
 
 ### Masking private and tunnel addresses to /24 hides the direct-peer list from non-admins without protecting anyone - Severity: Nit
 - **Affected scope:** §10.1 "Who may view", §10.2 item 3 ("Direct sources" tile), §10.3 `src` filter, TC-900.
@@ -110,7 +110,7 @@ The remaining parts are solid: §0 (the decision, now quoted), §6 (the client c
 
 Files relevant to this review:
 - /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/docs/designs/traffic-monitor.md
-- /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/dashboard/tracker.go
+- /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/dashboard/tasktracker.go
 - /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/dashboard/staging.go
 - /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/dashboard/render.go
 - /home/ardi/devel/projects/ardihikaru/my-projects/gaos-traffic/deploy/check-stacks.sh

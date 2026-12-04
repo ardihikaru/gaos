@@ -29,9 +29,10 @@ type notifier struct {
 	wa   *waNotifier
 	gh   authorSource // nil: every message goes to the group
 	logf func(string, ...any)
-	// tm is the Tracker link (D-104 §5.3): a login with no contact reaches the Tracker person with
-	// that checked GitHub login before the group. nil: contacts only.
-	tm *trackerLink
+	// tracker is the task-tracker link (D-104 §5.3, D-118): a login with no contact reaches the
+	// person of the product's bound tracker with that checked GitHub login before the group.
+	// nil: contacts only.
+	tracker *trackerLink
 	// publicURL is GAOS_PUBLIC_URL, validated (D-109): the base of a card link. "" means no link.
 	publicURL string
 }
@@ -58,7 +59,7 @@ func (n *notifier) cardLines(t TaskRecord) string {
 // contact exists for the login at all: a contact that filters a kind out keeps its opt-out. An
 // approval and every bundle kind keep their group routing.
 func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, login, kind, dest, alias string) (string, string) {
-	if dest != "" || n.tm == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
+	if dest != "" || n.tracker == nil || login == "" || kind == "e2e:approval" || strings.HasPrefix(kind, "bundle:") {
 		return dest, alias
 	}
 	if _, ok := book.Find(productID, login); ok {
@@ -68,11 +69,12 @@ func (n *notifier) viaTracker(ctx context.Context, book ContactBook, productID, 
 	if err != nil {
 		return dest, alias
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	c := n.tracker.connFor(m)
+	if c == nil {
 		return dest, alias
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
-		return p.jid(), "tm:" + sanitizeIDPart(p.Username)
+	if p, ok := c.people.login(login); ok && p.usable() {
+		return p.jid(), "ext:" + sanitizeIDPart(p.Username)
 	}
 	return dest, alias
 }
@@ -185,23 +187,31 @@ func (n *notifier) contactBook(ctx context.Context) ContactBook {
 }
 
 // destFor turns a contact's destination into a gateway destination. "tracker" is the person's
-// number in the bound Tracker, read at send time and never kept (BR-63, D-110); with no usable
-// person it answers "" -- the group.
+// number in the product's bound task tracker, read at send time and never kept (BR-63, D-110,
+// D-118); with no usable person it answers "" -- the group. Any other destination must still be a
+// valid one (D-118 §7): a stored word GAOS no longer knows goes to the group, never to the gateway.
 func (n *notifier) destFor(ctx context.Context, productID, login, dest string) string {
 	if dest != DestTracker {
+		if dest == "" {
+			return ""
+		}
+		if _, err := normalizeDestination(dest); err != nil {
+			return ""
+		}
 		return dest
 	}
-	if n.tm == nil || login == "" {
+	if n.tracker == nil || login == "" {
 		return ""
 	}
 	m, err := n.st.Master(ctx, productID)
 	if err != nil {
 		return ""
 	}
-	if _, ok := n.tm.ready(m); !ok {
+	c := n.tracker.connFor(m)
+	if c == nil {
 		return ""
 	}
-	if p, ok := n.tm.people.login(login); ok && p.usable() {
+	if p, ok := c.people.login(login); ok && p.usable() {
 		return p.jid()
 	}
 	return ""

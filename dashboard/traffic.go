@@ -62,6 +62,9 @@ type trafficPlatform struct {
 }
 
 // trafficPlatforms is the closed set, in the page's order.
+// trafficTracker is the task tracker's traffic label (D-118).
+const trafficTracker = "task-tracker"
+
 var trafficPlatforms = []trafficPlatform{
 	{"qa-tool", "QA tool", 5000},
 	{"ai-manager", "AI manager", 5000},
@@ -71,7 +74,7 @@ var trafficPlatforms = []trafficPlatform{
 	{"github-write", "GitHub (auto-fix)", 1000},
 	{"gitlab", "GitLab", 3000}, // D-114; gitlab-write comes with the GitLab writes
 	{"whatsapp", "WhatsApp gateway", 1000},
-	{"tracker", "Tracker", 1000},
+	{trafficTracker, "Task tracker", 1000},
 }
 
 // The inbound streams (§5.1, §8.1).
@@ -299,8 +302,8 @@ type trafficOut struct {
 	qb, rb  int64
 	status  int
 	errCls  string
-	grpc    int    // tracker only: the raw code, -1 when none
-	outcome string // tracker only
+	grpc    int    // the task tracker only: the raw code, -1 when none
+	outcome string // the task tracker only
 }
 
 func (t *trafficRecorder) out(o trafficOut) {
@@ -318,15 +321,15 @@ func (t *trafficRecorder) out(o trafficOut) {
 		"u", o.path,
 		"e", o.errCls,
 	}
-	if o.label == "tracker" {
+	if o.label == trafficTracker {
 		f = append(f, "g", strconv.Itoa(o.grpc), "x", o.outcome)
 	}
 	t.enqueue(trafficRecord{stream: "out:" + o.label, fields: f})
 }
 
-// tmFailed is the rule for a failed Tracker call (§7.6): the outcomes the
+// trFailed is the rule for a failed task-tracker call (§7.6): the outcomes the
 // client itself treats as failures. notfound and invalid are answers.
-func tmFailed(outcome string) bool { return outcome == "auth" || outcome == "unavailable" }
+func trFailed(outcome string) bool { return outcome == "auth" || outcome == "unavailable" }
 
 // recordingTransport records one outbound record per round trip. The request,
 // the response and the error go back unchanged; the body is not wrapped, so a

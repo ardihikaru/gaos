@@ -218,13 +218,11 @@ services:
       GAOS_GITHUB_WRITE_TOKEN_FILE: "/run/secrets/pr-github-write-token"
       GAOS_AUTOFIX_ADMINS: "/run/secrets/pr-autofix-admins"
       GAOS_AUTOFIX_ALLOW_CLASSIC: "${GAOS_AUTOFIX_ALLOW_CLASSIC:-}"
-      # D-104: Tracker, a third-party platform bound to one product. The address is an IP
-      # literal from the instance env (empty = off); the credential (user:password) and the
-      # pinned TLS certificate are FILES (deploy/stacks/prod.pr-tracker-*, gitignored, mode 600),
-      # never environment values. An empty credential file keeps the link off.
-      GAOS_TRACKER_GRPC_ADDR: "${GAOS_TRACKER_GRPC_ADDR:-}"
-      GAOS_TRACKER_AUTH_FILE: "/run/secrets/pr-tracker-auth"
-      GAOS_TRACKER_CA_FILE: "/run/secrets/pr-tracker-ca.pem"
+      # D-104, D-118: task trackers behind GAOS's task-tracker contract. Each connection is a
+      # profile folder the deployer installs (endpoint, ca.pem, credentials, products; folder
+      # mode 700, files 600) under deploy/stacks/prod.pr-trackers/<name>/, gitignored. An empty
+      # folder means no tracker; the back office only binds a product to an installed profile.
+      GAOS_TRACKERS_DIR: "/run/secrets/trackers"
       # D-107: the traffic store, by its fixed address on the traffic network (an IP inside
       # 172.30.40.0/29, never a name), and the password file it shares with the store.
       GAOS_REDIS_ADDR: "172.30.40.2:6379"
@@ -250,8 +248,7 @@ services:
       - ./prod.pr-wa-group:/run/secrets/pr-wa-group:ro
       - ./prod.pr-github-write-token:/run/secrets/pr-github-write-token:ro
       - ./prod.pr-autofix-admins:/run/secrets/pr-autofix-admins:ro
-      - ./prod.pr-tracker-auth:/run/secrets/pr-tracker-auth:ro
-      - ./prod.pr-tracker-ca.pem:/run/secrets/pr-tracker-ca.pem:ro
+      - ./prod.pr-trackers:/run/secrets/trackers:ro
       - ./prod.traffic-redis-auth:/run/secrets/traffic-redis-auth:ro
     # The secrets are mode 600 and owned by the deploy user, so the container
     # runs as that uid (1001 on vm-rnd-ardi) rather than distroless's nonroot

@@ -9,12 +9,12 @@ Reviewed in `/home/ardi/devel/projects/ardihikaru/my-projects/gaos-unit-design`.
 
 ### The design's identifiers are already taken on `main` (D-104, BR-63, TC-839…TC-849), and its base is stale - Severity: Blocker
 - Affected scope: §2 row 7, §9 (lines 459–467), §10 (lines 473–480), §12 register rows, §17's closing line
-- Finding: The design worktree has no D-104, and its test plan ends at TC-838. On `main`, PR #63 (Tracker) already uses these numbers:
-  - **D-104:** `pustaka/docs/product/decision-log.html:2154` is the Tracker third-party decision.
+- Finding: The design worktree has no D-104, and its test plan ends at TC-838. On `main`, PR #63 (The tracker) already uses these numbers:
+  - **D-104:** `pustaka/docs/product/decision-log.html:2154` is the tracker third-party decision.
   - **BR-63:** `brd.html:1309` is "A third-party platform is bound to one product at most…".
-  - **TC-839…TC-849:** `qa-test-plan.html:930-940`, and section `#go-tracker` at `:4666`, are Tracker cases.
+  - **TC-839…TC-849:** `qa-test-plan.html:930-940`, and section `#go-task-tracker` at `:4666`, are the tracker cases.
 
-  So 11 of this design's 28 test cases, its decision number and its new BR all collide. The same merge also changed files the design anchors into. On `main`, `notify.go:40` is now Tracker routing, and `loginFor`'s `e2e:approval` branch has moved to `:86`. `contacts.go:67-77` now builds the refusal text from `notifyKindList()` and gained D-104 kinds. As written, §5.5's anchors and the "`ValidContact` text at `contacts.go:93`" change point at code that no longer exists in that form.
+  So 11 of this design's 28 test cases, its decision number and its new BR all collide. The same merge also changed files the design anchors into. On `main`, `notify.go:40` is now the tracker routing, and `loginFor`'s `e2e:approval` branch has moved to `:86`. `contacts.go:67-77` now builds the refusal text from `notifyKindList()` and gained D-104 kinds. As written, §5.5's anchors and the "`ValidContact` text at `contacts.go:93`" change point at code that no longer exists in that form.
 - Recommendation: Rebase the design onto `main` and take the next free numbers there (D-105, BR-64, TC-850 onward). Carry them through §2, §4.2, §8.3, §9, §10, §12 and the TC map. Re-anchor every `notify.go` and `contacts.go` claim against `main`. Add a step that makes each phase re-check the next-free values before writing the registers.
 
 ### The BR-38 lease change would also exempt the triager and fixer cards, which run model turns - Severity: Blocker

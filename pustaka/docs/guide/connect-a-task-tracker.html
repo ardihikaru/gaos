@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Connect a task tracker — GAOS</title>
+<meta name="description" content="Step by step: implement GAOS's task-tracker contract in your own tracker, issue a narrow credential, serve TLS, install a connection profile, bind a product, verify it and troubleshoot it. The worked example is an invented tracker, Acme Tasks.">
+<link rel="stylesheet" href="../assets/fonts.css"><!-- self-hosted, no third-party request -->
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-page="connect-a-task-tracker">
+
+<div class="shell">
+<main class="doc">
+
+  <p class="eyebrow">Guide</p>
+  <h1>Connect a task tracker</h1>
+  <p class="lede">This tutorial connects a private task tracker to a GAOS product in seven steps. The tracker
+  implements the contract GAOS publishes; GAOS never learns anything about the tracker except an address, a
+  certificate, a credential and the products it may serve. The example tracker is an invented one, <em>Acme
+  Tasks</em>, running on a private address. What a binding then does is described on
+  <a href="../integrations/task-tracker.html">Task tracker</a> (<a href="../product/decision-log.html#d-118">D-118</a>).</p>
+
+  <div class="page-meta"
+       data-tags="task tracker, tutorial, contract, grpc, tls, integration, third-party"
+       data-hashtags="integrations, tutorial"
+       data-published="2026-12-04"
+       data-updated="2026-12-04"
+       data-version-from="0.78.0"
+       data-version-to=""></div>
+
+  <div class="adm note">
+    <p class="adm-title">Before you start</p>
+    <p>You need: a tracker you can change, a GAOS instance you deploy, an auto-fix admin account on its back office
+    (<code>GAOS_AUTOFIX_ADMINS</code>), and the product listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>. Acme Tasks
+    here listens on <code>10.20.0.5:9443</code>, a private address; its product code is <code>ACME</code>.</p>
+  </div>
+
+  <h2 id="implement">1. Implement the contract</h2>
+  <p>Download <a href="../downloads/task-tracker-v1.proto" download><code>task-tracker-v1.proto</code></a> and generate a server
+  stub with your language&rsquo;s gRPC tools (for Go, <code>protoc-gen-go</code> and <code>protoc-gen-go-grpc</code>).
+  Implement the service <code>gaos.tasktracker.v1.TaskTracker</code>:</p>
+  <table class="tbl">
+    <thead><tr><th>Method</th><th>Your server must</th></tr></thead>
+    <tbody>
+      <tr><td><code>ListPeople</code></td><td>Return <strong>active people only</strong>, in a stable order (by id), one page at a time; honour any <code>page_size</code> up to 100; set <code>total</code> to the number of active people across all pages. Set <code>github_verified</code> only for a login you have checked belongs to the person, and <code>whatsapp_active</code> only when the person agreed to receive messages.</td></tr>
+      <tr><td><code>GetTask</code></td><td>Answer <code>NOT_FOUND</code> for a missing task <em>and</em> for a task outside the credential&rsquo;s products; never <code>OK</code> without a <code>task</code>. Map your states to <code>ACTIVE</code> (anything not archived or deleted), <code>ARCHIVED</code> or <code>DELETED</code>; set <code>product_code</code> and the QA&rsquo;s person id.</td></tr>
+      <tr><td><code>AddComment</code></td><td>Add the text (at most 1500 characters) to the task&rsquo;s discussion. You may rate-limit it.</td></tr>
+    </tbody>
+  </table>
+  <p>Answer <code>UNAUTHENTICATED</code> or <code>PERMISSION_DENIED</code> for a refused credential, and
+  <code>RESOURCE_EXHAUSTED</code> when GAOS should stop calling (a lock-out after failed logins, or a rate limit): GAOS
+  then pauses this connection for up to an hour. <code>INVALID_ARGUMENT</code> is for a malformed request; any other
+  code is read as &ldquo;unavailable&rdquo;. Keep each answer to one uncompressed message under 1 MiB. The contract is
+  v1: it may gain fields, never enum values.</p>
+
+  <h2 id="credential">2. Issue a narrow credential</h2>
+  <p>Create a client account for GAOS that authenticates with HTTP Basic (<code>client-id:secret</code>) and may call
+  <strong>only</strong> the three methods above, on <strong>only</strong> the tracker products GAOS should see (here,
+  <code>ACME</code>). Give it an expiry. Never give it an administrator role: the credential lives in a file on the
+  GAOS host.</p>
+
+  <h2 id="tls">3. Serve TLS</h2>
+  <p>GAOS pins the tracker&rsquo;s certificate as its only root and checks the IP, so a self-signed certificate for the
+  private address is enough. Make one on the tracker host and keep the key there:</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>openssl req -x509 -newkey rsa:3072 -sha256 -days 1095 -nodes \
+  -keyout acme-grpc.key -out acme-grpc.crt -subj "/CN=acme-tasks" \
+  -addext "subjectAltName=IP:10.20.0.5,IP:127.0.0.1"
+<span class="c"># serve gRPC over TLS 1.3 with acme-grpc.crt and acme-grpc.key;
+# copy only acme-grpc.crt (never the key) to the GAOS host</span></pre>
+  </div>
+  <p>GAOS speaks plaintext only towards a loopback address (tests, or a local tunnel). Any other address needs the
+  certificate.</p>
+
+  <h2 id="profile">4. Install a connection profile</h2>
+  <p>On the GAOS host, a connection is one folder under the profiles folder
+  (<code>deploy/stacks/prod.pr-trackers/</code>, mounted read-only as <code>GAOS_TRACKERS_DIR</code>). Give it a neutral
+  name: it is shown on the Integrations view, logged and stored in events. Make one profile per tracker credential.</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>cd deploy/stacks
+install -d -m 700 prod.pr-trackers/acme
+echo "10.20.0.5:9443"   &gt; prod.pr-trackers/acme/endpoint
+install -m 600 /path/to/acme-grpc.crt prod.pr-trackers/acme/ca.pem
+printf 'p-1 ACME\n'     &gt; prod.pr-trackers/acme/products
+<span class="c"># the credential: type it into an editor, never on a command line you keep</span>
+install -m 600 /dev/null prod.pr-trackers/acme/credentials
+"${EDITOR:-vi}" prod.pr-trackers/acme/credentials      <span class="c"># one line: client-id:secret</span>
+chmod 600 prod.pr-trackers/acme/*</pre>
+  </div>
+  <table class="tbl">
+    <thead><tr><th>File</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr><td><code>endpoint</code></td><td><code>ip:port</code>, an IP literal.</td></tr>
+      <tr><td><code>ca.pem</code></td><td>The tracker&rsquo;s certificate. Required unless the IP is loopback.</td></tr>
+      <tr><td><code>credentials</code></td><td><code>client-id:secret</code>. Leave it empty to install the profile switched off.</td></tr>
+      <tr><td><code>products</code></td><td>One line per GAOS product allowed to use the profile: <code>&lt;product-id&gt; &lt;tracker-code&gt;</code>, or <code>&lt;product-id&gt; *</code> for any code. <code>#</code> starts a comment.</td></tr>
+    </tbody>
+  </table>
+  <p>The folder must be mode 700 and every file mode 600; links are refused. <code>deploy/check-stacks.sh</code> checks
+  this, and a prod deploy creates an empty <code>prod.pr-trackers</code> when it is missing. Then redeploy or restart
+  the dashboard: profiles are read at start-up. Do not point two profiles at the same tracker with the same
+  credential &mdash; that would let two GAOS products bind the same tracker product.</p>
+
+  <h2 id="bind">5. Bind the product</h2>
+  <p>Sign in to the back office, open <em>Integrations</em>, find the <em>Task tracker</em> block. In the product&rsquo;s
+  row choose the connection <code>acme</code>, type the tracker product code <code>ACME</code>, tick <em>enabled</em> and
+  save. The save answers 422 when the profile is not installed or its <code>products</code> line does not allow the
+  product with that code, and 409 when another product already holds the same connection and code.</p>
+
+  <h2 id="verify">6. Verify it</h2>
+  <ul>
+    <li>The block&rsquo;s chip reads <em>Connected</em>, the connection is <code>on</code>, and the people counts match the
+    tracker.</li>
+    <li>Open a test pull request in a followed repository with a task code that does not exist. After the 10-minute
+    grace it gets one comment, <em>the task code &hellip; is not an open task of this product in the task tracker</em>,
+    and one WhatsApp line.</li>
+    <li>Optionally, call the tracker directly with <code>grpcurl</code>. The header carries the credential: run it from a
+    shell with history off, and know that it is visible in the process list while the call runs.</li>
+  </ul>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>set +o history
+grpcurl -cacert acme-grpc.crt -import-path . -proto task-tracker-v1.proto \
+  -H "authorization: Basic $(base64 -w0 &lt; credentials)" \
+  -d '{"task_code":"ACME-FEATURE-00001"}' \
+  10.20.0.5:9443 gaos.tasktracker.v1.TaskTracker/GetTask
+set -o history</pre>
+  </div>
+
+  <h2 id="troubleshooting">7. Troubleshoot</h2>
+  <p>An admin sees the reason after <code>unusable:</code> on the connection&rsquo;s row; it names the file and the rule,
+  never the file&rsquo;s content.</p>
+  <table class="tbl">
+    <thead><tr><th>You see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td><code>endpoint is missing</code>, <code>endpoint must be ip:port</code>, <code>endpoint must be an IP literal, not a host name</code></td><td>Write one line <code>ip:port</code> into <code>endpoint</code>.</td></tr>
+      <tr><td><code>a tracker is reached over TLS only: add ca.pem</code>, <code>ca.pem holds no PEM certificate</code></td><td>Copy the tracker&rsquo;s certificate (PEM, not the key) into <code>ca.pem</code>.</td></tr>
+      <tr><td><code>&lt;file&gt; must be mode 600</code>, <code>the profile folder must be mode 700</code></td><td><code>chmod 600</code> the files, <code>chmod 700</code> the folder.</td></tr>
+      <tr><td><code>&lt;file&gt; is a symbolic link</code>, <code>&lt;file&gt; is not a regular file</code></td><td>Copy the file in; links are refused.</td></tr>
+      <tr><td><code>products is missing</code>, <code>products line N is not &lt;product-id&gt; &lt;code|*&gt;</code></td><td>Fix the <code>products</code> file: one product id and one code (or <code>*</code>) per line.</td></tr>
+      <tr><td><code>credentials holds no client-id:secret line</code></td><td>Write one line <code>client-id:secret</code>.</td></tr>
+      <tr><td><code>off (credentials is empty)</code></td><td>Fill <code>credentials</code>, then restart.</td></tr>
+      <tr><td>Chip <em>Unusable</em>, breaker <code>auth</code></td><td>The tracker refused the credential, or locked GAOS out. Fix the account; rewriting <code>credentials</code> is enough to retry.</td></tr>
+      <tr><td>Chip <em>Unusable</em>, connection fine</td><td>The binding names a connection that is not installed, or whose <code>products</code> line no longer allows the product and code.</td></tr>
+      <tr><td>Chip <em>Degraded</em>: unavailable or stale</td><td>The tracker does not answer. Check the address, the port and the TLS listener.</td></tr>
+      <tr><td>Chip <em>Degraded</em>: unchecked 10 of 10</td><td>The tracker answers <code>GetTask</code> without a <code>state</code> GAOS knows, or <code>OK</code> without a task. Fix the mapping (step 1).</td></tr>
+      <tr><td>Chip <em>Degraded</em>: not in the template list</td><td>Add the product to <code>GAOS_PR_TEMPLATE_PRODUCTS</code> and redeploy.</td></tr>
+      <tr><td>A notice still goes to the group</td><td>The author has a GAOS contact (it wins), the login is not verified in the tracker, or the number is not active.</td></tr>
+      <tr><td>A valid code is called unknown</td><td>The case differs (codes are matched exactly), the task belongs to another tracker product, or the credential cannot see that product.</td></tr>
+    </tbody>
+  </table>
+
+</main>
+</div>
+
+<script src="../assets/toc.js"></script>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -54,7 +54,7 @@ I found no Critical or High finding. In particular I checked these possible bypa
 - **`readyDefectCards`:** it only moves PENDING cards (`defecttriage.go:798`).
 - **The scheduler:** `readyPending` also only moves PENDING cards (`runner.go:606`).
 - **`questions.go` answer:** only acts on AWAITING_INPUT.
-- **The Tracker link:** it makes no card moves.
+- **The tracker link:** it makes no card moves.
 - **`CardMove`:** its only callers are the handler and ArcadeStore (`handlers_board.go:72`, `store_arcade_blueprint.go:175-177`).
 - **Restart:** the hold survives it, because `blockReason` is persisted on the Task row (`store_arcade.go:1096`, `:1878`).
 

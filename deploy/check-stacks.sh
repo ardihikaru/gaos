@@ -300,6 +300,22 @@ for f in deploy/stacks/*.pr-*; do
   else
     ok "$(basename "$f") is untracked"
   fi
+  if [ "$(basename "$f")" = prod.pr-trackers ]; then
+    # D-118 (TC-1020, TC-1021): the task-tracker profiles, a mode-700 folder of mode-600 files.
+    if [ ! -d "$f" ]; then
+      bad "$f is not a directory (the task-tracker profiles live in it)"
+    elif [ "$(stat -L -c %a "$f")" != 700 ]; then
+      bad "$f is mode $(stat -L -c %a "$f"), want 700"
+    else
+      open_files=$(find -L "$f/" -type f ! -perm 600 2>/dev/null | wc -l | tr -d ' ')
+      if [ "$open_files" != 0 ]; then
+        bad "$f holds $open_files file(s) that are not mode 600"
+      else
+        ok "prod.pr-trackers is a mode-700 directory of mode-600 files"
+      fi
+    fi
+    continue
+  fi
   if [ ! -f "$f" ]; then
     bad "$f is not a regular file (a missing bind-mount source is created by Docker as a root-owned directory)"
   fi
@@ -332,10 +348,8 @@ hasnt $PROD 'GAOS_WA_BASIC_AUTH:' "prod passes the WhatsApp login only as a file
 has $PROD 'prod.pr-github-write-token:/run/secrets/pr-github-write-token:ro' "prod mounts the auto-fix write token file read-only"
 has $PROD 'prod.pr-autofix-admins:/run/secrets/pr-autofix-admins:ro' "prod mounts the auto-fix admin list read-only"
 hasnt $PROD 'GAOS_GITHUB_WRITE_TOKEN:' "prod passes the auto-fix write token only as a file, never as an environment variable"
-has $PROD 'prod.pr-tracker-auth:/run/secrets/pr-tracker-auth:ro' "prod mounts the Tracker credential file read-only"
-has $PROD 'prod.pr-tracker-ca.pem:/run/secrets/pr-tracker-ca.pem:ro' "prod mounts the Tracker pinned certificate read-only"
-hasnt $PROD 'GAOS_TRACKER_AUTH:' "prod passes the Tracker credential only as a file, never as an environment variable"
-has $PROD 'GAOS_TRACKER_GRPC_ADDR: "${GAOS_TRACKER_GRPC_ADDR:-}"' "prod passes the Tracker address from the deploy shell, empty (off) by default"
+has $PROD 'prod.pr-trackers:/run/secrets/trackers:ro' "prod mounts the task-tracker profiles read-only"
+has $PROD 'GAOS_TRACKERS_DIR: "/run/secrets/trackers"' "prod passes GAOS_TRACKERS_DIR"
 has $PROD 'GAOS_AUTOFIX_ALLOW_CLASSIC: "${GAOS_AUTOFIX_ALLOW_CLASSIC:-}"' "prod passes the classic-token switch from the deploy shell, empty (refused) by default"
 hasnt $PROD 'GAOS_AUTOFIX_ALLOW_CLASSIC: "1"' "prod never hard-codes the classic-token switch"
 has $PROD 'GAOS_WA_URL: "${GAOS_WA_URL:-}"' "prod passes the WhatsApp gateway URL from the deploy shell, empty (off) by default, with no default host"

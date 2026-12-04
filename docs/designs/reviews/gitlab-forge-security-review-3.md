@@ -152,7 +152,7 @@ GAOS currently handles GitHub only. This design adds one self-hosted GitLab CE h
 ### SEC-9 GitLab usernames stored bare in `Contact.GitHubLogin` can misroute notices - Severity: Low
 - Component: §12 non-goal on `Contact.GitHubLogin`; `notify.go`
 - Evidence: `docs/designs/gitlab-forge.md:827-829`.
-- Attack path: a GitLab account whose username equals a GitHub contact's login gets that person's notices, or GitLab MR details go to that GitHub contact. The fix proposed in the design (a Tracker number) is manual.
+- Attack path: a GitLab account whose username equals a GitHub contact's login gets that person's notices, or GitLab MR details go to that GitHub contact. The fix proposed in the design (a tracker number) is manual.
 - Remediation: store GitLab usernames with a forge prefix (`gitlab:alice`) in the same field, and match by forge. This needs no rename and no schema change.
 - Effort: quick-win
 

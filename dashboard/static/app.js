@@ -103,7 +103,7 @@
   });
 
   /* ---------- the Contacts form (D-110, design §6.4) ----------
-     Client-side only, no request: picking a Tracker person from the GitHub
+     Client-side only, no request: picking a task-tracker person from the GitHub
      account list fills the Name from the option's label (until the operator
      types a name of their own); Everything and the kinds exclude each other;
      the default recipient needs no account; and Save stays off until the
@@ -121,7 +121,7 @@
     var msg = "", ok = false;
     if (!isDef && !who) msg = "Save stays off until the contact has a GitHub account, or is the default recipient.";
     else if (!where) msg = "Save stays off until the contact has a destination.";
-    else if (isDef && where.toLowerCase() === "tracker") msg = "The default recipient has no Tracker number: give it a number or a group id.";
+    else if (isDef && where.toLowerCase() === "tracker") msg = "The default recipient has no task-tracker number: give it a number or a group id.";
     else {
       ok = true;
       msg = "Saves " + (isDef ? "the default recipient" : who) + ", notified on " +

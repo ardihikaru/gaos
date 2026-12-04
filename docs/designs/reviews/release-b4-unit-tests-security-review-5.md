@@ -152,7 +152,7 @@ A correction to the rubric, checked against the code: the back office does authe
 - Remediation: Send only the verdict class in the notice (`workflow file`, `files outside TestGlobs`). Keep the path on the Pull requests page.
 - Effort: quick-win
 
-### SEC-9 Route anchors have drifted after the Tracker merge - Severity: Low
+### SEC-9 Route anchors have drifted after the tracker merge - Severity: Low
 - Component: cross-references (§4.1, §7.3)
 - Evidence:
   - `docs/designs/release-b4-unit-tests.md:107` cites `main.go:577` for `POST /products/{id}/autofix`, and line 372 cites `main.go:578` for the close route.
