@@ -253,7 +253,7 @@ func (p *fixPRPoller) mergeOne(ctx context.Context, w mergeWait, rows []PullRequ
 	}
 	if len(chk.Assignees) > 0 && !containsString(chk.Assignees, person.ID) {
 		if p.mergeFinish(ctx, w, MergePending, MergeRefused, nil) {
-			p.mergeTell(ctx, c, others, w.code, link, mergeT3, "the author is not assigned to the task")
+			p.mergeBell(ctx, c, w.code, others, "the author is not assigned to the task")
 		}
 		return
 	}

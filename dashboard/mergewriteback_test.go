@@ -165,8 +165,8 @@ func TestMergeSweepAuthorChecks(t *testing.T) {
 	e2 := newMergeEnv(t)
 	e2.merge(7, "qa-one", trCodeOK) // u-qa is not an assignee
 	e2.sweep()
-	if len(e2.f.mergeCalls()) != 0 || len(*e2.sent) != 1 || !strings.Contains((*e2.sent)[0].Message, "not assigned to the task") {
-		t.Errorf("a non-assignee: %d call(s), %+v", len(e2.f.mergeCalls()), *e2.sent)
+	if ns := e2.notices(); len(e2.f.mergeCalls()) != 0 || len(*e2.sent) != 0 || len(ns) != 1 || !strings.Contains(ns[0].Text, "not assigned to the task") {
+		t.Errorf("a non-assignee: %d call(s), sent %+v, bell %+v; want the bell only", len(e2.f.mergeCalls()), *e2.sent, ns)
 	}
 	e3 := newMergeEnv(t)
 	t1 := e3.f.tasks[trCodeOK]
