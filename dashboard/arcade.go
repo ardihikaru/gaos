@@ -57,6 +57,10 @@ type Arcade struct {
 // clear of the server's limit with room for a slow clock.
 const arcadeIdleConnTimeout = 20 * time.Second
 
+// arcadeMaxReply bounds one reply. A boot reads the whole event stream and every snapshot in one
+// reply each, so it has to hold a long-lived instance's history. A variable for the test.
+var arcadeMaxReply int64 = 512 << 20
+
 // arcadeTransport is the one pool both Arcade clients share.
 func arcadeTransport() *http.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
@@ -346,10 +350,15 @@ func (a *Arcade) send(ctx context.Context, path, session string, body []byte) (*
 	}
 	defer resp.Body.Close()
 	// Bounded: a runaway result set should not be able to exhaust the
-	// dashboard's memory through an error path nobody is watching.
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	// dashboard's memory through an error path nobody is watching. One byte past
+	// the bound is read so that an over-long reply is refused by name, never cut
+	// short and then reported as broken JSON.
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, arcadeMaxReply+1))
 	if err != nil {
 		return nil, nil, err
+	}
+	if int64(len(raw)) > arcadeMaxReply {
+		return nil, nil, fmt.Errorf("arcadedb: the reply is larger than %d bytes", arcadeMaxReply)
 	}
 	return resp, raw, nil
 }

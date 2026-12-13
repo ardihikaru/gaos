@@ -44,6 +44,13 @@
     </section>
 
     <section class="rel rv">
+      <h3 id="v0-89-1">v0.89.1 <time datetime="2026-12-14">2026-12-14</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The dashboard can start on a long history.</strong> A database reply over 32 MiB was cut off and reported as broken JSON, so a restart could not load the store. The cap is now 512 MiB, and a longer reply is refused by name.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-89-0">v0.89.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A merged pull request moves its task to merged.</strong> For a product bound to a task tracker and listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, a GitHub review pull request that names a task freezes that code when it merges; once no other pull request naming the task is open, GAOS makes one <code>RecordMerge</code> call and tells the author the outcome on their own number, never a group (<a href="integrations/pull-requests.html#merge-write-back">Merge write-back</a>, <a href="product/decision-log.html#d-132">D-132</a>). Pull requests merged before this release are not written.</li>
