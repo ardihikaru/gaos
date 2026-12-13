@@ -55,6 +55,16 @@
     </tbody>
   </table>
 
+  <h2 id="switch">The switch</h2>
+  <p>The <em>Integrations</em> page has one on/off control for the AI manager. It is <strong>off</strong> until an auto-fix admin (<code>GAOS_AUTOFIX_ADMINS</code>) turns it on, and switching on first asks ai-manager for its providers.</p>
+  <ul>
+    <li>While off no turn starts, and GAOS starts no request to ai-manager. A turn already running finishes.</li>
+    <li>A message from outside that would give an agent work is dropped, with a line on the Notifications page. A dropped review or unit-test card cannot be brought back; an API client may send its request again.</li>
+    <li>Cards GAOS creates from its own work wait, and a pull request waiting for card room keeps waiting.</li>
+    <li>Workspace sync, the provider list and pruning conversations are unavailable. Sync any Blueprint published while it was off.</li>
+    <li><code>GAOS_RUNNER</code> still applies: both must allow a turn. To stop agents when nobody can use the switch, set <code>GAOS_RUNNER=off</code> and restart.</li>
+  </ul>
+
   <h2 id="common">Common behaviour</h2>
   <p>Every chat call goes through <code>AIMClient.do</code> (<code>aimanager.go:140-165</code>): <code>Content-Type:
   application/json</code> on every method, HTTP Basic from the chat login, <code>X-Request-ID</code> only when GAOS

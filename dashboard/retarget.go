@@ -204,6 +204,9 @@ func (s *MemStore) RetargetFixPR(ctx context.Context, productID, fixPRID, base, 
 	if err := s.retargetChecksLocked(m, f, d, base, tokens); err != nil {
 		return Result{}, err
 	}
+	if !s.aiEnabled() {
+		return Result{}, reject(aiOffRefusal + "; no retarget is started.")
+	}
 	alias := actorAlias(actor)
 	d.Gen++
 	d.BaseOverride = base

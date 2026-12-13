@@ -149,6 +149,8 @@ type NoticeRow struct {
 func noticeTone(kind string) string {
 	k := strings.ToLower(kind)
 	switch {
+	case k == noticeAIDropped:
+		return "warn"
 	case strings.Contains(k, "fail"), strings.Contains(k, "critical"), strings.Contains(k, "error"):
 		return "fail"
 	case strings.Contains(k, "high"), strings.Contains(k, "needs"), strings.Contains(k, "manual"), strings.Contains(k, "medium"), strings.Contains(k, "approval"):

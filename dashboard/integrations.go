@@ -15,7 +15,7 @@ import (
 // The back office's Integrations view (D-085, docs/designs/open-source-docs.md
 // §3.6): what GAOS is connected to and whether each connection works.
 //
-// It is read-only and it renders no secret. Every value below is a host, a
+// It renders no secret, and its one control is the ai-manager switch (D-133). Every value below is a host, a
 // mode, a count, a time or a yes/no built here from configuration GAOS already
 // holds; none is a token, a token digest, a credential, a URL's userinfo, path
 // or query, a run event's text, or an error ai-manager wrote. It never calls
@@ -87,6 +87,10 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 	p.AIM.Adapter = s.describeAdapter()
 	p.AIM.Runner = runnerMode()
 	p.AIM.BootCheck = "not run (no gateway)"
+	sw, _ := s.store.AISwitch(ctx)
+	p.AIM.On, p.AIM.Rev, p.AIM.ChangedBy = sw.On, sw.Rev, sw.ChangedBy
+	p.AIM.ChangedAt = agoAt(sw.ChangedAt, now)
+	p.AIM.CanSwitch = admin
 	if a, ok := s.adapter.(*AIMAdapter); ok && a != nil {
 		p.AIM.Configured = true
 		if a.Client != nil {
@@ -96,6 +100,12 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 			p.AIM.BootCheck = "passed at boot, " + relSpan(now.Sub(s.bootChecked)) + " ago"
 		} else {
 			p.AIM.BootCheck = "passed at boot"
+		}
+		switch at := s.probedAt.Load(); {
+		case at > 0:
+			p.AIM.BootCheck = "passed when switched on, " + agoAt(at, now)
+		case !sw.On && s.bootChecked.IsZero():
+			p.AIM.BootCheck = "not run (switched off)"
 		}
 		infos, at, busy := a.CachedVendorInfo()
 		switch {
@@ -226,9 +236,12 @@ const (
 func integChips(p *IntegrationsPage) {
 	chip := func(label, tone string) StatusChip { return StatusChip{Label: label, Tone: tone} }
 
-	if p.AIM.Configured {
+	switch {
+	case p.AIM.Configured && p.AIM.On:
 		p.AIMChip = chip("Connected", toneOK)
-	} else {
+	case p.AIM.Configured:
+		p.AIMChip = chip("Disabled", toneBad)
+	default:
 		p.AIMChip = chip("Off", toneBad)
 	}
 

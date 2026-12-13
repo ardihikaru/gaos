@@ -125,7 +125,8 @@ func capWaiting(rows []PullRequest) []PullRequest {
 // It runs on the auto-fix ticker, outside every lock, and makes no GitHub call while a product's
 // cap is full. It answers how many pull requests it handed to the flow.
 func (f *prFlow) replanCapped(ctx context.Context) int {
-	if f == nil || f.gh == nil {
+	// D-133: a pull request waiting for card room keeps waiting while the switch is off (BR-74).
+	if f == nil || f.gh == nil || !f.st.AIFlag().Load() {
 		return 0
 	}
 	fl, err := f.st.Snapshot(ctx)

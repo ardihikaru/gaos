@@ -371,8 +371,20 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 			Toast: "the cap refused the new card(s); the moot moves were kept"}, nil
 	}
 
+	// D-133 §5.3: with the switch off an agent's card is not created. After the card cap above, so
+	// a pull request the cap refused keeps waiting (BR-74).
 	items := make([]cardItem, 0, len(fresh))
+	dropped := false
 	for _, spec := range fresh {
+		if !s.aiEnabled() && labelsAllowDispatch(spec.Labels) {
+			what := aiPRMerged
+			if ev.Type == prTypeOpened {
+				what = aiPROpened
+			}
+			events = append(events, s.aiDropLocked(productID, what, aiPRRef(ev.Org+"/"+ev.Repo, ev.PRNumber), spec.Role)...)
+			dropped = true
+			continue
+		}
 		items = append(items, cardItem{Key: ev.Key(spec.Job), ID: prCardID(wf, ev, spec.Job), Title: spec.Title, Spec: spec,
 			AutoDispatch: reviewerAutoStart(*m, spec.Role)})
 	}
@@ -400,6 +412,13 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	c := m.Clone()
 	// Floor: ArcadeDB writes Task rows only for the desks a Result lists; without it the
 	// cards planned here reached the database on the next mutation that carried one.
+	if dropped {
+		skipped = joinSkipped(skipped, skipAIOff)
+		// Every card may have been dropped, with nothing left to say "planned".
+		if len(planned) == 0 {
+			rows = withRows(rows, s.clearCapSkippedLocked(m.ID, ev.Org+"/"+ev.Repo, ev.PRNumber)...)
+		}
+	}
 	res = Result{Master: &c, NewEvents: events, PullRequests: rows, Skipped: skipped, Defects: closed,
 		Floor: s.floor(), Toast: fmt.Sprintf("%d task(s) planned from %s on %s.", len(planned), ev.Type, ev.Repo)}
 	return planned, existing, res, nil
@@ -600,6 +619,11 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		if err == nil && res.Skipped != "" {
 			f.logf("prflow: skip %s", res.Skipped)
 		}
+		// D-133: a dropped review card does not drop the pull request's own record; the merge
+		// write-back needs the task code its template names.
+		if err == nil && len(planned) == 0 && strings.Contains(res.Skipped, skipAIOff) {
+			f.recordTemplate(ctx, m.ID, ev, pr.Body)
+		}
 		switch {
 		case errors.Is(err, ErrPRSkipped):
 			f.logf("prflow: skip %s", strings.TrimPrefix(err.Error(), ErrPRSkipped.Error()+": "))
@@ -616,12 +640,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			if ev.Type == prTypeMerged && ev.QA == QANo && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR)
 			}
-			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && templateProducts()[m.ID] {
-				key := pullRequestKey(m.ID, ev.Org+"/"+ev.Repo, ev.PRNumber)
-				if _, _, err := f.st.ApplyBundleLinks(ctx, m.ID, key, parsePRTemplate(pr.Body), time.Now().Unix()); err != nil && !errors.Is(err, ErrNotFound) {
-					f.logf("prflow: the template could not be recorded: %v", err)
-				}
-			}
+			f.recordTemplate(ctx, m.ID, ev, pr.Body)
 		case len(existing) > 0:
 			f.logf("prflow: duplicate")
 		}
@@ -629,6 +648,17 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 	}
 	f.logf("prflow: no product owns this repository; skipped")
 	return flowDone
+}
+
+// recordTemplate records what an opened pull request's template says, for a product that reads it.
+func (f *prFlow) recordTemplate(ctx context.Context, productID string, ev PREvent, body string) {
+	if ev.Type != prTypeOpened || !forgeHas(f.gh, ev.Org+"/"+ev.Repo) || !templateProducts()[productID] {
+		return
+	}
+	key := pullRequestKey(productID, ev.Org+"/"+ev.Repo, ev.PRNumber)
+	if _, _, err := f.st.ApplyBundleLinks(ctx, productID, key, parsePRTemplate(body), time.Now().Unix()); err != nil && !errors.Is(err, ErrNotFound) {
+		f.logf("prflow: the template could not be recorded: %v", err)
+	}
 }
 
 // labelFamily is the part of a label before the colon: one label per family.

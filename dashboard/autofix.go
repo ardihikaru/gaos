@@ -371,6 +371,9 @@ func logAutoFixRefusal(cardID, reason string) {
 // autoFixPass is one pass. It answers how many cards it dispatched. The source
 // slice of a card is built here, outside any lock, before the dispatch.
 func autoFixPass(ctx context.Context, st Store, src codeSource) int {
+	if !st.AIFlag().Load() {
+		return 0
+	}
 	f, err := st.Snapshot(ctx)
 	if err != nil || f.Stats.Replay {
 		return 0

@@ -330,6 +330,7 @@ Authorization: Bearer &lt;QA token&gt;
     <thead><tr><th>What happens</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>Over 50 new keys in a day</td><td>The item is rejected <code>defect-limit</code>.</td></tr>
+      <tr><td>The AI manager is switched off</td><td>A new or reopened defect is rejected <code>ai-off</code> and nothing is recorded; report it again later.</td></tr>
       <tr><td>The triager's reply is unreadable</td><td>The triage card fails; the defect stays open.</td></tr>
       <tr><td>GitHub search fails</td><td>The triage card is blocked <code>autofix-search-failed</code>; an empty search is not an error.</td></tr>
       <tr><td>No repository the product owns</td><td>The fix card is born blocked <code>autofix-no-repo</code>.</td></tr>

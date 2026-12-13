@@ -115,7 +115,7 @@ func quietNotice(kind string) bool { return quietKinds[kind] }
 // (D-128) record them, and WhatsApp never receives them, neither the group nor a person. Unlike a
 // quiet kind, a bell-only kind IS recorded as a notice. It is not in notifyKindDocs, so the Contacts
 // page offers no box for it; a contact that opted into one before D-129 keeps it, inert.
-var bellOnlyKinds = map[string]bool{KindBundlePlanned: true}
+var bellOnlyKinds = map[string]bool{KindBundlePlanned: true, noticeAIDropped: true, noticeAISwitch: true}
 
 // retiredNotifyKind reports a Notify-on value that is no longer offered but still validates, inert:
 // a bell-only kind (D-129), and review:high, which no person receives since D-130 (a high or critical

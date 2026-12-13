@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -43,6 +44,11 @@ var ErrNotProvisioned = fmt.Errorf("ai-manager: the workspace is not provisioned
 var ErrPoolDisagrees = fmt.Errorf("ai-manager: the pool's copies of the workspace disagree (409)")
 
 func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	// D-133: while the switch is off only a workspace's file list is read, which the drift check
+	// of a turn already running needs (BR-39).
+	if file, _, _ := strings.Cut(path, "?"); !c.switchedOn() && !(method == http.MethodGet && strings.HasPrefix(file, "/admin/workspaces/") && strings.HasSuffix(file, "/files")) {
+		return 0, nil, errAIMOff
+	}
 	if c.Creds.AdminKey == "" {
 		return 0, nil, fmt.Errorf("ai-manager %s %s: no admin key (GAOS_AIM_ADMIN_KEY_FILE)", method, path)
 	}
@@ -145,6 +151,8 @@ func (c *AIMClient) DeleteSession(ctx context.Context, vendor, id string) error 
 	}
 	code, _, err := c.admin(ctx, http.MethodDelete, "/admin/sessions/"+url.PathEscape(id)+onVendor(vendor), nil)
 	switch {
+	case errors.Is(err, errAIMOff): // names no session
+		return errAIMOff
 	case err != nil:
 		return ErrGatewayTransient
 	case code >= 200 && code < 300:

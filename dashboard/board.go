@@ -514,6 +514,10 @@ type dispatchClaim func(t *TaskRecord, stamp bool) error
 // is the same function's, so neither path can skip one.
 func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string, claim dispatchClaim) (Result, error) {
 	s.mu.Lock()
+	if !s.aiEnabled() {
+		s.mu.Unlock()
+		return Result{}, reject(aiOffRefusal + "; nothing is dispatched.")
+	}
 	ad := s.adapter
 	if ad == nil {
 		s.mu.Unlock()

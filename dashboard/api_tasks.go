@@ -235,9 +235,13 @@ func (s *server) apiTaskCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusServiceUnavailable, "qa-off", "GAOS has no QA tool to run the automation (GAOS_QA_URL)")
 		return
 	}
-	t, created, _, err := s.store.PlanAPICard(ctx, id, in, nowUnix())
+	t, created, res, err := s.store.PlanAPICard(ctx, id, in, nowUnix())
 	if err != nil {
 		apiCardFail(w, err)
+		return
+	}
+	if res.Skipped == skipAIOff {
+		apiErr(w, http.StatusConflict, skipAIOff, "the AI manager is disabled; the request was recorded as a notification and nothing is planned")
 		return
 	}
 	status := http.StatusOK

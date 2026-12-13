@@ -147,6 +147,7 @@ curl -sS -X POST "$GAOS/products/p-2/tasks/wf-pr-p-2-qa-run-1/cancel" -H "Author
       <tr><td>403</td><td><code>forbidden</code></td><td>The token has no <code>tasks</code> capability, or it is the admin token on a create or a cancel.</td></tr>
       <tr><td>404</td><td><code>not-found</code></td><td>A product outside your list, or a card you did not ask for.</td></tr>
       <tr><td>409</td><td><code>runner-off</code></td><td>GAOS runs nothing at the moment.</td></tr>
+      <tr><td>409</td><td><code>ai-off</code></td><td>The AI manager is switched off. The request was noted and nothing is planned; send it again later.</td></tr>
       <tr><td>409</td><td><code>externalId-reused</code></td><td>The same <code>externalId</code> with a different body.</td></tr>
       <tr><td>409</td><td><code>too-many-refs</code></td><td>Eight clients already follow this card.</td></tr>
       <tr><td>409</td><td><code>skipped</code></td><td>A draft, a fork, a stranger's pull request, a review on one not open, or unit tests on one not merged.</td></tr>

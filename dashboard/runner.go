@@ -513,7 +513,7 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 		return decision
 	}
 	decision := Schedule(s.schedulerInput(now))
-	if ad == nil || mode != RunnerOn {
+	if ad == nil || mode != RunnerOn || !s.aiEnabled() {
 		// The decision still stands and is still worth having -- T-109 renders
 		// the blocked half whether or not anything may run. What does not happen
 		// is the spending.

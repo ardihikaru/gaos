@@ -1,0 +1,329 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The test binary starts every store with the switch on, so the tests written before it keep their
+// meaning. The tests of the switch turn it off themselves.
+func init() { aiDefaultOn = true }
+
+// aiOffStore is a store switched off, the way a deployment starts.
+func aiOffStore(t *testing.T) *MemStore {
+	t.Helper()
+	s := NewMemStore(1)
+	switchAI(t, s, false)
+	return s
+}
+
+func switchAI(t *testing.T, s Store, on bool) {
+	t.Helper()
+	cur, err := s.AISwitch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetAISwitch(context.Background(), on, cur.Rev, "op@example.test"); err != nil {
+		t.Fatalf("switching %t: %v", on, err)
+	}
+}
+
+func aiNotices(t *testing.T, s Store, kind string) []Notice {
+	t.Helper()
+	all, err := s.Notices(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Notice
+	for _, n := range all {
+		if n.Kind == kind {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func TestTheAISwitchIsOffByDefaultAndOffAlwaysWins(t *testing.T) {
+	aiDefaultOn = false
+	defer func() { aiDefaultOn = true }()
+	ctx := context.Background()
+	s := NewMemStore(1)
+	sw, _ := s.AISwitch(ctx)
+	if sw.On || sw.Rev != 0 || newProjection().aiEnabled() {
+		t.Fatalf("a new store reads %+v; want off, never changed", sw)
+	}
+	switchAI(t, s, true)
+	shown, _ := s.AISwitch(ctx)
+	if _, err := s.SetAISwitch(ctx, false, 0, "op@example.test"); err != nil {
+		t.Fatalf("off with an old revision: %v; off always applies", err)
+	}
+	if _, err := s.SetAISwitch(ctx, true, shown.Rev, "op@example.test"); !errors.Is(err, errAIStale) {
+		t.Fatalf("a slow on after an off answered %v; want the stale refusal", err)
+	}
+	sw, _ = s.AISwitch(ctx)
+	if sw.On || strings.Contains(sw.ChangedBy, "@") || sw.ChangedBy == "" {
+		t.Fatalf("the switch reads %+v; want off, changed by a handle and never the email", sw)
+	}
+	if len(aiNotices(t, s, noticeAISwitch)) != 2 {
+		t.Fatalf("each change raises one notice, got %d", len(aiNotices(t, s, noticeAISwitch)))
+	}
+}
+
+func TestOffAPullRequestPlansNoAgentCard(t *testing.T) {
+	ctx := context.Background()
+	s := aiOffStore(t)
+	for i := 0; i < 2; i++ { // a redelivery raises nothing more
+		if _, _, _, err := s.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", 42)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, c := range prCards(t, s, "p-1") {
+		if strings.HasSuffix(id, "-"+prJobReviewer) {
+			t.Fatalf("a reviewer card was planned while off: %+v", c)
+		}
+	}
+	if s.taskByDedupKeyLocked(prEvent(prTypeOpened, "laundry-api", 42).Key(prJobE2EBuild)) == nil {
+		t.Fatal("the QA tool's card involves no agent and must still be planned")
+	}
+	ns := aiNotices(t, s, noticeAIDropped)
+	if len(ns) != 1 || !strings.Contains(ns[0].Text, "pr-reviewer agent dropped, AI manager is currently disabled") ||
+		ns[0].Ref != "loop/laundry-api#42" {
+		t.Fatalf("notices %+v; want one naming the reviewer and the pull request", ns)
+	}
+	_, _, res, err := s.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 43))
+	if err != nil || !strings.Contains(res.Skipped, skipAIOff) {
+		t.Fatalf("merge while off: %v, skipped %q", err, res.Skipped)
+	}
+	if ns = aiNotices(t, s, noticeAIDropped); len(ns) != 2 || !strings.Contains(ns[0].Text, "unit-test agent") {
+		t.Fatalf("notices %+v; want the unit-test drop", ns)
+	}
+}
+
+func TestOffTheOtherIntakesRecordNothing(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("api", func(t *testing.T) {
+		s := aiOffStore(t)
+		before := len(s.tasks)
+		_, created, res, err := s.PlanAPICard(ctx, "p-1", APICardIn{Client: "plat", ExternalID: "e1",
+			Kind: APIKindPRReview, Owner: "loop", Repo: "laundry-api", Number: 12, Dispatch: true}, 1000)
+		if err != nil || created || res.Skipped != skipAIOff || len(s.tasks) != before {
+			t.Fatalf("created %t, skipped %q, err %v, %d new task(s)", created, res.Skipped, err, len(s.tasks)-before)
+		}
+		if len(aiNotices(t, s, noticeAIDropped)) != 1 {
+			t.Fatal("the request raised no notice")
+		}
+	})
+
+	t.Run("review submitted", func(t *testing.T) {
+		s, pid := reviseStore(t, 2)
+		switchAI(t, s, false)
+		res, err := s.PlanRevision(ctx, pid, reviseIn(91))
+		if err != nil || len(res.Defects) != 0 || len(defectCards(s, pid)) != 0 || res.Skipped != "; "+skipAIOff {
+			t.Fatalf("a revision while off: %+v, %v", res, err)
+		}
+		if ns := aiNotices(t, s, noticeAIDropped); len(ns) != 1 || !strings.Contains(ns[0].Text, "fixer agent dropped") {
+			t.Fatalf("notices %+v", ns)
+		}
+	})
+
+	t.Run("unit test failure", func(t *testing.T) {
+		s, pid := unitOnStore(t, UnitChecks{})
+		switchAI(t, s, false)
+		res, w := failOn(t, s, pid, "develop", 1, 1000, UnitDefectIn{Total: 1, Failing: uf("TestTotal")})
+		if len(res.Defects) != 0 || len(s.defects) != 0 || len(defectCards(s, pid)) != 0 || w.Outcome != "refused:"+skipAIOff {
+			t.Fatalf("a unit failure while off: %+v, watch %+v", res, w)
+		}
+		if ns := aiNotices(t, s, noticeAIDropped); len(ns) != 1 || !strings.Contains(ns[0].Text, "triager agent dropped") {
+			t.Fatalf("notices %+v", ns)
+		}
+	})
+
+	t.Run("defect report, then the same report when on", func(t *testing.T) {
+		s, pid := qaFixtureRepo(t)
+		importCases(t, s, pid, false, qaCase(defCase1))
+		switchAI(t, s, false)
+		item := defItem(DefectKindXfail, "DEF-101", defCase1)
+		out := report(t, s, pid, item)
+		if len(out.Rejected) != 1 || out.Rejected[0].Reason != skipAIOff || len(s.defects) != 0 || len(defectCards(s, pid)) != 0 {
+			t.Fatalf("off: %+v, %d record(s)", out, len(s.defects))
+		}
+		if len(aiNotices(t, s, noticeAIDropped)) != 1 {
+			t.Fatal("the report raised no notice")
+		}
+		switchAI(t, s, true)
+		if out = report(t, s, pid, item); out.Applied != 1 || len(defectCards(s, pid)) != 1 {
+			t.Fatalf("on: %+v; want the ordinary record and triage card", out)
+		}
+	})
+}
+
+func TestOffNoTurnStarts(t *testing.T) {
+	t.Setenv("GAOS_RUNNER", "on")
+	ctx := context.Background()
+	s := aiOffStore(t)
+	f, ad := newFakeAIM(t)
+	ad.Client.Switch = s.AIFlag()
+	s.SetAdapter(ad)
+
+	for i := range s.desks {
+		if s.desks[i].State == StateIdle {
+			_, err := s.DispatchTask(ctx, i)
+			assertRejected(t, err, aiOffRefusal+"; nothing is dispatched.")
+			break
+		}
+	}
+	_, err := s.dispatchNow(ctx, "p-1", "nothing")
+	assertRejected(t, err, aiOffRefusal+"; nothing is dispatched.")
+	s.RunOnce(ctx, ad)
+	autoFixPass(ctx, s, nil)
+	apiAutoPass(ctx, s)
+
+	if _, err := ad.Client.Providers(ctx); !errors.Is(err, errAIMOff) {
+		t.Fatalf("providers while off answered %v", err)
+	}
+	if err := ad.Client.DeleteSession(ctx, VendorClaude, "0f0e0d0c-0b0a-4909-8807-060504030201"); !errors.Is(err, errAIMOff) {
+		t.Fatalf("a session delete while off answered %v", err)
+	}
+	unwired := *ad.Client
+	unwired.Switch = nil
+	if err := unwired.Submit(ctx, "r1", ChatRequest{Prompt: "x"}); !errors.Is(err, errAIMOff) {
+		t.Fatalf("a client nobody wired answered %v; nil is off", err)
+	}
+	if len(f.bodies) != 0 || len(f.auth) != 0 {
+		t.Fatalf("the gateway saw %d turn(s) and %d request(s) while off", len(f.bodies), len(f.auth))
+	}
+	// The result of a turn already running is still read.
+	if _, _, err := ad.Client.Result(ctx, "running-turn"); errors.Is(err, errAIMOff) {
+		t.Fatal("the result of a running turn must still be polled")
+	}
+}
+
+func TestTheAISwitchRoute(t *testing.T) {
+	autoFixAdminsFile(t, 0o600, testEmail)
+	srv, s := newTestServer(t)
+	switchAI(t, s, false)
+	f, ad := newFakeAIM(t)
+	ad.Client.Switch = s.AIFlag()
+	s.SetAdapter(ad)
+	srv.adapter = ad
+
+	post := func(on string) int {
+		sw, _ := s.AISwitch(context.Background())
+		return formPost(t, srv, "/integrations/aimanager", "on="+on+"&rev="+strconv.Itoa(sw.Rev), true).Code
+	}
+	on := func() bool { sw, _ := s.AISwitch(context.Background()); return sw.On }
+
+	f.down = true
+	if code := post("1"); code != http.StatusUnprocessableEntity || on() {
+		t.Fatalf("an unreachable gateway: %d, on=%t; want 422 and still off", code, on())
+	}
+	f.down = false
+	if code := formPost(t, srv, "/integrations/aimanager", "on=1&rev=99", true).Code; code != http.StatusConflict || on() {
+		t.Fatalf("a stale page: %d, on=%t", code, on())
+	}
+	if code := post("1"); code != http.StatusOK || !on() {
+		t.Fatalf("switching on: %d, on=%t", code, on())
+	}
+	if code := post("0"); code != http.StatusOK || on() {
+		t.Fatalf("switching off: %d, on=%t", code, on())
+	}
+	prune := formPost(t, srv, "/conversations/prune", "confirm=PRUNE&card=p-1/x", true)
+	if prune.Code != http.StatusConflict {
+		t.Fatalf("a prune while off answered %d; want 409", prune.Code)
+	}
+
+	autoFixAdminsFile(t, 0o600, "someone@else.test")
+	if code := post("1"); code != http.StatusForbidden || on() {
+		t.Fatalf("a non-admin: %d, on=%t; want 403", code, on())
+	}
+}
+
+// A turn already running is collected after the switch goes off; nothing new is sent.
+func TestOffARunningTurnIsStillCollected(t *testing.T) {
+	s, f, ad, desk := turnStore(t)
+	ad.Client.Switch = s.AIFlag()
+	run := runIDFor("t-1", 1)
+	f.reply = chatReply(handoffBlock("t-1", run), "0.3", "")
+	s.mu.Lock()
+	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: "t-1", DeskID: desk, Attempt: 1, Status: RunStatusRunning,
+		Invocation: ad.Mode(), RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix()})
+	s.mu.Unlock()
+	switchAI(t, s, false)
+	if _, err := s.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := waitForRun(t, s, run, RunStatusExited); r.FailureSignature != "" || len(f.bodies) != 0 {
+		t.Fatalf("the running turn closed as %+v with %d new turn(s)", r, len(f.bodies))
+	}
+}
+
+// Neither of the switch's notices is ever sent over WhatsApp.
+func TestTheAINoticesStayInGAOS(t *testing.T) {
+	for _, k := range []string{noticeAIDropped, noticeAISwitch} {
+		if !bellOnlyNotice(k) {
+			t.Errorf("%s is not bell-only", k)
+		}
+	}
+}
+
+func TestTheAISwitchUnderArcade(t *testing.T) {
+	arc := arcadeTestTarget(t)
+	aiDefaultOn = false
+	defer func() { aiDefaultOn = true }()
+	ctx := context.Background()
+	const tenant = "conf-ai-switch"
+	reopen := func() Store {
+		s, err := NewArcadeStoreFor(ctx, arc, 1, tenant)
+		if err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		return s
+	}
+	first := newArcadeTestStore(t, arc, tenant)
+	if first.AIFlag().Load() {
+		t.Fatal("a database with no row must read off")
+	}
+	in := APICardIn{Client: "plat", ExternalID: "e1", Kind: APIKindPRReview, Owner: "loop", Repo: "laundry-api", Number: 12}
+	if _, _, res, err := first.PlanAPICard(ctx, "p-1", in, 1000); err != nil || res.Skipped != skipAIOff {
+		t.Fatalf("api while off: %q, %v", res.Skipped, err)
+	}
+	if len(aiNotices(t, reopen(), noticeAIDropped)) != 1 {
+		t.Fatal("the drop notice did not survive a reload")
+	}
+	switchAI(t, first, true)
+	second := reopen()
+	if sw, _ := second.AISwitch(ctx); !sw.On || sw.Rev != 1 || !second.AIFlag().Load() {
+		t.Fatalf("after a reload the switch reads %+v", sw)
+	}
+	// A sync holds the store's lock across gateway calls; the gates must not take it.
+	_, ad := newFakeAIM(t)
+	ad.Client.Switch = second.AIFlag()
+	second.(interface{ SetAdapter(Adapter) }).SetAdapter(ad)
+	second.SavePolicy(ctx, "p-1", Policy{Key: "go-style", Kind: PolicyCoding, Title: "Go style", Body: "gofmt"})
+	if _, err := second.PublishBlueprint(ctx, "p-1"); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := second.SyncBlueprint(ctx, "p-1")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the sync did not return")
+	}
+	switchAI(t, second, false)
+	if reopen().AIFlag().Load() {
+		t.Fatal("off did not survive a reload")
+	}
+}

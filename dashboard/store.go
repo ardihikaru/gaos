@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 )
 
@@ -48,6 +49,11 @@ import (
 //     handler can render the fragment and its out-of-band chrome from one call
 //     instead of reading back what it just wrote.
 type Store interface {
+	// The ai-manager switch (D-133): the recorded value, the change, and the live flag.
+	AISwitch(ctx context.Context) (AISwitch, error)
+	SetAISwitch(ctx context.Context, on bool, rev int, actor string) (Result, error)
+	AIFlag() *atomic.Bool
+
 	// Ready backs /healthz. MemStore always succeeds; ArcadeStore will issue
 	// GET /api/v1/ready against the database and this handler stays untouched.
 	Ready(ctx context.Context) error
@@ -339,6 +345,9 @@ type Result struct {
 	// QaCases are the catalog cases this mutation changed; ArcadeStore writes
 	// them in the same transaction as the events.
 	QaCases []QaCase
+
+	// AISwitch is the ai-manager switch when this mutation changed it (D-133).
+	AISwitch *AISwitch
 
 	// Contacts are registry changes ArcadeStore writes in the same transaction
 	// (D-088). They never ride an event.
