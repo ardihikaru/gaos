@@ -83,6 +83,14 @@ func TestArcadeQueryDecodesTheResultEnvelope(t *testing.T) {
 	if strings.Contains(sent["command"].(string), "loop-eng") {
 		t.Error("the parameter was interpolated into the statement text")
 	}
+
+	// A reply past the bound is refused by name, not cut short into broken JSON.
+	defer func(n int64) { arcadeMaxReply = n }(arcadeMaxReply)
+	arcadeMaxReply = 16
+	err = a.Query(context.Background(), "SELECT id, name FROM Product", nil, &rows)
+	if err == nil || !strings.Contains(err.Error(), "larger than 16 bytes") {
+		t.Fatalf("an over-long reply answered %v, want it refused as too large", err)
+	}
 }
 
 func TestArcadeCommandUsesTheWriteEndpoint(t *testing.T) {
