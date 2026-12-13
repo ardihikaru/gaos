@@ -347,7 +347,7 @@ page changed since the sweep read it answers `errMergeConflict`, and the sweep l
    | it answers `unknown` and `carrier.Alerted == alertUnknownTask` | `unknown`, silent: told while open (`bundles.go:528-560`) |
    | it answers `unknown` otherwise | `unknown`, T3 "the task tracker does not know task <code>" |
    | `person, ok := c.people.login(carrier.Author)` finds nobody (`tasktracker.go:773`, verified, unique logins, :704-716) | `refused`, T3 "the author has no linked account in the task tracker" |
-   | `chk.Assignees` is non-empty and does not hold `person.ID` | `refused`, T3 "the author is not assigned to the task" |
+   | `chk.Assignees` is non-empty and does not hold `person.ID` | `refused`, T3 "the author is not assigned to the task", in the bell only (no WhatsApp) |
 
    `taskCheck` gains `URL`, `Title` and `Assignees`, filled from the new `Task` fields. Every notice and
    `ConfirmTask` take the title and link from this `GetTask`, unless a later `RecordMerge` answer carries

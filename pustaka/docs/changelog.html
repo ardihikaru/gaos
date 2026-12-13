@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-90-0">v0.90.0 <time datetime="2026-12-14">2026-12-14</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>An on/off switch for the AI manager on the Integrations page, off by default.</strong> While off no agent turn starts, and a GitHub event, API request, defect report or unit-test failure that would give an agent work is dropped with a notification (<a href="product/decision-log.html#d-133">D-133</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>On upgrade</strong>, agents stop until someone switches the AI manager on. Set <code>GAOS_AUTOFIX_ADMINS</code> before deploying and switch it on right after: a review or unit-test card dropped while off cannot be brought back. Schema <code>27-aimanager-switch.sql</code> is applied by the usual deploy.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-89-1">v0.89.1 <time datetime="2026-12-14">2026-12-14</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>The dashboard can start on a long history.</strong> A database reply over 32 MiB was cut off and reported as broken JSON, so a restart could not load the store. The cap is now 512 MiB, and a longer reply is refused by name.</li>

@@ -1047,7 +1047,8 @@
 {{end}}
 
 {{/* The Integrations page (D-085, docs/designs/open-source-docs.md §3.6). What
-     GAOS is connected to and whether each connection works. Read-only: every
+     GAOS is connected to and whether each connection works. Read-only except the
+     ai-manager switch (D-133): every
      value is a host, a mode, a count, a time or a yes/no built by
      buildIntegrations, never a token, a digest, a credential, a URL path or
      query, or text an external system wrote. The docs links assume the docs
@@ -1066,10 +1067,16 @@
   </div>
   <div id="ip-aim" class="info-pop" popover>
     <h5>What it does</h5><p>The AI gateway. Every agent turn GAOS runs goes through ai-manager, which holds the model providers.</p>
-    <h5>When connected</h5><p>With the runner on or manual, agents take turns and the board can dispatch work; with the runner off, no turn runs.</p>
+    <h5>The switch</h5><p>It is off until an auto-fix admin switches it on. While off no turn starts, GAOS starts no request to ai-manager, and a message that would give an agent work is dropped with a notification. A turn already running finishes.</p>
+    <h5>When connected</h5><p>With the switch on and the runner on or manual, agents take turns and the board can dispatch work; with the runner off, no turn runs.</p>
     <h5>When disconnected</h5><p>No turn can run and work waits. The board and the back office still work.</p>
     <p class="info-req">Mandatory: the workflow GAOS is built around needs it. GAOS still starts and serves the board without it.</p>
   </div>
+  <p class="tm-line">Agents are <b>{{if .AIM.On}}on{{else}}off{{end}}</b>{{if .AIM.ChangedBy}} &middot; changed {{.AIM.ChangedAt}} by <span class="mono">{{.AIM.ChangedBy}}</span>{{end}}.</p>
+  {{if .AIM.CanSwitch}}<form hx-post="integrations/aimanager" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="on" value="{{if .AIM.On}}0{{else}}1{{end}}"><input type="hidden" name="rev" value="{{.AIM.Rev}}">
+    <button class="btn" type="submit">{{if .AIM.On}}Switch off{{else}}Switch on{{end}}</button>
+  </form>{{else}}<p class="tm-line">Only an auto-fix admin can change this.</p>{{end}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <tbody>
       <tr><th scope="row">Adapter</th><td class="mono">{{.AIM.Adapter}}</td></tr>

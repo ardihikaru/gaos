@@ -327,6 +327,10 @@ func (s *MemStore) PlanRevision(ctx context.Context, productID string, in Revisi
 	if _, exists := s.defects[key]; exists {
 		return Result{Skipped: "; revision already planned"}, nil
 	}
+	if !s.aiEnabled() { // D-133: the review ids stay unhandled, so a later review carries them
+		return Result{NewEvents: s.aiDropLocked(productID, aiReview, aiPRRef(in.Repo, in.Number), "fixer"),
+			Skipped: "; " + skipAIOff}, nil
+	}
 	ids := make([]string, 0, len(in.ReviewIDs))
 	for _, id := range in.ReviewIDs {
 		ids = append(ids, strconv.FormatInt(id, 10))

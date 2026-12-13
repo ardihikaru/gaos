@@ -42,8 +42,12 @@ func (s *MemStore) RaiseNotice(ctx context.Context, productID string, n NoticeIn
 	if s.deskIdxByID(productID) < 0 {
 		return Result{}, ErrNotFound
 	}
-	ev := s.emit(NoticeRaised, productID, n.Text, KindInfo, EventPayload{Rule: n.Kind, Task: n.Card, Reason: n.Ref})
-	return Result{NewEvents: []Event{ev}}, nil
+	return Result{NewEvents: []Event{s.raiseLocked(productID, n)}}, nil
+}
+
+// raiseLocked emits one NoticeRaised. Caller holds s.mu.
+func (s *MemStore) raiseLocked(productID string, n NoticeIn) Event {
+	return s.emit(NoticeRaised, productID, n.Text, KindInfo, EventPayload{Rule: n.Kind, Task: n.Card, Reason: n.Ref})
 }
 
 // noticeIdxLocked is the positions of every NoticeRaised, in seq order, read

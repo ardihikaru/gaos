@@ -62,6 +62,10 @@ type MemStore struct {
 	// never re-announced as if it were happening now.
 	live *Broker
 
+	// The ai-manager switch (D-133, aimswitch.go): ai under mu, aiOn its lock-free mirror.
+	ai   AISwitch
+	aiOn atomic.Bool
+
 	rng *rand.Rand
 
 	clock    int
@@ -302,7 +306,7 @@ func (s *MemStore) SetAdapter(a Adapter) {
 // One construction path is the fix. A projection is a MemStore with no seed
 // data, not a MemStore with no fields.
 func newProjection() *MemStore {
-	return &MemStore{
+	s := &MemStore{
 		// Fixed seed: a projection's randomness only ever picks a display task
 		// title and reseats an agent, and a deterministic pick is easier to
 		// replay than an arbitrary one.
@@ -326,6 +330,8 @@ func newProjection() *MemStore {
 		// to configure it, which is the same as not being true.
 		egress: ModelConfigFromEnv().Egress,
 	}
+	s.aiOn.Store(aiDefaultOn)
+	return s
 }
 
 // Live is the store's broker, for GET /events/stream.
@@ -1026,6 +1032,9 @@ func (s *MemStore) DispatchTask(ctx context.Context, idx int) (Result, error) {
 		return Result{}, ErrNotFound
 	}
 	d := &s.desks[idx]
+	if !s.aiEnabled() {
+		return Result{}, reject(aiOffRefusal + "; nothing is dispatched.")
+	}
 
 	// Only a desk with nothing in flight may be dispatched. Re-dispatching a
 	// running task would produce a second attempt against one TaskRun, which

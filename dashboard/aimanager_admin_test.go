@@ -24,7 +24,7 @@ func TestTheGatewayDeletesASessionAndSaysOnlyWhatFailed(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	c := &AIMClient{Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "s", AdminKey: "admin-KEY"}}
+	c := &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "s", AdminKey: "admin-KEY"}}
 	ctx := context.Background()
 
 	if err := c.DeleteSession(ctx, VendorClaude, id); err != nil {

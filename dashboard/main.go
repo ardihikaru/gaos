@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -144,6 +145,8 @@ type server struct {
 	// bootChecked is when the adapter's boot smoke test (GET /v1/providers)
 	// passed; zero with no adapter. Shown by the Integrations view (D-085).
 	bootChecked time.Time
+	// probedAt is when switching the AI manager on last passed the same check (D-133).
+	probedAt atomic.Int64
 }
 
 // describeAdapter is what /healthz and the boot line report.
@@ -261,10 +264,17 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		return err
 	}
 	if adapter != nil {
-		if err := adapter.Smoke(ctx); err != nil {
-			return fmt.Errorf("boot smoke test: %w", err)
+		// D-133: the gateway client reads the switch; while it is off the boot check is not run,
+		// so a boot does not fail on a gateway nothing may call.
+		if a, ok := adapter.(*AIMAdapter); ok {
+			a.Client.Switch = store.AIFlag()
 		}
-		bootChecked = time.Now()
+		if store.AIFlag().Load() {
+			if err := adapter.Smoke(ctx); err != nil {
+				return fmt.Errorf("boot smoke test: %w", err)
+			}
+			bootChecked = time.Now()
+		}
 		if sa, ok := store.(interface{ SetAdapter(Adapter) }); ok {
 			sa.SetAdapter(adapter)
 		}
@@ -791,6 +801,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/autofix/unit", s.handleSaveUnitChecks)             // D-105
 	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)         // D-091
 	handle("POST /agents/assign", s.handleAssign)                                  // D-102
+	handle("POST /integrations/aimanager", s.handleAISwitch)                       // D-133
 	handle("POST /contacts", s.handleContactSave)                                  // D-088
 	handle("POST /contacts/delete", s.handleContactDelete)                         // D-088
 	handle("POST /products/{id}/board/cards", s.handleCardRefused)

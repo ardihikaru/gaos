@@ -63,7 +63,7 @@ func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	ad := &AIMAdapter{
-		Client: &AIMClient{Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"}},
+		Client: &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"}},
 		Model:  "claude-sonnet-5", Provider: "anthropic", Tenant: "t1",
 		PollEvery: time.Millisecond, Deadline: 5 * time.Second,
 	}

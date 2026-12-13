@@ -354,6 +354,9 @@ func (s *MemStore) planUnitDefectLocked(m *Master, in UnitDefectIn, now int64) (
 	if slug := s.unitPlanRefusalLocked(m, repo, now); slug != "" {
 		return nil, Result{}, "refused:" + slug
 	}
+	if !s.aiEnabled() { // D-133: no record and no card
+		return nil, Result{NewEvents: s.aiDropLocked(m.ID, aiUnitFail, repo, "triager")}, "refused:" + skipAIOff
+	}
 	// 5. A final record of the same set is reopened; otherwise a new record.
 	if d := s.defects[key]; d != nil {
 		evs := s.reopenUnitDefectLocked(d, in, total, now)

@@ -183,6 +183,11 @@ func (s *server) handlePrune(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, reject("Nothing to prune."))
 		return
 	}
+	// D-133: a prune deletes the cards' gateway sessions, which the switch forbids.
+	if !s.store.AIFlag().Load() {
+		s.failStatus(w, r, reject(aiOffRefusal+"; switch it on to prune, so the sessions can be deleted."), http.StatusConflict)
+		return
+	}
 	res, err := s.mut(r).PruneConversations(r.Context(), actorOf(r), cards)
 	if err != nil {
 		s.fail(w, r, err)

@@ -443,6 +443,20 @@ func (s *MemStore) ReportDefects(ctx context.Context, productID string, in Defec
 		touch(d)
 		out.Unchanged++
 	}
+	// D-133: with the switch off no record that would need a triage card is made or reopened; a
+	// later report takes the ordinary path.
+	aiOff := func(it DefectItem) bool {
+		if s.aiEnabled() {
+			return false
+		}
+		ref := it.DefectID
+		if ref == "" {
+			ref = it.CaseID
+		}
+		evs = append(evs, s.aiDropLocked(productID, aiDefect, ref, "triager")...)
+		rej(it, skipAIOff)
+		return true
+	}
 	for _, it := range in.Items {
 		if why := validateDefectItem(it, now); why != "" {
 			rej(it, why)
@@ -484,6 +498,9 @@ func (s *MemStore) ReportDefects(ctx context.Context, productID string, in Defec
 					touch(o)
 				}
 			}
+			if aiOff(it) {
+				continue
+			}
 			d, e := s.newDefectLocked(m, key, it, now)
 			evs = append(evs, e...)
 			touch(d)
@@ -493,6 +510,9 @@ func (s *MemStore) ReportDefects(ctx context.Context, productID string, in Defec
 			if cur := s.defectByCaseLocked(productID, it.CaseID); cur != nil {
 				if !defectFinal(cur.State) {
 					repeat(cur, it)
+					continue
+				}
+				if aiOff(it) {
 					continue
 				}
 				evs = append(evs, s.reopenDefectLocked(m, cur, it, now)...)
@@ -508,6 +528,9 @@ func (s *MemStore) ReportDefects(ctx context.Context, productID string, in Defec
 			}
 			if s.newKeysTodayLocked(productID, now) >= defectMaxNewKeys {
 				rej(it, "defect-limit")
+				continue
+			}
+			if aiOff(it) {
 				continue
 			}
 			d, e := s.newDefectLocked(m, key, it, now)

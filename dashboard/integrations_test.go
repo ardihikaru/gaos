@@ -206,7 +206,8 @@ func TestIntegChipsFollowTheState(t *testing.T) {
 		want  want
 		never string // a tone the chip must not take ("" = no such check)
 	}{
-		{"ai-manager configured", func(p *IntegrationsPage) { p.AIM.Configured = true }, func(p *IntegrationsPage) StatusChip { return p.AIMChip }, want{"Connected", toneOK}, ""},
+		{"ai-manager configured", func(p *IntegrationsPage) { p.AIM.Configured, p.AIM.On = true, true }, func(p *IntegrationsPage) StatusChip { return p.AIMChip }, want{"Connected", toneOK}, ""},
+		{"ai-manager switched off", func(p *IntegrationsPage) { p.AIM.Configured = true }, func(p *IntegrationsPage) StatusChip { return p.AIMChip }, want{"Disabled", toneBad}, toneOK},
 		{"ai-manager off", func(p *IntegrationsPage) {}, func(p *IntegrationsPage) StatusChip { return p.AIMChip }, want{"Off", toneBad}, ""},
 		{"brain town enabled", func(p *IntegrationsPage) { p.BrainTown.State = "enabled" }, func(p *IntegrationsPage) StatusChip { return p.BrainTownChip }, want{"Enabled", toneOK}, ""},
 		{"brain town enabled but failing", func(p *IntegrationsPage) { p.BrainTown = BrainTownRow{State: "enabled", Failing: true} }, func(p *IntegrationsPage) StatusChip { return p.BrainTownChip }, want{"Degraded", toneWarn}, toneOK},

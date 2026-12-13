@@ -91,7 +91,7 @@ var (
 // apiAutoPass starts at most one eligible card per listed product (BR-38). Under on and off it
 // does nothing: the scheduler dispatches under on, and off spends nothing.
 func apiAutoPass(ctx context.Context, st Store) int {
-	if runnerMode() != RunnerManual {
+	if runnerMode() != RunnerManual || !st.AIFlag().Load() {
 		return 0
 	}
 	listed := autorunProducts()
