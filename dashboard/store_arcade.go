@@ -744,6 +744,11 @@ func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
 			return err
 		}
 	}
+	if r.AISwitch != nil {
+		if err := s.writeAISwitch(ctx, tx, *r.AISwitch); err != nil {
+			return err
+		}
+	}
 	for _, op := range r.Contacts {
 		if err := s.writeContact(ctx, tx, op); err != nil {
 			return err
@@ -2226,6 +2231,13 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	m.restoreUnitWatches(watches)
+	sw, found, err := s.loadAISwitch(ctx)
+	if err != nil {
+		return false, err
+	}
+	if found {
+		m.restoreAISwitch(sw)
+	}
 	s.proj = m
 	return true, nil
 }

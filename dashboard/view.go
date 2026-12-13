@@ -363,6 +363,13 @@ type AIMStatus struct {
 	Providers    []string
 	ProviderNote string // why there is no list, or the cache's age
 	LastTurn     string // "RunExited · Product · 4m ago"; "" when no turn has run
+
+	// The switch (D-133): what it says, who changed it last, and whether this viewer may change it.
+	On        bool
+	Rev       int
+	ChangedBy string
+	ChangedAt string // "4m ago"; "" when never changed
+	CanSwitch bool
 }
 
 // QAStatus is the QA tools: the outbound sync and the answer webhook.

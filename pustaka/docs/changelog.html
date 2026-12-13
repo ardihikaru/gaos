@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-90-0">v0.90.0 <time datetime="2026-12-14">2026-12-14</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>An on/off switch for the AI manager on the Integrations page, off by default.</strong> While off no agent turn starts, and a GitHub event, API request, defect report or unit-test failure that would give an agent work is dropped with a notification (<a href="product/decision-log.html#d-133">D-133</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>On upgrade</strong>, agents stop until someone switches the AI manager on. Set <code>GAOS_AUTOFIX_ADMINS</code> before deploying and switch it on right after: a review or unit-test card dropped while off cannot be brought back. Schema <code>27-aimanager-switch.sql</code> is applied by the usual deploy.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-89-0">v0.89.0 <time datetime="2026-12-04">2026-12-04</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A merged pull request moves its task to merged.</strong> For a product bound to a task tracker and listed in <code>GAOS_PR_TEMPLATE_PRODUCTS</code>, a GitHub review pull request that names a task freezes that code when it merges; once no other pull request naming the task is open, GAOS makes one <code>RecordMerge</code> call and tells the author the outcome on their own number, never a group (<a href="integrations/pull-requests.html#merge-write-back">Merge write-back</a>, <a href="product/decision-log.html#d-132">D-132</a>). Pull requests merged before this release are not written.</li>

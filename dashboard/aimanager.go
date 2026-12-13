@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -69,6 +70,9 @@ func LoadAIMCredentials(chatFile, adminFile string) (AIMCredentials, error) {
 
 // AIMClient is a stdlib HTTP client of ai-manager.
 type AIMClient struct {
+	// Switch is the ai-manager switch (D-133). Nil is off: a client nobody wired sends nothing.
+	Switch *atomic.Bool
+
 	Base  string // e.g. https://ai-manager.mfardiansyah.id
 	Creds AIMCredentials
 	HTTP  *http.Client
@@ -128,6 +132,11 @@ func (r ChatReply) SessionWarning() string {
 	return m.W
 }
 
+// errAIMOff: the switch is off, and nothing was sent.
+var errAIMOff = errors.New("ai-manager: " + aiOffRefusal + "; nothing was sent")
+
+func (c *AIMClient) switchedOn() bool { return c.Switch != nil && c.Switch.Load() }
+
 func (c *AIMClient) client() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
@@ -139,6 +148,10 @@ func (c *AIMClient) client() *http.Client {
 // do sends one request with the Basic login. The credentials never appear in
 // an error: errors name the method, the path and the status only (TC-284).
 func (c *AIMClient) do(ctx context.Context, method, path, requestID string, body any) (int, []byte, error) {
+	// D-133: while the switch is off only the result of a turn already running is read.
+	if !c.switchedOn() && !(method == http.MethodGet && strings.HasPrefix(path, "/v1/requests/") && strings.HasSuffix(path, "/result")) {
+		return 0, nil, errAIMOff
+	}
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

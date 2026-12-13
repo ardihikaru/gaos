@@ -374,6 +374,14 @@ func (s *MemStore) PlanAPICard(ctx context.Context, productID string, in APICard
 	if in.Kind == APIKindAutoRun {
 		where = productID
 	}
+	if !s.aiEnabled() && labelsAllowDispatch(item.Spec.Labels) && apiModelKind(in.Kind) { // D-133
+		ref := where
+		if in.Number > 0 {
+			ref = aiPRRef(where, in.Number)
+		}
+		return TaskRecord{}, false, Result{NewEvents: s.aiDropLocked(productID, aiAPIRequest, ref, item.Spec.Role),
+			Skipped: skipAIOff, Floor: s.floor()}, nil
+	}
 	planned, _, events := s.planCardsLocked(m, s.desks[idx], []cardItem{item}, "1 task(s) planned by the API on "+where)
 	if len(planned) == 0 {
 		return TaskRecord{}, false, Result{}, refuse(409, "skipped", "the card could not be planned")
