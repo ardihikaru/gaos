@@ -704,6 +704,9 @@ func SeedAIProfilesFromFile(ctx context.Context, st Store, sealer *aiProfileSeal
 	if err != nil {
 		return 0, fmt.Errorf("GAOS_AI_PROFILES_SEED_FILE %s: %w", path, err)
 	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return 0, nil
+	}
 	var seed struct {
 		Profiles []AIProfileInput `json:"profiles"`
 	}
