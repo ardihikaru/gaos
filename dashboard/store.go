@@ -52,6 +52,10 @@ type Store interface {
 	// The ai-manager switch (D-133): the recorded value, the change, and the live flag.
 	AISwitch(ctx context.Context) (AISwitch, error)
 	SetAISwitch(ctx context.Context, on bool, rev int, actor string) (Result, error)
+	AIProfiles(ctx context.Context) ([]AIProfile, error)
+	SaveAIProfile(ctx context.Context, p AIProfile, expectRev int, isUpdate bool, actor string) (Result, error)
+	SetDefaultAIProfile(ctx context.Context, id string, actor string) (Result, error)
+	DeleteAIProfile(ctx context.Context, id string, actor string) (Result, error)
 	AIFlag() *atomic.Bool
 
 	// Ready backs /healthz. MemStore always succeeds; ArcadeStore will issue
@@ -348,6 +352,9 @@ type Result struct {
 
 	// AISwitch is the ai-manager switch when this mutation changed it (D-133).
 	AISwitch *AISwitch
+	// AIProfiles are the AI profile rows saved by this mutation (docs/designs/ai-profiles.md).
+	AIProfiles      []AIProfile
+	DeleteAIProfile string
 
 	// Contacts are registry changes ArcadeStore writes in the same transaction
 	// (D-088). They never ride an event.

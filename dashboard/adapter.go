@@ -62,6 +62,7 @@ type Attempt struct {
 	// exists so the prohibition can be checked rather than trusted, and
 	// TestNothingAboveTheAdapterBranchesOnTheInvocationMode is that check.
 	Invocation string
+	Provider   string // actual upstream provider that answered (recorded, never branched on)
 	Model      string
 	Digest     string // the Cleared packet's digest, so the attempt names its input
 

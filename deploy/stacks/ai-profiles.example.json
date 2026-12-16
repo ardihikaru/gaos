@@ -1,0 +1,34 @@
+{
+  "profiles": [
+    {
+      "id": "primary-pool-with-fallback",
+      "name": "Primary Pool (Heavy/Standard) -> Backup Provider",
+      "description": "Generic open-source example. Leave base_url blank to inherit GAOS_AIM_URL at boot.",
+      "gateway_type": "ai-manager",
+      "base_url": "https://ai-gateway.example.com",
+      "auth_type": "basic",
+      "default_tier": "heavy",
+      "is_default": true,
+      "chain": [
+        {
+          "provider": "primary-pool",
+          "heavy_model": "model-heavy-v1",
+          "standard_model": "model-standard-v1",
+          "fallback_on": ["quota", "unavailable"]
+        },
+        {
+          "provider": "primary-pool",
+          "heavy_model": "model-heavy-alt",
+          "standard_model": "model-standard-alt",
+          "fallback_on": ["quota", "unavailable"]
+        },
+        {
+          "provider": "backup-provider",
+          "heavy_model": "",
+          "standard_model": "",
+          "fallback_on": ["quota", "unavailable"]
+        }
+      ]
+    }
+  ]
+}

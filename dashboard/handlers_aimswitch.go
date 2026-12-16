@@ -21,15 +21,17 @@ const (
 )
 
 // probeAdapter runs the adapter's boot check while the switch is still off. The gateway client is
-// copied with a flag of its own, so nothing else can pass the switch meanwhile.
+// built with a flag of its own, so nothing else can pass the switch meanwhile.
 func probeAdapter(ctx context.Context, ad Adapter) error {
 	a, ok := ad.(*AIMAdapter)
-	if !ok || a.Client == nil {
+	if !ok {
 		return ad.Smoke(ctx)
 	}
-	probe := *a.Client
-	probe.Switch = switchedOnFlag()
-	return (&AIMAdapter{Client: &probe}).Smoke(ctx)
+	cl, _, err := a.activeClient(ctx, true)
+	if err != nil {
+		return err
+	}
+	return (&AIMAdapter{Client: cl}).Smoke(ctx)
 }
 
 func (s *server) handleAISwitch(w http.ResponseWriter, r *http.Request) {

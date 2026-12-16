@@ -42,10 +42,11 @@ const schemaDir = "schema"
 // D-105 (21-unit-checks.sql) adds UnitWatch (34); D-106 (22-unit-results.sql) adds
 // properties only, and so do D-112 (24-revisions.sql), D-120 (25-pr-cap.sql) and D-132
 // (26-merge-confirm.sql). D-133 (27-aimanager-switch.sql) adds AiSwitch (35).
+// 28-ai-profiles.sql adds AiProfile (36).
 // GaosVertex and GaosEdge are supertypes that everything else EXTENDS and are
 // deliberately outside those numbers.
 const (
-	wantVertexTypes   = 35
+	wantVertexTypes   = 36
 	wantDocumentTypes = 3
 	wantEdgeTypes     = 38
 )

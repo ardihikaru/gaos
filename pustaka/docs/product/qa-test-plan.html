@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand one hundred and nine cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand one hundred and thirteen cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand one hundred and nine cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand one hundred and thirteen cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1198,6 +1198,10 @@
       <tr data-tags="dashboard go test ai manager switch off drop notice gate d-133 br-77 positive implemented"><td>TC-1116</td><td>dashboard (go test)</td><td>Positive</td><td>A turn already running is collected after switching off, and nothing new is sent (<code>TestOffARunningTurnIsStillCollected</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test ai manager switch off drop notice gate d-133 br-77 negative implemented"><td>TC-1117</td><td>dashboard (go test)</td><td>Negative</td><td>Neither of the switch&rsquo;s notice kinds is ever sent over WhatsApp (<code>TestTheAINoticesStayInGAOS</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test ai manager switch off drop notice gate d-133 br-77 positive implemented"><td>TC-1118</td><td>dashboard (go test)</td><td>Positive</td><td>On ArcadeDB: no row reads off, the switch and a drop notice survive a reload, and a workspace sync does not deadlock (skips without <code>GAOS_ARCADE_TEST_URL</code>) (<code>TestTheAISwitchUnderArcade</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai profiles crypto aes gcm aad secret positive negative implemented"><td>TC-1119</td><td>dashboard (go test)</td><td>Positive</td><td>AI profile AES-256-GCM sealing round-trips credentials, hides plaintext, rejects wrong tenant/profile AAD, and refuses short keys (<code>TestAIProfileCryptoSealOpenAndAAD</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai profiles crud default invariant stale rev positive negative implemented"><td>TC-1120</td><td>dashboard (go test)</td><td>Positive</td><td>AI profile CRUD auto-defaults the first profile, atomically swaps default, refuses deleting the active default, and rejects stale revisions (<code>TestAIProfileCRUDAndDefaultInvariant</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai profiles fallback chain tier pair quota unavailable positive implemented"><td>TC-1121</td><td>dashboard (go test)</td><td>Positive</td><td>AI profile tier-pair fallback chain steps from 429 quota and 502 unavailable to the next provider with distinct per-step request IDs, new session on cross-provider failover, and records the winning provider/model (<code>TestAIProfileTierPairFallbackChain</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai profiles handlers rbac anti exfiltration secret render negative implemented"><td>TC-1122</td><td>dashboard (go test)</td><td>Negative</td><td>AI profile handlers refuse non-admins with 403, never render plaintext secrets on /app/integrations, and reject URL changes with blank secrets with 422 (<code>TestAIProfileHandlersSecurityAndRender</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5267,6 +5271,12 @@
   <p><strong>TC-1116, positive</strong> (<code>TestOffARunningTurnIsStillCollected</code>): <code>the running turn closed as %+v with %d new turn(s)</code>.</p>
   <p><strong>TC-1117, negative</strong> (<code>TestTheAINoticesStayInGAOS</code>): <code>%s is not bell-only</code>.</p>
   <p><strong>TC-1118, positive</strong> (<code>TestTheAISwitchUnderArcade</code>): <code>reopen: %v</code>; <code>a database with no row must read off</code>; <code>api while off: %q, %v</code>; <code>the drop notice did not survive a reload</code>; <code>after a reload the switch reads %+v</code>; <code>publish: %v</code>; <code>sync: %v</code>; <code>the sync did not return</code>; <code>off did not survive a reload</code>.</p>
+
+  <h3 id="go-ai-profiles">AI Profiles &amp; single-gate fallback chains (TC-1119 &hellip; TC-1122)</h3>
+  <p><strong>TC-1119, positive</strong> (<code>TestAIProfileCryptoSealOpenAndAAD</code>): <code>newAIProfileSealerFromBase64: %v</code>; <code>Seal: %v</code>; <code>sealed blob leaked plaintext</code>; <code>Open: got %q err=%v</code>; <code>Open with wrong tenant AAD must fail</code>; <code>Open with wrong profile AAD must fail</code>; <code>short key must be rejected</code>.</p>
+  <p><strong>TC-1120, positive</strong> (<code>TestAIProfileCRUDAndDefaultInvariant</code>): <code>Save p1: %v</code>; <code>delete default: got %v want errAIProfileDeleteDefault</code>; <code>Save p2: %v</code>; <code>SetDefault p2: %v</code>; <code>unexpected default order: %+v</code>; <code>stale rev: got %v want errAIProfileStale</code>; <code>Delete p1: %v</code>.</p>
+  <p><strong>TC-1121, positive</strong> (<code>TestAIProfileTierPairFallbackChain</code>): <code>SaveAIProfile: %v</code>; <code>Screen: %v</code>; <code>turn: %v</code>; <code>attempts = %d, want 3</code>; <code>unexpected chain models/providers: %+v</code>; <code>per-step X-Request-ID must be distinct: %+v</code>; <code>cross-provider fallback must start a new session: %+v</code>; <code>Attempt must record winning provider/model: got %q/%q</code>.</p>
+  <p><strong>TC-1122, negative</strong> (<code>TestAIProfileHandlersSecurityAndRender</code>): <code>newRenderer: %v</code>; <code>non-admin save: got %d want 403</code>; <code>admin save: got %d (%s)</code>; <code>rendered integrations page leaked plaintext secret</code>; <code>URL change with blank secret: got %d want 422</code>.</p>
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the
   system works. Two are still forward specifications — Given / When / Then, so the target exists in

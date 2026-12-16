@@ -2318,3 +2318,54 @@ a.info-btn.info-link{display:inline-grid;place-items:center;text-decoration:none
   .mc-btn.btn-primary.is-busy::after{background:#211B0C}
   [data-theme="light"] .mc-btn.btn-primary.is-busy::after{background:#FDF6E6}
 }
+
+/* AI Profiles (/app/integrations, docs/designs/ai-profiles.md) */
+.aip-wrap{margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
+.aip-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.aip-head h5{margin:0;font-size:13.5px;font-weight:600;color:var(--ink)}
+.aip-sub{font-weight:400;color:var(--ink-3);font-size:12px}
+.aip-warn{color:var(--block)}
+.aip-list{display:flex;flex-direction:column;gap:10px}
+.aip-card{border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel-2);padding:12px 14px;transition:border-color 150ms var(--ease-out)}
+.aip-card.aip-default{border-color:var(--brass);background:var(--panel-3)}
+@media (hover:hover) and (pointer:fine){
+  .aip-card:hover{border-color:var(--brass-soft)}
+  .aip-card.aip-default:hover{border-color:var(--brass)}
+}
+.aip-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.aip-meta{min-width:0;flex:1}
+.aip-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.aip-title-row strong{font-size:13.5px;color:var(--ink)}
+.aip-pill{font-size:11px;padding:2px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line-soft);color:var(--ink-2)}
+.aip-desc{margin:4px 0 0;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
+.aip-host{margin:4px 0 0;font-size:11.5px;color:var(--ink-3);overflow-wrap:anywhere}
+.aip-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.aip-actions form{margin:0}
+.aip-btn,.aip-add-btn,.aip-mini{transition:transform 120ms var(--ease-out),opacity 150ms var(--ease-out)}
+.aip-btn:active,.aip-add-btn:active,.aip-mini:active{transform:scale(.97)}
+.aip-btn-primary{background:var(--brass);color:#211B0C;border-color:var(--brass)}
+[data-theme="light"] .aip-btn-primary{color:#FDF6E6}
+.aip-btn-danger{color:var(--fail)}
+.aip-chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.aip-step{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:var(--r-s);border:1px solid var(--line-soft);background:var(--panel);font-size:11.5px;color:var(--ink)}
+.aip-num{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;background:var(--panel-3);font-size:10px;font-weight:600;color:var(--ink-2)}
+.aip-models{color:var(--ink-3);font-size:11px}
+.aip-arrow{color:var(--ink-3);font-size:12px}
+.aip-modal{max-width:640px;width:100%}
+.aip-form-body{display:flex;flex-direction:column;gap:12px;padding:16px;max-height:70vh;overflow:auto}
+.aip-form-body label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-2)}
+.aip-form-body input,.aip-form-body select{height:34px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--panel);color:var(--ink);font-size:13px}
+.aip-grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.aip-grid-3{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.aip-secret-box{padding:10px;border:1px solid var(--line-soft);border-radius:var(--r-s);background:var(--panel-2)}
+.aip-chain-editor{display:flex;flex-direction:column;gap:8px}
+.aip-chain-bar{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--ink)}
+.aip-step-row{border:1px solid var(--line-soft);border-radius:var(--r-s);background:var(--panel-2);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.aip-step-bar{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;color:var(--ink-2)}
+.aip-step-btns{display:flex;gap:4px}
+.aip-mini{padding:2px 7px;font-size:11px;min-height:24px}
+.aip-step-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
+.aip-modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line-soft)}
+@media (prefers-reduced-motion:reduce){
+  .aip-btn:active,.aip-add-btn:active,.aip-mini:active{transform:none}
+}

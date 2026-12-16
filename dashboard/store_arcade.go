@@ -749,6 +749,16 @@ func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
 			return err
 		}
 	}
+	for _, ap := range r.AIProfiles {
+		if err := s.writeAIProfile(ctx, tx, ap); err != nil {
+			return err
+		}
+	}
+	if r.DeleteAIProfile != "" {
+		if err := s.deleteAIProfileRow(ctx, tx, r.DeleteAIProfile); err != nil {
+			return err
+		}
+	}
 	for _, op := range r.Contacts {
 		if err := s.writeContact(ctx, tx, op); err != nil {
 			return err
@@ -2237,6 +2247,13 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 	}
 	if found {
 		m.restoreAISwitch(sw)
+	}
+	aps, err := s.loadAIProfiles(ctx)
+	if err != nil {
+		return false, err
+	}
+	if len(aps) > 0 {
+		m.restoreAIProfiles(aps)
 	}
 	s.proj = m
 	return true, nil

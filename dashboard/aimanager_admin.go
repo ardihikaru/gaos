@@ -167,8 +167,9 @@ func (c *AIMClient) DeleteSession(ctx context.Context, vendor, id string) error 
 
 // DeleteSession makes the adapter a SessionJanitor.
 func (a *AIMAdapter) DeleteSession(ctx context.Context, vendor, id string) error {
-	if a.Client == nil {
+	cl, _, err := a.activeClient(ctx, false)
+	if err != nil {
 		return ErrGatewayTransient
 	}
-	return a.Client.DeleteSession(ctx, vendor, id)
+	return cl.DeleteSession(ctx, vendor, id)
 }

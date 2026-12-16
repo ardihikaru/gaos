@@ -1088,6 +1088,140 @@
     </tbody>
   </table></div>
   <p class="tm-line">Set up: <code>GAOS_MODEL_MODE=aimanager</code>, <code>GAOS_AIM_URL</code>, the chat login file <code>GAOS_AIM_CHAT_AUTH_FILE</code> and the admin key file <code>GAOS_AIM_ADMIN_KEY_FILE</code>; <code>GAOS_RUNNER=manual</code> lets the board dispatch. <a href="../docs/integrations/ai-manager-api.html" target="_blank" rel="noopener">ai-manager REST reference</a></p>
+
+  <div class="aip-wrap">
+    <div class="aip-head">
+      <div>
+        <h5>AI Profiles <span class="aip-sub">&middot; Single-gate routing with ordered tier-pair fallback chains</span></h5>
+      </div>
+      {{if .AIProfilesCanEdit}}<button type="button" class="btn aip-add-btn" data-aip-open="new">+ Add Profile</button>{{end}}
+    </div>
+    {{if and .AIProfilesCanEdit (not .AIProfilesKeyReady)}}
+    <p class="tm-line aip-warn">Encrypted profile storage key is not set (<code>GAOS_AI_PROFILES_KEY_FILE</code> or <code>GAOS_AI_PROFILES_KEY</code>). Profiles with secrets require a 32-byte base64 key.</p>
+    {{end}}
+    {{if .AIProfiles}}
+    <div class="aip-list">
+      {{range .AIProfiles}}
+      <div class="aip-card{{if .IsDefault}} aip-default{{end}}">
+        <div class="aip-card-top">
+          <div class="aip-meta">
+            <div class="aip-title-row">
+              <strong>{{.Name}}</strong>
+              {{if .IsDefault}}<span class="chip st-ok">Default</span>{{end}}
+              <span class="aip-pill mono">{{.AuthType}}</span>
+              <span class="aip-pill">tier: {{.DefaultTier}}</span>
+            </div>
+            {{if .Description}}<p class="aip-desc">{{.Description}}</p>{{end}}
+            <p class="aip-host mono">{{.Host}}{{if .ChangedBy}} &middot; updated {{.ChangedAt}} by {{.ChangedBy}}{{end}}</p>
+          </div>
+          {{if $.Integrations.AIProfilesCanEdit}}
+          <div class="aip-actions">
+            <form hx-post="integrations/ai-profiles/{{.ID}}/test" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+              <button class="btn aip-btn" type="submit">Test</button>
+            </form>
+            {{if not .IsDefault}}
+            <form hx-post="integrations/ai-profiles/{{.ID}}/default" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+              <button class="btn aip-btn aip-btn-primary" type="submit">Set Default</button>
+            </form>
+            {{end}}
+            <button type="button" class="btn aip-btn" data-aip-open="edit"
+              data-id="{{.ID}}" data-name="{{.Name}}" data-desc="{{.Description}}"
+              data-url="{{.Host}}" data-auth="{{.AuthType}}" data-tier="{{.DefaultTier}}"
+              data-local="{{if .Local}}1{{else}}0{{end}}" data-rev="{{.Rev}}"
+              data-has-auth="{{if .HasAuth}}1{{else}}0{{end}}"
+              data-chain="{{.ChainJSON}}">Edit</button>
+            <form hx-post="integrations/ai-profiles/{{.ID}}/delete" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+              <button class="btn aip-btn aip-btn-danger" type="submit"{{if .IsDefault}} disabled title="Set another profile as default before deleting"{{end}}>Delete</button>
+            </form>
+          </div>
+          {{end}}
+        </div>
+        <div class="aip-chain" aria-label="Fallback chain">
+          {{range $i, $st := .Chain}}{{if $i}}<span class="aip-arrow" aria-hidden="true">&rarr;</span>{{end}}<span class="aip-step"><span class="aip-num">{{add $i 1}}</span><span class="mono">{{$st.Provider}}</span>{{if or $st.HeavyModel $st.StandardModel}} <span class="aip-models mono">({{$st.HeavyModel}}{{if and $st.HeavyModel $st.StandardModel}} / {{end}}{{$st.StandardModel}})</span>{{end}}</span>{{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="tm-line">No saved AI profiles yet. GAOS is using its boot environment gateway; add a profile to manage connections and fallback chains from here.</p>
+    {{end}}
+  </div>
+
+  <template id="aip-step-tpl">
+    <div class="aip-step-row">
+      <div class="aip-step-bar">
+        <span class="aip-step-lbl"></span>
+        <div class="aip-step-btns">
+          <button type="button" class="btn aip-mini" data-step-move="-1" aria-label="Move step up">&uarr;</button>
+          <button type="button" class="btn aip-mini" data-step-move="1" aria-label="Move step down">&darr;</button>
+          <button type="button" class="btn aip-mini aip-btn-danger" data-step-del aria-label="Remove step">&times;</button>
+        </div>
+      </div>
+      <div class="aip-step-grid">
+        <input type="text" class="aip-in-prov" placeholder="Provider (e.g. antigravity)" required>
+        <input type="text" class="aip-in-heavy" placeholder="Heavy model (optional)">
+        <input type="text" class="aip-in-std" placeholder="Standard model (optional)">
+      </div>
+    </div>
+  </template>
+
+  <div id="aiProfileModal" class="modal-back modal-anim" hidden role="dialog" aria-modal="true" aria-labelledby="aipModalTitle">
+    <div class="modal aip-modal">
+      <header>
+        <h3 id="aipModalTitle">Add AI Profile</h3>
+        <button type="button" class="close" data-close-modal="aiProfileModal" aria-label="Close">&times;</button>
+      </header>
+      <form id="aipForm" hx-post="integrations/ai-profiles" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
+        <input type="hidden" name="mode" id="aipMode" value="new">
+        <input type="hidden" name="id" id="aipId" value="">
+        <input type="hidden" name="rev" id="aipRev" value="">
+        <input type="hidden" name="chain_json" id="aipChainJson" value="[]">
+        <div class="aip-form-body">
+          <div class="aip-grid-2">
+            <label><span>Profile name</span><input type="text" name="name" id="aipName" required placeholder="e.g. Primary Pool -> Backup"></label>
+            <label><span>Default tier</span>
+              <select name="default_tier" id="aipTier">
+                <option value="heavy">Heavy (Opus / Neon)</option>
+                <option value="standard">Standard (Sonnet / Argon)</option>
+              </select>
+            </label>
+          </div>
+          <label><span>Description (optional)</span><input type="text" name="description" id="aipDesc" placeholder="When to use this profile"></label>
+          <div class="aip-grid-3">
+            <label class="aip-span-2"><span>Gateway Base URL</span><input type="url" name="base_url" id="aipUrl" required placeholder="https://ai-gateway.example.com"></label>
+            <label><span>Auth type</span>
+              <select name="auth_type" id="aipAuth">
+                <option value="basic">Basic Auth</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+          </div>
+          <div id="aipBasicFields" class="aip-grid-2 aip-secret-box">
+            <label><span>Login ID</span><input type="text" name="login_id" id="aipLogin" autocomplete="off" placeholder="Leave blank on edit to keep saved"></label>
+            <label><span>Secret Key</span><input type="password" name="secret_key" id="aipSecret" autocomplete="new-password" placeholder="Leave blank on edit to keep saved"></label>
+          </div>
+          <div id="aipBearerFields" class="aip-secret-box" hidden>
+            <label><span>Bearer Token</span><input type="password" name="bearer_token" id="aipBearer" autocomplete="new-password" placeholder="Leave blank on edit to keep saved"></label>
+          </div>
+          <div class="aip-secret-box">
+            <label><span>Admin Key (optional, for workspace provisioning)</span><input type="password" name="admin_key" id="aipAdminKey" autocomplete="new-password" placeholder="Leave blank on edit to keep saved"></label>
+          </div>
+          <div class="aip-chain-editor">
+            <div class="aip-chain-bar">
+              <span>Ordered Fallback Chain (Tier Pair per Step)</span>
+              <button type="button" class="btn aip-mini" id="aipAddStep">+ Add Step</button>
+            </div>
+            <div id="aipSteps"></div>
+          </div>
+        </div>
+        <footer class="aip-modal-foot">
+          <button type="button" class="btn" data-close-modal="aiProfileModal">Cancel</button>
+          <button type="submit" class="btn aip-btn-primary" id="aipSubmit">Save Profile</button>
+        </footer>
+      </form>
+    </div>
+  </div>
 </div>
 <div class="block">
   <div class="integ-h">

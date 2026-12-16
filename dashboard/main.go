@@ -88,6 +88,9 @@ type server struct {
 	// glWriteOn: the GitLab write token is configured and passed its check (D-115).
 	glWriteOn bool
 	// fixWriter is the write-token client, nil when no token is set: the duplicate close (D-108).
+	aiSealer *aiProfileSealer
+	aiRouter *AIProfileRouter
+	aiTenant string
 	fixWriter forgeWriter
 	// fixPoll is the pull-request poller, for the Auto-fix view's GitHub status; nil when off.
 	fixPoll fixPollSource
@@ -259,15 +262,50 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// trust. That is worse than a dashboard that did not start, because it
 	// looks completely healthy while doing it.
 	var bootChecked time.Time // D-085: when the boot provider check passed
-	adapter, err := selectAdapter(ModelConfigFromEnv())
+	mcfg := ModelConfigFromEnv()
+	adapter, err := selectAdapter(mcfg)
 	if err != nil {
 		return err
+	}
+	aiSealer, serr := loadAIProfileSealer()
+	if serr != nil {
+		return fmt.Errorf("AI profile encryption key: %w", serr)
+	}
+	aiTenant := mcfg.AIM.Tenant
+	aiRouter := &AIProfileRouter{
+		Store:        store,
+		Sealer:       aiSealer,
+		Tenant:       aiTenant,
+		Switch:       store.AIFlag(),
+		AllowPrivate: aiAllowPrivateURLs(),
 	}
 	if adapter != nil {
 		// D-133: the gateway client reads the switch; while it is off the boot check is not run,
 		// so a boot does not fail on a gateway nothing may call.
 		if a, ok := adapter.(*AIMAdapter); ok {
 			a.Client.Switch = store.AIFlag()
+			a.Router = aiRouter
+			aiRouter.SetBootFallback(AIProfile{
+				ID:          "env-default",
+				Name:        "Environment Default",
+				GatewayType: aiGatewayAIManager,
+				BaseURL:     strings.TrimRight(a.Client.Base, "/"),
+				AuthType:    aiAuthBasic,
+				DefaultTier: aiTierHeavy,
+				Local:       a.Local,
+				Chain: []FallbackStep{{
+					Provider:   VendorClaude,
+					HeavyModel: a.Model,
+					FallbackOn: []string{aiFallbackQuota, aiFallbackUnavailable},
+				}},
+			}, a.Client.Creds)
+			if seedPath := strings.TrimSpace(os.Getenv("GAOS_AI_PROFILES_SEED_FILE")); seedPath != "" {
+				if n, seedErr := SeedAIProfilesFromFile(ctx, store, aiSealer, aiTenant, seedPath, a.Client.Base, a.Client.Creds, aiRouter.AllowPrivate); seedErr != nil {
+					log.Printf("ai-profiles seed (%s): %v", seedPath, seedErr)
+				} else if n > 0 {
+					log.Printf("ai-profiles: seeded %d profiles from %s", n, seedPath)
+				}
+			}
 		}
 		if store.AIFlag().Load() {
 			if err := adapter.Smoke(ctx); err != nil {
@@ -407,7 +445,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	srv := &server{store: store, rend: rend, arc: arc, adapter: adapter, api: api, brain: brain, brainOff: brainOff,
 		btConsumer: btCons, btConsumerOff: btConsOff, qaOut: qaOutboundFromEnv(),
 		auth: authFromEnv(!dev), bootChecked: bootChecked, staging: stagingAuthFromEnv(),
-		unitResults: unitResultsAuthFromEnv()}
+		unitResults: unitResultsAuthFromEnv(), aiSealer: aiSealer, aiRouter: aiRouter, aiTenant: aiTenant}
 
 	// D-078: the answer webhook. One worker; with the outbound unconfigured it
 	// idles and the QA tool polls GET /v1/products/{id}/inbox/{externalId}.
@@ -802,6 +840,10 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)         // D-091
 	handle("POST /agents/assign", s.handleAssign)                                  // D-102
 	handle("POST /integrations/aimanager", s.handleAISwitch)                       // D-133
+	handle("POST /integrations/ai-profiles", s.handleAIProfileSave)                // ai-profiles
+	handle("POST /integrations/ai-profiles/{id}/default", s.handleAIProfileDefault)
+	handle("POST /integrations/ai-profiles/{id}/delete", s.handleAIProfileDelete)
+	handle("POST /integrations/ai-profiles/{id}/test", s.handleAIProfileTest)
 	handle("POST /contacts", s.handleContactSave)                                  // D-088
 	handle("POST /contacts/delete", s.handleContactDelete)                         // D-088
 	handle("POST /products/{id}/board/cards", s.handleCardRefused)
