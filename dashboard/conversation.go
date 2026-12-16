@@ -491,6 +491,12 @@ func (s *MemStore) pruneCommit(actor string, targets []pruneTarget, bodies map[s
 func (s *MemStore) deleteSessions(ctx context.Context, targets []pruneTarget) map[CardRef]*PruneRecord {
 	s.mu.RLock()
 	jan, _ := s.adapter.(SessionJanitor)
+	allowed := map[string]bool{VendorClaude: true, VendorAntigravity: true}
+	for _, p := range s.aiProfiles {
+		for _, v := range p.Providers() {
+			allowed[v] = true
+		}
+	}
 	s.mu.RUnlock()
 	out := map[CardRef]*PruneRecord{}
 	deadline := time.Now().Add(60 * time.Second)
@@ -498,7 +504,7 @@ func (s *MemStore) deleteSessions(ctx context.Context, targets []pruneTarget) ma
 		rec := &PruneRecord{Stage: "sessions", SessionsNamed: tg.Named, SessionsShared: tg.Shared}
 		for _, ref := range tg.Sessions {
 			if jan == nil || time.Now().After(deadline) || !sessionUUID.MatchString(ref.ID) ||
-				(ref.Vendor != VendorClaude && ref.Vendor != VendorAntigravity) {
+				!allowed[ref.Vendor] {
 				rec.SessionsFailed++
 				continue
 			}

@@ -632,7 +632,7 @@ func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Clear
 	if ta, ok := s.adapter.(TurnAdapter); ok {
 		pkt.SessionID, pkt.SessionReason = s.sessionForLocked(d.TaskID, ta, pkt.Vendor, pkt.Model, time.Now().Unix())
 	}
-	pol, tgt := s.egress, s.target
+	pol, tgt := s.egress, s.egressTargetLocked()
 	s.mu.RUnlock()
 
 	c, v, err := Screen(pol, tgt, pkt)

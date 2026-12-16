@@ -134,6 +134,47 @@ func (p AIProfile) Clone() AIProfile {
 	return c
 }
 
+// PrimaryProvider returns the first step's provider in the fallback chain, or VendorClaude if empty.
+func (p AIProfile) PrimaryProvider() string {
+	if len(p.Chain) > 0 {
+		if prov := strings.TrimSpace(p.Chain[0].Provider); prov != "" {
+			return prov
+		}
+	}
+	return VendorClaude
+}
+
+// PrimaryModel returns the first step's model for DefaultTier, or "" if empty.
+func (p AIProfile) PrimaryModel() string {
+	if len(p.Chain) == 0 {
+		return ""
+	}
+	return p.Chain[0].ModelForTier(p.DefaultTier)
+}
+
+// Providers returns the ordered, deduplicated list of providers in the fallback chain.
+func (p AIProfile) Providers() []string {
+	seen := make(map[string]bool, len(p.Chain))
+	out := make([]string, 0, len(p.Chain))
+	for _, st := range p.Chain {
+		prov := strings.TrimSpace(st.Provider)
+		if prov == "" || seen[prov] {
+			continue
+		}
+		seen[prov] = true
+		out = append(out, prov)
+	}
+	if len(out) == 0 {
+		return []string{VendorClaude}
+	}
+	return out
+}
+
+// ChainSummary returns a human-readable arrow-separated chain summary (e.g. "antigravity -> claude").
+func (p AIProfile) ChainSummary() string {
+	return strings.Join(p.Providers(), " -> ")
+}
+
 // AIProfileInput is the validated create/update payload.
 type AIProfileInput struct {
 	ID          string               `json:"id"`
@@ -352,6 +393,58 @@ func (s *MemStore) restoreAIProfiles(list []AIProfile) {
 	for _, p := range list {
 		s.aiProfiles[p.ID] = p.Clone()
 	}
+}
+
+// defaultAIProfileLocked returns the persisted default AIProfile, if any. Caller holds s.mu.
+// Reading s.aiProfiles directly avoids calling back into AIProfileRouter/Store while s.mu is held.
+func (s *MemStore) defaultAIProfileLocked() (AIProfile, bool) {
+	if len(s.aiProfiles) == 0 {
+		return AIProfile{}, false
+	}
+	var first AIProfile
+	hasFirst := false
+	for _, p := range s.aiProfiles {
+		if p.IsDefault {
+			return p.Clone(), true
+		}
+		if !hasFirst || p.Name < first.Name {
+			first, hasFirst = p, true
+		}
+	}
+	return first.Clone(), hasFirst
+}
+
+// workspaceVendorsLocked returns every vendor whose workspace must stay synced for m.
+// When a persisted default AIProfile exists, every provider in its fallback chain is synced;
+// otherwise falls back to m.Vendors (legacy env-only deployments and M16 tests).
+func (s *MemStore) workspaceVendorsLocked(m *Master) []string {
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		return prof.Providers()
+	}
+	if m == nil {
+		return []string{VendorClaude}
+	}
+	return m.Vendors.Vendors()
+}
+
+// egressTargetLocked returns the live egress Target, reflecting the active default AIProfile
+// without needing SetAdapter to be re-run after runtime profile switches.
+func (s *MemStore) egressTargetLocked() Target {
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		return Target{Provider: prof.PrimaryProvider(), Local: prof.Local}
+	}
+	return s.target
+}
+
+// cardVendorLocked returns the vendor badge shown on a task card for m.
+func (s *MemStore) cardVendorLocked(m *Master, role string) string {
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		return prof.PrimaryProvider()
+	}
+	if m == nil {
+		return VendorClaude
+	}
+	return m.Vendors.VendorFor(role)
 }
 
 func (s *MemStore) SaveAIProfile(ctx context.Context, p AIProfile, expectRev int, isUpdate bool, actor string) (Result, error) {
@@ -587,14 +680,50 @@ type AIProfileRouter struct {
 	Switch       *atomic.Bool
 	AllowPrivate bool
 
-	mu          sync.RWMutex
-	fallback    *bootFallbackProfile // strictly in-memory legacy env compat
-	activeLocal atomic.Bool
+	mu             sync.RWMutex
+	fallback       *bootFallbackProfile // strictly in-memory legacy env compat
+	activeLocal    atomic.Bool
+	activeProvider string
 }
 
 // Local reports the cached locality of the active default profile without acquiring Store locks.
 func (r *AIProfileRouter) Local() bool {
 	return r != nil && r.activeLocal.Load()
+}
+
+// Target reports the cached egress Target (Provider + Local) without acquiring Store locks.
+func (r *AIProfileRouter) Target(fallbackProvider string, fallbackLocal bool) Target {
+	if r == nil {
+		return Target{Provider: fallbackProvider, Local: fallbackLocal}
+	}
+	r.mu.RLock()
+	prov := r.activeProvider
+	r.mu.RUnlock()
+	if prov == "" {
+		prov = fallbackProvider
+	}
+	return Target{Provider: prov, Local: r.activeLocal.Load()}
+}
+
+func (r *AIProfileRouter) cacheActive(p AIProfile) {
+	r.activeLocal.Store(p.Local)
+	r.mu.Lock()
+	if len(p.Chain) > 0 {
+		r.activeProvider = p.PrimaryProvider()
+	} else {
+		r.activeProvider = ""
+	}
+	r.mu.Unlock()
+}
+
+// RefreshCache updates the cached locality and primary provider from the current default profile.
+func (r *AIProfileRouter) RefreshCache(ctx context.Context) {
+	if r == nil {
+		return
+	}
+	if p, _, err := r.ActiveProfile(ctx, ""); err == nil {
+		r.cacheActive(p)
+	}
 }
 
 type bootFallbackProfile struct {
@@ -606,12 +735,12 @@ type bootFallbackProfile struct {
 // unsealed to ArcadeDB). Used only when Store has 0 persisted AIProfile rows.
 func (r *AIProfileRouter) SetBootFallback(p AIProfile, creds AIMCredentials) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	p.IsDefault = true
 	p.HasAuth = creds.Login != "" || creds.BearerToken != ""
 	p.HasAdminKey = creds.AdminKey != ""
 	r.fallback = &bootFallbackProfile{profile: p, creds: creds}
-	r.activeLocal.Store(p.Local)
+	r.mu.Unlock()
+	r.cacheActive(p)
 }
 
 // ActiveProfile returns the active default profile (or profileID override if given).
@@ -625,7 +754,7 @@ func (r *AIProfileRouter) ActiveProfile(ctx context.Context, profileID string) (
 			for _, p := range list {
 				if (profileID != "" && p.ID == profileID) || (profileID == "" && p.IsDefault) {
 					if profileID == "" {
-						r.activeLocal.Store(p.Local)
+						r.cacheActive(p)
 					}
 					creds, cerr := r.unsealCreds(p)
 					return p, creds, cerr
@@ -633,6 +762,7 @@ func (r *AIProfileRouter) ActiveProfile(ctx context.Context, profileID string) (
 			}
 			if profileID == "" {
 				p := list[0]
+				r.cacheActive(p)
 				creds, cerr := r.unsealCreds(p)
 				return p, creds, cerr
 			}

@@ -53,11 +53,10 @@ var ErrCannotStop = errors.New("ai-manager cannot cancel a turn in flight (OQ-26
 func (a *AIMAdapter) Name() string   { return "ai-manager" }
 func (a *AIMAdapter) Mode() string   { return InvocationGateway }
 func (a *AIMAdapter) Target() Target {
-	local := a.Local
 	if a.Router != nil {
-		local = a.Router.Local()
+		return a.Router.Target(a.Provider, a.Local)
 	}
-	return Target{Provider: a.Provider, Local: local}
+	return Target{Provider: a.Provider, Local: a.Local}
 }
 
 // activeClient resolves the single-gate AIMClient (via AIProfileRouter when wired, falling back to
@@ -77,12 +76,16 @@ func (a *AIMAdapter) activeClient(ctx context.Context, probe bool) (*AIMClient, 
 	return a.Client, AIProfile{}, nil
 }
 
-// Smoke is the boot check: the gateway answers and has at least one available provider
-// (requiring "claude" only when no AIProfile chain is configured).
+// Smoke is the boot check: the gateway answers and exposes at least one provider
+// from the active AIProfile chain (requiring "claude" only when no chain is configured).
 func (a *AIMAdapter) Smoke(ctx context.Context) error {
+	return a.smoke(ctx, false)
+}
+
+func (a *AIMAdapter) smoke(ctx context.Context, probe bool) error {
 	sc, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cl, prof, err := a.activeClient(sc, false)
+	cl, prof, err := a.activeClient(sc, probe)
 	if err != nil {
 		return fmt.Errorf("ai-manager smoke: %w", err)
 	}
@@ -94,7 +97,17 @@ func (a *AIMAdapter) Smoke(ctx context.Context) error {
 		if len(names) == 0 {
 			return fmt.Errorf("ai-manager smoke: gateway reported no available providers")
 		}
-		return nil
+		avail := make(map[string]bool, len(names))
+		for _, n := range names {
+			avail[strings.ToLower(strings.TrimSpace(n))] = true
+		}
+		for _, st := range prof.Chain {
+			if avail[strings.ToLower(strings.TrimSpace(st.Provider))] {
+				return nil
+			}
+		}
+		return fmt.Errorf("ai-manager smoke: none of active profile %q providers (%v) are available (gateway has %v)",
+			prof.Name, prof.Providers(), names)
 	}
 	if !slices.Contains(names, "claude") {
 		return fmt.Errorf("ai-manager smoke: no available claude provider (have %v); sessions and workspaces need it", names)
@@ -316,6 +329,9 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 	}
 	att, pollErr, _ := a.pollWith(ctx, cl, c, baseReqID)
 	att.Prompt = prompt
+	if p.Vendor != "" {
+		att.Provider = p.Vendor
+	}
 	return att, pollErr
 }
 

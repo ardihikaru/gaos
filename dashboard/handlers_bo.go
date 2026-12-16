@@ -415,7 +415,21 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 			}
 		}
 		if tab == "vendors" {
-			d.Vendors = buildVendorsPane(r.Context(), m, s.adapter)
+			var activeProf *AIProfile
+			if list, err := s.store.AIProfiles(r.Context()); err == nil && len(list) > 0 {
+				for i := range list {
+					if list[i].IsDefault {
+						cp := list[i]
+						activeProf = &cp
+						break
+					}
+				}
+				if activeProf == nil {
+					cp := list[0]
+					activeProf = &cp
+				}
+			}
+			d.Vendors = buildVendorsPane(r.Context(), m, s.adapter, activeProf)
 		}
 		// The Timeline tab's label is a number on every tab; the events
 		// themselves are loaded for its own tab only. Until D-095 the whole

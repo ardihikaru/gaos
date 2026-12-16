@@ -293,11 +293,6 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 				AuthType:    aiAuthBasic,
 				DefaultTier: aiTierHeavy,
 				Local:       a.Local,
-				Chain: []FallbackStep{{
-					Provider:   VendorClaude,
-					HeavyModel: a.Model,
-					FallbackOn: []string{aiFallbackQuota, aiFallbackUnavailable},
-				}},
 			}, a.Client.Creds)
 			if seedPath := strings.TrimSpace(os.Getenv("GAOS_AI_PROFILES_SEED_FILE")); seedPath != "" {
 				if n, seedErr := SeedAIProfilesFromFile(ctx, store, aiSealer, aiTenant, seedPath, a.Client.Base, a.Client.Creds, aiRouter.AllowPrivate); seedErr != nil {
@@ -306,6 +301,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 					log.Printf("ai-profiles: seeded %d profiles from %s", n, seedPath)
 				}
 			}
+			aiRouter.RefreshCache(ctx)
 		}
 		if store.AIFlag().Load() {
 			if err := adapter.Smoke(ctx); err != nil {

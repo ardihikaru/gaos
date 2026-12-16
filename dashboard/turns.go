@@ -130,7 +130,7 @@ func (s *MemStore) sessionForLocked(taskID string, ta TurnAdapter, vendor, model
 		return "", SessionVendor
 	}
 	want := model
-	if want == "" && vendor != VendorAntigravity {
+	if want == "" && (vendor == "" || vendor == VendorClaude) {
 		want = ta.ConfiguredModel() // GAOS_MODEL is a Claude model
 	}
 	if want != "" && last.Model != "" && !strings.HasPrefix(last.Model, want) {
@@ -196,7 +196,7 @@ func (s *MemStore) recoverTurns(ctx context.Context, ad Adapter, ta TurnAdapter)
 			todo = append(todo, turn{run: r, desk: s.desks[i]})
 		}
 	}
-	pol, tgt := s.egress, s.target
+	pol, tgt := s.egress, s.egressTargetLocked()
 	s.mu.RUnlock()
 
 	taken := map[string]bool{}

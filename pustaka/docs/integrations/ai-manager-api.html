@@ -24,7 +24,7 @@
        data-tags="ai-manager, rest, api, gateway, reference"
        data-hashtags="integrations, api, ai-manager"
        data-published="2026-11-21"
-       data-updated="2026-11-21"
+       data-updated="2026-12-16"
        data-version-from="0.45.0"
        data-version-to=""></div>
 
@@ -64,6 +64,29 @@
     <li>Workspace sync, the provider list and pruning conversations are unavailable. Sync any Blueprint published while it was off.</li>
     <li><code>GAOS_RUNNER</code> still applies: both must allow a turn. To stop agents when nobody can use the switch, set <code>GAOS_RUNNER=off</code> and restart.</li>
   </ul>
+
+  <h2 id="ai-profiles">AI Profiles &amp; centralized routing</h2>
+  <p>Since v0.90.0, GAOS routes every outbound gateway call through one single gate — <code>AIProfileRouter</code>
+  (<code>aiprofiles.go</code>) — backed by the active <strong>Default AI Profile</strong> managed on
+  <em>Integrations</em> (or seeded at boot from <code>GAOS_AI_PROFILES_SEED_FILE</code>). When at least one
+  persisted AI profile exists, the default profile is the single source of truth across GAOS; when zero persisted
+  profiles exist, GAOS falls back to per-product <code>VendorPolicy</code> and boot env vars.</p>
+  <pre>
+Default AI Profile (e.g. antigravity -&gt; claude)
+  ├── Dispatch (vendorForLocked)    -&gt; pkt.Vendor = step[0].Provider, pkt.Model = step[0].ModelForTier
+  ├── Workspaces (workspaceVendors) -&gt; SyncBlueprint / blueprintGate / prepareReviewWorkspace sync ALL chain providers
+  ├── Switch Probe (probeAdapter)   -&gt; GET /v1/providers validates &gt;=1 chain provider (never requires claude when chain is agy)
+  ├── Egress (egressTargetLocked)   -&gt; live Target{Provider, Local} updates immediately on profile switch
+  ├── Turn (AIMAdapter.turn)        -&gt; walks Chain with no_fallback=true and per-step X-Request-ID
+  ├── Record (closeRun)             -&gt; persists actual winning att.Provider onto TaskRunRecord.Provider
+  └── Post-Turn &amp; Prune             -&gt; checkAfterTurn, sessionForLocked, and deleteSessions follow actual Provider</pre>
+  <table class="tbl">
+    <thead><tr><th>State</th><th>Provider &amp; model source</th><th>Workspaces synced</th></tr></thead>
+    <tbody>
+      <tr><td>Persisted Default AI Profile exists</td><td>Active default <code>AIProfile.Chain</code> (primary step for dispatch/badges; ordered fallback on <code>quota</code> / <code>unavailable</code>)</td><td>Every distinct provider in <code>AIProfile.Chain</code> (main and review workspaces)</td></tr>
+      <tr><td>No persisted AI Profiles (legacy env-only)</td><td>Per-product <code>VendorPolicy</code> (<code>m.Vendors</code>) and <code>GAOS_MODEL</code></td><td>Vendors named by <code>m.Vendors.Vendors()</code></td></tr>
+    </tbody>
+  </table>
 
   <h2 id="common">Common behaviour</h2>
   <p>Every chat call goes through <code>AIMClient.do</code> (<code>aimanager.go:140-165</code>): <code>Content-Type:

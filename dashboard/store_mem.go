@@ -1050,7 +1050,7 @@ func (s *MemStore) DispatchTask(ctx context.Context, idx int) (Result, error) {
 	if ta, ok := s.adapter.(TurnAdapter); ok {
 		pkt.SessionID, pkt.SessionReason = s.sessionForLocked(taskIDOf(*d), ta, pkt.Vendor, pkt.Model, time.Now().Unix())
 	}
-	cleared, v, err := Screen(s.egress, s.target, pkt)
+	cleared, v, err := Screen(s.egress, s.egressTargetLocked(), pkt)
 	// BR-39, the operator's route: drift refuses exactly as the scheduler's
 	// does, through the same refusal branch below, so the timeline cannot tell
 	// which route met it.
@@ -1274,6 +1274,9 @@ func (s *MemStore) closeRun(runID string, att Attempt, runErr error) {
 		}
 		if att.Model != "" {
 			r.Model = att.Model
+		}
+		if att.Provider != "" {
+			r.Provider = att.Provider
 		}
 		if att.Invocation != "" {
 			r.Invocation = att.Invocation

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -242,5 +244,279 @@ func TestAIProfileHandlersSecurityAndRender(t *testing.T) {
 	}
 	if rec := postForm("/integrations/ai-profiles", "boss@example.com", editHijack); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("URL change with blank secret: got %d want 422", rec.Code)
+	}
+}
+
+func TestCentralizedAIProfileSyncsAndGatesChainWorkspaces(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemStore(1)
+	st.AIFlag().Store(true)
+	sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+
+	// Fake gateway tracking workspace provisions per vendor.
+	synced := map[string]map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		vendor := r.URL.Query().Get("provider")
+		if vendor == "" {
+			vendor = VendorClaude
+		}
+		if synced[vendor] == nil {
+			synced[vendor] = map[string]string{}
+		}
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/admin/workspaces/") && strings.HasSuffix(r.URL.Path, "/files"):
+			wsID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/admin/workspaces/"), "/files")
+			d, ok := synced[vendor][wsID]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(WorkspaceManifest{ID: wsID, Digest: d})
+		case r.Method == http.MethodPost && r.URL.Path == "/admin/workspaces/provision":
+			var body struct {
+				ID    string          `json:"id"`
+				Files []WorkspaceFile `json:"files"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			bf := make([]BlueprintFile, len(body.Files))
+			for i, f := range body.Files {
+				sum := sha256.Sum256([]byte(f.Content))
+				bf[i] = BlueprintFile{Path: f.Path, Content: f.Content, SHA256: hex.EncodeToString(sum[:])}
+			}
+			d := BlueprintDigest(bf)
+			synced[vendor][body.ID] = d
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"workspace": WorkspaceManifest{ID: body.ID, Digest: d, Created: true}})
+		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/admin/workspaces/") && strings.HasSuffix(r.URL.Path, "/files"):
+			wsID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/admin/workspaces/"), "/files")
+			var body struct {
+				Files []WorkspaceFile `json:"files"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			bf := make([]BlueprintFile, len(body.Files))
+			for i, f := range body.Files {
+				sum := sha256.Sum256([]byte(f.Content))
+				bf[i] = BlueprintFile{Path: f.Path, Content: f.Content, SHA256: hex.EncodeToString(sum[:])}
+			}
+			d := BlueprintDigest(bf)
+			synced[vendor][wsID] = d
+			_ = json.NewEncoder(w).Encode(WorkspaceManifest{ID: wsID, Digest: d})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	adminSealed, _ := sealer.Seal("t1", "agy-primary", "admin", []byte("adm-key"))
+	prof := AIProfile{
+		ID:             "agy-primary",
+		Name:           "Antigravity Primary",
+		GatewayType:    aiGatewayAIManager,
+		BaseURL:        srv.URL,
+		AuthType:       aiAuthNone,
+		AdminKeySealed: adminSealed,
+		HasAdminKey:    true,
+		DefaultTier:    aiTierHeavy,
+		IsDefault:      true,
+		Chain: []FallbackStep{
+			{Provider: VendorAntigravity, HeavyModel: "gemini-2.5-pro", FallbackOn: []string{aiFallbackQuota, aiFallbackUnavailable}},
+			{Provider: VendorClaude, HeavyModel: "claude-sonnet-4-6", FallbackOn: []string{aiFallbackQuota, aiFallbackUnavailable}},
+		},
+	}
+	if _, err := st.SaveAIProfile(ctx, prof, -1, false, "admin@example.com"); err != nil {
+		t.Fatalf("SaveAIProfile: %v", err)
+	}
+	router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: st.AIFlag(), AllowPrivate: true}
+	ad := &AIMAdapter{Router: router, Tenant: "t1"}
+	st.SetAdapter(ad)
+
+	// Product keeps default empty m.Vendors (which previously meant Claude-only).
+	deskID := st.desks[0].ID
+	if _, err := st.PublishBlueprint(ctx, deskID); err != nil {
+		t.Fatalf("PublishBlueprint: %v", err)
+	}
+
+	// Negative: before syncing, blueprintGate must refuse because antigravity has no Blueprint.
+	st.mu.RLock()
+	_, drift := st.blueprintGate(deskID)
+	st.mu.RUnlock()
+	if drift == nil || drift.Rule != RuleBlueprintDrift || !strings.Contains(drift.Reason, "Antigravity") {
+		t.Fatalf("expected blueprint drift naming Antigravity, got %+v", drift)
+	}
+
+	// Positive: SyncBlueprint syncs every provider in the active profile's chain (antigravity + claude).
+	if _, err := st.SyncBlueprint(ctx, deskID); err != nil {
+		t.Fatalf("SyncBlueprint: %v", err)
+	}
+	wsID := ad.WorkspaceFor(deskID)
+	revID := ad.ReviewWorkspaceFor(deskID)
+	for _, v := range []string{VendorAntigravity, VendorClaude} {
+		if synced[v][wsID] == "" || synced[v][revID] == "" {
+			t.Fatalf("expected both main and review workspaces synced for %s, got %+v", v, synced[v])
+		}
+	}
+	st.mu.RLock()
+	_, drift = st.blueprintGate(deskID)
+	st.mu.RUnlock()
+	if drift != nil {
+		t.Fatalf("expected drift cleared after sync, got %+v", drift)
+	}
+}
+
+func TestCentralizedAIProfileDispatchSessionAndCloseRunProvider(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemStore(1)
+	st.AIFlag().Store(true)
+	sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+
+	profAgy := AIProfile{
+		ID:          "agy-default",
+		Name:        "Antigravity Default",
+		GatewayType: aiGatewayAIManager,
+		BaseURL:     "https://gw.example.com",
+		AuthType:    aiAuthNone,
+		DefaultTier: aiTierHeavy,
+		IsDefault:   true,
+		Chain: []FallbackStep{
+			{Provider: VendorAntigravity, HeavyModel: "gemini-2.5-pro", FallbackOn: []string{aiFallbackQuota, aiFallbackUnavailable}},
+		},
+	}
+	if _, err := st.SaveAIProfile(ctx, profAgy, -1, false, "admin@example.com"); err != nil {
+		t.Fatalf("SaveAIProfile agy: %v", err)
+	}
+	router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: st.AIFlag(), AllowPrivate: true}
+	ad := &AIMAdapter{Router: router, Tenant: "t1", Model: "claude-sonnet-4-6"}
+	st.SetAdapter(ad)
+
+	deskID := st.desks[0].ID
+	st.mu.RLock()
+	gotVendor, gotModel := st.vendorForLocked(deskID, "implementer")
+	st.mu.RUnlock()
+	if gotVendor != VendorAntigravity || gotModel != "gemini-2.5-pro" {
+		t.Fatalf("vendorForLocked: got %q/%q want antigravity/gemini-2.5-pro", gotVendor, gotModel)
+	}
+
+	// Seed one task so Board() and sessionForLocked() have a task to inspect.
+	taskID := "t-agy-1"
+	st.mu.Lock()
+	st.tasks = append(st.tasks, TaskRecord{
+		ID: taskID, DeskID: deskID, Title: "Test Antigravity task", Role: "implementer", Status: StatusReady,
+	})
+	st.mu.Unlock()
+
+	// Board cards reflect the centralized default AI profile's primary provider.
+	board, err := st.Board(ctx, deskID)
+	if err != nil {
+		t.Fatalf("Board: %v", err)
+	}
+	if len(board.Cards) == 0 || board.Cards[0].Vendor != VendorAntigravity {
+		t.Fatalf("board card vendor = %q, want antigravity", board.Cards[0].Vendor)
+	}
+
+	// closeRun persists att.Provider, and sessionForLocked resumes matching antigravity sessions.
+	runID := runIDFor(taskID, 1)
+	now := time.Now().Unix()
+	st.mu.Lock()
+	st.startRun(TaskRunRecord{
+		ID: runID, TaskID: taskID, DeskID: deskID, Attempt: 1,
+		Status: RunStatusRunning, Provider: VendorClaude, StartedAt: now,
+	})
+	st.closeRun(runID, Attempt{
+		Provider: VendorAntigravity, Model: "gemini-2.5-pro", SessionID: "sess-agy-1", ExitClass: ExitRan,
+	}, nil)
+	var recorded string
+	for _, r := range st.runs {
+		if r.ID == runID {
+			recorded = r.Provider
+		}
+	}
+	sessID, reason := st.sessionForLocked(taskID, ad, VendorAntigravity, "gemini-2.5-pro", now+10)
+	st.mu.Unlock()
+	if recorded != VendorAntigravity {
+		t.Fatalf("closeRun did not persist att.Provider: got %q want antigravity", recorded)
+	}
+	if sessID != "sess-agy-1" || reason != "" {
+		t.Fatalf("expected antigravity session resume, got sess=%q reason=%q", sessID, reason)
+	}
+
+	// Negative: switching default AI profile to Claude opens a new session (SessionVendor).
+	profClaude := AIProfile{
+		ID:          "claude-default",
+		Name:        "Claude Default",
+		GatewayType: aiGatewayAIManager,
+		BaseURL:     "https://gw.example.com",
+		AuthType:    aiAuthNone,
+		DefaultTier: aiTierHeavy,
+		IsDefault:   true,
+		Chain:       []FallbackStep{{Provider: VendorClaude, HeavyModel: "claude-sonnet-4-6"}},
+	}
+	if _, err := st.SaveAIProfile(ctx, profClaude, -1, false, "admin@example.com"); err != nil {
+		t.Fatalf("SaveAIProfile claude: %v", err)
+	}
+	st.mu.RLock()
+	v2, m2 := st.vendorForLocked(deskID, "implementer")
+	sess2, reason2 := st.sessionForLocked(taskID, ad, v2, m2, now+20)
+	st.mu.RUnlock()
+	if v2 != VendorClaude || sess2 != "" || reason2 != SessionVendor {
+		t.Fatalf("switching default profile must open new session: v=%q sess=%q reason=%q", v2, sess2, reason2)
+	}
+}
+
+func TestCentralizedAIProfileSwitchProbeAndTarget(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemStore(1)
+	// Switch starts OFF; probeAdapter must still validate against the active profile's chain.
+	st.AIFlag().Store(false)
+	sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+
+	providers := []string{VendorAntigravity}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/providers" {
+			var list []map[string]any
+			for _, p := range providers {
+				list = append(list, map[string]any{"name": p, "available": true})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"providers": list})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	profAgy := AIProfile{
+		ID:          "agy-only",
+		Name:        "Antigravity Only",
+		GatewayType: aiGatewayAIManager,
+		BaseURL:     srv.URL,
+		AuthType:    aiAuthNone,
+		DefaultTier: aiTierHeavy,
+		Local:       true,
+		IsDefault:   true,
+		Chain:       []FallbackStep{{Provider: VendorAntigravity, HeavyModel: "gemini-2.5-pro"}},
+	}
+	if _, err := st.SaveAIProfile(ctx, profAgy, -1, false, "admin@example.com"); err != nil {
+		t.Fatalf("SaveAIProfile: %v", err)
+	}
+	router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: st.AIFlag(), AllowPrivate: true}
+	ad := &AIMAdapter{Router: router, Tenant: "t1", Provider: "anthropic", Local: false}
+	st.SetAdapter(ad)
+
+	// Positive: probeAdapter passes when gateway only exposes antigravity (no claude).
+	if err := probeAdapter(ctx, ad); err != nil {
+		t.Fatalf("probeAdapter with antigravity-only gateway failed: %v", err)
+	}
+
+	// Egress target reflects live profile (Provider=antigravity, Local=true).
+	st.mu.RLock()
+	tgt := st.egressTargetLocked()
+	st.mu.RUnlock()
+	if tgt.Provider != VendorAntigravity || !tgt.Local {
+		t.Fatalf("egressTargetLocked: got %+v want {Provider:antigravity Local:true}", tgt)
+	}
+
+	// Negative: probeAdapter fails when gateway exposes none of the active profile's chain providers.
+	providers = []string{VendorClaude}
+	if err := probeAdapter(ctx, ad); err == nil {
+		t.Fatalf("probeAdapter must fail when gateway lacks all providers in active profile chain")
 	}
 }

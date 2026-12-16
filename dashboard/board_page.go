@@ -413,6 +413,12 @@ func (s *MemStore) decorateCardsLocked(cards []BoardCard, byID map[string]*TaskR
 	if len(cards) == 0 {
 		return
 	}
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		prov := prof.PrimaryProvider()
+		for i := range cards {
+			cards[i].Vendor = prov
+		}
+	}
 	tmp := Board{Cards: cards}
 	s.decorateBoardQa(&tmp, m)
 	// A card's events are read once and used twice, by the timing and by the
