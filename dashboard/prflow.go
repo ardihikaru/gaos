@@ -499,6 +499,8 @@ type prFlow struct {
 	rv       revisionReader
 	src      codeSource
 	notifyPR func(ctx context.Context, productID string, pr int, kind, text string)
+	// Optional external coding policy catalog client (docs/designs/pr-coding-policy.md).
+	policy *codingPolicyClient
 }
 
 // prAssociationOK reports whether the author's association may open cards.
@@ -865,9 +867,36 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
 		return false
 	}
-	f.ctx.put(key, prContext{
-		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA})
+	pc := prContext{
+		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
+	}
+	if f.policy != nil && f.st != nil {
+		if kind := f.repoKind(ctx, owner, repo); kind == RepoKindBE {
+			if cat := f.policy.Fetch(ctx, kind, owner, repo); cat != nil {
+				if md := renderCodingPolicyPart(cat); md != "" {
+					pc.CodingPolicyMD = md
+					pc.PolicyDocsBase = cat.DocsBaseURL
+					pc.PolicyRequired = true
+				}
+			}
+		}
+	}
+	f.ctx.put(key, pc)
 	return true
+}
+
+// repoKind returns the configured RepoKind for owner/repo on the owning product, or "".
+func (f *prFlow) repoKind(ctx context.Context, owner, repo string) string {
+	ms, err := f.st.Masters(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, m := range ms {
+		if productOwns(m.Repos, owner, repo) {
+			return repoKindFor(m, owner, repo)
+		}
+	}
+	return ""
 }
 
 // prWarmMax bounds the GitHub reads of one warm pass.

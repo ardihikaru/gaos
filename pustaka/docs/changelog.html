@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-91-0">v0.91.0 <time datetime="2026-12-16">2026-12-16</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Opt-in external coding policy catalog for backend PR reviews.</strong> When <code>GAOS_CODING_POLICY_URL</code> is configured, pull requests targeting repositories marked <code>be</code> fetch the active coding policy catalog (cached for 5 minutes with optional Bearer auth via <code>GAOS_CODING_POLICY_TOKEN_FILE</code>) and attach it as <code>.gaos/packet/context/coding-policy.md</code>. Non-backend repositories receive no backend policy.</li>
+        <li><span class="chg add">Added</span> <strong>Configurable PR review language (<code>GAOS_PR_REVIEW_LANG=id</code>) and strict policy evidence enforcement.</strong> When a coding policy catalog is active for a review, every finding across <code>low</code>, <code>medium</code>, <code>high</code> and <code>critical</code> must cite a policy ID, a reference URL on the catalog host, and a fenced code fix example; replies missing evidence are refused before posting.</li>
+        <li><span class="chg fix">Fixed</span> <strong>Nested fenced code blocks inside <code>gaos-pr-review</code></strong> are now parsed without truncating the review body, and <code>prReviewMaxBody</code> is raised to 16,000 characters.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-90-0">v0.90.0 <time datetime="2026-12-14">2026-12-14</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>An on/off switch for the AI manager on the Integrations page, off by default.</strong> While off no agent turn starts, and a GitHub event, API request, defect report or unit-test failure that would give an agent work is dropped with a notification (<a href="product/decision-log.html#d-133">D-133</a>).</li>

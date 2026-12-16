@@ -679,6 +679,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		// D-112: the revision loop. The flow reads the review context from the same
 		// source; reviewer contexts are warmed outside the lock and gate the start.
 		flow.src = srv.codeSrc
+		flow.policy = newCodingPolicyClientFromEnv(log.Printf)
 		flow.notifyPR = func(ctx context.Context, productID string, pr int, kind, text string) {
 			nt.NotifyPR(ctx, productID, "", "", pr, kind, text, "")
 		}

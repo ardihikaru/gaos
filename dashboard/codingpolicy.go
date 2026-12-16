@@ -1,0 +1,325 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// External coding policy catalog client for PR reviewers (docs/designs/pr-coding-policy.md).
+//
+// Opt-in per instance via GAOS_CODING_POLICY_URL. When configured and a pull
+// request targets a backend repository (RepoKindBE), GAOS fetches the active
+// coding policy catalog from the configured documentation endpoint, caches it
+// briefly in memory, and attaches a compact Markdown context part to the
+// pr-reviewer packet. Non-backend repositories (fullstack or unset) receive no
+// backend coding policy (TBD).
+
+const (
+	codingPolicyPacketPath = ".gaos/packet/context/coding-policy.md"
+	codingPolicyCacheTTL   = 5 * time.Minute
+	codingPolicyCacheMax   = 64
+	codingPolicyMaxHTTP    = 1 << 20 // 1 MiB
+	codingPolicyMaxBytes   = 36 << 10
+	codingPolicyTimeout    = 5 * time.Second
+)
+
+// codingPolicyEntry is one policy rule returned by the catalog endpoint.
+type codingPolicyEntry struct {
+	ID                string   `json:"id"`
+	Series            string   `json:"series"`
+	Title             string   `json:"title"`
+	Severity          string   `json:"severity"`
+	ViolationSeverity string   `json:"violation_severity"`
+	Scope             []string `json:"scope"`
+	Summary           string   `json:"summary"`
+	ExpectedFix       string   `json:"expected_fix"`
+	Examples          string   `json:"examples"`
+	DetectionCue      string   `json:"detection_cue"`
+	DocsURL           string   `json:"docs_url"`
+	Status            string   `json:"status"`
+}
+
+// codingPolicyCatalog is the JSON response from the coding policy catalog API.
+type codingPolicyCatalog struct {
+	OK          bool                `json:"ok"`
+	Stack       string              `json:"stack"`
+	Status      string              `json:"status"`
+	Language    string              `json:"language"`
+	Version     string              `json:"version"`
+	Updated     string              `json:"updated"`
+	DocsBaseURL string              `json:"docs_base_url"`
+	Total       int                 `json:"total"`
+	Policies    []codingPolicyEntry `json:"policies"`
+}
+
+type codingPolicyCacheItem struct {
+	cat       *codingPolicyCatalog
+	fetchedAt time.Time
+}
+
+// codingPolicyClient fetches and caches coding policy catalogs over HTTP.
+type codingPolicyClient struct {
+	baseURL  string
+	token    string
+	disabled bool
+	httpCli  *http.Client
+	logf     func(string, ...any)
+	now      func() time.Time
+
+	mu    sync.Mutex
+	cache map[string]codingPolicyCacheItem
+	order []string
+}
+
+// newCodingPolicyClientFromEnv builds a coding policy client from environment
+// variables, or returns nil when GAOS_CODING_POLICY_URL is unset.
+//
+// If GAOS_CODING_POLICY_TOKEN_FILE is set but unreadable or a directory, the
+// client fails closed (returns nil and logs the error class) rather than
+// silently downgrading to unauthenticated requests.
+func newCodingPolicyClientFromEnv(logf func(string, ...any)) *codingPolicyClient {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	rawURL := strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_URL"))
+	if rawURL == "" {
+		return nil
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		logf("codingpolicy: invalid GAOS_CODING_POLICY_URL; integration disabled")
+		return nil
+	}
+	var token string
+	if tf := strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_TOKEN_FILE")); tf != "" {
+		fi, err := os.Stat(tf)
+		if err != nil || fi.IsDir() {
+			logf("codingpolicy: token file unreadable or directory; integration disabled")
+			return nil
+		}
+		b, err := os.ReadFile(tf)
+		if err != nil {
+			logf("codingpolicy: token file could not be read; integration disabled")
+			return nil
+		}
+		token = strings.TrimSpace(string(b))
+	} else {
+		token = strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_TOKEN"))
+	}
+	return newCodingPolicyClient(rawURL, token, logf)
+}
+
+func newCodingPolicyClient(baseURL, token string, logf func(string, ...any)) *codingPolicyClient {
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	return &codingPolicyClient{
+		baseURL: strings.TrimSpace(baseURL),
+		token:   strings.TrimSpace(token),
+		httpCli: &http.Client{
+			Timeout: codingPolicyTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+		logf:  logf,
+		now:   time.Now,
+		cache: map[string]codingPolicyCacheItem{},
+	}
+}
+
+// prReviewLang returns the configured PR review language ("en" default, "id" for Bahasa Indonesia).
+func prReviewLang() string {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("GAOS_PR_REVIEW_LANG"))) {
+	case "id", "id-id", "indonesian", "bahasa":
+		return "id"
+	default:
+		return "en"
+	}
+}
+
+// Fetch returns the active coding policy catalog for (kind, owner, repo), or nil
+// when the integration is off, kind is not RepoKindBE, or the catalog is TBD/empty.
+func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string) *codingPolicyCatalog {
+	if c == nil || c.disabled || c.baseURL == "" || kind != RepoKindBE {
+		return nil
+	}
+	fullRepo := strings.TrimSpace(repo)
+	if strings.TrimSpace(owner) != "" && fullRepo != "" {
+		fullRepo = strings.TrimSpace(owner) + "/" + fullRepo
+	}
+	cacheKey := kind + "|" + strings.ToLower(fullRepo)
+	now := c.now()
+
+	c.mu.Lock()
+	cached, hasCached := c.cache[cacheKey]
+	c.mu.Unlock()
+	if hasCached && now.Sub(cached.fetchedAt) < codingPolicyCacheTTL {
+		return cached.cat
+	}
+
+	cat, err := c.fetchHTTP(ctx, kind, fullRepo)
+	if err != nil {
+		c.logf("codingpolicy: fetch failed (%v)", err)
+		if hasCached {
+			return cached.cat
+		}
+		return nil
+	}
+	if strings.EqualFold(cat.Status, "tbd") || len(cat.Policies) == 0 {
+		cat = nil
+	}
+	c.putCache(cacheKey, cat, now)
+	return cat
+}
+
+func (c *codingPolicyClient) putCache(key string, cat *codingPolicyCatalog, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cache == nil {
+		c.cache = map[string]codingPolicyCacheItem{}
+	}
+	if _, ok := c.cache[key]; !ok {
+		c.order = append(c.order, key)
+		if len(c.order) > codingPolicyCacheMax {
+			delete(c.cache, c.order[0])
+			c.order = c.order[1:]
+		}
+	}
+	c.cache[key] = codingPolicyCacheItem{cat: cat, fetchedAt: at}
+}
+
+func (c *codingPolicyClient) fetchHTTP(ctx context.Context, kind, fullRepo string) (*codingPolicyCatalog, error) {
+	u, err := url.Parse(c.baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("invalid-url")
+	}
+	q := u.Query()
+	q.Set("kind", kind)
+	if fullRepo != "" {
+		q.Set("repo", fullRepo)
+	}
+	u.RawQuery = q.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("request-build")
+	}
+	req.Header.Set("Accept", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	cli := c.httpCli
+	if cli == nil {
+		cli = &http.Client{
+			Timeout: codingPolicyTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+	}
+	resp, err := cli.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("network-error")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("http-%d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, codingPolicyMaxHTTP+1))
+	if err != nil {
+		return nil, fmt.Errorf("read-error")
+	}
+	if len(raw) > codingPolicyMaxHTTP {
+		return nil, fmt.Errorf("response-too-large")
+	}
+	var cat codingPolicyCatalog
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		return nil, fmt.Errorf("invalid-json")
+	}
+	return &cat, nil
+}
+
+// sanitizePolicyText neutralizes triple-backtick fences so remote catalog prose
+// cannot break out of Markdown blocks or spoof gaos-pr-review / gaos-handoff fences.
+func sanitizePolicyText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "```", "~~~")
+	return strings.TrimSpace(s)
+}
+
+// exampleSafeForEgress reports whether an illustrative code example triggers
+// any egress secret detector. Examples that look like real secrets are omitted
+// so they never cause a false-positive RuleSecret refusal.
+func exampleSafeForEgress(ex string) bool {
+	if strings.TrimSpace(ex) == "" {
+		return false
+	}
+	return len(reportFindings(EgressPolicy{}, []PacketPart{{Path: codingPolicyPacketPath, Body: ex}})) == 0
+}
+
+// renderCodingPolicyPart formats a fetched coding policy catalog into a compact
+// Markdown document capped at codingPolicyMaxBytes (36 KiB) on policy boundaries.
+func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
+	if cat == nil || len(cat.Policies) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# Backend Coding Policy Catalog (Authoritative Reference)\n\n")
+	b.WriteString("Use ONLY the Policy IDs (`[ID]`), violation severities, expected fixes, examples, and reference URLs listed below when citing coding policy violations.\n\n")
+	if cat.DocsBaseURL != "" {
+		fmt.Fprintf(&b, "Documentation base URL: %s\n\n", strings.TrimSpace(cat.DocsBaseURL))
+	}
+
+	included := 0
+	for _, p := range cat.Policies {
+		if p.Status != "" && !strings.EqualFold(p.Status, "active") {
+			continue
+		}
+		var entry strings.Builder
+		vsev := strings.ToLower(strings.TrimSpace(p.ViolationSeverity))
+		if prSeverityRank(vsev) < 0 {
+			vsev = "medium"
+		}
+		fmt.Fprintf(&entry, "## [%s] %s (violation_severity: %s)\n", sanitizePolicyText(p.ID), sanitizePolicyText(p.Title), vsev)
+		if p.DocsURL != "" {
+			fmt.Fprintf(&entry, "- Reference: %s\n", strings.TrimSpace(p.DocsURL))
+		}
+		if s := sanitizePolicyText(p.Summary); s != "" {
+			if len(s) > 420 {
+				s = s[:420] + "..."
+			}
+			fmt.Fprintf(&entry, "- Rule: %s\n", s)
+		}
+		if fix := sanitizePolicyText(p.ExpectedFix); fix != "" {
+			if len(fix) > 360 {
+				fix = fix[:360] + "..."
+			}
+			fmt.Fprintf(&entry, "- Expected Fix: %s\n", fix)
+		}
+		if ex := sanitizePolicyText(p.Examples); ex != "" && exampleSafeForEgress(ex) {
+			if len(ex) > 420 {
+				ex = ex[:420] + "\n..."
+			}
+			fmt.Fprintf(&entry, "- Example:\n%s\n", ex)
+		}
+		entry.WriteString("\n")
+		if b.Len()+entry.Len() > codingPolicyMaxBytes {
+			break
+		}
+		b.WriteString(entry.String())
+		included++
+	}
+	if included == 0 {
+		return ""
+	}
+	return b.String()
+}
