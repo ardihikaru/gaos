@@ -99,11 +99,11 @@ func (o *qaOutbound) capabilities(ctx context.Context) map[string]bool {
 	return o.caps // an error keeps the last known set
 }
 
-// validQaURL accepts https, or http with an IP-literal host in loopback or the
-// WireGuard subnet the QA tools sit on (10.10.0.0/24). It refuses userinfo, a
-// query or fragment, and any host that GAOS's own gateway or database use: a
-// bearer sent in cleartext to the wrong internal service is the failure this
-// exists to prevent.
+// validQaURL accepts https, or http with an IP-literal host in loopback, the
+// WireGuard subnet (10.10.0.0/24), or the local LAN subnet (192.168.30.0/24)
+// the QA tools sit on. It refuses userinfo, a query or fragment, and any host
+// that GAOS's own gateway or database use: a bearer sent in cleartext to the
+// wrong internal service is the failure this exists to prevent.
 func validQaURL(raw string, denyHosts []string) (*url.URL, string) {
 	return validOutURL(raw, "GAOS_QA_URL", false, denyHosts)
 }
@@ -137,12 +137,13 @@ func validOutURL(raw, label string, httpsOnly bool, denyHosts []string) (*url.UR
 		}
 		ip := net.ParseIP(host)
 		_, wg, _ := net.ParseCIDR("10.10.0.0/24")
-		if ip != nil && (ip.IsLoopback() || wg.Contains(ip)) {
+		_, lan, _ := net.ParseCIDR("192.168.30.0/24")
+		if ip != nil && (ip.IsLoopback() || wg.Contains(ip) || lan.Contains(ip)) {
 			return u, ""
 		}
-		return nil, "plain http is allowed only to a loopback or 10.10.0.0/24 address; use https"
+		return nil, "plain http is allowed only to a loopback, 10.10.0.0/24 or 192.168.30.0/24 address; use https"
 	}
-	return nil, label + " is https (or http inside the tunnel)"
+	return nil, label + " is https (or http inside the tunnel/LAN)"
 }
 
 func newQaOutbound(rawURL, token string, denyHosts []string) *qaOutbound {
