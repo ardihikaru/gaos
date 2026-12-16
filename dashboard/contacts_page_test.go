@@ -32,8 +32,10 @@ func contactOf(t *testing.T, st Store, productID, login string) (Contact, bool) 
 }
 
 // TC-927: a contact write is an auto-fix admin's. Anyone else is answered 403 on a save and on a
-// delete, and changes nothing; their page shows the table but no form, no Remove and no tracker
-// people in the account list. An admin sees the form and the people (logins and names, no number).
+// delete, and changes nothing; their page shows the table (short-masked manual destinations, words
+// only for tracker destinations) with no form, no Remove and no tracker people. An admin sees the
+// form, the people datalist (logins and names), informative masked destinations for manual and
+// tracker-backed contacts, and never a raw tracker number.
 func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	ctx := context.Background()
 	srv, st := newTestServer(t)
@@ -43,6 +45,9 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: "kept", Destination: "6285550002222"}, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpsertContact(ctx, Contact{ProductID: "p-1", GitHubLogin: "dev", Destination: DestTracker}, testEmail); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +69,7 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	if !strings.Contains(body, "Only an auto-fix admin can change contacts") {
 		t.Error("a non-admin's page does not say who can change contacts")
 	}
-	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, trNumberDev, maskDestination(trNumberDev)} {
+	for _, leak := range []string{`id="contactsForm"`, "<datalist", `<option value="dev"`, "Dev One", `hx-post="contacts/delete"`, trNumberDev, maskDestination(trNumberDev), maskDestinationAdmin(trNumberDev)} {
 		if strings.Contains(body, leak) {
 			t.Errorf("a non-admin's page carries %q", leak)
 		}
@@ -76,12 +81,13 @@ func TestOnlyAnAdminChangesContacts(t *testing.T) {
 	autoFixAdminsFile(t, 0o600, testEmail)
 	body = contactsPage(t, srv)
 	for _, want := range []string{`id="contactsForm"`, `<datalist id="ctPeople">`, `<option value="dev" label="Dev One">`,
-		`<option value="qa-one" label="QA One">`, `hx-post="contacts/delete"`, `name="default" value="1"`, `name="notifyOn" value="*" checked`} {
+		`<option value="qa-one" label="QA One">`, `hx-post="contacts/delete"`, `name="default" value="1"`, `name="notifyOn" value="*" checked`,
+		maskDestinationAdmin("6285550002222"), maskDestinationAdmin(trNumberDev)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("an admin's page lacks %q", want)
 		}
 	}
-	for _, leak := range []string{trNumberDev, trNumberQA, maskDestination(trNumberDev)} {
+	for _, leak := range []string{trNumberDev, trNumberQA, maskDestinationAdmin(trNumberQA)} {
 		if strings.Contains(body, leak) {
 			t.Errorf("an admin's page carries the tracker number %q", leak)
 		}

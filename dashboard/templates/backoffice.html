@@ -2060,7 +2060,7 @@
       <tr><td>{{if .Default}}Default recipient{{else}}<span class="mono">{{.Login}}</span>{{end}}</td>
         <td>{{if .Name}}{{.Name}}{{else}}&mdash;{{end}}</td>
         <td>{{if .ProductID}}{{if .ProductName}}{{.ProductName}} {{end}}<span class="mono">{{.ProductID}}</span>{{else}}All products{{end}}</td>
-        <td>{{if .FromTracker}}From the task tracker{{else}}<span class="mono">{{.Destination}}</span>{{end}}</td>
+        <td>{{if .FromTracker}}From the task tracker{{if .Destination}} &middot; <span class="mono">{{.Destination}}</span>{{else if .TrackerNote}} &middot; {{.TrackerNote}}{{end}}{{else}}<span class="mono">{{.Destination}}</span>{{end}}</td>
         <td>{{if .NotifyOn}}{{range .NotifyOn}}<span class="chip">{{.}}</span> {{end}}{{else}}Everything{{end}}</td>
         {{if $.Contacts.CanEdit}}<td><form hx-post="contacts/delete" hx-target="#sink" hx-swap="innerHTML"><input type="hidden" name="productId" value="{{.ProductID}}"><input type="hidden" name="githubLogin" value="{{.Login}}"><button class="btn" type="submit" aria-label="Remove {{if .Default}}the default recipient{{else}}{{.Login}}{{end}}{{if .ProductID}} for {{.ProductID}}{{end}}">Remove</button></form></td>{{end}}</tr>
     {{end}}

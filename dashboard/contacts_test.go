@@ -54,6 +54,15 @@ func TestADestinationIsMaskedWhenListedAndNeverInAnEvent(t *testing.T) {
 	if got := maskDestination("6281234567890"); strings.Contains(got, "12345") {
 		t.Errorf("number mask leaks: %q", got)
 	}
+	if got := maskDestinationAdmin("6281234567890"); got != "62812…7890" {
+		t.Errorf("admin number mask = %q, want 62812…7890", got)
+	}
+	if got := maskDestinationAdmin("6281234567890@s.whatsapp.net"); got != "62812…7890" {
+		t.Errorf("admin jid mask = %q, want 62812…7890", got)
+	}
+	if got := maskDestinationAdmin("120363000000000000@g.us"); got != "…@g.us" {
+		t.Errorf("admin group mask = %q", got)
+	}
 	var b ContactBook
 	_ = b.Add(Contact{GitHubLogin: "dev", Destination: "6281234567890@s.whatsapp.net"})
 	if l := b.List(); strings.Contains(l[0].Destination, "6281234567890") {
@@ -157,7 +166,7 @@ func TestTheContactRoutesNeedASessionAndNeverRenderTheDestination(t *testing.T) 
 	if strings.Contains(w.Body.String(), "6285550001111") {
 		t.Error("the page renders the destination whole")
 	}
-	if !strings.Contains(w.Body.String(), "…@s.whatsapp.net") {
+	if !strings.Contains(w.Body.String(), "62855…1111") {
 		t.Error("the page does not show the masked destination")
 	}
 	// A refused value: a notifyOn outside the vocabulary.
