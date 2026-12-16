@@ -168,7 +168,11 @@ func ownsWorkspace(cp WorkspaceCopy, target string, vendors []string) bool {
 
 // WorkspaceDigest implements WorkspaceGateway for ai-manager.
 func (a *AIMAdapter) WorkspaceDigest(ctx context.Context, vendor, id string) (string, error) {
-	m, err := a.Client.Files(ctx, vendor, id)
+	cl, _, err := a.activeClient(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	m, err := cl.Files(ctx, vendor, id)
 	return m.Digest, err
 }
 
@@ -187,12 +191,16 @@ func (a *AIMAdapter) SyncNewWorkspace(ctx context.Context, vendor, id string, fi
 }
 
 func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files []BlueprintFile, fresh bool) (string, bool, error) {
+	cl, _, err := a.activeClient(ctx, false)
+	if err != nil {
+		return "", false, err
+	}
 	want := BlueprintDigest(files)
 	wire := make([]WorkspaceFile, len(files))
 	for i, f := range files {
 		wire[i] = WorkspaceFile{Path: f.Path, Content: f.Content}
 	}
-	cur, err := a.Client.Files(ctx, vendor, id)
+	cur, err := cl.Files(ctx, vendor, id)
 	// A workspace this instance never provisioned that exists -- whole, or on some members of a
 	// pool -- may be another instance's: refuse rather than overwrite (D-122).
 	if fresh && (err == nil || errors.Is(err, ErrPoolDisagrees)) {
@@ -201,18 +209,14 @@ func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files
 	provisioned := false
 	switch {
 	case errors.Is(err, ErrNotProvisioned):
-		cur, err = a.Client.Provision(ctx, vendor, id, wire)
+		cur, err = cl.Provision(ctx, vendor, id, wire)
 		provisioned = true
 	case errors.Is(err, ErrPoolDisagrees):
-		// Some accounts lack the workspace or hold other files. Provisioning
-		// is idempotent -- it creates the missing copies and leaves the rest
-		// -- and an unconditional pruning write then makes them all equal:
-		// there is no one current digest to make the write conditional on.
-		if _, err = a.Client.Provision(ctx, vendor, id, wire); err == nil {
-			cur, err = a.Client.PutFiles(ctx, vendor, id, wire, true, "")
+		if _, err = cl.Provision(ctx, vendor, id, wire); err == nil {
+			cur, err = cl.PutFiles(ctx, vendor, id, wire, true, "")
 		}
 	case err == nil && cur.Digest != want:
-		cur, err = a.Client.PutFiles(ctx, vendor, id, wire, true, cur.Digest)
+		cur, err = cl.PutFiles(ctx, vendor, id, wire, true, cur.Digest)
 	}
 	if err != nil {
 		return "", provisioned, err

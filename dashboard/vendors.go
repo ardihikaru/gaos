@@ -314,7 +314,11 @@ func (a *AIMAdapter) VendorInfo(ctx context.Context) ([]VendorInfo, error) {
 	}
 	sc, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	all, err := a.Client.ProviderInfo(sc)
+	cl, _, err := a.activeClient(sc, false)
+	if err != nil {
+		return nil, err
+	}
+	all, err := cl.ProviderInfo(sc)
 	if err != nil {
 		return nil, err
 	}

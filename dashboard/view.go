@@ -293,6 +293,26 @@ type PersonOption struct{ Login, Name string }
 // IntegrationsPage is what GAOS is connected to and whether each connection
 // works. Every value is a host, a mode, a count, a time or a yes/no: no token,
 // digest, credential, URL path or query, and no text an external system wrote.
+// AIProfileRow is the non-secret view model for one AI profile on /app/integrations.
+type AIProfileRow struct {
+	ID          string
+	Name        string
+	Description string
+	GatewayType string
+	Host        string
+	AuthType    string
+	HasAuth     bool
+	HasAdminKey bool
+	DefaultTier string
+	Chain       []FallbackStep
+	ChainJSON   string
+	Local       bool
+	IsDefault   bool
+	Rev         int
+	ChangedBy   string
+	ChangedAt   string
+}
+
 type IntegrationsPage struct {
 	AIM       AIMStatus
 	QA        QAStatus
@@ -311,6 +331,12 @@ type IntegrationsPage struct {
 	// counts for everyone; endpoints, reasons, products and the people table for an auto-fix admin
 	// only, every number masked.
 	Tracker TrackerRow
+
+	// AIProfiles lists the deployment's AI gateway profiles (docs/designs/ai-profiles.md).
+	// Never carries plaintext secrets.
+	AIProfiles         []AIProfileRow
+	AIProfilesKeyReady bool
+	AIProfilesCanEdit  bool
 
 	// The status chip on each integration's heading (D-098), filled by
 	// integChips from the fields above. See docs/designs/integrations-status-chips.md.

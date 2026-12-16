@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,8 +25,9 @@ import (
 // what makes the reconciler degrade a requeue to an orphan (there is no
 // process to make dead).
 type AIMAdapter struct {
-	Client   *AIMClient
-	Model    string
+	Client *AIMClient // legacy / unit-test fixture fallback when Router is nil
+	Router *AIProfileRouter
+	Model  string
 	Provider string
 	Local    bool
 
@@ -50,16 +52,51 @@ var ErrCannotStop = errors.New("ai-manager cannot cancel a turn in flight (OQ-26
 
 func (a *AIMAdapter) Name() string   { return "ai-manager" }
 func (a *AIMAdapter) Mode() string   { return InvocationGateway }
-func (a *AIMAdapter) Target() Target { return Target{Provider: a.Provider, Local: a.Local} }
+func (a *AIMAdapter) Target() Target {
+	local := a.Local
+	if a.Router != nil {
+		if p, _, err := a.Router.ActiveProfile(context.Background(), ""); err == nil {
+			local = p.Local
+		}
+	}
+	return Target{Provider: a.Provider, Local: local}
+}
 
-// Smoke is the boot check: the gateway answers and has a claude provider.
-// There is no tool version to pin any more — that is ai-claude-cli's to hold.
+// activeClient resolves the single-gate AIMClient (via AIProfileRouter when wired, falling back to
+// a.Client only for legacy/unit-test fixtures).
+func (a *AIMAdapter) activeClient(ctx context.Context, probe bool) (*AIMClient, AIProfile, error) {
+	if a.Router != nil {
+		return a.Router.ClientFor(ctx, "", probe)
+	}
+	if a.Client == nil {
+		return nil, AIProfile{}, ErrGatewayTransient
+	}
+	if probe {
+		cp := *a.Client
+		cp.Switch = switchedOnFlag()
+		return &cp, AIProfile{}, nil
+	}
+	return a.Client, AIProfile{}, nil
+}
+
+// Smoke is the boot check: the gateway answers and has at least one available provider
+// (requiring "claude" only when no AIProfile chain is configured).
 func (a *AIMAdapter) Smoke(ctx context.Context) error {
 	sc, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	names, err := a.Client.Providers(sc)
+	cl, prof, err := a.activeClient(sc, false)
 	if err != nil {
 		return fmt.Errorf("ai-manager smoke: %w", err)
+	}
+	names, err := cl.Providers(sc)
+	if err != nil {
+		return fmt.Errorf("ai-manager smoke: %w", err)
+	}
+	if len(prof.Chain) > 0 {
+		if len(names) == 0 {
+			return fmt.Errorf("ai-manager smoke: gateway reported no available providers")
+		}
+		return nil
 	}
 	if !slices.Contains(names, "claude") {
 		return fmt.Errorf("ai-manager smoke: no available claude provider (have %v); sessions and workspaces need it", names)
@@ -175,14 +212,93 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 	if c.empty() {
 		return Attempt{}, reject("refusing to dispatch a packet the egress pass never cleared")
 	}
+	cl, prof, err := a.activeClient(ctx, false)
+	if err != nil {
+		return Attempt{}, err
+	}
 	p := c.Packet()
-	reqID := a.RequestIDFor(p.RunID)
+	baseReqID := a.RequestIDFor(p.RunID)
 	prompt := RenderPrompt(c)
+
+	wsID := p.WorkspaceID
+	if wsID == "" {
+		wsID = a.WorkspaceFor(p.DeskID)
+	}
+
+	// If an AIProfile with a fallback chain is active, walk its steps with per-step X-Request-ID
+	// and no_fallback=true. Otherwise keep the legacy single-step behavior for direct unit tests.
+	if len(prof.Chain) > 0 {
+		var lastErr error
+		var lastAtt Attempt
+		hasLastAtt := false
+		for k, step := range prof.Chain {
+			stepReqID := baseReqID
+			if k > 0 {
+				stepReqID = baseReqID + ".s" + strconv.Itoa(k)
+				if len(stepReqID) > 128 {
+					stepReqID = stepReqID[:128]
+				}
+			}
+			model := step.ModelForTier(prof.DefaultTier)
+			if model == "" {
+				model = p.Model
+				if model == "" && (step.Provider == "" || step.Provider == VendorClaude) {
+					model = a.Model
+				}
+			}
+			req := ChatRequest{
+				Prompt:     prompt,
+				Provider:   step.Provider,
+				Model:      model,
+				AskUser:    true,
+				Caller:     "gaos",
+				NoFallback: true,
+			}
+			// Keep session only on step 0 or when staying on the same provider; cross-provider
+			// fallback starts a fresh session on the backup worker from the frozen Cleared packet.
+			if sessionID != "" && (k == 0 || strings.EqualFold(step.Provider, prof.Chain[0].Provider)) {
+				req.SessionID = sessionID
+			} else {
+				req.NewSession = true
+				req.WorkspaceID = wsID
+			}
+			err := a.submitWith(ctx, cl, stepReqID, req, p.Answer)
+			if err != nil {
+				kind := classifyAIMError(err)
+				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
+					lastErr = err
+					continue
+				}
+				if att, ok := a.answered(c, err); ok {
+					att.Prompt, att.RequestID, att.Provider = prompt, stepReqID, step.Provider
+					return att, nil
+				}
+				return Attempt{}, err
+			}
+			att, pollErr, rawErr := a.pollWith(ctx, cl, c, stepReqID)
+			if rawErr != nil {
+				kind := classifyAIMError(rawErr)
+				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
+					lastErr = rawErr
+					lastAtt, hasLastAtt = att, pollErr == nil
+					continue
+				}
+			}
+			att.Prompt = prompt
+			if att.Provider == "" {
+				att.Provider = step.Provider
+			}
+			return att, pollErr
+		}
+		if hasLastAtt {
+			lastAtt.Prompt = prompt
+			return lastAtt, nil
+		}
+		return Attempt{}, lastErr
+	}
+
 	req := ChatRequest{Prompt: prompt, Model: a.Model, AskUser: true, Caller: "gaos"}
 	if p.Vendor != "" && p.Vendor != VendorClaude {
-		// A session lives with the provider that opened it, so a resumed turn
-		// names the vendor too; and GAOS_MODEL is a Claude model, never sent
-		// to another vendor -- the product's own choice is, or none (M16).
 		req.Provider, req.Model = p.Vendor, p.Model
 	} else if p.Model != "" {
 		req.Model = p.Model
@@ -191,44 +307,39 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 		req.SessionID = sessionID
 	} else {
 		req.NewSession = true
-		// The packet names the workspace the turn runs in (M17.5): a review
-		// runs in the product's own reviewer workspace, never in the author's.
-		req.WorkspaceID = p.WorkspaceID
-		if req.WorkspaceID == "" {
-			req.WorkspaceID = a.WorkspaceFor(p.DeskID)
-		}
+		req.WorkspaceID = wsID
 	}
-	if err := a.submit(ctx, reqID, req, p.Answer); err != nil {
+	if err := a.submitWith(ctx, cl, baseReqID, req, p.Answer); err != nil {
 		if att, ok := a.answered(c, err); ok {
-			att.Prompt, att.RequestID = prompt, reqID
+			att.Prompt, att.RequestID = prompt, baseReqID
 			return att, nil
 		}
 		return Attempt{}, err
 	}
-	att, err := a.poll(ctx, c, reqID)
+	att, pollErr, _ := a.pollWith(ctx, cl, c, baseReqID)
 	att.Prompt = prompt
-	return att, err
+	return att, pollErr
 }
 
-// submit starts the turn. A turn that carries the operator's answer goes
-// through ai-manager's answer route, which marks the question answered and
-// resumes the session that asked it (M15). When that route refuses for any
-// reason -- already answered by another request (409), expired (410), unknown
-// (404), or the question store switched off or down (503) -- the turn is sent
-// as an ordinary one: the answer is in the packet either way, so the agent
-// still reads it, and only the bucket's record of who answered is left as it
-// was. Falling back is safe even if the answer route did start the turn and
-// only its reply was lost: the request id is the same, and ai-manager treats a
-// repeated id as the request it already holds.
-func (a *AIMAdapter) submit(ctx context.Context, reqID string, req ChatRequest, ans *PacketAnswer) error {
+func classifyAIMError(err error) string {
+	switch {
+	case errors.Is(err, ErrQuotaExhausted):
+		return aiFallbackQuota
+	case errors.Is(err, ErrGatewayTransient):
+		return aiFallbackUnavailable
+	}
+	return ""
+}
+
+func (a *AIMAdapter) submitWith(ctx context.Context, cl *AIMClient, reqID string, req ChatRequest, ans *PacketAnswer) error {
 	if ans != nil && ans.QuestionID != "" && req.SessionID != "" {
-		err := a.Client.SubmitAnswer(ctx, ans.QuestionID, reqID,
+		err := cl.SubmitAnswer(ctx, ans.QuestionID, reqID,
 			AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: req.Prompt})
 		if err == nil || ctx.Err() != nil {
 			return err
 		}
 	}
-	return a.Client.Submit(ctx, reqID, req)
+	return cl.Submit(ctx, reqID, req)
 }
 
 // Resume polls a turn this process did not start, by the request id the run
@@ -238,7 +349,12 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 	if reqID == "" {
 		return Attempt{}, fmt.Errorf("resume: the run record names no gateway request")
 	}
-	return a.poll(ctx, c, reqID)
+	cl, _, err := a.activeClient(ctx, false)
+	if err != nil {
+		return Attempt{}, err
+	}
+	att, pollErr, _ := a.pollWith(ctx, cl, c, reqID)
+	return att, pollErr
 }
 
 // Stop cannot make a gateway turn dead. The reconciler already degrades a
@@ -246,7 +362,7 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 // only thing standing between a workspace and a second writer.
 func (a *AIMAdapter) Stop(RunRecord) error { return ErrCannotStop }
 
-func (a *AIMAdapter) poll(ctx context.Context, c Cleared, reqID string) (Attempt, error) {
+func (a *AIMAdapter) pollWith(ctx context.Context, cl *AIMClient, c Cleared, reqID string) (Attempt, error, error) {
 	every, deadline := a.PollEvery, a.Deadline
 	if every <= 0 {
 		every = defaultAIMPoll
@@ -257,21 +373,21 @@ func (a *AIMAdapter) poll(ctx context.Context, c Cleared, reqID string) (Attempt
 	dc, cancel := context.WithTimeout(context.WithoutCancel(ctx), deadline)
 	defer cancel()
 	for {
-		reply, done, err := a.Client.Result(dc, reqID)
+		reply, done, err := cl.Result(dc, reqID)
 		if err != nil {
 			if att, ok := a.answered(c, err); ok {
-				return att, nil
+				return att, nil, err
 			}
-			return Attempt{}, err
+			return Attempt{}, err, err
 		}
 		if done {
 			att := a.attemptFrom(c, reply)
 			att.RequestID = reqID
-			return att, nil
+			return att, nil, nil
 		}
 		select {
 		case <-dc.Done():
-			return a.failed(c, ExitCrashed, SigGatewayFailed, "the turn passed its deadline"), nil
+			return a.failed(c, ExitCrashed, SigGatewayFailed, "the turn passed its deadline"), nil, ErrGatewayTransient
 		case <-time.After(every):
 		}
 	}
@@ -306,7 +422,7 @@ func (a *AIMAdapter) attemptFrom(c Cleared, r ChatReply) Attempt {
 	if model == "" {
 		model = a.Model
 	}
-	att := Attempt{Invocation: InvocationGateway, Model: model, Digest: c.Digest(), ExitClass: ExitRan,
+	att := Attempt{Invocation: InvocationGateway, Provider: r.Provider, Model: model, Digest: c.Digest(), ExitClass: ExitRan,
 		TokensIn: r.InputTokens, TokensOut: r.OutputTokens, SessionID: r.SessionID,
 		Reply: r.Text, Observed: r.ObservedContext()}
 	att.CostUSD, att.CostBasis = gatewayCost(r)

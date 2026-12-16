@@ -63,7 +63,8 @@ type MemStore struct {
 	live *Broker
 
 	// The ai-manager switch (D-133, aimswitch.go): ai under mu, aiOn its lock-free mirror.
-	ai   AISwitch
+	ai         AISwitch
+	aiProfiles map[string]AIProfile
 	aiOn atomic.Bool
 
 	rng *rand.Rand

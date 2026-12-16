@@ -31,14 +31,18 @@ var (
 	ErrSessionGone       = errors.New("ai-manager: the session is expired or unknown (410)")
 	ErrWorkspaceInactive = errors.New("ai-manager: the workspace is not enabled for chat (403/423)")
 	ErrRequestUnknown    = errors.New("ai-manager: the request is unknown or expired (404)")
+	ErrQuotaExhausted    = errors.New("ai-manager: provider quota exhausted (429)")
 	ErrGatewayTransient  = errors.New("ai-manager: the gateway or its worker failed (5xx)")
 )
 
-// AIMCredentials are the two secrets, read from files and never logged.
-// Chat is the ai-stack Basic login; Admin is the bearer for provisioning only.
+// AIMCredentials are the secrets, read from files or unsealed from AiProfile, and never logged.
+// AuthType defaults to "basic" when empty; "bearer" uses BearerToken; "none" sends no chat auth.
+// AdminKey is the bearer for /admin/* provisioning only.
 type AIMCredentials struct {
+	AuthType    string
 	Login, Secret string
-	AdminKey      string
+	BearerToken string
+	AdminKey    string
 }
 
 // LoadAIMCredentials reads the Basic login from a JSON file of the shape
@@ -90,8 +94,9 @@ type ChatRequest struct {
 	WorkspaceID string `json:"workspace_id,omitempty"`
 	// AskUser lets the agent end its turn with an ai-question block (D-064);
 	// Caller tags the question so GET /v1/questions can filter GAOS's own.
-	AskUser bool   `json:"ask_user,omitempty"`
-	Caller  string `json:"caller,omitempty"`
+	AskUser    bool   `json:"ask_user,omitempty"`
+	Caller     string `json:"caller,omitempty"`
+	NoFallback bool   `json:"no_fallback,omitempty"`
 }
 
 // ChatReply is the part of ai-manager's reply GAOS reads.
@@ -165,7 +170,17 @@ func (c *AIMClient) do(ctx context.Context, method, path, requestID string, body
 		return 0, nil, fmt.Errorf("ai-manager %s %s: %w", method, path, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.SetBasicAuth(c.Creds.Login, c.Creds.Secret)
+	switch strings.ToLower(strings.TrimSpace(c.Creds.AuthType)) {
+	case aiAuthNone:
+	case aiAuthBearer:
+		if c.Creds.BearerToken != "" {
+			req.Header.Set("Authorization", "Bearer "+c.Creds.BearerToken)
+		}
+	default:
+		if c.Creds.Login != "" || c.Creds.Secret != "" {
+			req.SetBasicAuth(c.Creds.Login, c.Creds.Secret)
+		}
+	}
 	if requestID != "" {
 		req.Header.Set("X-Request-ID", requestID)
 	}
@@ -216,11 +231,14 @@ func (c *AIMClient) Result(ctx context.Context, requestID string) (ChatReply, bo
 // {"error": ...} sentence — which never carries a credential — as detail.
 func statusError(status int, body []byte) error {
 	var e struct {
-		Error string `json:"error"`
+		Error     string `json:"error"`
+		ErrorCode string `json:"error_code"`
 	}
 	json.Unmarshal(body, &e)
 	var base error
 	switch {
+	case status == http.StatusTooManyRequests || strings.EqualFold(e.ErrorCode, "quota_exhausted"):
+		base = ErrQuotaExhausted
 	case status == http.StatusConflict:
 		base = ErrTurnRunning
 	case status == http.StatusGone:

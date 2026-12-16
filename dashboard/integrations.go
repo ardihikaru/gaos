@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -93,7 +94,12 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 	p.AIM.CanSwitch = admin
 	if a, ok := s.adapter.(*AIMAdapter); ok && a != nil {
 		p.AIM.Configured = true
-		if a.Client != nil {
+		if a.Router != nil {
+			if active, _, err := a.Router.ActiveProfile(ctx, ""); err == nil && active.BaseURL != "" {
+				p.AIM.Host = urlHost(active.BaseURL)
+			}
+		}
+		if p.AIM.Host == "" && a.Client != nil {
 			p.AIM.Host = urlHost(a.Client.Base)
 		}
 		if !s.bootChecked.IsZero() {
@@ -217,6 +223,31 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 	}
 	p.PR = s.prFlowRow(ctx, products, now)
 	p.Tracker = s.trackerRow(ctx, products, now, admin)
+	p.AIProfilesKeyReady = s.aiSealer != nil
+	p.AIProfilesCanEdit = admin
+	if list, err := s.store.AIProfiles(ctx); err == nil {
+		for _, ap := range list {
+			chainBytes, _ := json.Marshal(ap.Chain)
+			p.AIProfiles = append(p.AIProfiles, AIProfileRow{
+				ID:          ap.ID,
+				Name:        ap.Name,
+				Description: ap.Description,
+				GatewayType: ap.GatewayType,
+				Host:        urlHost(ap.BaseURL),
+				AuthType:    ap.AuthType,
+				HasAuth:     ap.HasAuth,
+				HasAdminKey: ap.HasAdminKey,
+				DefaultTier: ap.DefaultTier,
+				Chain:       ap.Chain,
+				ChainJSON:   string(chainBytes),
+				Local:       ap.Local,
+				IsDefault:   ap.IsDefault,
+				Rev:         ap.Rev,
+				ChangedBy:   ap.ChangedBy,
+				ChangedAt:   agoAt(ap.ChangedAt, now),
+			})
+		}
+	}
 	integChips(p)
 	bo.Integrations = p
 }

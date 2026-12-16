@@ -206,7 +206,7 @@
     } else {
       finishClose(back);
     }
-    if (id === "answerModal" || id === "timingModal" || id === "conversationModal" || id === "sendBackModal") returnFocus();
+    if (id === "answerModal" || id === "timingModal" || id === "conversationModal" || id === "sendBackModal" || id === "aiProfileModal") returnFocus();
   }
   function finishClose(back) {
     back.hidden = true;
@@ -804,5 +804,127 @@
     if (parts.length !== 2) return;
     htmx.ajax("PUT", "products/" + parts[0] + "/board/cards/" + parts[1] + "/move",
       { target: "#sink", swap: "innerHTML", values: { column: col.dataset.col } });
+  });
+
+  // AI Profiles modal & <template>-based chain builder (/app/integrations).
+  // Clones Go-rendered <template id="aip-step-tpl"> and uses .value/.textContent only (never innerHTML).
+  function aipSyncAuthFields() {
+    var authSel = document.getElementById("aipAuth");
+    var basicBox = document.getElementById("aipBasicFields");
+    var bearerBox = document.getElementById("aipBearerFields");
+    if (!authSel || !basicBox || !bearerBox) return;
+    basicBox.hidden = authSel.value !== "basic";
+    bearerBox.hidden = authSel.value !== "bearer";
+  }
+  function aipRenumber() {
+    var box = document.getElementById("aipSteps");
+    if (!box) return;
+    var rows = box.querySelectorAll(".aip-step-row");
+    rows.forEach(function (row, idx) {
+      var lbl = row.querySelector(".aip-step-lbl");
+      if (lbl) lbl.textContent = "Step " + (idx + 1) + (idx === 0 ? " (Primary)" : " (Fallback)");
+      var up = row.querySelector('[data-step-move="-1"]');
+      var dn = row.querySelector('[data-step-move="1"]');
+      var del = row.querySelector("[data-step-del]");
+      if (up) up.disabled = idx === 0;
+      if (dn) dn.disabled = idx === rows.length - 1;
+      if (del) del.disabled = rows.length <= 1;
+    });
+  }
+  function aipAppendStep(st) {
+    var tpl = document.getElementById("aip-step-tpl");
+    var box = document.getElementById("aipSteps");
+    if (!tpl || !box || !tpl.content) return;
+    var node = tpl.content.cloneNode(true);
+    var row = node.querySelector(".aip-step-row");
+    if (st) {
+      row.querySelector(".aip-in-prov").value = st.provider || "";
+      row.querySelector(".aip-in-heavy").value = st.heavy_model || "";
+      row.querySelector(".aip-in-std").value = st.standard_model || "";
+    }
+    box.appendChild(node);
+    aipRenumber();
+  }
+  function aipSerializeChain() {
+    var box = document.getElementById("aipSteps");
+    var out = [];
+    if (box) {
+      box.querySelectorAll(".aip-step-row").forEach(function (row) {
+        out.push({
+          provider: (row.querySelector(".aip-in-prov").value || "").trim(),
+          heavy_model: (row.querySelector(".aip-in-heavy").value || "").trim(),
+          standard_model: (row.querySelector(".aip-in-std").value || "").trim(),
+          fallback_on: ["quota", "unavailable"]
+        });
+      });
+    }
+    var hid = document.getElementById("aipChainJson");
+    if (hid) hid.value = JSON.stringify(out);
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("[data-aip-open]");
+    if (btn) {
+      var modal = document.getElementById("aiProfileModal");
+      var steps = document.getElementById("aipSteps");
+      if (!modal || !steps) return;
+      var isEdit = btn.dataset.aipOpen === "edit";
+      document.getElementById("aipModalTitle").textContent = isEdit ? ("Edit AI Profile — " + (btn.dataset.name || "")) : "Add AI Profile";
+      document.getElementById("aipMode").value = isEdit ? "edit" : "new";
+      document.getElementById("aipId").value = isEdit ? (btn.dataset.id || "") : "";
+      document.getElementById("aipRev").value = isEdit ? (btn.dataset.rev || "") : "";
+      document.getElementById("aipName").value = isEdit ? (btn.dataset.name || "") : "";
+      document.getElementById("aipDesc").value = isEdit ? (btn.dataset.desc || "") : "";
+      document.getElementById("aipUrl").value = isEdit ? (btn.dataset.url || "") : "";
+      document.getElementById("aipAuth").value = isEdit ? (btn.dataset.auth || "basic") : "basic";
+      document.getElementById("aipTier").value = isEdit ? (btn.dataset.tier || "heavy") : "heavy";
+      document.getElementById("aipLogin").value = "";
+      document.getElementById("aipSecret").value = "";
+      document.getElementById("aipBearer").value = "";
+      document.getElementById("aipAdminKey").value = "";
+      aipSyncAuthFields();
+      while (steps.firstChild) steps.removeChild(steps.firstChild);
+      var parsed = [];
+      if (isEdit && btn.dataset.chain) {
+        try { parsed = JSON.parse(btn.dataset.chain); } catch (_) { parsed = []; }
+      }
+      if (!parsed.length) parsed = [{ provider: "", heavy_model: "", standard_model: "" }];
+      parsed.forEach(aipAppendStep);
+      modal.hidden = false;
+      requestAnimationFrame(function () { modal.setAttribute("data-state", "open"); });
+      document.getElementById("aipName").focus();
+      return;
+    }
+    var addBtn = e.target.closest && e.target.closest("#aipAddStep");
+    if (addBtn) {
+      var box = document.getElementById("aipSteps");
+      if (box && box.querySelectorAll(".aip-step-row").length < 8) aipAppendStep(null);
+      return;
+    }
+    var mv = e.target.closest && e.target.closest("[data-step-move]");
+    if (mv) {
+      var row = mv.closest(".aip-step-row");
+      var dir = parseInt(mv.dataset.stepMove, 10);
+      if (row && dir === -1 && row.previousElementSibling) row.parentNode.insertBefore(row, row.previousElementSibling);
+      if (row && dir === 1 && row.nextElementSibling) row.parentNode.insertBefore(row.nextElementSibling, row);
+      aipRenumber();
+      return;
+    }
+    var del = e.target.closest && e.target.closest("[data-step-del]");
+    if (del) {
+      var r = del.closest(".aip-step-row");
+      if (r && r.parentNode.querySelectorAll(".aip-step-row").length > 1) {
+        r.parentNode.removeChild(r);
+        aipRenumber();
+      }
+    }
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target && e.target.id === "aipAuth") aipSyncAuthFields();
+  });
+  document.addEventListener("submit", function (e) {
+    if (e.target && e.target.id === "aipForm") {
+      aipSerializeChain();
+      closeModal("aiProfileModal", false);
+    }
   });
 })();
