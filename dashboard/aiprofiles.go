@@ -587,8 +587,14 @@ type AIProfileRouter struct {
 	Switch       *atomic.Bool
 	AllowPrivate bool
 
-	mu       sync.RWMutex
-	fallback *bootFallbackProfile // strictly in-memory legacy env compat
+	mu          sync.RWMutex
+	fallback    *bootFallbackProfile // strictly in-memory legacy env compat
+	activeLocal atomic.Bool
+}
+
+// Local reports the cached locality of the active default profile without acquiring Store locks.
+func (r *AIProfileRouter) Local() bool {
+	return r != nil && r.activeLocal.Load()
 }
 
 type bootFallbackProfile struct {
@@ -605,6 +611,7 @@ func (r *AIProfileRouter) SetBootFallback(p AIProfile, creds AIMCredentials) {
 	p.HasAuth = creds.Login != "" || creds.BearerToken != ""
 	p.HasAdminKey = creds.AdminKey != ""
 	r.fallback = &bootFallbackProfile{profile: p, creds: creds}
+	r.activeLocal.Store(p.Local)
 }
 
 // ActiveProfile returns the active default profile (or profileID override if given).
@@ -617,6 +624,9 @@ func (r *AIProfileRouter) ActiveProfile(ctx context.Context, profileID string) (
 		if err == nil && len(list) > 0 {
 			for _, p := range list {
 				if (profileID != "" && p.ID == profileID) || (profileID == "" && p.IsDefault) {
+					if profileID == "" {
+						r.activeLocal.Store(p.Local)
+					}
 					creds, cerr := r.unsealCreds(p)
 					return p, creds, cerr
 				}

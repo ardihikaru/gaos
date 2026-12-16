@@ -55,9 +55,7 @@ func (a *AIMAdapter) Mode() string   { return InvocationGateway }
 func (a *AIMAdapter) Target() Target {
 	local := a.Local
 	if a.Router != nil {
-		if p, _, err := a.Router.ActiveProfile(context.Background(), ""); err == nil {
-			local = p.Local
-		}
+		local = a.Router.Local()
 	}
 	return Target{Provider: a.Provider, Local: local}
 }
