@@ -139,7 +139,7 @@ cd pustaka   && go test ./... && go run . check ./docs
 ./deploy/check-workspace.sh
 ```
 
-967 Go tests: 942 in `dashboard/` and 25 in `pustaka/`. Every test case —
+969 Go tests: 944 in `dashboard/` and 25 in `pustaka/`. Every test case —
 implemented, retired or a forward specification — is in the register,
 `pustaka/docs/product/qa-test-plan.html`: 1116 registered test cases. There is
 no CI: the product owner runs the checks (D-025), and a test that is not on that
