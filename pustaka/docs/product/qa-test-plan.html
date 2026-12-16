@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand one hundred and sixteen cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand one hundred and twenty-two cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand one hundred and sixteen cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand one hundred and twenty-two cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1205,6 +1205,12 @@
       <tr data-tags="dashboard go test ai profiles centralized workspace sync blueprint drift gate antigravity positive implemented"><td>TC-1123</td><td>dashboard (go test)</td><td>Positive</td><td>Centralized default AI profile syncs main and review workspaces for every provider in its fallback chain and clears the blueprint drift gate (<code>TestCentralizedAIProfileSyncsAndGatesChainWorkspaces</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test ai profiles centralized dispatch session resume closerun provider board antigravity positive implemented"><td>TC-1124</td><td>dashboard (go test)</td><td>Positive</td><td>Centralized default AI profile governs vendorForLocked, board card badges, closeRun provider persistence, and session resumption across profile switches (<code>TestCentralizedAIProfileDispatchSessionAndCloseRunProvider</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test ai profiles centralized switch probe smoke target egress antigravity negative implemented"><td>TC-1125</td><td>dashboard (go test)</td><td>Negative</td><td>AI switch probeAdapter validates against the active default AI profile chain without requiring claude, reflects live egress target, and fails when no chain provider is available (<code>TestCentralizedAIProfileSwitchProbeAndTarget</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test coding policy catalog fetch cache backend repo kind positive implemented"><td>TC-1126</td><td>dashboard (go test)</td><td>Positive</td><td>Coding policy client fetches and caches backend catalogs with Bearer auth, refreshes after TTL, and skips non-backend repository kinds (<code>TestCodingPolicyClientFetchesCachesAndFiltersBE</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test coding policy egress budget secret sanitize positive implemented"><td>TC-1127</td><td>dashboard (go test)</td><td>Positive</td><td>Rendered coding policy context stays within the 36 KiB budget, neutralizes triple backticks, omits secret-triggering examples, and clears the egress screen (<code>TestCodingPolicyPartRespectsEgressBudget</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pr review contract indonesian policy evidence nested fence positive implemented"><td>TC-1128</td><td>dashboard (go test)</td><td>Positive</td><td>Indonesian PR review contract mandates policy evidence and code examples across all severities, and <code>parsePRReview</code> parses nested fenced code blocks without truncation (<code>TestPRReviewContractIndonesianAndPolicyEvidence</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pr review alert findings indonesian alasan positive implemented"><td>TC-1129</td><td>dashboard (go test)</td><td>Positive</td><td>High/critical review alert extraction splits finding headers on Indonesian <code>Alasan:</code> as well as <code>Reason:</code> (<code>TestReviewAlertFindingsSupportsIndonesianAlasan</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pr review policy evidence validation url code example negative implemented"><td>TC-1130</td><td>dashboard (go test)</td><td>Negative</td><td><code>validatePolicyReview</code> accepts findings with policy ID, matching docs host URL, and balanced code block, and rejects missing numbering, missing ID, wrong host, or missing code example (<code>TestValidatePolicyReviewEnforcesEvidenceAndCodeExample</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test pr reviewer backend repo missing policy evidence negative implemented"><td>TC-1131</td><td>dashboard (go test)</td><td>Negative</td><td><code>prReviewer.afterRun</code> refuses to post a backend review lacking policy evidence or code example and posts normally once evidence is complete (<code>TestPRReviewerRejectsMissingPolicyEvidenceOnBERepo</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5283,6 +5289,14 @@
   <p><strong>TC-1123, positive</strong> (<code>TestCentralizedAIProfileSyncsAndGatesChainWorkspaces</code>): <code>SaveAIProfile: %v</code>; <code>PublishBlueprint: %v</code>; <code>expected blueprint drift naming Antigravity, got %+v</code>; <code>SyncBlueprint: %v</code>; <code>expected both main and review workspaces synced for %s, got %+v</code>; <code>expected drift cleared after sync, got %+v</code>.</p>
   <p><strong>TC-1124, positive</strong> (<code>TestCentralizedAIProfileDispatchSessionAndCloseRunProvider</code>): <code>SaveAIProfile agy: %v</code>; <code>vendorForLocked: got %q/%q want antigravity/gemini-2.5-pro</code>; <code>Board: %v</code>; <code>board card vendor = %q, want antigravity</code>; <code>closeRun did not persist att.Provider: got %q want antigravity</code>; <code>expected antigravity session resume, got sess=%q reason=%q</code>; <code>SaveAIProfile claude: %v</code>; <code>switching default profile must open new session: v=%q sess=%q reason=%q</code>.</p>
   <p><strong>TC-1125, negative</strong> (<code>TestCentralizedAIProfileSwitchProbeAndTarget</code>): <code>SaveAIProfile: %v</code>; <code>probeAdapter with antigravity-only gateway failed: %v</code>; <code>egressTargetLocked: got %+v want {Provider:antigravity Local:true}</code>; <code>probeAdapter must fail when gateway lacks all providers in active profile chain</code>.</p>
+
+  <h3 id="go-pr-coding-policy">External coding policy catalog for PR reviews (TC-1126 &hellip; TC-1131)</h3>
+  <p><strong>TC-1126, positive</strong> (<code>TestCodingPolicyClientFetchesCachesAndFiltersBE</code>): <code>fullstack repo must not fetch backend coding policy, got %+v</code>; <code>unset repo kind must not fetch backend coding policy, got %+v</code>; <code>non-BE calls hit HTTP %d times, want 0</code>; <code>expected GO-502 catalog, got %+v</code>; <code>expected cached catalog with 1 HTTP hit, got hits=%d</code>; <code>expected cache refresh after TTL, got hits=%d</code>.</p>
+  <p><strong>TC-1127, positive</strong> (<code>TestCodingPolicyPartRespectsEgressBudget</code>): <code>renderCodingPolicyPart returned empty markdown</code>; <code>rendered coding policy is %d bytes, exceeds cap %d</code>; <code>rendered coding policy must neutralize triple backticks</code>; <code>secret-triggering illustrative example must be omitted from coding-policy.md</code>; <code>coding policy part failed egress screen: err=%v verdict=%+v</code>.</p>
+  <p><strong>TC-1128, positive</strong> (<code>TestPRReviewContractIndonesianAndPolicyEvidence</code>): <code>Indonesian policy contract missing %q</code>; <code>parsePRReview failed on nested code fence: %v</code>; <code>parsePRReview truncated nested code fence: %+v</code>.</p>
+  <p><strong>TC-1129, positive</strong> (<code>TestReviewAlertFindingsSupportsIndonesianAlasan</code>): <code>reviewAlertFindings with Alasan: got %v, want only GO-502 critical finding</code>.</p>
+  <p><strong>TC-1130, negative</strong> (<code>TestValidatePolicyReviewEnforcesEvidenceAndCodeExample</code>): <code>valid review rejected: %v</code>; <code>case %q: expected validation failure, got nil</code>.</p>
+  <p><strong>TC-1131, negative</strong> (<code>TestPRReviewerRejectsMissingPolicyEvidenceOnBERepo</code>): <code>expected 0 posted reviews when policy evidence is missing, got %d</code>; <code>expected 1 posted review when policy evidence is complete, got %d</code>.</p>
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the
   system works. Two are still forward specifications — Given / When / Then, so the target exists in

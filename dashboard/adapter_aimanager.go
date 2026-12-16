@@ -161,30 +161,32 @@ func RenderPrompt(c Cleared) string {
 	p := c.Packet()
 	kept := p
 	kept.Parts = nil
+	hasCodingPolicy := false
 	for _, part := range p.Parts {
 		if part.Kind != KindContract && part.Kind != KindHandoff {
 			kept.Parts = append(kept.Parts, part)
+			if part.Path == codingPolicyPacketPath {
+				hasCodingPolicy = true
+			}
 		}
 	}
-	return instructionOf(kept) + "\n" + contractsFor(p.Kind, p.TaskID, p.RunID, p.Role)
+	return instructionOf(kept) + "\n" + contractsForWith(p.Kind, p.TaskID, p.RunID, p.Role, hasCodingPolicy)
 }
 
-// contractsFor is what the model is told to produce.
-//
-// An ordinary task owes a handoff. A design task owes a design block AND a
-// handoff; a review task owes a review block AND a handoff. The handoff is
-// always last, because the handoff contract says "Copy it as the last thing
-// in your reply" (gatewayContractTemplate) and the handoff parser takes the
-// last gaos-handoff block.
-//
-// The kind reaches here on the packet (Packet.Kind), because the adapter has
-// no other way to know: it sees the packet and nothing else.
+// contractsFor is what the model is told to produce (default policy flag off).
 func contractsFor(kind, taskID, runID, role string) string {
+	return contractsForWith(kind, taskID, runID, role, false)
+}
+
+func contractsForWith(kind, taskID, runID, role string, hasCodingPolicy bool) string {
 	handoff := gatewayContract(taskID, runID, role)
 	// The PR reviewer owes its own block, then the handoff (D-088). It is an
 	// implement task, so the role and not the kind selects the contract.
 	if role == "pr-reviewer" && taskKind(kind) == TaskKindImplement {
-		return prReviewContract(taskID, runID, role)
+		return prReviewContractWith(taskID, runID, role, prReviewOpts{
+			Lang:                  prReviewLang(),
+			RequirePolicyEvidence: hasCodingPolicy,
+		})
 	}
 	// The defect triager owes a gaos-triage block, then the handoff (D-091).
 	if role == "triager" && taskKind(kind) == TaskKindImplement {
