@@ -121,7 +121,7 @@ services:
       # deploying shell, so it must be on EVERY redeploy line; a plain redeploy
       # falls back to off. This key overrides a GAOS_RUNNER in prod.dashboard.env.
       GAOS_RUNNER: "${GAOS_RUNNER:-}"
-      GAOS_AIM_URL: "http://10.10.0.4:8099"
+      GAOS_AIM_URL: "${GAOS_AIM_URL:-http://10.10.0.4:8099}"
       GAOS_AIM_CHAT_AUTH_FILE: "/run/secrets/aim-chat.json"
       GAOS_AIM_ADMIN_KEY_FILE: "/run/secrets/aim-admin-key"
       GAOS_MODEL: "claude-sonnet-5"
