@@ -188,24 +188,87 @@ type roViewData struct {
 }
 
 var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark light">
 <title>GAOS Read-Only · {{.Title}}</title>
+<script>
+(function(){
+  try{
+    var m = document.cookie.match(/(?:^|;\s*)gaos_theme=(dark|light)/);
+    var t = m ? m[1] : (localStorage.getItem("gaos_theme") || "");
+    if (t === "light" || t === "dark") {
+      document.documentElement.setAttribute("data-theme", t);
+    }
+  }catch(e){}
+})();
+</script>
 <style>
-  body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
-  .wrap { max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
-  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e2e8f0; color: #334155; }
-  .ro { background: #dbeafe; color: #1e40af; }
-  h1 { font-size: 20px; margin: 0 0 12px; line-height: 1.3; word-break: break-word; }
+  :root {
+    --bg: #151310;
+    --panel: #1C1A16;
+    --panel-2: #232019;
+    --line: #37322A;
+    --line-soft: #2B2721;
+    --ink: #EFE8DA;
+    --ink-2: #B3A992;
+    --ink-3: #807867;
+    --brass: #CFA047;
+    --ro-bg: rgba(123, 166, 220, .16);
+    --ro-fg: #7BA6DC;
+    --ro-line: rgba(123, 166, 220, .32);
+    --shadow: 0 24px 46px -24px rgba(0, 0, 0, .75);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  [data-theme="light"] {
+    --bg: #E4E2D8;
+    --panel: #FAF8F2;
+    --panel-2: #F0EDE3;
+    --line: #CBC5B4;
+    --line-soft: #DAD5C6;
+    --ink: #22211C;
+    --ink-2: #55524A;
+    --ink-3: #7C7767;
+    --brass: #8A6716;
+    --ro-bg: rgba(44, 99, 166, .12);
+    --ro-fg: #2C63A6;
+    --ro-line: rgba(44, 99, 166, .28);
+    --shadow: 0 12px 28px -18px rgba(34, 33, 28, .18);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); margin: 0; padding: 24px; min-height: 100vh; }
+  .wrap { max-width: 820px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; box-shadow: var(--shadow); }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line-soft); }
+  .ro { background: var(--ro-bg); color: var(--ro-fg); border-color: var(--ro-line); }
+  .theme-btn { margin-left: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; transition: transform 120ms var(--ease-out), border-color 120ms ease, color 120ms ease; }
+  .theme-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-btn:active { transform: scale(.97); }
+  .theme-btn:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  @media (hover:hover) and (pointer:fine) {
+    .theme-btn:hover { border-color: var(--brass); color: var(--ink); }
+  }
+  [data-theme="dark"] .i-moon, [data-theme="dark"] .lbl-dark { display: none; }
+  [data-theme="light"] .i-sun, [data-theme="light"] .lbl-light { display: none; }
+  h1 { font-size: 20px; margin: 0 0 14px; line-height: 1.3; word-break: break-word; color: var(--ink); }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 16px; font-size: 13px; }
-  dt { color: #64748b; font-weight: 500; }
-  dd { margin: 0; font-family: ui-monospace, SFMono-Regular, monospace; word-break: break-word; }
-  pre { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 13px; white-space: pre-wrap; word-break: break-word; overflow-x: auto; margin: 0; }
-  .foot { margin-top: 16px; font-size: 12px; color: #64748b; }
+  dt { color: var(--ink-3); font-weight: 500; }
+  dd { margin: 0; color: var(--ink); font-family: ui-monospace, SFMono-Regular, monospace; word-break: break-word; }
+  pre { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 14px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; overflow-x: auto; margin: 0; }
+  .foot { margin-top: 16px; font-size: 12px; color: var(--ink-3); }
+  @media (max-width: 520px) {
+    body { padding: 14px; }
+    .wrap { padding: 16px; }
+    dl { grid-template-columns: 1fr; gap: 2px; }
+    dd { margin-bottom: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-btn { transition: none; }
+    .theme-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
@@ -214,6 +277,12 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
     <span class="badge ro">GAOS · Read-only</span>
     <span class="badge">{{.Kind}}</span>
     {{if .Status}}<span class="badge">{{.Status}}</span>{{end}}
+    <button type="button" class="theme-btn" id="roThemeBtn" aria-label="Switch to light theme" title="Switch theme (T)">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z"/></svg>
+      <span class="lbl-light">Light</span>
+      <span class="lbl-dark">Dark</span>
+    </button>
   </div>
   <h1>{{.Title}}</h1>
   <dl>
@@ -224,6 +293,35 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
   {{if .Body}}<pre>{{.Body}}</pre>{{end}}
   <p class="foot">Read-only snapshot link. Expires {{.ExpiresAt}} UTC. No write actions are available on this page.</p>
 </main>
+<script>
+(function(){
+  var btn = document.getElementById("roThemeBtn");
+  function apply(t, persist) {
+    document.documentElement.setAttribute("data-theme", t);
+    if (btn) {
+      btn.setAttribute("aria-label", t === "dark" ? "Switch to light theme" : "Switch to dark theme");
+      btn.setAttribute("aria-pressed", t === "light" ? "true" : "false");
+    }
+    if (persist) {
+      try {
+        document.cookie = "gaos_theme=" + t + ";path=/;max-age=31536000;samesite=lax";
+        localStorage.setItem("gaos_theme", t);
+      } catch(e) {}
+    }
+  }
+  function toggle() {
+    apply(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark", true);
+  }
+  apply(document.documentElement.getAttribute("data-theme") || "dark", false);
+  if (btn) btn.addEventListener("click", toggle);
+  document.addEventListener("keydown", function(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "t" || e.key === "T") toggle();
+  });
+})();
+</script>
 </body>
 </html>`))
 

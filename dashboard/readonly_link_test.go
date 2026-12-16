@@ -112,7 +112,15 @@ func TestReadOnlyLinkMintAndView(t *testing.T) {
 		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
 	body := vw.Body.String()
-	for _, want := range []string{"GAOS · Read-only", "Blocked: TC-AUDLOG-010", "Staging has no non-admin account configured."} {
+	for _, want := range []string{
+		"GAOS · Read-only",
+		"Blocked: TC-AUDLOG-010",
+		"Staging has no non-admin account configured.",
+		`data-theme="dark"`,
+		`[data-theme="light"]`,
+		`id="roThemeBtn"`,
+		`gaos_theme`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("HTML missing %q", want)
 		}
