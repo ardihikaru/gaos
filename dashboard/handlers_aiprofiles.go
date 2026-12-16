@@ -178,6 +178,12 @@ func (s *server) handleAIProfileSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if s.aiRouter != nil {
+		s.aiRouter.RefreshCache(r.Context())
+	}
+	if a, ok := s.adapter.(*AIMAdapter); ok {
+		a.InvalidateVendorCache()
+	}
 	log.Printf("ai-profiles: saved %q by %s", p.ID, actorHandle(ss.Email))
 	s.renderBOView(w, r, res, "integrations")
 }
@@ -193,6 +199,12 @@ func (s *server) handleAIProfileDefault(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if s.aiRouter != nil {
+		s.aiRouter.RefreshCache(r.Context())
+	}
+	if a, ok := s.adapter.(*AIMAdapter); ok {
+		a.InvalidateVendorCache()
 	}
 	log.Printf("ai-profiles: default=%q by %s", id, actorHandle(ss.Email))
 	s.renderBOView(w, r, res, "integrations")

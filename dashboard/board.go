@@ -270,6 +270,12 @@ func (s *MemStore) Board(ctx context.Context, productID string) (Board, error) {
 		return Board{}, ErrNotFound
 	}
 	b := boardOf(productID, m, s.tasks)
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		prov := prof.PrimaryProvider()
+		for i := range b.Cards {
+			b.Cards[i].Vendor = prov
+		}
+	}
 	byID := s.productTasksLocked(productID)
 	s.decorateBoardQa(&b, m)
 	s.decorateBoardTiming(&b, productID, time.Now().Unix())

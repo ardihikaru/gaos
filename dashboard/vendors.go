@@ -224,8 +224,12 @@ func (readOnly) SaveVendorPolicy(context.Context, string, VendorPolicy) (Result,
 }
 
 // vendorForLocked resolves the vendor and model of a task on desk deskID with
-// role. Caller holds s.mu.
+// role. When a persisted default AIProfile exists, it is the single source of truth;
+// otherwise falls back to the product's per-product VendorPolicy. Caller holds s.mu.
 func (s *MemStore) vendorForLocked(deskID, role string) (string, string) {
+	if prof, ok := s.defaultAIProfileLocked(); ok {
+		return prof.PrimaryProvider(), prof.PrimaryModel()
+	}
 	var p VendorPolicy
 	if m := s.masterPtr(deskID); m != nil {
 		p = m.Vendors
@@ -251,10 +255,14 @@ func plannerModel() string {
 
 // vendorLabel is the human name of a vendor.
 func vendorLabel(v string) string {
-	if v == VendorAntigravity {
+	switch v {
+	case "", VendorClaude:
+		return "Claude CLI"
+	case VendorAntigravity:
 		return "Antigravity"
+	default:
+		return v
 	}
-	return "Claude CLI"
 }
 
 // runVendor is the vendor a run went to. A gateway run recorded before M16
@@ -304,8 +312,20 @@ func (a *AIMAdapter) CachedVendorInfo() (infos []VendorInfo, at time.Time, busy 
 	return append([]VendorInfo(nil), a.vendors.infos...), a.vendors.at, false
 }
 
+// InvalidateVendorCache clears the cached provider list so a gateway or profile switch
+// immediately refreshes on the next query.
+func (a *AIMAdapter) InvalidateVendorCache() {
+	if a == nil {
+		return
+	}
+	a.vendors.mu.Lock()
+	a.vendors.infos = nil
+	a.vendors.at = time.Time{}
+	a.vendors.mu.Unlock()
+}
+
 // VendorInfo implements VendorCatalog for ai-manager: its session providers,
-// claude and antigravity, in that order.
+// claude and antigravity first, followed by any other providers reported by the gateway.
 func (a *AIMAdapter) VendorInfo(ctx context.Context) ([]VendorInfo, error) {
 	a.vendors.mu.Lock()
 	defer a.vendors.mu.Unlock()
@@ -322,8 +342,10 @@ func (a *AIMAdapter) VendorInfo(ctx context.Context) ([]VendorInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]VendorInfo, 0, len(vendorNames))
+	out := make([]VendorInfo, 0, len(vendorNames)+len(all))
+	seen := make(map[string]bool, len(vendorNames))
 	for _, name := range vendorNames {
+		seen[name] = true
 		in := VendorInfo{Name: name}
 		for _, p := range all {
 			if p.Name == name {
@@ -332,6 +354,14 @@ func (a *AIMAdapter) VendorInfo(ctx context.Context) ([]VendorInfo, error) {
 		}
 		sort.Strings(in.Models)
 		out = append(out, in)
+	}
+	for _, p := range all {
+		if p.Name == "" || seen[p.Name] {
+			continue
+		}
+		seen[p.Name] = true
+		sort.Strings(p.Models)
+		out = append(out, p)
 	}
 	a.vendors.infos, a.vendors.at = out, time.Now()
 	return out, nil
@@ -369,6 +399,10 @@ type VendorsPane struct {
 	Gateway bool
 	// Published is the latest Blueprint version (0 = none).
 	Published int
+	// ActiveProfileName and ActiveProfileChain are set when a centralized
+	// Default AI Profile governs dispatch and workspace syncing.
+	ActiveProfileName  string
+	ActiveProfileChain string
 }
 
 // VendorRoleRow is one role in mixed mode.
@@ -388,11 +422,15 @@ type VendorStatus struct {
 	Current     bool // ... and it is the published one
 }
 
-// buildVendorsPane assembles the tab from the master and, when the adapter
-// has one, the gateway's provider catalog.
-func buildVendorsPane(ctx context.Context, m Master, ad Adapter) *VendorsPane {
+// buildVendorsPane assembles the tab from the master, the active centralized AI profile
+// (if any), and the gateway's provider catalog.
+func buildVendorsPane(ctx context.Context, m Master, ad Adapter, activeProfile *AIProfile) *VendorsPane {
 	p := m.Vendors
 	vp := &VendorsPane{Mode: p.ModeOrDefault(), AgyModel: p.AgyModel}
+	if activeProfile != nil && activeProfile.ID != "" {
+		vp.ActiveProfileName = activeProfile.Name
+		vp.ActiveProfileChain = activeProfile.ChainSummary()
+	}
 	for _, r := range roleOrder {
 		role := roles[r]
 		v := VendorClaude
@@ -421,10 +459,20 @@ func buildVendorsPane(ctx context.Context, m Master, ad Adapter) *VendorsPane {
 		vp.CatalogErr = "No gateway is configured (GAOS_MODEL_MODE=aimanager), so no vendor can be asked."
 	}
 	inUse := map[string]bool{}
-	for _, v := range p.Vendors() {
+	activeVendors := p.Vendors()
+	if activeProfile != nil && activeProfile.ID != "" {
+		activeVendors = activeProfile.Providers()
+	}
+	for _, v := range activeVendors {
 		inUse[v] = true
 	}
-	for _, name := range vendorNames {
+	names := append([]string(nil), vendorNames...)
+	for _, v := range activeVendors {
+		if !slices.Contains(names, v) {
+			names = append(names, v)
+		}
+	}
+	for _, name := range names {
 		st := VendorStatus{Name: name, Label: vendorLabel(name), InUse: inUse[name]}
 		for _, in := range infos {
 			if in.Name == name {

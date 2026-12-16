@@ -27,11 +27,7 @@ func probeAdapter(ctx context.Context, ad Adapter) error {
 	if !ok {
 		return ad.Smoke(ctx)
 	}
-	cl, _, err := a.activeClient(ctx, true)
-	if err != nil {
-		return err
-	}
-	return (&AIMAdapter{Client: cl}).Smoke(ctx)
+	return a.smoke(ctx, true)
 }
 
 func (s *server) handleAISwitch(w http.ResponseWriter, r *http.Request) {

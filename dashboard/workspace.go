@@ -232,7 +232,7 @@ func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files
 // workspace and the reviewer's cannot drift apart in what they are given.
 func (s *MemStore) screenBlueprintFiles(deskID string, files []BlueprintFile) *EgressVerdict {
 	s.mu.RLock()
-	pol, tgt := s.egress, s.target
+	pol, tgt := s.egress, s.egressTargetLocked()
 	s.mu.RUnlock()
 	parts := make([]PacketPart, len(files))
 	for i, f := range files {
@@ -304,7 +304,7 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 	}
 	var vendors []string
 	if m != nil {
-		vendors = m.Vendors.Vendors()
+		vendors = s.workspaceVendorsLocked(m)
 	}
 	s.mu.RUnlock()
 	switch {
@@ -464,9 +464,9 @@ func (s *MemStore) blueprintGate(deskID string) (int, *EgressVerdict) {
 	if !ok {
 		return 0, nil
 	}
-	// Every vendor the policy uses, because any of the product's tasks may be
-	// the next one dispatched to it (M16).
-	for _, vendor := range m.Vendors.Vendors() {
+	// Every vendor the active profile chain (or product policy) dispatches to,
+	// because any of the product's tasks may be the next one dispatched to it (M16).
+	for _, vendor := range s.workspaceVendorsLocked(m) {
 		h := m.Workspace.Holds(vendor)
 		if h.Digest == v.Digest {
 			continue

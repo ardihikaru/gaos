@@ -75,7 +75,7 @@ func (s *MemStore) prepareReviewWorkspace(ctx context.Context, deskID string) *E
 		if v, has := m.Blueprint.Latest(); has {
 			files = v.Files
 		}
-		vendors = m.Vendors.Vendors()
+		vendors = s.workspaceVendorsLocked(m)
 	}
 	s.mu.RUnlock()
 

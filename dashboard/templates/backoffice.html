@@ -787,6 +787,11 @@
 {{define "pane-vendors"}}
 {{$id := .ID}}
 {{with .Vendors}}{{$v := .}}
+{{if .ActiveProfileName}}
+<div class="block">
+  <p class="vnd-note">Centralized Default AI Profile <b>{{.ActiveProfileName}}</b> (<span class="mono">{{.ActiveProfileChain}}</span>) is active and governs dispatch and workspace syncing. Manage profiles in <a href="integrations" hx-get="integrations" hx-target="#sink" hx-swap="innerHTML">Integrations</a>.</p>
+</div>
+{{end}}
 <form class="block vnd" id="vendorsForm" hx-put="products/{{$id}}/vendors" hx-target="#sink" hx-swap="innerHTML">
   <h4>Which AI runs this product's tasks</h4>
 

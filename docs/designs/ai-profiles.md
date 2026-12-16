@@ -138,6 +138,69 @@ type AIProfile struct {
      - Continue to the next step.
    - On success, record `Attempt.Provider` (`step.Provider` / `reply.Provider`) and `Attempt.Model` (`reply.Model`) and persist them in `closeRun`.
 
+### 5.3 Centralized Resolution Flow (Single Source of Truth)
+
+When at least one persisted `AIProfile` exists (created from `/app/integrations` or seeded via `GAOS_AI_PROFILES_SEED_FILE`), the active **Default `AIProfile`** is the single source of truth across every AI-touching subsystem in GAOS — not only `AIMAdapter.turn()`. When 0 persisted profiles exist (legacy env-only deployments), GAOS falls back seamlessly to per-product `m.Vendors` (`VendorPolicy`).
+
+```mermaid
+flowchart TD
+    Store["Persisted AIProfiles (MemStore.aiProfiles)"] --> Check{"Persisted Default AIProfile?"}
+    Check -- "Yes (Centralized)" --> Prof["Default AIProfile<br/>PrimaryProvider · PrimaryModel · Providers() · Local"]
+    Check -- "No (Legacy Env-Only)" --> Legacy["Per-product m.Vendors + boot env"]
+
+    Prof --> V["vendorForLocked()<br/>pkt.Vendor + pkt.Model"]
+    Prof --> WS["workspaceVendorsLocked()<br/>SyncBlueprint · blueprintGate · prepareReviewWorkspace"]
+    Prof --> EG["egressTargetLocked()<br/>Screen() live Provider + Local"]
+    Prof --> BD["cardVendorLocked()<br/>Board & BoardPage badges"]
+    Prof --> VP["buildVendorsPane()<br/>Product Vendors tab banner + chain status"]
+    Prof --> SW["probeAdapter() / Smoke()<br/>Validates active chain providers"]
+    Prof --> AD["AIMAdapter.turn()<br/>Walks Chain with no_fallback=true"]
+
+    AD --> CR["closeRun()<br/>Persists att.Provider -> TaskRunRecord.Provider"]
+    CR --> DR["checkAfterTurn()<br/>Checks actual provider's workspace digest"]
+    CR --> DS["deleteSessions()<br/>Prunes session on actual provider"]
+    CR --> SR["sessionForLocked()<br/>Resumes matching provider + model"]
+```
+
+#### Example End-to-End Flow: Default AI Profile = Antigravity (`antigravity` → `claude`)
+
+```mermaid
+sequenceDiagram
+    actor Admin as Auto-Fix Admin
+    participant UI as /app/integrations
+    participant Store as MemStore + AIProfileRouter
+    participant AIM as ai-manager Gateway
+
+    Admin->>UI: Set Default Profile = "Antigravity Primary" (antigravity -> claude)
+    UI->>Store: SetDefaultAIProfile + RefreshCache + InvalidateVendorCache
+    Admin->>UI: Flip AI Switch ON
+    UI->>Store: probeAdapter() -> AIMAdapter.smoke(probe=true)
+    Store->>AIM: GET /v1/providers (validates chain has >=1 available provider)
+    AIM-->>Store: ["antigravity"] (passes even without "claude")
+
+    Admin->>Store: SyncBlueprint(product)
+    Store->>Store: workspaceVendorsLocked() -> ["antigravity", "claude"]
+    Store->>AIM: Provision/PutFiles ?provider=antigravity (main + review)
+    Store->>AIM: Provision/PutFiles (claude, main + review)
+
+    Note over Store,AIM: Task Dispatch & Execution
+    Store->>Store: vendorForLocked() -> ("antigravity", "gemini-2.5-pro")
+    Store->>Store: sessionForLocked() -> resume matching antigravity session or open new
+    Store->>Store: Screen(egress, egressTargetLocked(), pkt)
+    Store->>AIM: POST /v1/chat {provider:"antigravity", model:"gemini-2.5-pro", no_fallback:true}
+    alt Antigravity answers
+        AIM-->>Store: 200 {provider:"antigravity", model:"gemini-2.5-pro", session_id:"s1"}
+        Store->>Store: closeRun() persists TaskRunRecord.Provider = "antigravity"
+        Store->>AIM: checkAfterTurn() -> GET /admin/workspaces/{id}/files?provider=antigravity
+    else Antigravity 429 quota_exhausted -> Fallback step 1 (claude)
+        AIM-->>Store: 429 quota_exhausted
+        Store->>AIM: POST /v1/chat {provider:"claude", new_session:true, X-Request-ID:"...s1"}
+        AIM-->>Store: 200 {provider:"claude", model:"claude-sonnet-4-6", session_id:"s2"}
+        Store->>Store: closeRun() persists TaskRunRecord.Provider = "claude"
+        Store->>AIM: checkAfterTurn() -> GET /admin/workspaces/{id}/files (claude)
+    end
+```
+
 ---
 
 ## 6. UI/UX & Motion Design (`/app/integrations`)
