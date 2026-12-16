@@ -370,9 +370,13 @@ type StagingSeen struct{ Product, At string }
 // ContactRow is one contact, masked (the Contacts page, D-110).
 type ContactRow struct {
 	ProductID, ProductName, Login, Name string
-	// Destination is masked; FromTracker marks the destination "tracker", which is shown as words.
+	// Destination is masked (informative mask for auto-fix admins, short mask for others);
+	// when FromTracker is true, Destination holds the admin-only masked tracker number if usable.
 	Destination string
 	FromTracker bool
+	// TrackerNote is set for auto-fix admins when FromTracker is true and no usable number is
+	// available in the bound task tracker ("no WhatsApp" or "not linked"). Empty for non-admins.
+	TrackerNote string
 	// Default is the default recipient (login "*").
 	Default bool
 	// NotifyOn is one kind per chip; empty means everything.

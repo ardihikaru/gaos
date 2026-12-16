@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-91-1">v0.91.1 <time datetime="2026-12-16">2026-12-16</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>Informative masked destinations on the Contacts page for auto-fix admins.</strong> Manual WhatsApp numbers and task-tracker-backed contacts now display a recognizable masked number (<code>62812&hellip;7890</code>, resolved in memory from the bound task tracker per BR-63) or a status note (<code>no WhatsApp</code> / <code>not linked</code>) to auto-fix admins. Non-admin viewers keep the short mask and never see task-tracker numbers.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-91-0">v0.91.0 <time datetime="2026-12-16">2026-12-16</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Opt-in external coding policy catalog for backend PR reviews.</strong> When <code>GAOS_CODING_POLICY_URL</code> is configured, pull requests targeting repositories marked <code>be</code> fetch the active coding policy catalog (cached for 5 minutes with optional Bearer auth via <code>GAOS_CODING_POLICY_TOKEN_FILE</code>) and attach it as <code>.gaos/packet/context/coding-policy.md</code>. Non-backend repositories receive no backend policy.</li>

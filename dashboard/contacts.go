@@ -65,6 +65,29 @@ func maskDestination(d string) string {
 	return d[:2] + "…" + d[len(d)-2:]
 }
 
+// maskDestinationAdmin is the more informative masked form shown to auto-fix admins on the Contacts
+// page: still masked in the middle (never rendered whole, BR-63 / D-088), while keeping enough of
+// the prefix and trailing digits to recognize a number.
+func maskDestinationAdmin(d string) string {
+	d = strings.TrimSpace(d)
+	if d == "" {
+		return ""
+	}
+	if i := strings.Index(d, "@"); i > 0 {
+		if strings.HasSuffix(d, "@s.whatsapp.net") {
+			return maskDestinationAdmin(d[:i])
+		}
+		return "…" + d[i:]
+	}
+	if len(d) >= 11 {
+		return d[:5] + "…" + d[len(d)-4:]
+	}
+	if len(d) >= 8 {
+		return d[:4] + "…" + d[len(d)-2:]
+	}
+	return maskDestination(d)
+}
+
 // notifyKindDoc is one Notify-on choice as the Contacts page shows it (D-110).
 type notifyKindDoc struct{ Kind, Group, Meaning string }
 

@@ -1,20 +1,22 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strings"
 )
 
 // The Contacts page (D-110, docs/designs/notify-links-contacts-automation-planner.md §6.4): the
 // contact registry, with every destination masked, and the form that changes it for an auto-fix
-// admin. Everyone signed in sees the table; only an admin sees the form, the Remove buttons and the
-// task-tracker people the GitHub account field suggests (BR-63: the per-person directory is admin-only).
+// admin. Everyone signed in sees the table; only an admin sees the form, the Remove buttons, the
+// task-tracker people the GitHub account field suggests, and masked task-tracker numbers on
+// tracker-backed contacts (BR-63: the per-person directory is admin-only).
 
 // buildContacts fills the Contacts view. productID is the request's ?product=, kept only when it
 // names a product, so the form's select starts there.
 func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, productID string) {
 	bo.Title = "Contacts"
-	bo.Sub = "Who receives GAOS's WhatsApp lines, and which ones. A destination is shown masked; a task-tracker number is never shown."
+	bo.Sub = "Who receives GAOS's WhatsApp lines, and which ones. Destinations are shown masked; task-tracker numbers are shown masked to admins only."
 	ss, _ := sessionOf(r)
 	v := &ContactsView{Kinds: notifyKindDocs, CanEdit: ss.Email != "" && autoFixAdmin(ss.Email)}
 	names := map[string]string{}
@@ -31,6 +33,11 @@ func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, 
 				Default: strings.TrimSpace(c.GitHubLogin) == DefaultRecipient, NotifyOn: c.NotifyOn}
 			if strings.TrimSpace(c.Destination) == DestTracker {
 				row.FromTracker = true
+				if v.CanEdit && s.tracker != nil {
+					row.Destination, row.TrackerNote = s.trackerContactDest(r.Context(), c.ProductID, c.GitHubLogin)
+				}
+			} else if v.CanEdit {
+				row.Destination = maskDestinationAdmin(c.Destination)
 			} else {
 				row.Destination = maskDestination(c.Destination)
 			}
@@ -55,6 +62,54 @@ func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, 
 		}
 	}
 	bo.Contacts = v
+}
+
+// trackerContactDest resolves a tracker-backed contact's destination for an auto-fix admin,
+// returning either the informative masked WhatsApp number or a short status note ("no WhatsApp" /
+// "not linked"). Numbers are read from the in-memory tracker directory and never stored (BR-63).
+func (s *server) trackerContactDest(ctx context.Context, productID, login string) (masked, note string) {
+	if s.tracker == nil || strings.TrimSpace(login) == "" {
+		return "", ""
+	}
+	check := func(c *trackerConn) (trPerson, bool) {
+		if c == nil || c.people == nil {
+			return trPerson{}, false
+		}
+		return c.people.login(login)
+	}
+	if productID != "" {
+		if m, err := s.store.Master(ctx, productID); err == nil {
+			if b, ok := s.tracker.binding(m); ok {
+				if c, ok := s.tracker.conn(b.Connection); ok {
+					if p, found := check(c); found {
+						if p.usable() {
+							return maskDestinationAdmin(p.WhatsApp), ""
+						}
+						return "", "no WhatsApp"
+					}
+					return "", "not linked"
+				}
+			}
+		}
+		return "", "not linked"
+	}
+	hasEnabled := false
+	for _, name := range s.tracker.sortedNames() {
+		if !s.tracker.named(ctx, name) {
+			continue
+		}
+		hasEnabled = true
+		if p, found := check(s.tracker.conns[name]); found {
+			if p.usable() {
+				return maskDestinationAdmin(p.WhatsApp), ""
+			}
+			return "", "no WhatsApp"
+		}
+	}
+	if hasEnabled {
+		return "", "not linked"
+	}
+	return "", ""
 }
 
 // contactNotifyOn reads the form's notifyOn values: one per ticked box. "*" (Everything), or no
