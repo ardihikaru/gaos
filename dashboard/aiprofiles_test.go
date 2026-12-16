@@ -79,6 +79,9 @@ func TestAIProfileCRUDAndDefaultInvariant(t *testing.T) {
 	if _, err := st.DeleteAIProfile(ctx, "p1", "admin@example.com"); err != nil {
 		t.Fatalf("Delete p1: %v", err)
 	}
+	// Regression: SetAdapter holds MemStore.mu.Lock() while calling Target(); must not deadlock.
+	router := &AIProfileRouter{Store: st, Tenant: "t1", Switch: st.AIFlag()}
+	st.SetAdapter(&AIMAdapter{Router: router, Tenant: "t1"})
 }
 
 func TestAIProfileTierPairFallbackChain(t *testing.T) {
