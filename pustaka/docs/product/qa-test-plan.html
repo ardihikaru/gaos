@@ -490,7 +490,7 @@
       <tr data-tags="qa api limits strict json 413 400 stripped path negative m18 implemented"><td>TC-399</td><td>dashboard (go test)</td><td>Negative</td><td>Every batch is bounded and strictly decoded: 201 items or a body over 1 MiB is 413, an unknown field, trailing JSON or a bad query is 400, and the stripped /v1 path works</td><td>Implemented</td></tr>
       <tr data-tags="qa api cases cursor catrev paging next null positive m18 implemented"><td>TC-400</td><td>dashboard (go test)</td><td>Positive</td><td>The cases feed pages by revision: every case comes back exactly once, a touched case moves to the end of the feed, and next is null on the short page</td><td>Implemented</td></tr>
       <tr data-tags="qa replay floor desk parked write no floor sync negative m18 implemented"><td>TC-401</td><td>dashboard (go test)</td><td>Negative</td><td>QA writes carry no floor: while the floor is parked the API writes answer 200 and the live desks do not move, and the back office's own sync path is refused</td><td>Implemented</td></tr>
-      <tr data-tags="qa client outbound url validation https loopback userinfo cursor negative m18 implemented"><td>TC-402</td><td>dashboard (go test)</td><td>Negative</td><td>The outbound URL is valid only as https or as http to a loopback or tunnel IP literal with no userinfo or query, never GAOS's own gateway or database host; a missing token or an over-long cursor is refused</td><td>Implemented</td></tr>
+      <tr data-tags="qa client outbound url validation https loopback userinfo cursor negative m18 implemented"><td>TC-402</td><td>dashboard (go test)</td><td>Negative</td><td>The outbound URL is valid only as https or as http to a loopback, tunnel, or LAN IP literal with no userinfo or query, never GAOS's own gateway or database host; a missing token or an over-long cursor is refused</td><td>Implemented</td></tr>
       <tr data-tags="qa client pull cursor stale pages untrusted positive negative m18 implemented"><td>TC-403</td><td>dashboard (go test)</td><td>Positive</td><td>A pull applies each page through the results rules and keeps the cursor; stale and unknown items are counted, and a hostile or malformed page fails the sync and keeps the cursor</td><td>Implemented</td></tr>
       <tr data-tags="qa client push batch cursor rejected 500 positive negative m18 implemented"><td>TC-404</td><td>dashboard (go test)</td><td>Positive</td><td>A push advances its cursor per accepted batch, stops at the first failure, keeps at most the well-formed rejected ids, and resumes from the stored cursor</td><td>Implemented</td></tr>
       <tr data-tags="qa client sync redirect overlap cooldown scope unconfigured negative m18 implemented"><td>TC-405</td><td>dashboard (go test)</td><td>Negative</td><td>The sync buttons refuse a redirect, an overlapping sync, a click inside the process-wide cooldown, an unconfigured client, a product outside GAOS_API_QA_PRODUCTS and replay</td><td>Implemented</td></tr>
@@ -3723,9 +3723,9 @@
   standing in for the contract
   (<a href="decision-log.html#d-075">D-075</a>). The two back-office buttons are inert until
   <code>GAOS_QA_URL</code> and its token are set.
-  <strong>TC-402, negative</strong> (<code>TestQaClientURLValidation</code>): twenty URLs, each usable
+  <strong>TC-402, negative</strong> (<code>TestQaClientURLValidation</code>): twenty-one URLs, each usable
   or not as stated (<code>%q: usable=%v (%s), want %v</code>) &mdash; https passes, http passes only to
-  an IP literal in loopback or <code>10.10.0.0/24</code>; a hostname over http, another private range,
+  an IP literal in loopback, <code>10.10.0.0/24</code>, or <code>192.168.30.0/24</code>; a hostname over http, another private range,
   userinfo, a query, a fragment, another scheme, an empty or unparsable URL, and GAOS's own gateway or
   database host are refused; a missing token leaves the client unconfigured (<code>a missing token must
   leave the client unconfigured</code>); a cursor over 128 bytes or with a control or non-ASCII

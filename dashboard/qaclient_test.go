@@ -21,9 +21,10 @@ func TestQaClientURLValidation(t *testing.T) {
 		"https://qa-tool.example.com":           true,
 		"https://qa-tool.example.com/base":      true,
 		"http://10.10.0.9:8140":                 true,
+		"http://192.168.30.156:8140":            true,
 		"http://127.0.0.1:9000":                 true,
 		"http://qa-tool.example.com":            false, // a hostname over plain http
-		"http://192.168.1.5":                    false, // RFC1918 outside the tunnel subnet
+		"http://192.168.1.5":                    false, // RFC1918 outside the tunnel/LAN subnets
 		"http://10.10.1.9":                      false,
 		"https://user:pw@qa-tool.example.com":   false, // userinfo
 		"https://qa-tool.example.com/?token=x":  false, // a query
