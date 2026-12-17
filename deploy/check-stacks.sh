@@ -517,6 +517,73 @@ else
                      || bad "rebuild-restart.sh names 'ssh ... clino' in $named commands, want exactly 1 (inside probe()): a probe that skips probe() fails on an instance's own VM"
 fi
 
+echo "== the browser acceptance script is opt-in, names what is missing and keeps the password out of the driver =="
+# deploy/acceptance/board-card-menu-browser.sh signs in to a real instance. Nothing
+# here needs a browser or the network: the wrapper runs under env -i with a PATH
+# that holds symlinks to a few real tools and STUBS of node, npm and curl that only
+# leave a marker file, so a stray call to one of them is caught, not run.
+BW=deploy/acceptance/board-card-menu-browser.sh
+if [ ! -f "$BW" ]; then
+  bad "$BW is missing"
+else
+  bwd=$(mktemp -d)
+  mkdir "$bwd/bin"
+  for t in bash dirname mktemp rm stat grep head cat id; do
+    p=$(command -v "$t") && ln -s "$p" "$bwd/bin/$t"
+  done
+  for t in node npm curl; do
+    printf '#!/bin/sh\n: > "%s/ran-%s"\nexit 1\n' "$bwd" "$t" > "$bwd/bin/$t"
+    chmod +x "$bwd/bin/$t"
+  done
+  printf 'not-a-real-password\n' > "$bwd/pw"; chmod 600 "$bwd/pw"
+  bw() { env -i PATH="$bwd/bin" "$@" "$bwd/bin/bash" "$BW" 2>&1; }
+  started() { ls "$bwd" | grep '^ran-' | tr '\n' ' '; }
+  V=(GAOS_BROWSER_OK=1 GAOS_ACCEPT_URL=https://acc.example/app GAOS_ACCEPT_EMAIL=who@example.test
+     GAOS_ACCEPT_PASSWORD_FILE="$bwd/pw" GAOS_ACCEPT_PRODUCT=ref GAOS_CHROME=/nonexistent/chrome)
+
+  out=$(bw); rc=$?
+  case "$out" in
+    *"dry run"*) [ "$rc" = 0 ] && [ -z "$(started)" ] && ok "the browser script is a dry run without GAOS_BROWSER_OK and starts nothing" \
+      || bad "the browser script without GAOS_BROWSER_OK: exit $rc, started: $(started)" ;;
+    *) bad "the browser script without GAOS_BROWSER_OK: exit $rc, output '$out', want 'dry run'" ;;
+  esac
+
+  missing_ok=1
+  for v in GAOS_ACCEPT_URL GAOS_ACCEPT_EMAIL GAOS_ACCEPT_PASSWORD_FILE GAOS_ACCEPT_PRODUCT; do
+    args=(); for kv in "${V[@]}"; do [ "${kv%%=*}" = "$v" ] || args+=("$kv"); done
+    out=$(bw "${args[@]}"); rc=$?
+    case "$out" in
+      *"$v"*) [ "$rc" = 1 ] || { missing_ok=0; bad "the browser script with $v unset: exit $rc, want 1"; } ;;
+      *) missing_ok=0; bad "the browser script with $v unset: exit $rc, output '$out', want it to name $v" ;;
+    esac
+  done
+  [ "$missing_ok" = 1 ] && ok "the browser script names each missing input"
+
+  chmod 644 "$bwd/pw"
+  out=$(bw "${V[@]}"); rc=$?
+  case "$out" in
+    *GAOS_ACCEPT_PASSWORD_FILE*) [ "$rc" = 1 ] || bad "the browser script with a mode 644 password file: exit $rc, want 1" ;;
+    *) bad "the browser script with a mode 644 password file: exit $rc, output '$out', want it refused by name" ;;
+  esac
+  chmod 600 "$bwd/pw"
+  out2=$(bw "${V[@]}"); rc2=$?
+  case "$out2" in
+    *GAOS_ACCEPT_PASSWORD_FILE*) bad "the browser script with a mode 600 password file: still refused ('$out2')" ;;
+    *GAOS_CHROME*) [ "$rc" = 1 ] && [ "$rc2" = 1 ] && [ -z "$(started)" ] && ok "the browser script refuses a password file others can read" \
+      || bad "the browser script password-file check: exits $rc/$rc2, started: $(started)" ;;
+    *) bad "the browser script with a mode 600 password file: output '$out2', want it to reach the Chrome check" ;;
+  esac
+
+  body=$(grep -vE '^[[:space:]]*#' "$BW")
+  miss=""
+  printf '%s\n' "$body" | grep -qx 'unset DEBUG PWDEBUG NODE_OPTIONS NODE_DEBUG' || miss="$miss 'unset DEBUG PWDEBUG NODE_OPTIONS NODE_DEBUG'"
+  printf '%s\n' "$body" | grep -qx 'export TMPDIR="\$TMP"' || miss="$miss 'export TMPDIR=\"\$TMP\"'"
+  printf '%s\n' "$body" | grep -qE '(cat|<)[[:space:]]*"?\$(\{?pwfile|\{?GAOS_ACCEPT_PASSWORD_FILE)' && miss="$miss 'a read of the password file content'"
+  [ -z "$miss" ] && ok "the browser script scrubs the debug variables and never reads the password" \
+                 || bad "the browser script lacks or has:$miss"
+  rm -rf "$bwd"
+fi
+
 echo
 if [ "$fails" -eq 0 ]; then
   printf '\033[32mall checks passed\033[0m\n'
