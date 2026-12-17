@@ -33,7 +33,13 @@ var (
 	ErrRequestUnknown    = errors.New("ai-manager: the request is unknown or expired (404)")
 	ErrQuotaExhausted    = errors.New("ai-manager: provider quota exhausted (429)")
 	ErrGatewayTransient  = errors.New("ai-manager: the gateway or its worker failed (5xx)")
+	// ErrModelNotOffered is the gateway refusing a turn because the profile names a model the
+	// provider no longer offers (400). The step cannot serve the turn, so a chain moves on.
+	ErrModelNotOffered = errors.New("ai-manager: the model is not offered by the provider (400)")
 )
+
+// modelNotOfferedText is the sentence ai-manager's 400 carries for ErrModelNotOffered.
+const modelNotOfferedText = "is not offered by provider"
 
 // AIMCredentials are the secrets, read from files or unsealed from AiProfile, and never logged.
 // AuthType defaults to "basic" when empty; "bearer" uses BearerToken; "none" sends no chat auth.
@@ -247,6 +253,8 @@ func statusError(status int, body []byte) error {
 		base = ErrWorkspaceInactive
 	case status >= 500:
 		base = ErrGatewayTransient
+	case status == http.StatusBadRequest && strings.Contains(e.Error, modelNotOfferedText):
+		base = ErrModelNotOffered
 	default:
 		return fmt.Errorf("ai-manager answered %d: %s", status, e.Error)
 	}

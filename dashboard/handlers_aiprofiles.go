@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Back-office HTMX handlers for AI Profiles (/app/integrations, docs/designs/ai-profiles.md).
@@ -108,6 +110,17 @@ func (s *server) handleAIProfileSave(w http.ResponseWriter, r *http.Request) {
 		IsDefault:   in.IsDefault,
 	}
 
+	// A model the gateway does not offer would fail every turn with a 400 (the stale-name outage):
+	// refuse it here. Only a gateway that answers with a model list can prove a name stale.
+	if cl := s.gatewayClientForSave(r.Context(), in, found, prev); cl != nil {
+		if infos, err := cl.ProviderInfo(r.Context()); err == nil {
+			if stale := staleChainModels(in.Chain, infos); len(stale) > 0 {
+				s.failStatus(w, r, reject("The gateway does not offer: "+strings.Join(stale, "; ")+"."), http.StatusUnprocessableEntity)
+				return
+			}
+		}
+	}
+
 	// Seal or preserve secrets with strict anti-exfiltration check:
 	// if BaseURL or AuthType changes, blank credentials are refused!
 	urlOrAuthChanged := found && (!strings.EqualFold(prev.BaseURL, in.BaseURL) || prev.AuthType != in.AuthType)
@@ -188,6 +201,37 @@ func (s *server) handleAIProfileSave(w http.ResponseWriter, r *http.Request) {
 	s.renderBOView(w, r, res, "integrations")
 }
 
+// gatewayClientForSave is a client able to ask the gateway for its model list about the profile
+// being saved: the stored profile's own when its address and auth are unchanged, or one built
+// from the credentials just typed. Nil when neither exists, so the save is not blocked on a guess.
+func (s *server) gatewayClientForSave(ctx context.Context, in AIProfileInput, found bool, prev AIProfile) *AIMClient {
+	if s.aiRouter == nil {
+		return nil
+	}
+	if in.Credentials.chatEmpty() {
+		if !found || !strings.EqualFold(prev.BaseURL, in.BaseURL) || prev.AuthType != in.AuthType {
+			if in.AuthType != aiAuthNone {
+				return nil
+			}
+		} else if cl, _, err := s.aiRouter.ClientFor(ctx, in.ID, true); err == nil {
+			return cl
+		} else {
+			return nil
+		}
+	}
+	return &AIMClient{
+		Switch: switchedOnFlag(),
+		Base:   in.BaseURL,
+		Creds: AIMCredentials{AuthType: in.AuthType, Login: in.Credentials.LoginID, Secret: in.Credentials.SecretKey,
+			BearerToken: in.Credentials.BearerToken},
+		HTTP: &http.Client{
+			Timeout:       15 * time.Second,
+			Transport:     safeAITransport(s.aiRouter.AllowPrivate),
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+}
+
 // POST /integrations/ai-profiles/{id}/default
 func (s *server) handleAIProfileDefault(w http.ResponseWriter, r *http.Request) {
 	ss, st, ok := s.requireAIProfileAdmin(w, r)
@@ -257,11 +301,14 @@ func (s *server) handleAIProfileTest(w http.ResponseWriter, r *http.Request) {
 	}
 	var stepNotes []string
 	for _, st := range p.Chain {
-		if avail[strings.ToLower(st.Provider)] {
-			stepNotes = append(stepNotes, st.Provider+": ok")
-		} else {
-			stepNotes = append(stepNotes, st.Provider+": unavailable")
+		note := st.Provider + ": ok"
+		if !avail[strings.ToLower(st.Provider)] {
+			note = st.Provider + ": unavailable"
+		} else if stale, _ := staleStepModels(st, infos); len(stale) > 0 {
+			// Reachable, but it names a model the provider no longer offers: every turn would be a 400.
+			note = fmt.Sprintf("%s: model %s not offered", st.Provider, strings.Join(quoteAll(stale), ", "))
 		}
+		stepNotes = append(stepNotes, note)
 	}
 	res := Result{
 		Toast: fmt.Sprintf("%s connected (%s).", p.Name, strings.Join(stepNotes, ", ")),

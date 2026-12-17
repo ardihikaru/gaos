@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -81,6 +83,44 @@ func (s FallbackStep) ShouldFallback(kind string) bool {
 		}
 	}
 	return false
+}
+
+// staleStepModels returns the models of one step that the gateway says its provider does not
+// offer, with the list that is offered. A provider the gateway does not list, or lists without
+// models, is not judged: only a positive list can prove a name stale.
+func staleStepModels(st FallbackStep, infos []VendorInfo) (stale, offered []string) {
+	for _, in := range infos {
+		if !strings.EqualFold(strings.TrimSpace(in.Name), strings.TrimSpace(st.Provider)) || len(in.Models) == 0 {
+			continue
+		}
+		for _, m := range []string{st.HeavyModel, st.StandardModel} {
+			if m != "" && !slices.Contains(in.Models, m) && !slices.Contains(stale, m) {
+				stale = append(stale, m)
+			}
+		}
+		return stale, in.Models
+	}
+	return nil, nil
+}
+
+// staleChainModels is staleStepModels over a chain, one sentence per stale step.
+func staleChainModels(chain []FallbackStep, infos []VendorInfo) []string {
+	var out []string
+	for i, st := range chain {
+		if stale, offered := staleStepModels(st, infos); len(stale) > 0 {
+			out = append(out, fmt.Sprintf("step %d (%s): %s not offered; offered: %s",
+				i+1, st.Provider, strings.Join(quoteAll(stale), ", "), strings.Join(offered, ", ")))
+		}
+	}
+	return out
+}
+
+func quoteAll(in []string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = strconv.Quote(v)
+	}
+	return out
 }
 
 // AIProfileCredentials holds plaintext secrets in memory only; never serialized to UI/logs.
