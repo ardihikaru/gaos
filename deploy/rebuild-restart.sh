@@ -271,7 +271,7 @@ if [ -z "$INSIDE" ]; then
         fi
       fi
     fi
-    for e in deploy/stacks/*.env deploy/stacks/*.aim-* deploy/stacks/*.api-* deploy/stacks/*.bo-* deploy/stacks/*.bt-* deploy/stacks/*.pr-* deploy/stacks/*.traffic-*; do
+    for e in deploy/stacks/*.env deploy/stacks/*.aim-* deploy/stacks/*.api-* deploy/stacks/*.bo-* deploy/stacks/*.bt-* deploy/stacks/*.pr-* deploy/stacks/*.policy-* deploy/stacks/*.traffic-*; do
       [ -e "$e" ] || continue
       case "$e" in *.example) continue;; esac
       # A directory in the worktree where a file belongs is what Docker leaves for a mount
