@@ -345,7 +345,7 @@ func (s *MemStore) PlanAPICard(ctx context.Context, productID string, in APICard
 	open, today, runs := 0, 0, 0
 	for i := range s.tasks {
 		x := &s.tasks[i]
-		if x.APIOwner == in.Client && x.DeskID == productID {
+		if x.APIOwner == in.Client && x.DeskID == productID && !hasLabel(x.Labels, LabelSourcePolicy) {
 			if !finished(x.Status) {
 				open++
 			}

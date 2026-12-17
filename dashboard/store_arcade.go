@@ -449,6 +449,20 @@ func (s *ArcadeStore) PlanAPICard(ctx context.Context, productID string, in APIC
 	})
 	return t, created, r, err
 }
+func (s *ArcadeStore) PlanPolicyCard(ctx context.Context, productID string, in PolicyEventIn, now int64) (TaskRecord, bool, Result, error) {
+	var t TaskRecord
+	var created bool
+	r, err := s.mutate(ctx, func() (Result, error) {
+		var res Result
+		var e error
+		t, created, res, e = s.proj.PlanPolicyCard(ctx, productID, in, now)
+		return res, e
+	})
+	return t, created, r, err
+}
+func (s *ArcadeStore) PolicyCardGet(ctx context.Context, productID, externalID, client string) (TaskRecord, int64, error) {
+	return s.proj.PolicyCardGet(ctx, productID, externalID, client)
+}
 func (s *ArcadeStore) APICardCancel(ctx context.Context, productID, taskID, client string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.APICardCancel(ctx, productID, taskID, client) })
 }
