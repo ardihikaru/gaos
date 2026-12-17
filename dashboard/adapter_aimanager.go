@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log"
 	"fmt"
 	"regexp"
 	"slices"
@@ -279,6 +280,7 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 			if err != nil {
 				kind := classifyAIMError(err)
 				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
+					logStepSkipped(prof, k, step, err)
 					lastErr = err
 					continue
 				}
@@ -292,6 +294,7 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 			if rawErr != nil {
 				kind := classifyAIMError(rawErr)
 				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
+					logStepSkipped(prof, k, step, rawErr)
 					lastErr = rawErr
 					lastAtt, hasLastAtt = att, pollErr == nil
 					continue
@@ -337,11 +340,21 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 	return att, pollErr
 }
 
+// logStepSkipped makes a step that was passed over for a stale model visible in the log.
+func logStepSkipped(prof AIProfile, k int, step FallbackStep, err error) {
+	if errors.Is(err, ErrModelNotOffered) {
+		log.Printf("ai-profiles: %q step %d (%s) skipped, fix the profile: %v", prof.ID, k+1, step.Provider, err)
+	}
+}
+
 func classifyAIMError(err error) string {
 	switch {
 	case errors.Is(err, ErrQuotaExhausted):
 		return aiFallbackQuota
 	case errors.Is(err, ErrGatewayTransient):
+		return aiFallbackUnavailable
+	case errors.Is(err, ErrModelNotOffered):
+		// A step naming a retired model can never serve the turn: advance, as for an outage.
 		return aiFallbackUnavailable
 	}
 	return ""

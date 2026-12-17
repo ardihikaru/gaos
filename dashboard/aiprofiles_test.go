@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -518,5 +519,142 @@ func TestCentralizedAIProfileSwitchProbeAndTarget(t *testing.T) {
 	providers = []string{VendorClaude}
 	if err := probeAdapter(ctx, ad); err == nil {
 		t.Fatalf("probeAdapter must fail when gateway lacks all providers in active profile chain")
+	}
+}
+
+// TC-1220: ai-manager's 400 "model ... is not offered by provider ..." is its own typed error.
+func TestStatusErrorTypesAModelNotOfferedBadRequest(t *testing.T) {
+	err := statusError(http.StatusBadRequest, []byte(`{"error":"model \"old\" is not offered by provider antigravity; allowed: new"}`))
+	if !errors.Is(err, ErrModelNotOffered) {
+		t.Fatalf("a 400 naming a model the provider does not offer must be ErrModelNotOffered, got %v", err)
+	}
+	if !strings.Contains(err.Error(), `model "old" is not offered`) {
+		t.Fatalf("the gateway's own sentence must stay as detail, got %q", err.Error())
+	}
+	if other := statusError(http.StatusBadRequest, []byte(`{"error":"prompt is empty"}`)); errors.Is(other, ErrModelNotOffered) {
+		t.Fatalf("an unrelated 400 must not be ErrModelNotOffered, got %v", other)
+	}
+}
+
+// TC-1221: a step naming a retired model is skipped and the next step serves the turn; when
+// every step is stale the real error surfaces instead of an empty attempt.
+func TestAProfileStepWithARetiredModelFallsThroughToTheNextStep(t *testing.T) {
+	run := func(stepModels ...string) (int, string, error) {
+		var posts int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == "/v1/chat":
+				var body ChatRequest
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				posts++
+				if body.Model == "retired" {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(`{"error":"model \"retired\" is not offered by provider pool-a; allowed: current"}`))
+					return
+				}
+				w.WriteHeader(http.StatusAccepted)
+			case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/requests/"):
+				_, _ = w.Write([]byte(`{"text":"---gaos-handoff\nstatus: done\ntask: t-1\nrun: r-1\nsummary: ok\n---","provider":"pool-a","model":"current","session_id":"s"}`))
+			}
+		}))
+		defer srv.Close()
+		st := NewMemStore(1)
+		sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+		router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: switchedOnFlag(), AllowPrivate: true}
+		var chain []FallbackStep
+		for _, m := range stepModels {
+			chain = append(chain, FallbackStep{Provider: "pool-a", HeavyModel: m})
+		}
+		if _, err := st.SaveAIProfile(context.Background(), AIProfile{ID: "p", Name: "P", GatewayType: aiGatewayAIManager,
+			BaseURL: srv.URL, AuthType: aiAuthNone, DefaultTier: aiTierHeavy, IsDefault: true, Chain: chain}, -1, false, "a@example.com"); err != nil {
+			t.Fatalf("SaveAIProfile: %v", err)
+		}
+		ad := &AIMAdapter{Router: router, Tenant: "t1", PollEvery: time.Millisecond, Deadline: 5 * time.Second}
+		cleared, _, err := Screen(EgressPolicy{}, Target{}, Packet{DeskID: "p-1", TaskID: "t-1", RunID: "r-1",
+			Parts: []PacketPart{{Kind: KindTask, Path: "task.md", Body: "do work"}}})
+		if err != nil {
+			t.Fatalf("Screen: %v", err)
+		}
+		att, err := ad.turn(context.Background(), cleared, "")
+		return posts, att.Model, err
+	}
+	posts, model, err := run("retired", "current")
+	if err != nil || posts != 2 || model != "current" {
+		t.Fatalf("a retired model must fall through to the next step: posts=%d model=%q err=%v", posts, model, err)
+	}
+	if _, _, err := run("retired", "retired"); !errors.Is(err, ErrModelNotOffered) {
+		t.Fatalf("when every step is stale the last error must surface, got %v", err)
+	}
+}
+
+// TC-1222: saving a profile, and its Test button, know which models the gateway offers.
+func TestAIProfileSaveAndTestKnowWhichModelsTheGatewayOffers(t *testing.T) {
+	adminFile := filepath.Join(t.TempDir(), "admins")
+	if err := os.WriteFile(adminFile, []byte("boss@example.com\n"), 0o600); err != nil {
+		t.Fatalf("write admin file: %v", err)
+	}
+	t.Setenv("GAOS_AUTOFIX_ADMINS", adminFile)
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/providers" {
+			_, _ = w.Write([]byte(`{"providers":[{"name":"pool-a","available":true,"default_model":"current","models":["current","newer"]}]}`))
+		}
+	}))
+	defer gw.Close()
+	st := NewMemStore(1)
+	sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+	rend, err := NewRenderer(false, "")
+	if err != nil {
+		t.Fatalf("newRenderer: %v", err)
+	}
+	router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: st.AIFlag(), AllowPrivate: true}
+	s := &server{store: st, rend: rend, aiSealer: sealer, aiRouter: router, aiTenant: "t1"}
+	post := func(path, id string, vals url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(vals.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req = req.WithContext(context.WithValue(req.Context(), sessionKey{}, session{Email: "boss@example.com"}))
+		req.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		if strings.HasSuffix(path, "/test") {
+			s.handleAIProfileTest(rec, req)
+		} else {
+			s.handleAIProfileSave(rec, req)
+		}
+		return rec
+	}
+	form := func(id, base, model string) url.Values {
+		return url.Values{"id": {id}, "name": {"P " + id}, "base_url": {base}, "auth_type": {"none"}, "default_tier": {"heavy"},
+			"is_default": {"1"}, "chain_json": {`[{"provider":"pool-a","heavy_model":"` + model + `"}]`}}
+	}
+
+	rec := post("/integrations/ai-profiles", "", form("stale", gw.URL, "retired"))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `retired\" not offered`) {
+		t.Fatalf("a model the gateway does not offer must be refused with 422 naming it: got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("/integrations/ai-profiles", "", form("good", gw.URL, "newer")); rec.Code != http.StatusOK {
+		t.Fatalf("a model the gateway offers must save: got %d %s", rec.Code, rec.Body.String())
+	}
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := dead.URL
+	dead.Close()
+	if rec := post("/integrations/ai-profiles", "", form("offline", deadURL, "anything")); rec.Code != http.StatusOK {
+		t.Fatalf("an unreachable gateway must not block a save: got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// The Test button: a profile saved while the gateway was away, naming a model it does not offer.
+	if rec := post("/integrations/ai-profiles", "", form("late", gw.URL, "newer")); rec.Code != http.StatusOK {
+		t.Fatalf("seed profile: got %d", rec.Code)
+	}
+	p, _ := st.AIProfiles(context.Background())
+	for _, x := range p {
+		if x.ID == "late" {
+			x.Chain[0].HeavyModel = "retired"
+			if _, err := st.SaveAIProfile(context.Background(), x, x.Rev, true, "boss@example.com"); err != nil {
+				t.Fatalf("rewrite chain: %v", err)
+			}
+		}
+	}
+	rec = post("/integrations/ai-profiles/late/test", "late", url.Values{})
+	if !strings.Contains(rec.Body.String(), `pool-a: model &#34;retired&#34; not offered`) {
+		t.Fatalf("the Test button must flag a stale model: %s", rec.Body.String())
 	}
 }
