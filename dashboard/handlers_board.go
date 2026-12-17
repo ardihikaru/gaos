@@ -203,12 +203,7 @@ func (s *server) handleCardRefused(w http.ResponseWriter, r *http.Request) {
 	if !s.requireBO(w, r) {
 		return
 	}
-	reason := map[string]string{
-		http.MethodPost:   "cards are planned from the product's stories, not created on the board",
-		http.MethodPut:    "a card is the task's plan; it is not edited on the board",
-		http.MethodDelete: "a task is canceled, not deleted; move it to canceled",
-	}[r.Method]
-	refuseCard(w, reason)
+	refuseCard(w, cardActionRefusals[r.Method])
 }
 
 // handleSetLabel is POST /products/{id}/board/cards/{taskId}/label: an operator

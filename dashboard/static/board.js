@@ -489,6 +489,262 @@ function fadeFresh(host) {
   }, 1500);
 }
 
+// ---- The card menu (design board-card-menu) ----
+//
+// The vendored library offers actions GAOS never performs (delete, edit, duplicate) and says
+// nothing when a move is refused. Its menus cannot be switched off one by one and its `exec`
+// is bound at mount, so this module catches the events in the capture phase on the host, before
+// the library sees them, and opens its own menu: only what depends on the card's status, each
+// item enabled, or disabled with the reason the server sent (doc.refusals, card.trimmed).
+// Everything shown is set with textContent: a card's label and a reason are data.
+const EDIT_FALLBACK = "A card is the task's plan; it is not edited on the board.";
+const DELETE_FALLBACK = "A task is canceled, not deleted.";
+const CANCEL_HINT = " Cancel card is in the card's ⋯ menu.";
+const UNDO_NOTICE = "Undo is not available on this board: a move is recorded when you make it.";
+const NO_REASON = "This card cannot be moved there now.";
+let gm = null; // the open menu: { host, el, id, column, board, getDoc }
+let gmWhy = 0; // counter for generated element ids
+let menuWired = false;
+let pendingFocus = ""; // a card id to focus after the next reload
+
+const formish = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable;
+
+function gmCard(doc, id) {
+  return ((doc && doc.cards) || []).find((c) => c.id === id) || null;
+}
+
+function focusCardById(host, id) {
+  const cards = host.querySelectorAll(".sfb-card");
+  let el = null;
+  for (const c of cards) if (c.dataset.cardId === id) el = c;
+  (el || cards[0] || { focus() {} }).focus();
+}
+
+function closeMenu(refocus) {
+  if (!gm) return;
+  const { host, el, id } = gm;
+  gm = null;
+  el.remove();
+  if (refocus) focusCardById(host, id);
+}
+
+function menuItems(card, doc) {
+  const r = doc.refusals || {};
+  const label = (col) => ((doc.columns || []).find((c) => c.id === col) || {}).label || col;
+  const cols = (r.targets || []).filter((c) => c !== card.column);
+  const why = (col) => (card.trimmed && card.trimmed[col]) || ((r.byStatus || {})[card.status] || {})[col] || NO_REASON;
+  const mk = (col, text, danger) => ({
+    col, text, danger, enabled: (card.moves || []).includes(col), why: why(col),
+  });
+  const status = cols.filter((c) => c !== "canceled").map((c) => mk(c, "Move to " + label(c), false));
+  const danger = cols.includes("canceled") ? [mk("canceled", "Cancel card", true)] : [];
+  return [status, danger].filter((g) => g.length);
+}
+
+function buildMenu(card, doc) {
+  const menu = document.createElement("div");
+  menu.className = "sfb-menu gm-menu";
+  menu.setAttribute("role", "menu");
+  menu.tabIndex = -1;
+  const head = document.createElement("div");
+  head.className = "sfb-menu-head";
+  const kicker = document.createElement("span");
+  kicker.className = "sfb-menu-kicker";
+  kicker.textContent = "card";
+  const title = document.createElement("strong");
+  title.textContent = card.label || card.id;
+  head.append(kicker, title);
+  menu.append(head);
+  menuItems(card, doc).forEach((group, gi) => {
+    const g = document.createElement("div");
+    g.className = "sfb-menu-group";
+    g.setAttribute("role", "none");
+    if (gi) {
+      const sep = document.createElement("div");
+      sep.className = "sfb-menu-separator";
+      sep.setAttribute("role", "separator");
+      g.append(sep);
+    }
+    for (const it of group) {
+      const row = document.createElement("div");
+      row.className = "gm-row";
+      row.setAttribute("role", "none");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sfb-menu-item" + (it.danger ? " is-danger" : "") + (it.enabled ? "" : " is-disabled");
+      btn.setAttribute("role", "menuitem");
+      btn.dataset.col = it.col;
+      const text = document.createElement("span");
+      text.className = "sfb-menu-label";
+      text.textContent = it.text;
+      btn.append(text);
+      row.append(btn);
+      if (!it.enabled) {
+        btn.setAttribute("aria-disabled", "true");
+        const id = "gm-why-" + ++gmWhy;
+        const note = document.createElement("div");
+        note.className = "gm-why";
+        note.id = id;
+        const i = document.createElement("span");
+        i.className = "gm-i";
+        i.setAttribute("aria-hidden", "true");
+        i.textContent = "i";
+        const reason = document.createElement("span");
+        reason.textContent = it.why;
+        note.append(i, reason);
+        btn.setAttribute("aria-describedby", id);
+        row.append(note);
+      }
+      g.append(row);
+    }
+    menu.append(g);
+  });
+  return menu;
+}
+
+function placeMenu(menu, host, x, y) {
+  // The library's tokens are inline custom properties on its root, which this menu
+  // (a sibling, so a redraw cannot remove it) would not inherit.
+  const root = host.querySelector(".sisflow-board");
+  if (root) for (const p of root.style) if (p.startsWith("--sfb-")) menu.style.setProperty(p, root.style.getPropertyValue(p));
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+  menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
+}
+
+function activate(btn) {
+  if (!gm) return;
+  const { host, id, board, getDoc } = gm;
+  if (btn.getAttribute("aria-disabled") === "true") { closeMenu(true); return; }
+  const card = gmCard(getDoc(), id);
+  const col = btn.dataset.col;
+  closeMenu(false);
+  if (!card || !board) return;
+  const cell = board._store && board._store.cell ? board._store.cell(col, card.row) : [];
+  pendingFocus = id;
+  board.exec("moveCard", { id, to: { column: col, row: card.row, index: cell.length } });
+}
+
+function openMenu(host, getDoc, getBoard, cardEl, anchor, ev) {
+  const doc = getDoc();
+  if (!doc || !doc.refusals || !cardEl) return;
+  const id = cardEl.dataset.cardId;
+  const card = gmCard(doc, id);
+  if (!card) return;
+  closeMenu(false);
+  closeRepoPop(false, true);
+  const el = buildMenu(card, doc);
+  host.append(el);
+  gm = { host, el, id, column: card.column, board: getBoard(), getDoc };
+  const box = (anchor || cardEl).getBoundingClientRect();
+  const atPointer = ev && ev.clientX >= box.left && ev.clientX <= box.right && ev.clientY >= box.top && ev.clientY <= box.bottom
+    && (ev.clientX || ev.clientY);
+  placeMenu(el, host, atPointer ? ev.clientX : box.left, atPointer ? ev.clientY : box.bottom + 4);
+  wireMenuEl(el);
+  el.focus(); // never on an item: Enter alone must not dispatch or cancel
+}
+
+function wireMenuEl(el) {
+  el.addEventListener("keydown", (e) => {
+    const items = [...el.querySelectorAll("button.sfb-menu-item")];
+    const i = items.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); if (items.length) items[(n + items.length) % items.length].focus(); };
+    if (e.key === "Escape") { e.preventDefault(); closeMenu(true); }
+    else if (e.key === "Tab") closeMenu(false);
+    else if (e.key === "ArrowDown") go(i < 0 ? 0 : i + 1);
+    else if (e.key === "ArrowUp") go(i < 0 ? items.length - 1 : i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+  });
+  el.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element && e.target.closest("button.sfb-menu-item");
+    if (btn) activate(btn);
+  });
+}
+
+// After a reload with the menu open: rebuilt from the new document, or closed when the
+// card is gone. Focus stays on the same action by its column, otherwise on the menu.
+function rebuildMenu(host) {
+  if (!gm || gm.host !== host) return;
+  const doc = gm.getDoc();
+  const card = gmCard(doc, gm.id);
+  if (!card || !doc.refusals) { closeMenu(false); return; }
+  const was = document.activeElement && gm.el.contains(document.activeElement) ? document.activeElement.dataset.col : "";
+  const x = parseFloat(gm.el.style.left) || 0, y = parseFloat(gm.el.style.top) || 0;
+  const next = buildMenu(card, doc);
+  gm.el.replaceWith(next);
+  gm.el = next;
+  placeMenu(next, host, x, y);
+  wireMenuEl(next);
+  const keep = was && card.column === gm.column ? next.querySelector('button[data-col="' + was + '"]') : null;
+  (keep || next).focus();
+  gm.column = card.column;
+}
+
+function wireMenuHost(host, getDoc, getBoard) {
+  const inRoot = (t) => t instanceof Element && !(gm && gm.el.contains(t)) && !!host.querySelector(".sisflow-board")?.contains(t);
+  const notice = (key, fallback, card) => {
+    const a = (getDoc() && getDoc().refusals && getDoc().refusals.actions) || {};
+    let text = a[key] || fallback;
+    if (key === "delete" && card && (card.moves || []).includes("canceled")) text += CANCEL_HINT;
+    refuse(host, text);
+  };
+  const cardOf = (el) => gmCard(getDoc(), el && el.dataset.cardId);
+  host.addEventListener("click", (ev) => {
+    const t = ev.target;
+    if (!inRoot(t)) return;
+    const trig = t.closest("button[data-menu-trigger]");
+    if (trig) {
+      ev.stopPropagation();
+      if (trig.dataset.menuTrigger === "card") openMenu(host, getDoc, getBoard, trig.closest(".sfb-card"), trig, null);
+      return;
+    }
+    if (t.closest(".sfb-toolbar .sfb-icon-button")) ev.stopPropagation();
+  }, true);
+  host.addEventListener("contextmenu", (ev) => {
+    const t = ev.target;
+    if (!inRoot(t) || formish(t)) return;
+    ev.stopPropagation();
+    const cardEl = t.closest(".sfb-card");
+    if (!cardEl) return;
+    ev.preventDefault();
+    openMenu(host, getDoc, getBoard, cardEl, null, ev);
+  }, true);
+  host.addEventListener("keydown", (ev) => {
+    const t = ev.target;
+    if (!inRoot(t) || formish(t)) return;
+    const k = ev.key;
+    if ((ev.ctrlKey || ev.metaKey) && (k.toLowerCase() === "z" || k.toLowerCase() === "y")) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      refuse(host, UNDO_NOTICE);
+      return;
+    }
+    const cardEl = t.closest(".sfb-card");
+    if (!cardEl) return;
+    const own = t === cardEl;
+    const trig = !!t.closest(".sfb-card-menu-trigger");
+    if (k === "Delete" || k === "Backspace") {
+      if (own || trig) { ev.stopPropagation(); notice("delete", DELETE_FALLBACK, cardOf(cardEl)); }
+    } else if (k === "Enter" || k === "F2") {
+      if (own) { ev.stopPropagation(); notice("edit", EDIT_FALLBACK); }
+      else if (trig) { ev.stopPropagation(); if (k === "F2") notice("edit", EDIT_FALLBACK); } // no preventDefault: Enter still clicks
+    } else if (k === " " && trig) ev.stopPropagation();
+  }, true);
+  host.addEventListener("dblclick", (ev) => {
+    const t = ev.target;
+    if (!inRoot(t) || !t.closest(".sfb-card")) return;
+    ev.stopPropagation();
+    if (!t.closest("button, a, input, textarea, select")) notice("edit", EDIT_FALLBACK);
+  }, true);
+  if (!menuWired) {
+    menuWired = true;
+    document.addEventListener("pointerdown", (ev) => {
+      if (gm && !gm.el.contains(ev.target)) closeMenu(false);
+    }, true);
+  }
+}
+
 export function mount(host) {
   if (!host || mounted.has(host)) return;
   wireRepoPop();
@@ -570,7 +826,8 @@ export function mount(host) {
       provider, theme: themeName(), cards: [], columns: [], rows: [],
       // There are no lanes: sisflow draws one for cards with no row, and its
       // header (hidden in app.css) would otherwise say "(none)".
-      catalogs: { en: { "lane.none": "" } },
+      // "menu.edit" names the card's ⋯ button, which has no Edit item here.
+      catalogs: { en: { "lane.none": "", "menu.edit": "Actions" } },
       // A column never holds more than MAX_SHOWN cards, so the library's
       // virtual list (on above 30 by default) is never needed -- and it must
       // stay off: when a reload leaves a column with fewer cards than before,
@@ -618,8 +875,18 @@ export function mount(host) {
     // and once more after the frame in which the library lays the cards out.
     const body = host.querySelector(".sfb-body");
     const was = body ? [body.scrollLeft, body.scrollTop] : scrolls.get(product);
-    if (board && board._store && typeof board._store.load === "function") board._store.load(doc);
-    else create();
+    if (board && board._store && typeof board._store.load === "function") {
+      board._store.load(doc);
+      rebuildMenu(host);
+    } else {
+      closeMenu(false); // create() empties the host, and the menu with it
+      create();
+    }
+    if (pendingFocus) {
+      const id = pendingFocus;
+      pendingFocus = "";
+      requestAnimationFrame(() => focusCardById(host, id));
+    }
     if (was) {
       const keep = () => { const b = host.querySelector(".sfb-body"); if (b) [b.scrollLeft, b.scrollTop] = was; };
       keep();
@@ -630,6 +897,7 @@ export function mount(host) {
 
   create();
   mounted.set(host, true);
+  wireMenuHost(host, () => doc, () => board); // once per mount, never inside create()
 
   if (form) {
     // The form's own request is answered with the count line only while this

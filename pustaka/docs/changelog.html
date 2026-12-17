@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-100-0">v0.100.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>The Board&rsquo;s card menu lists only what a card can do, and says why when it cannot.</strong> <em>Delete</em> is now <em>Cancel card</em>, because a task is cancelled and never deleted. Each move is shown enabled, or disabled with a visible reason (for example that a design task in Review is finished by the design gate, not by hand). Edit, Duplicate, the column&rsquo;s own menu and the toolbar&rsquo;s undo and redo, which could never be performed or were refused by the server, are gone; Delete, Backspace, Enter and a double-click on a card now say so instead of removing the card for a moment. Nothing to do on upgrade.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-99-0">v0.99.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg new">Added</span> <strong>The kind of a repository is set from the product page, with a guide.</strong> Each linked repository in the Repositories block now has a kind select (an auto-fix admin; everyone else sees the kind as words). The change takes effect after a short pause, makes no call to the forge, and says in one sentence what the kind does on this instance: Backend only sends its pull requests to the backend reviewer with the backend coding policy and lets its staging runs cover the API and GraphQL cases; Frontend and backend, or no kind, leaves the reviewer to the changed files. Leaving Backend only asks first. A &ldquo;What is a kind?&rdquo; guide under the list, and the same guide on the Agents page, explain the three choices and whether this instance has a coding policy to attach. (D-140)</li>

@@ -587,9 +587,9 @@ func trimUnitCards(admin bool, cards []BoardCard) {
 		if !c.UnitDefect {
 			continue
 		}
-		c.Moves = withoutMove(c.Moves, ColCanceled)
+		withoutMoveWhy(c, ColCanceled, ErrUnitHeld.Error())
 		if c.Status == StatusBlocked && c.Reason == ReasonUnitHeld {
-			c.Moves = withoutMove(c.Moves, ColReady)
+			withoutMoveWhy(c, ColReady, ErrUnitHeld.Error())
 		}
 	}
 }

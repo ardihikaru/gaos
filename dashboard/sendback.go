@@ -395,10 +395,15 @@ func (s *MemStore) decorateCardsGate(cards []BoardCard, byID map[string]*TaskRec
 			design := s.gateDesignDepLocked(t)
 			sent, _ := s.sendBacksLocked(design)
 			c.SendBack = &BoardSendBack{Design: design, Sent: sent, Cap: maxDesignSendBacks, Open: sent < maxDesignSendBacks}
-			c.Moves = withoutMove(c.Moves, ColReady)
+			withoutMoveWhy(c, ColReady, designBlockedUnblockWhy(t.ID))
 		}
 		if (kind == TaskKindDesign || kind == TaskKindReview) && t.Status == StatusReview {
-			c.Moves = withoutMove(c.Moves, ColDone)
+			withoutMoveWhy(c, ColDone, gateOwnsDoneWhy(t.ID, kind))
+		}
+		if t.Status == StatusBlocked {
+			if gated, review := s.gateHoldsLocked(t); gated {
+				withoutMoveWhy(c, ColReady, gateHeldWhy(t.ID, review))
+			}
 		}
 	}
 }
@@ -411,4 +416,20 @@ func withoutMove(moves []string, col string) []string {
 		}
 	}
 	return out
+}
+
+// The sentences the design gate refuses a move with. MoveCard answers a 409 with
+// them and decorateCardsGate records them on the card, so one text serves both.
+
+func gateHeldWhy(id, review string) string {
+	return fmt.Sprintf("%s is held by the design gate: %s has not resolved", id, review)
+}
+
+func designBlockedUnblockWhy(id string) string {
+	return fmt.Sprintf("%s's findings block its design; send the design back to its author (Revise design) "+
+		"instead of re-running the review on the same design", id)
+}
+
+func gateOwnsDoneWhy(id, kind string) string {
+	return fmt.Sprintf("%s is a %s task; the design gate decides when it is done, not an approval", id, kind)
 }
