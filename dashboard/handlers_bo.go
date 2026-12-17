@@ -284,7 +284,7 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 	case "agents":
 		bo.Title, bo.Sub = "Agents", "Agents and the products they are assigned to. Capability and model routing are read from here when a task is dispatched."
 		roster, _ := s.store.Agents(r.Context())
-		bo.Assign = agentAssignView(r, masters, products, roster, productID)
+		bo.Assign = agentAssignView(r, masters, products, roster, productID, s.policyGuide())
 		var filter *Master
 		for i := range masters {
 			if masters[i].ID == bo.Assign.Product {
@@ -394,6 +394,7 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 			ID: m.ID, Slug: slugOf(m.ID), Name: name(m.ID), Goal: goal(m.ID), Owner: m.Owner,
 			Repos: repoCountText(len(m.Repos)), RepoAdmin: requestAdmin(r), RepoNotes: repoNotes(m, masters, products),
 			RepoChecks: repoCheckViews(m, time.Now()),
+			RepoKinds:  repoKindViews(m), KindGuide: s.policyGuide(),
 			Tab: tab, Master: m, Projection: m.Project(),
 			Coverage: m.Coverage(), CovStyle: pctStyle("width", float64(m.Coverage())),
 			WithTasks: m.StoriesWithTasks(), Readiness: m.Readiness(),

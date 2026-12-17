@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -851,5 +852,178 @@ func TestACheckOfAReplacedGitLabProjectIsRecordedAsUnreadable(t *testing.T) {
 	}
 	if got := m.RepoChecks[strings.ToLower(glTestEntry)]; got.Read {
 		t.Fatalf("the replaced project is recorded as unreadable: %+v", got)
+	}
+}
+
+// ---------- D-140: the kind control of one repository ----------
+
+func (e *repoEnv) postKind(t *testing.T, entry, kind string, cookies ...*http.Cookie) (int, string) {
+	t.Helper()
+	if cookies == nil {
+		cookies = boCookies()
+	}
+	rec := do(t, e.srv, "POST", "/products/p-1/repos", url.Values{"action": {"kind"}, "entry": {entry}, "kind": {kind}, "tab": {"brd"}}, cookies...)
+	return rec.Code, html.UnescapeString(rec.Body.String())
+}
+
+// TC-1209
+func TestTheKindRouteIsAdminOnlyAndNeverCallsTheForge(t *testing.T) {
+	e := newRepoEnv(t, true)
+	for _, r := range []string{"acme/route-api", "acme/route-web"} {
+		if _, err := e.st.SetRepoLinked(context.Background(), "p-1", r, true, 0, nil, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(name string, code int, body string, wantCode int, wantText string) {
+		t.Helper()
+		if code != wantCode || !strings.Contains(body, wantText) {
+			t.Errorf("%s: answered %d, want %d with %q: %s", name, code, wantCode, wantText, body)
+		}
+	}
+	// A non-admin is refused.
+	admins := os.Getenv("GAOS_AUTOFIX_ADMINS")
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	c, b := e.postKind(t, "acme/route-api", "be")
+	expect("a viewer", c, b, 403, "Only an auto-fix admin")
+	t.Setenv("GAOS_AUTOFIX_ADMINS", admins)
+	// Unlinked and bad kinds are refused with their own words; the 422 never echoes the input.
+	c, b = e.postKind(t, "acme/elsewhere", "be")
+	expect("not linked", c, b, 404, "Not linked: acme/elsewhere.")
+	c, b = e.postKind(t, "acme/route-api", "zzz-kind")
+	expect("a bad kind", c, b, 422, "A repository kind is be or fullstack.")
+	if strings.Contains(b, "zzz-kind") {
+		t.Errorf("the 422 must not echo the submitted kind: %s", b)
+	}
+	// A set, an unchanged value and a downgrade each answer in their words.
+	c, b = e.postKind(t, "ACME/Route-API", "be")
+	expect("a set", c, b, 200, "acme/route-api: Backend only. Its pull requests go to the backend reviewer")
+	if m := masterOf(t, e.st, "p-1"); m.RepoKinds["acme/route-api"] != "be" {
+		t.Errorf("the route stored %v", m.RepoKinds)
+	}
+	c, b = e.postKind(t, "acme/route-api", "be")
+	expect("unchanged", c, b, 200, "acme/route-api is already backend only.")
+	c, b = e.postKind(t, "acme/route-api", "")
+	expect("a downgrade", c, b, 200, "It no longer gets the backend reviewer or the backend coding policy.")
+	// Ten kind changes make no forge call and spend none of the link window.
+	for i := 0; i < 10; i++ {
+		kind := []string{"be", "fullstack", ""}[i%3]
+		if c, b := e.postKind(t, "acme/route-web", kind); c != 200 {
+			t.Fatalf("change %d answered %d: %s", i, c, b)
+		}
+	}
+	if e.hits() != 0 {
+		t.Errorf("a kind change made %d forge calls", e.hits())
+	}
+	if c, b := e.post(t, "link", "acme/third"); c != 200 {
+		t.Errorf("the link window was spent by kind changes: %d %s", c, b)
+	}
+	// The "stop creating API specs" line needs a Frontend-and-backend repository other than the one changed.
+	e4 := newRepoEnv(t, true)
+	if _, err := e4.st.SetRepoLinked(context.Background(), "p-1", "acme/route-solo", true, 0, nil, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	e4.postKind(t, "acme/route-solo", "fullstack")
+	if c, b := e4.postKind(t, "acme/route-solo", "be"); c != 200 || strings.Contains(b, "stop creating API specs") {
+		t.Fatalf("the only fullstack repository became be, none is left to stop: %d %s", c, b)
+	}
+	if _, err := e4.st.SetRepoLinked(context.Background(), "p-1", "acme/route-two", true, 0, nil, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	e4.postKind(t, "acme/route-two", "fullstack")
+	e4.postKind(t, "acme/route-solo", "")
+	if c, b := e4.postKind(t, "acme/route-solo", "be"); c != 200 || !strings.Contains(b, "stop creating API specs") {
+		t.Fatalf("a first be next to a fullstack repository says so: %d %s", c, b)
+	}
+	// A replay refuses before anything is written.
+	e3 := newRepoEnv(t, true)
+	evs, _ := e3.st.Events(context.Background())
+	if _, err := e3.st.Replay(context.Background(), evs[0].Seq); err != nil {
+		t.Fatal(err)
+	}
+	c, b = e3.postKind(t, "loop/laundry-api", "be")
+	expect("replay", c, b, 409, "This view is a replay; nothing is written.")
+}
+
+// kindSelect is the select element of one repository's kind control.
+func kindSelect(t *testing.T, page, entry string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)<select[^>]*id="kind-` + regexp.QuoteMeta(kindSlug(entry)) + `".*?</select>`).FindString(page)
+	return m
+}
+
+// TC-1210
+func TestTheRepositoriesBlockShowsEachKindAndOnlyAdminsGetTheSelect(t *testing.T) {
+	e := newRepoEnv(t, true)
+	ctx := context.Background()
+	for _, r := range []string{"Acme/Route-API", "acme/route-web", "acme/route-tests"} {
+		if _, err := e.st.SetRepoLinked(ctx, "p-1", r, true, 0, nil, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.st.SetRepoKind(ctx, "p-1", "acme/route-api", "be", testEmail); err != nil { // lower-case key, mixed-case entry
+		t.Fatal(err)
+	}
+	if _, err := e.st.SetRepoKind(ctx, "p-1", "acme/route-web", "fullstack", testEmail); err != nil {
+		t.Fatal(err)
+	}
+	page := func() string {
+		rec := do(t, e.srv, "GET", "/products/p-1?tab=brd", nil, boCookies()...)
+		if rec.Code != 200 {
+			t.Fatalf("the product page answered %d", rec.Code)
+		}
+		return rec.Body.String()
+	}
+	adminPage := page()
+	selected := func(sel string) string {
+		m := regexp.MustCompile(`<option[^>]*\bselected\b[^>]*>`).FindString(sel)
+		if v := regexp.MustCompile(`value="([^"]*)"`).FindStringSubmatch(m); v != nil {
+			return v[1]
+		}
+		return "?"
+	}
+	for entry, want := range map[string]string{"Acme/Route-API": "be", "acme/route-web": "fullstack", "acme/route-tests": ""} {
+		sel := kindSelect(t, adminPage, entry)
+		if sel == "" {
+			t.Fatalf("an admin gets a kind select for %s", entry)
+		}
+		if got := selected(sel); got != want {
+			t.Errorf("%s: the select shows %q, the stored kind is %q (a mixed-case entry must still find its kind)", entry, got, want)
+		}
+		if !strings.Contains(sel, `value="fullstack"`) || !strings.Contains(sel, `value="be"`) {
+			t.Errorf("%s: the select lacks an option: %s", entry, sel)
+		}
+	}
+	if !regexp.MustCompile(`(?s)<select[^>]*data-kind-guard="be"[^>]*id="kind-acme-route-api"|<select[^>]*id="kind-acme-route-api"[^>]*data-kind-guard="be"`).MatchString(adminPage) {
+		t.Error("a Backend-only row must carry data-kind-guard so leaving it asks first")
+	}
+	if strings.Contains(kindSelect(t, adminPage, "acme/route-web"), "data-kind-guard") {
+		t.Error("only a Backend-only row carries the guard")
+	}
+	// The seeded placeholder entries have no control: there is nothing to check or review there.
+	if strings.Contains(adminPage, `id="kind-loop-laundry-api"`) {
+		t.Error("a placeholder entry must not get a kind control")
+	}
+	if !strings.Contains(plainText(adminPage), "What is a kind?") {
+		t.Error("the block must carry the guide")
+	}
+	// The select id follows the entry, not its row: unlinking a row above keeps it.
+	if _, err := e.st.SetRepoLinked(ctx, "p-1", "acme/route-api", false, 0, nil, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if kindSelect(t, page(), "acme/route-web") == "" {
+		t.Error("the id of a kind select must derive from its entry")
+	}
+	// The Unlink confirmation names the loss.
+	if !strings.Contains(html.UnescapeString(page()), "Its kind is forgotten.") {
+		t.Error("the unlink confirmation must say the kind is forgotten")
+	}
+	// A viewer who is not an admin sees the words, never a select.
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	viewer := page()
+	if kindSelect(t, viewer, "acme/route-web") != "" || strings.Contains(viewer, `name="kind"`) {
+		t.Error("a viewer must not get a kind select")
+	}
+	if !strings.Contains(plainText(viewer), "Frontend and backend") {
+		t.Error("a viewer sees the kind as words")
 	}
 }

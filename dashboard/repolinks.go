@@ -403,7 +403,7 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 	if !tabNameRe.MatchString(tab) {
 		tab = "brd"
 	}
-	if action != "link" && action != "unlink" && action != "check" {
+	if action != "link" && action != "unlink" && action != "check" && action != "kind" {
 		refuse(http.StatusBadRequest, "Unknown action.")
 		return
 	}
@@ -419,6 +419,10 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if action == "kind" {
+		s.repoKind(w, r, ss, id, m, shown, tab, refuse)
 		return
 	}
 	if action == "check" {

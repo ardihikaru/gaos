@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"sort"
 	"strings"
 )
@@ -114,4 +116,190 @@ func specAutoMergeAllowed(m Master) bool {
 	}
 	b := ReadinessBand(m.ReadinessScore())
 	return b == "working" || b == "complete"
+}
+
+// kindWord is the operator-facing name of a kind (D-140): the words of the select and the guide.
+func kindWord(kind string) string {
+	switch kind {
+	case RepoKindBE:
+		return "Backend only"
+	case RepoKindFullstack:
+		return "Frontend and backend"
+	}
+	return "No kind"
+}
+
+// kindSlug is the id fragment of a repository's kind select: the entry lower-cased, every character
+// outside a-z0-9 replaced by "-". It derives from the entry, never from its row, so focus follows the
+// repository when a row above is unlinked.
+func kindSlug(entry string) string {
+	b := []byte(strings.ToLower(strings.TrimSpace(entry)))
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			b[i] = '-'
+		}
+	}
+	return string(b)
+}
+
+// SetRepoKind sets or clears the kind of ONE repository of a product (D-140), leaving every other kind
+// and both Release B switches as they are. An entry the product does not list is a 404 refusal and a
+// kind that is not be, fullstack or "" a 422 refusal, as SetRepoCheck refuses an unlinked entry
+// (ErrNotFound alone would read "No such product."). A kind equal to the stored one writes nothing and
+// emits nothing: the result carries the master and no event.
+func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, actor string) (Result, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.masterPtr(productID)
+	if m == nil {
+		return Result{}, ErrNotFound
+	}
+	i := indexFold(m.Repos, cleanEntry(entry))
+	if i < 0 {
+		return Result{}, repoRefusal{http.StatusNotFound, "Not linked: " + cleanEntry(entry) + "."}
+	}
+	if kind != "" && !repoKindOK(kind) {
+		return Result{}, repoRefusal{http.StatusUnprocessableEntity, "A repository kind is be or fullstack."}
+	}
+	stored := strings.TrimSpace(m.Repos[i])
+	key := strings.ToLower(stored)
+	prev := m.RepoKinds[key]
+	if prev == kind {
+		c := m.Clone()
+		return Result{Master: &c}, nil
+	}
+	next := map[string]string{}
+	for k, v := range m.RepoKinds {
+		next[k] = v
+	}
+	if kind == "" {
+		delete(next, key)
+	} else {
+		next[key] = kind
+	}
+	if len(next) == 0 {
+		next = nil
+	}
+	m.RepoKinds = next
+	alias := actorAlias(actor)
+	ev := s.emit(RecordUpdated, productID, s.productName(productID)+": kind of "+stored+" "+
+		strings.ToLower(kindWord(prev))+" → "+strings.ToLower(kindWord(kind))+" by "+alias,
+		KindInfo, EventPayload{Actor: alias, Rule: "repo-kind"})
+	c := m.Clone()
+	return Result{Master: &c, NewEvents: []Event{ev}}, nil
+}
+
+// KindGuide is what the running instance can do with each coding-policy catalog (D-140 §2.3). "Available"
+// means the integration is set up; a catalog that is empty or TBD still yields no policy for a repository.
+type KindGuide struct {
+	Backend, Frontend, Automation bool
+}
+
+// kindGuideOf reads the server's coding-policy client with the predicate Fetch uses (a nil client, a
+// disabled one or one with no base URL offers nothing). It carries booleans only: never a URL or token.
+func kindGuideOf(c *codingPolicyClient) KindGuide {
+	if c == nil || c.disabled || c.baseURL == "" {
+		return KindGuide{}
+	}
+	return KindGuide{Backend: true, Frontend: c.kindEnabled(policyKindFE), Automation: c.kindEnabled(policyKindAuto)}
+}
+
+// kindToast is the sentence a kind change answers with (D-140 §2.2), composed in one place so the
+// words match the guide. prev is the kind before, firstBE says the change gives the product its first
+// Backend-only repository while it has Frontend-and-backend ones, shared says another product also
+// lists the repository.
+func kindToast(repo, prev, kind string, g KindGuide, firstBE, shared bool) string {
+	if prev == kind {
+		return repo + " is already " + strings.ToLower(kindWord(kind)) + "."
+	}
+	var t string
+	switch kind {
+	case RepoKindBE:
+		t = repo + ": Backend only. Its pull requests go to the backend reviewer"
+		if g.Backend {
+			t += " with the backend coding policy."
+		} else {
+			t += "; this instance has no coding policy to attach."
+		}
+		t += " Its staging runs cover the API and GraphQL cases when the QA tool supports kinds."
+		if firstBE {
+			t += " Frontend-and-backend repositories of this product stop creating API specs."
+		}
+	case RepoKindFullstack:
+		t = repo + ": Frontend and backend. Its reviewer is chosen from the changed files. Its staging runs cover every case and may write browser specs."
+	default:
+		t = repo + ": No kind. Its reviewer is chosen from the changed files, with no backend coding policy. Its staging runs cover every case."
+	}
+	if prev == RepoKindBE {
+		t += " It no longer gets the backend reviewer or the backend coding policy."
+	}
+	if shared {
+		t += " Only the first product that lists it gets its events."
+	}
+	return t
+}
+
+// policyGuide is the instance's coding-policy state for the guide: booleans from the server's PR flow
+// (nil in tests that build no flow, which offers nothing).
+func (s *server) policyGuide() KindGuide {
+	if s.flow == nil {
+		return KindGuide{}
+	}
+	return kindGuideOf(s.flow.policy)
+}
+
+// repoKind is action=kind of POST /products/{id}/repos (D-140 §2.2): an auto-fix admin sets or clears
+// the kind of one linked repository. It makes no forge call and spends none of the link window, so it
+// runs before repoLinkAllowed and the review-token checks. The toast is composed here, where the policy
+// client is known, and the store returns none.
+func (s *server) repoKind(w http.ResponseWriter, r *http.Request, ss session, id string, m Master, shown, tab string, refuse func(int, string)) {
+	i := indexFold(m.Repos, shown)
+	if i < 0 {
+		refuse(http.StatusNotFound, "Not linked: "+shown+".")
+		return
+	}
+	stored := strings.TrimSpace(m.Repos[i])
+	prev := m.RepoKinds[strings.ToLower(stored)]
+	kind := r.PostFormValue("kind") // verbatim: "FULLSTACK " is refused, not corrected
+	res, err := s.mut(r).SetRepoKind(r.Context(), id, stored, kind, ss.Email)
+	if err != nil {
+		var rr repoRefusal
+		switch {
+		case errors.As(err, &rr):
+			refuse(rr.Status, rr.Msg)
+		case errors.Is(err, ErrNotFound):
+			refuse(http.StatusNotFound, "No such product.")
+		default:
+			s.fail(w, r, err)
+		}
+		return
+	}
+	hasBE, hasFull := false, false
+	for k, v := range m.RepoKinds {
+		hasBE = hasBE || (v == RepoKindBE && k != strings.ToLower(stored))
+		hasFull = hasFull || (v == RepoKindFullstack && k != strings.ToLower(stored))
+	}
+	firstBE := kind == RepoKindBE && prev != RepoKindBE && !hasBE && hasFull
+	shared := false
+	if masters, err := s.store.Masters(r.Context()); err == nil {
+		for _, o := range masters {
+			shared = shared || (o.ID != id && indexFold(o.Repos, stored) >= 0)
+		}
+	}
+	if len(res.NewEvents) == 0 {
+		// The store found the kind already set (a concurrent change): nothing changed, so say so.
+		prev, firstBE = kind, false
+	}
+	res.Toast = kindToast(stored, prev, kind, s.policyGuide(), firstBE, shared)
+	s.renderBOAfter(w, r, res, id, tab)
+}
+
+// repoKindViews is the kind of each linked entry of a product keyed by the entry as stored in
+// Master.Repos, so the template's index finds it whatever the entry's case (D-140).
+func repoKindViews(m Master) map[string]string {
+	out := make(map[string]string, len(m.Repos))
+	for _, r := range m.Repos {
+		out[r] = m.RepoKinds[strings.ToLower(strings.TrimSpace(r))]
+	}
+	return out
 }

@@ -1018,6 +1018,9 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"AddDecision":   func() (Result, error) { return ro.AddDecision(ctx, "p-1", Decision{Title: "t"}) },
 		"Inject":        func() (Result, error) { return ro.Inject(ctx, "p-1") },
 		"SetRepoLinked": func() (Result, error) { return ro.SetRepoLinked(ctx, "p-1", "acme/x", true, 0, nil, "x@example.test") }, // D-127
+		"SetRepoKind": func() (Result, error) {
+			return ro.SetRepoKind(ctx, "p-1", "acme/x", "be", "x@example.test")
+		},
 		"SetRepoCheck": func() (Result, error) {
 			return ro.SetRepoCheck(ctx, "p-1", "acme/x", RepoCheck{Read: true}, "x@example.test")
 		}, // D-139

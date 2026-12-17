@@ -245,6 +245,8 @@ type Store interface {
 	SetThirdParty(ctx context.Context, productID string, link ThirdPartyLink, actor string) (Result, error)
 	// SetRepoKinds replaces a product's repository kinds and sets its two Release B switches (D-103).
 	SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error)
+	// SetRepoKind sets the kind of one repository and touches nothing else (D-140).
+	SetRepoKind(ctx context.Context, productID, entry, kind, actor string) (Result, error)
 	// SetRepoLinked links or unlinks one repository of a product (D-127); pin is the GitLab
 	// project id read at link time (0 for GitHub and for an unlink). check is the first
 	// verified state, stored in the same mutation on a link (D-139); nil on an unlink.
@@ -644,6 +646,9 @@ func (readOnly) SetThirdParty(context.Context, string, ThirdPartyLink, string) (
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) SetRepoKinds(context.Context, string, map[string]string, bool, bool, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) SetRepoKind(context.Context, string, string, string, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) SetRepoLinked(context.Context, string, string, bool, int64, *RepoCheck, string) (Result, error) {

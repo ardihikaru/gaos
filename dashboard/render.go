@@ -194,6 +194,9 @@ var funcs = template.FuncMap{
 	// repoCheckable: a placeholder or an entry that does not parse cannot be checked (a click would only spend the shared window).
 	"repoCheckable": func(e string) bool { e = strings.TrimSpace(e); return repoOK(e) && !isPlaceholder(e) },
 	"chipTitle":     chipTitle,
+	// D-140: the words of a kind, and the id fragment of a repository's kind select.
+	"kindLabel": kindWord,
+	"kindID":    kindSlug,
 }
 
 // chipText is a label as its chip shows it. Only the planner-only e2e-kind
