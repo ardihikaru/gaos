@@ -71,6 +71,8 @@ type apiPolicyOut struct {
 	Column    string `json:"column"`
 	UpdatedAt int64  `json:"updatedAt"`
 	ViewURL   string `json:"viewUrl"`
+	// Milestones are the unix times of the card's journey (policy_timeline.go); 0 = not yet.
+	Milestones apiMilestones `json:"milestones"`
 }
 
 // PolicyEventIn is one validated policy event.
@@ -247,9 +249,13 @@ func (s *server) policyViewURL(productID, taskID string) string {
 	return s.roPublicBase() + "/ro/" + tok
 }
 
-func (s *server) policyAnswer(productID string, t TaskRecord, created bool, at int64) apiPolicyOut {
-	return apiPolicyOut{TaskID: t.ID, Created: created, Status: t.Status, Column: strings.ToLower(columnOf(t.Status)),
+func (s *server) policyAnswer(ctx context.Context, productID string, t TaskRecord, created bool, at int64) apiPolicyOut {
+	out := apiPolicyOut{TaskID: t.ID, Created: created, Status: t.Status, Column: strings.ToLower(columnOf(t.Status)),
 		UpdatedAt: at, ViewURL: s.policyViewURL(productID, t.ID)}
+	if steps, err := s.store.PolicyTimeline(ctx, productID, t.ID); err == nil {
+		out.Milestones = milestonesOf(steps)
+	}
+	return out
 }
 
 // apiPolicyCreate is POST /v1/products/{id}/policy-events.
@@ -286,7 +292,7 @@ func (s *server) apiPolicyCreate(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
-	apiJSON(w, status, s.policyAnswer(id, t, created, at))
+	apiJSON(w, status, s.policyAnswer(r.Context(), id, t, created, at))
 }
 
 // apiPolicyGet is GET /v1/products/{id}/policy-events/{externalId}.
@@ -305,5 +311,5 @@ func (s *server) apiPolicyGet(w http.ResponseWriter, r *http.Request) {
 		apiCardFail(w, err)
 		return
 	}
-	apiJSON(w, http.StatusOK, s.policyAnswer(id, t, false, at))
+	apiJSON(w, http.StatusOK, s.policyAnswer(r.Context(), id, t, false, at))
 }

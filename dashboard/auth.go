@@ -526,7 +526,8 @@ var publicPatterns = map[string]bool{
 	"POST /m/look": true,
 	"POST /m/act":  true,
 	// Read-only tokenized item view; the handler verifies the HMAC-SHA256 token itself.
-	"GET /ro/{token}": true,
+	"GET /ro/{token}":          true,
+	"GET /ro/{token}/timeline": true,
 }
 
 type routeClass int

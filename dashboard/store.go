@@ -147,6 +147,8 @@ type Store interface {
 	// totals that partition its lead time, its attempts (D-081,
 	// docs/designs/card-timing.md). ErrNotFound for an unknown card.
 	CardTiming(ctx context.Context, productID, taskID string) (CardTiming, error)
+	// PolicyTimeline is a policy card's journey, folded from its events (policy_timeline.go).
+	PolicyTimeline(ctx context.Context, productID, taskID string) ([]TimelineStep, error)
 
 	// A card's conversation, its archive and its prune (D-082,
 	// docs/designs/conversations.md). Conversation and ArchivedConversations
