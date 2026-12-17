@@ -405,3 +405,29 @@ func TestALeastPrivilegeUserBootsAgainstADatabaseItCannotCreate(t *testing.T) {
 		t.Fatalf("a database this user can neither create nor read booted with %v; want the refusal naming both", err)
 	}
 }
+
+// TC-1225: TaskRun.provider takes the name of any step of an AI profile chain, in a new database
+// (the CREATE) and in one made while it allowed only two words (the ALTER). A refused value fails the
+// write of the whole run and every write queued behind it.
+func TestTheRunProviderColumnAcceptsEveryProfileProviderName(t *testing.T) {
+	sql := schemaSQL(t)["13-vendors.sql"]
+	create := regexp.MustCompile(`CREATE PROPERTY TaskRun\.provider[^;]*regexp '([^']+)'`).FindStringSubmatch(sql)
+	alter := regexp.MustCompile(`ALTER PROPERTY TaskRun\.provider REGEXP '([^']+)'`).FindStringSubmatch(sql)
+	if create == nil || alter == nil {
+		t.Fatalf("TaskRun.provider needs its CREATE and its ALTER to declare a regexp: create=%v alter=%v", create, alter)
+	}
+	if create[1] != alter[1] {
+		t.Fatalf("the CREATE and the ALTER of TaskRun.provider disagree: %q vs %q", create[1], alter[1])
+	}
+	re := regexp.MustCompile(`^(?:` + alter[1] + `)$`)
+	for _, ok := range []string{"claude", "antigravity", "claude-personal", "claude-ardi", "pool-a", "minimax.cli"} {
+		if !re.MatchString(ok) {
+			t.Errorf("TaskRun.provider refuses %q, a provider name a profile chain may hold: %s", ok, alter[1])
+		}
+	}
+	for _, bad := range []string{"", "two words", "-lead", strings.Repeat("a", 65)} {
+		if re.MatchString(bad) {
+			t.Errorf("TaskRun.provider accepts %q, which is not a provider name: %s", bad, alter[1])
+		}
+	}
+}
