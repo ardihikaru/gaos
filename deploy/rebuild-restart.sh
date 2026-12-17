@@ -243,7 +243,7 @@ if [ -z "$INSIDE" ]; then
       done
     fi
     if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-github-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
-      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins; do
+      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins prod.policy-sync-gitea-token; do
         grep -q "$f" "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null || continue
         if [ ! -f "deploy/stacks/$f" ]; then
           bad "deploy/stacks/$f is missing (or is not a regular file)"

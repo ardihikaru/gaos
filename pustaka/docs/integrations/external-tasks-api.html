@@ -150,7 +150,8 @@ curl -sS -X POST "$GAOS/products/p-2/tasks/wf-pr-p-2-qa-run-1/cancel" -H "Author
 curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $GAOS_TOKEN"</code></pre>
   <p><code>externalId</code> is <code>&lt;policyId&gt;:&lt;revision&gt;</code>, 1 to 64 of letters, digits and <code>. _ : -</code>.
   <code>policyId</code> is <code>GO-</code> and three digits; <code>violationSeverity</code> is <code>critical</code>,
-  <code>high</code>, <code>medium</code> or <code>low</code>; <code>verifiers</code> holds at most 20 people;
+  <code>high</code>, <code>medium</code> or <code>low</code>; <code>verifiers</code> holds at most 20 people, each with a <code>displayName</code>, a <code>role</code>, an optional
+  <code>verifiedAtWib</code> (at most 40 characters) and an optional <code>note</code> (at most 300; no control character);
   <code>docsUrl</code> is optional and must be http or https. An unknown field is refused.</p>
   <p>The answer is <code>201</code> for a new card, <code>200</code> with <code>"created":false</code> for the same
   <code>externalId</code> again:</p>
@@ -160,10 +161,39 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
   to the card, minted on every answer and valid for 30 days: anyone holding it sees the card, its column and
   <em>Terakhir diperbarui (WIB)</em>, and can change nothing. It is a path under <code>/app</code> unless the operator has set the public URL,
   and it is empty when the signing key is not configured. The card carries <code>source:api</code>,
-  <code>source:policy</code> and a <code>severity:*</code> label, is never dispatched to an agent, and is moved by a
-  person. A policy card counts against neither <code>GAOS_API_MAX_OPEN</code> nor <code>GAOS_API_DAILY</code>; a client may open
+  <code>source:policy</code> and a <code>severity:*</code> label and is never dispatched to an agent; with the
+  policy-sync worker on (below) a worker finishes it, otherwise a person moves it. A policy card counts against neither <code>GAOS_API_MAX_OPEN</code> nor <code>GAOS_API_DAILY</code>; a client may open
   <code>GAOS_API_POLICY_DAILY</code> (default 100) a UTC day, then <code>409 daily-cap</code>. Another client's event,
   or one that does not exist, is <code>404</code>.</p>
+
+  <h2 id="policy-sync">Policy sync (the worker)</h2>
+  <p>A policy card is real work (D-137). A worker, not a model, applies the event&rsquo;s <code>violationSeverity</code> and
+  verifiers to two repositories: the policy repository on GitHub (<code>policies/index.json</code>, the policy&rsquo;s
+  Markdown section and its README row) and the documentation repository on Gitea (the bundled catalog, the policy&rsquo;s
+  page block and its overview row). For each it opens a pull request on <code>gaos/policy-sync-&lt;go-id&gt;-r&lt;revision&gt;</code>,
+  checks that only that policy&rsquo;s lines changed and that the severity agrees everywhere, merges the pull request, deletes
+  the branch and moves the card to <code>done</code>. A repository that already says it is left alone.</p>
+  <table class="tbl">
+    <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>GAOS_POLICY_SYNC_GITHUB_REPO</code></td><td><code>owner/repo</code> of the policy repository. Empty: the worker is off.</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_GITEA_URL</code></td><td>https base URL of the Gitea server (no credentials; a loopback, private or link-local address is refused).</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_GITEA_REPO</code></td><td><code>owner/repo</code> of the documentation repository.</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_GITEA_TOKEN_FILE</code></td><td>Path of the Gitea token file (scope <code>write:repository</code>); in production the operator&rsquo;s <code>prod.policy-sync-gitea-token</code> file, mounted read-only by the prod stack. Read on every run.</td></tr>
+      <tr><td><code>GAOS_GITHUB_WRITE_TOKEN_FILE</code></td><td>The existing GitHub write token file (a classic <code>ghp_</code> token is refused).</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_BRANCH</code></td><td>Base branch of both repositories; default <code>main</code>.</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_COMMITTER_NAME</code>, <code>_EMAIL</code></td><td>Optional bot author of the commits.</td></tr>
+    </tbody>
+  </table>
+  <p>It also needs the product in <code>GAOS_API_AUTORUN_PRODUCTS</code>, <code>GAOS_RUNNER</code> on or manual, and room under
+  <code>GAOS_API_AUTORUN_DAILY</code> (a card counts once, on its first claim). A card the worker may not take stays in the backlog.
+  <code>source:policy</code> is still never dispatched by the scheduler or the unattended pass: the worker is its only consumer.</p>
+  <p><strong>Failure modes.</strong> A network error, a 5xx, a 429 or a merge conflict puts the card back in <code>ready</code>
+  and it is tried again after 60 and then 300 seconds, twice at most; then it is <code>failed</code>. A parity-gate refusal,
+  an unreadable delta, a refused request (auth, not found) or a bad token file fails it at once. The API shows only
+  <code>"failed"</code>. A person can send a failed card back to <code>ready</code> for a fresh try. A re-run after one
+  repository merged finishes the other and never opens a second pull request in the first. The events of the card say which
+  repository is done; no token or server text is ever written to an event or a log.</p>
 
   <h2 id="errors">Errors</h2>
   <p>Every error is <code>{"error":"&lt;code&gt;","reason":"&lt;sentence&gt;"}</code>.</p>

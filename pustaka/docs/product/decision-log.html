@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and thirty-five entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty-six entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-137">
+        <td>D-137</td><td>2026-12-17</td>
+        <td><strong>A policy-event card is real work, done by a deterministic worker that merges its own pull requests.</strong>
+        Context: since <a href="../changelog.html#v0-95-0">v0.95.0</a> a policy change opened a tracker card that nobody started, and the change itself was made by hand in two repositories (the operator, 2026-12-17: &ldquo;make it real agent work &hellip; since this is simply a doc update&rdquo;, with GAOS merging to main). Decision: (1) a worker, not a model: the change is a fixed transformation of six files, ported byte for byte from the policy repository&rsquo;s own script; the card keeps role <code>planner</code> and <code>labelsAllowDispatch</code> keeps refusing <code>source:policy</code>, so only the worker ever starts it. (2) The event body&rsquo;s verifiers gain <code>verifiedAtWib</code> and <code>note</code>; the validated delta is stored on the card in a new property <code>Task.policyDelta</code> (schema <code>30-policy-sync.sql</code>; not <code>Story</code>, which is the board lane), and a policy card is <code>autoDispatch</code>. (3) The worker runs only when <code>GAOS_POLICY_SYNC_*</code> is complete, the product is in <code>GAOS_API_AUTORUN_PRODUCTS</code>, the runner is on or manual and the product is under <code>GAOS_API_AUTORUN_DAILY</code>; it claims under the store lock with a lease. (4) Per repository: plan, parity gate, branch, commit, read-back, pull request, <strong>merge</strong>, delete the branch; a re-run resumes, adopting a leftover branch only when it equals the plan. (5) A transient failure requeues twice with a backoff; the third, or any permanent one, fails the card with a closed reason the API shows as <code>failed</code>. (6) The Gitea token is a mounted file read on every run; the Gitea URL is https only and a non-public address is refused at dial time. <strong>Accepted risk:</strong> a wrong delta merges without a person reading it; the gate, the byte-exact port and the one-policy scope limit it, and the pull requests remain in both forges. Consequences: no new event type (the moves are <code>TaskMoved</code> with <code>policy-sync:*</code> rules); schema <code>30-policy-sync.sql</code> adds one <code>Task</code> property. Adds <a href="brd.html#rules-gateway">BR-78</a>. Design review (EGM goldfish) pending: <code>docs/designs/policy-sync-worker.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-policy-sync">TC-1152 to TC-1168</a>; <a href="../integrations/external-tasks-api.html#policy-sync">Policy sync</a>; <code>docs/designs/policy-sync-worker.md</code></td>
       </tr>
       <tr id="d-136">
         <td>D-136</td><td>2026-12-17</td>

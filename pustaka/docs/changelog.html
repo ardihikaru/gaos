@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-96-0">v0.96.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The policy-sync worker (D-137).</strong> A policy-event card is now real work. When <code>GAOS_POLICY_SYNC_GITHUB_REPO</code>, <code>_GITEA_URL</code>, <code>_GITEA_REPO</code> and the token files are set, the product is in <code>GAOS_API_AUTORUN_PRODUCTS</code> and the runner is on or manual, GAOS applies the card&rsquo;s severity and verifiers to the policy repository and the documentation repository, opens a pull request in each, merges it after a parity gate, deletes the branch and closes the card DONE. No model is called. A failure fails the card with a closed reason or retries it twice; a re-run resumes where it stopped.</li>
+        <li><span class="chg add">Added</span> Each verifier of a policy event may carry <code>verifiedAtWib</code> (at most 40 characters) and <code>note</code> (at most 300). The validated delta is stored on the card (<code>Task.policyDelta</code>, schema <code>30-policy-sync.sql</code>) and a policy card is now <code>autoDispatch</code>; <code>source:policy</code> is still never dispatched to an agent.</li>
+        <li><span class="chg add">Added</span> Deploy: <code>GAOS_POLICY_SYNC_*</code> variables, the <code>prod.policy-sync-gitea-token</code> mount at <code>/run/secrets/policy-sync-gitea-token</code> (read-only), its pre-flight and stack checks.</li>
+        <li><span class="chg change">Changed</span> On upgrade: run the schema (<code>deploy/schema/apply.sh</code>) so <code>Task.policyDelta</code> exists. With the worker variables unset nothing else changes.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-95-0">v0.95.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Policy events.</strong> A client with the <code>tasks</code> capability can open a tracker card for a policy change with <code>POST /api/v1/products/{id}/policy-events</code> and read it again with <code>GET /api/v1/products/{id}/policy-events/{externalId}</code>. The card is planned in the Backlog with <code>source:policy</code>, is never dispatched to an agent, and the answer carries its column, last change and a read-only link. A policy card counts against neither the open nor the daily card cap; <code>GAOS_API_POLICY_DAILY</code> (default 100) bounds it.</li>

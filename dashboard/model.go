@@ -995,17 +995,21 @@ type TaskRecord struct {
 	APIRefs      []string
 	APIAt        int64
 	AutoDispatch bool
-	Deps         []string
-	Priority     int
-	Ordinal      int
-	Gate         bool
-	Retry        int
-	Esc          int
-	BlockReason  string
-	Workspace    string
-	LeaseUntil   int64
-	LastBeatAt   int64
-	Attempt      int
+	// PolicyDelta is a policy-event card's validated governance delta as one JSON document
+	// (docs/designs/policy-sync-worker.md). "" on every other card. It is not Story: Story is
+	// the board lane.
+	PolicyDelta string
+	Deps        []string
+	Priority    int
+	Ordinal     int
+	Gate        bool
+	Retry       int
+	Esc         int
+	BlockReason string
+	Workspace   string
+	LeaseUntil  int64
+	LastBeatAt  int64
+	Attempt     int
 	// Rank orders cards inside a board column (M14.6). Separate from Ordinal
 	// on purpose: Ordinal is plan order and the scheduler sorts by it, and a
 	// card dragged up a column must not silently change what runs first.

@@ -460,6 +460,23 @@ func (s *ArcadeStore) PlanPolicyCard(ctx context.Context, productID string, in P
 	})
 	return t, created, r, err
 }
+func (s *ArcadeStore) PolicySyncClaim(ctx context.Context) (TaskRecord, Result, bool, error) {
+	var t TaskRecord
+	var ok bool
+	r, err := s.mutate(ctx, func() (Result, error) {
+		var res Result
+		var e error
+		t, res, ok, e = s.proj.PolicySyncClaim(ctx)
+		return res, e
+	})
+	return t, r, ok, err
+}
+func (s *ArcadeStore) PolicySyncNote(ctx context.Context, taskID, text string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.PolicySyncNote(ctx, taskID, text) })
+}
+func (s *ArcadeStore) PolicySyncFinish(ctx context.Context, taskID string, out psOutcome) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.PolicySyncFinish(ctx, taskID, out) })
+}
 func (s *ArcadeStore) PolicyCardGet(ctx context.Context, productID, externalID, client string) (TaskRecord, int64, error) {
 	return s.proj.PolicyCardGet(ctx, productID, externalID, client)
 }
@@ -1193,6 +1210,8 @@ func (s *ArcadeStore) writeTasks(ctx context.Context, tx *ArcadeTx, deskID strin
 			// and the unattended-start switch.
 			"apiOwner": t.APIOwner, "apiRefs": refsJSON(t.APIRefs), "apiAt": t.APIAt,
 			"autoDispatch": t.AutoDispatch,
+			// The policy-sync worker's input (design section 3.2).
+			"policyDelta": t.PolicyDelta,
 		}); err != nil {
 			return err
 		}
@@ -1913,34 +1932,35 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 	// and an input whose order came out of the storage layer's bucket layout
 	// would be the first thing to break that.
 	var trows []struct {
-		ID         string `json:"id"`
-		WorkflowID string `json:"workflowId"`
-		DeskID     string `json:"deskId"`
-		Title      string `json:"title"`
-		Role       string `json:"role"`
-		Story      string `json:"story"`
-		Model      string `json:"modelHint"`
-		Status     string `json:"status"`
-		Priority   int    `json:"priority"`
-		Ordinal    int    `json:"ordinal"`
-		Rank       int    `json:"rank"`
-		Gate       bool   `json:"approvalRequired"`
-		Retry      int    `json:"retryCount"`
-		Esc        int    `json:"escalationCount"`
-		Block      string `json:"blockReason"`
-		Kind       string `json:"kind"`
-		Labels     string `json:"labels"`
-		DedupKey   string `json:"dedupKey"`
-		AutoAt     int64  `json:"autoAt"`
-		APIOwner   string `json:"apiOwner"`
-		APIRefs    string `json:"apiRefs"`
-		APIAt      int64  `json:"apiAt"`
-		AutoDisp   bool   `json:"autoDispatch"`
+		ID          string `json:"id"`
+		WorkflowID  string `json:"workflowId"`
+		DeskID      string `json:"deskId"`
+		Title       string `json:"title"`
+		Role        string `json:"role"`
+		Story       string `json:"story"`
+		Model       string `json:"modelHint"`
+		Status      string `json:"status"`
+		Priority    int    `json:"priority"`
+		Ordinal     int    `json:"ordinal"`
+		Rank        int    `json:"rank"`
+		Gate        bool   `json:"approvalRequired"`
+		Retry       int    `json:"retryCount"`
+		Esc         int    `json:"escalationCount"`
+		Block       string `json:"blockReason"`
+		Kind        string `json:"kind"`
+		Labels      string `json:"labels"`
+		DedupKey    string `json:"dedupKey"`
+		AutoAt      int64  `json:"autoAt"`
+		APIOwner    string `json:"apiOwner"`
+		APIRefs     string `json:"apiRefs"`
+		APIAt       int64  `json:"apiAt"`
+		AutoDisp    bool   `json:"autoDispatch"`
+		PolicyDelta string `json:"policyDelta"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, workflowId, deskId, title, role, story, modelHint, status,
 		        priority, ordinal, rank, approvalRequired, retryCount, escalationCount, blockReason, kind, labels, dedupKey, autoAt,
-		        apiOwner, apiRefs, apiAt, autoDispatch
+		        apiOwner, apiRefs, apiAt, autoDispatch, policyDelta
 		 FROM Task WHERE tenantId = :t AND workflowId IS NOT NULL
 		 ORDER BY workflowId, ordinal`,
 		map[string]any{"t": s.tenant}, &trows); err != nil {
@@ -1979,6 +1999,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		t.DedupKey = r.DedupKey
 		t.AutoAt = r.AutoAt
 		t.APIOwner, t.APIAt, t.AutoDispatch = r.APIOwner, r.APIAt, r.AutoDisp
+		t.PolicyDelta = r.PolicyDelta
 		if r.APIRefs != "" {
 			_ = json.Unmarshal([]byte(r.APIRefs), &t.APIRefs)
 		}
