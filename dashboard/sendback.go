@@ -148,9 +148,14 @@ func (s *MemStore) designArtifactsOfLocked(designID string) int {
 }
 
 // operatorHolds reports whether a block reason is one only an operator's
-// decision releases: the gate's verdict and hold, and a QA-added card
-// (BR-54). A Blueprint sync's drift release leaves such a task blocked.
+// decision releases: the gate's verdict and hold, a QA-added card (BR-54), and
+// every reason of the auto-fix family (autofixReasonPrefix: not easy, no repo,
+// egress, a closed pull request ...), which are all a person's to decide. A
+// Blueprint sync's drift release leaves such a task blocked.
 func operatorHolds(reason string) bool {
+	if strings.HasPrefix(reason, autofixReasonPrefix) {
+		return true
+	}
 	switch reason {
 	case ReasonDesignBlocked, ReasonDesignUnreviewed, ReasonQaEpicAdded, ReasonUnitHeld:
 		return true
