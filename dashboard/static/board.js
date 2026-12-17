@@ -440,9 +440,31 @@ function themeName() {
   return document.documentElement.getAttribute("data-theme") === "light" ? "sismaya-light" : "sismaya-dark";
 }
 
-function say(host, text) {
+// A refusal is the answer to the operator's last drag, and the reload that follows every move would
+// wipe it before it can be read. So a refusal is held on the line for REFUSAL_MS: the reload's
+// say(host, "") leaves it alone, and only a new drag (hold = false) or the timeout clears it.
+const REFUSAL_MS = 8000;
+const holds = new WeakMap(); // host element -> when its refusal may be cleared (ms since epoch)
+
+function say(host, text, hold) {
   const out = host.parentElement && host.parentElement.querySelector(".board-status");
-  if (out) out.textContent = text;
+  if (!out) return;
+  if (!text && hold !== false && (holds.get(host) || 0) > Date.now()) return;
+  if (hold === false || !text) holds.delete(host);
+  out.textContent = text;
+  out.classList.remove("is-refusal");
+}
+
+function refuse(host, text) {
+  const out = host.parentElement && host.parentElement.querySelector(".board-status");
+  if (!out) return;
+  const until = Date.now() + REFUSAL_MS;
+  holds.set(host, until);
+  out.textContent = text;
+  out.classList.add("is-refusal");
+  setTimeout(() => {
+    if (holds.get(host) === until) say(host, "", false);
+  }, REFUSAL_MS);
 }
 
 // What the client board remembers across a re-render of the sheet (D-095). A
@@ -514,7 +536,18 @@ export function mount(host) {
     // sisflow writes to {base}/cards/… and reads {base}/board; GAOS's routes
     // are …/board and …/board/cards/…, so the writes take …/board as their base
     // and the read is made here.
-    const rest = createRestProvider({ base: base + "/board", retry: { max: 0 }, debounceMs: 0 });
+    // The library drops the body of a refused move, and the body is where the server says why
+    // (handlers_board.go refuseCard: {"error","reason"}). This fetch keeps that reason for the
+    // provider-error handler below; a body that is not JSON leaves it empty.
+    let lastReason = "";
+    const keepReason = async (url, init) => {
+      const res = await globalThis.fetch(url, init);
+      if (res.status === 409) {
+        try { lastReason = String(((await res.clone().json()) || {}).reason || ""); } catch (_) { lastReason = ""; }
+      }
+      return res;
+    };
+    const rest = createRestProvider({ base: base + "/board", retry: { max: 0 }, debounceMs: 0, fetch: keepReason });
     const provider = {
       ...rest,
       async load() {
@@ -528,7 +561,7 @@ export function mount(host) {
         return { cards: [], exhausted: true };
       },
       push(entry) {
-        say(host, "");
+        say(host, "", false); // a new drag ends the last refusal
         rest.push(entry);
         rest.flush().then(() => reload(false));
       },
@@ -546,8 +579,14 @@ export function mount(host) {
       virtual: { threshold: MAX_SHOWN },
       cardTemplate: (card, ctx) => cardFace(host.dataset.product, card, ctx),
     });
-    board.on("board:provider-error", ({ error, status }) =>
-      say(host, status === 409 ? "Refused: the task state machine does not allow that move." : (status || 0) + ": " + error.message));
+    board.on("board:provider-error", ({ error, status }) => {
+      if (status === 409) {
+        refuse(host, "Refused: " + (lastReason || "the task state machine does not allow that move."));
+        lastReason = "";
+        return;
+      }
+      say(host, (status || 0) + ": " + error.message);
+    });
   };
 
   // One reload for everything that changes what the board shows: a hint, a
