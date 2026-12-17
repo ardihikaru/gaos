@@ -1416,6 +1416,8 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .board-none{margin:0 0 10px;font-size:13px;color:var(--ink-3)}
 .board-status{margin:0 0 6px;font-size:11px;color:var(--ink-3)}
 .board-status:empty{display:none}
+/* a refused move: the reason is what the operator needs to read, so it is not the quiet line */
+.board-status.is-refusal{font-size:13px;color:var(--ink);border-left:2px solid var(--block);padding-left:8px}
 
 /* the bar: board|table, then the filters */
 .board-bar{align-items:flex-start;margin:4px 0 8px}
