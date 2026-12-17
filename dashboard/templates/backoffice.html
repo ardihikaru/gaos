@@ -2052,6 +2052,16 @@
 <header><div><span class="eyebrow">notifications</span><h2>{{$.Title}}</h2><p>{{$.Sub}}</p></div></header>
 <div class="block">
   <h4>Contacts</h4>
+  {{if .Total}}
+  <form class="af-form" method="get" action="ui/bo/contacts" hx-get="ui/bo/contacts" hx-trigger="change, submit" hx-target="#sink" hx-swap="innerHTML">
+    <label><span class="sr-only">Search account or name</span>
+      <input type="search" name="q" value="{{.Query}}" placeholder="Search account or name" maxlength="80" autocomplete="off" spellcheck="false"></label>
+    <label><span class="sr-only">Product</span>
+      <select name="product">{{range .ProductOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <noscript><button class="btn" type="submit">Apply</button></noscript>
+    {{if or .Query .Product}}<a class="af-reset" href="{{pagehref "contacts"}}" hx-get="{{.ResetHref}}" hx-target="#sink" hx-swap="innerHTML">Clear filters</a>{{end}}
+  </form>
+  {{end}}
   {{if .Rows}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <thead><tr><th>Account</th><th>Name</th><th>Product</th><th>Destination</th><th>Notify on</th>{{if .CanEdit}}<th><span class="sr-only">Remove</span></th>{{end}}</tr></thead>
@@ -2067,6 +2077,7 @@
     </tbody>
   </table></div>
   {{template "pager" .Pager}}
+  {{else if .Total}}<p class="tm-line">No contacts match these filters.</p>
   {{else}}<p class="tm-line">No contacts yet. Every line goes to the pinned group until one is added.</p>{{end}}
 </div>
 <div class="block">
