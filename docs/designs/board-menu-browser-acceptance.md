@@ -1,6 +1,6 @@
 # Board card menu: an acceptance script that drives a real browser
 
-Status: Draft, revision 2 (after review round 1; reports and triage in `docs/designs/reviews/board-menu-browser-acceptance-*-1.md`)
+Status: Approved at revision 2 and implemented (after review round 1; reports and triage in `docs/designs/reviews/board-menu-browser-acceptance-*-1.md`)
 
 ## 1. Problem
 
@@ -129,7 +129,7 @@ cookie it receives is the browser context's. The password is the first line of t
 trailing CR and LF removed (an untrimmed newline is refused). Success is **the `gaos_bo` cookie
 being present in the context** (`dashboard/handlers_bo.go:25`, the name `live-aim-run.sh:98` also
 tests); a status of 400 or more, or no such cookie, prints `FAIL sign-in answered <status>` (with
-the server's sanitised message and, when the response carries it, its `Retry-After` in seconds) and
+the response's `Retry-After` in seconds when it carries one; the page's text is not printed) and
 exits 2, **without a second attempt**. The server locks an account after 5 failures within 15
 minutes for 15 minutes (`dashboard/auth.go:51-53`, answered 422, `:420-422`): one attempt per run
 stops a loop, not five runs with a stale password file, which is why the account is dedicated (6).
@@ -174,8 +174,7 @@ refusal or the timeout clears it (`dashboard/static/board.js:446,458-468`), so t
 give the same sentence cannot be told apart. Before **every** gesture of N6, N7, N8, N10 and N11
 the driver empties `.board-status` (`textContent = ""`), and after it asserts the text is the
 expected sentence: `refusals.actions.delete` for Delete and Backspace, `refusals.actions.edit` for
-Enter, F2 and a double-click, and the undo sentence of `board.js` for Ctrl+Z (read from the page's
-own `refusals.actions`, not copied into the script).
+Enter, F2 and a double-click, and `Undo is not available` for Ctrl+Z (the undo sentence is a constant of `board.js`, not part of `refusals.actions`).
 
 Per colour scheme, the checks. The quoted text is what is printed after `ok` or `FAIL`, prefixed
 `[light] ` or `[dark] `.
@@ -220,7 +219,8 @@ Per colour scheme, the checks. The quoted text is what is printed after `ok` or 
 | N7 | `Enter on a card: no editor, the edit notice shows`, and the same for `F2` |
 | N8 | `F2 on the ⋯ button: no editor, the edit notice shows` and `Delete on the ⋯ button: the card stays, no editor` |
 | N9 | `Enter on the ⋯ button opens the GAOS menu and NO editor` |
-| N10 | `double-click on a card: no editor, the notice shows` (a real double-click on the card's title text), and `a double-click event on a chip inside a card: no editor` (a **bare `dblclick` event**, `new MouseEvent("dblclick", { bubbles: true, cancelable: true })`, dispatched on the sample's first `.tm-chip`, `.cv-chip` or `.repo-chip`: a real click pair would open a sheet or popover, and what is tested is only that the `dblclick` is stopped; skipped when the sample has no chip) |
+| N10a | `double-click on a card: no editor, the edit notice shows` (a real double-click on the card's title text) |
+| N10b | `a double-click event on a chip inside a card: no editor` (a **bare `dblclick` event**, `new MouseEvent("dblclick", { bubbles: true, cancelable: true })`, dispatched on the sample's first `.tm-chip`, `.cv-chip` or `.repo-chip`: a real click pair would open a sheet or popover, and what is tested is only that the `dblclick` is stopped; skipped when the sample has no chip) |
 | N11 | `Ctrl+Z: the undo notice shows` (then Ctrl+Shift+Z and Ctrl+Y, not asserted individually) |
 | N12 | `no uncaught page error` (`pageerror`) |
 | N13 | `no change was sent: <n> non-GET request(s) aborted` (**FAIL** when `n` is not 0, naming `<METHOD> <path>` of each; this is the check that fails when an interception missed) |
@@ -230,10 +230,9 @@ Per colour scheme, the checks. The quoted text is what is printed after `ok` or 
 `.board-status` (`dashboard/templates/backoffice.html:526`).
 
 **What must have run, instead of a count.** Checks fall in two lists. **Always run** (they depend
-only on the sample, which the run fails without): T0, P1-P10a, P13, N1-N9, N10's card
-double-click, N11, N12, N13. **May be skipped, with a printed `  skip <name>: <why>`**: P10b (no
+only on the sample, which the run fails without): T0, P1-P10a, P13, N1-N9, N10a, N11, N12, N13. **May be skipped, with a printed `  skip <name>: <why>`**: P10b (no
 Done card), P11 (no Backlog card), P12 (no card with a disabled item), P14 for a status whose card
-left the board, N10's chip (no chip). The driver registers the always-run list before it starts and
+left the board, N10b (no chip). The driver registers the always-run list before it starts and
 ends with `FAIL <id> did not run` for any of them that produced neither `ok` nor `FAIL`. C1 runs
 when both schemes ran. The summary counts skips.
 
@@ -272,7 +271,7 @@ reports). No other failure is asserted.
 
 Four assertions, in the style of the existing ones, run by a helper that builds, in a `mktemp -d`
 directory `$d`, a `bin/` holding symlinks to the real `bash`, `dirname`, `mktemp`, `rm`, `stat`,
-`head`, `cat` and `id`, and **stub `node`, `npm` and `curl`** that each write a marker file
+`head`, `cat`, `id` and `grep`, and **stub `node`, `npm` and `curl`** that each write a marker file
 `$d/ran-<name>` and exit 1. The wrapper is run as
 `env -i PATH="$d/bin" "$d/bin/bash" deploy/acceptance/board-card-menu-browser.sh`, so nothing the
 wrapper may start is the real one.
@@ -323,7 +322,7 @@ commit plus 3. The Go test count does not change.
 ## 4. Register
 
 Three new rows after the highest ID in use at the first commit (`TC-1224` at the time of writing,
-so `TC-1225`, `TC-1226`, `TC-1227`):
+so `TC-1225`, `TC-1226`, `TC-1227`; at implementation, after PR #150, the highest was `TC-1226` and the rows are `TC-1227`, `TC-1228`, `TC-1229`):
 
 - **TC-1225, positive**, automation `board-card-menu-browser.sh`: the card menu in a real browser
   in both colour schemes (T0, P1-P14, C1).
