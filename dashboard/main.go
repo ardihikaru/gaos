@@ -305,9 +305,14 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		if store.AIFlag().Load() {
 			if err := adapter.Smoke(ctx); err != nil {
-				return fmt.Errorf("boot smoke test: %w", err)
+				// D-134: a switch that is on only by default must not stop the board from booting.
+				if !downgradeUnsetSwitch(ctx, store) {
+					return fmt.Errorf("boot smoke test: %w", err)
+				}
+				log.Printf("ai switch: the default-on switch is off for this boot, the boot provider check failed: %v", err)
+			} else {
+				bootChecked = time.Now()
 			}
-			bootChecked = time.Now()
 		}
 		if sa, ok := store.(interface{ SetAdapter(Adapter) }); ok {
 			sa.SetAdapter(adapter)

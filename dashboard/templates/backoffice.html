@@ -1072,7 +1072,7 @@
   </div>
   <div id="ip-aim" class="info-pop" popover>
     <h5>What it does</h5><p>The AI gateway. Every agent turn GAOS runs goes through ai-manager, which holds the model providers.</p>
-    <h5>The switch</h5><p>It is off until an auto-fix admin switches it on. While off no turn starts, GAOS starts no request to ai-manager, and a message that would give an agent work is dropped with a notification. A turn already running finishes.</p>
+    <h5>The switch</h5><p>It is on by default; an auto-fix admin can switch it off, and <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. While off no turn starts, GAOS starts no request to ai-manager, and a message that would give an agent work is dropped with a notification. A turn already running finishes.</p>
     <h5>When connected</h5><p>With the switch on and the runner on or manual, agents take turns and the board can dispatch work; with the runner off, no turn runs.</p>
     <h5>When disconnected</h5><p>No turn can run and work waits. The board and the back office still work.</p>
     <p class="info-req">Mandatory: the workflow GAOS is built around needs it. GAOS still starts and serves the board without it.</p>

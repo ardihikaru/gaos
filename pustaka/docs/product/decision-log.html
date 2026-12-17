@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and thirty-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-134">
+        <td>D-134</td><td>2026-12-17</td>
+        <td><strong>The AI manager switch is on by default; a saved choice and <code>GAOS_AI_DEFAULT=off</code> still keep it off.</strong>
+        Context: <a href="#d-133">D-133</a> made the switch off until an auto-fix admin turned it on, so a deployment where nobody had used it dropped every new pull request&rsquo;s review card (2026-12-17). Decision: a store with no saved row starts on; a saved row always wins; <code>GAOS_AI_DEFAULT=off</code> (or <code>0</code>, <code>false</code>) starts a store with no row off. A boot whose provider check fails turns a never-changed switch off for that boot and writes no row, so the board still starts; a switch an admin turned on keeps the old rule and the boot fails. Consequence on upgrade: every deployment with no saved row comes up on at its next restart and starts dispatching, including pull requests already waiting; a Blueprint published while the switch was off is not resynced and is refused at dispatch until it is (BR-39). Amends D-133 and BR-77.</td>
+        <td><a href="qa-test-plan.html#go-ai-switch-default">TC-1135&hellip;TC-1138</a>; TC-1111, TC-1118 amended; <a href="brd.html">BR-77</a>; <code>docs/designs/pr-reviewer-split.md</code></td>
       </tr>
       <tr id="d-133">
         <td>D-133</td><td>2026-12-14</td>

@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 )
 
 // The ai-manager switch (D-133, BR-77, docs/designs/aimanager-switch.md).
 //
-// One on/off value for the deployment, OFF until an auto-fix admin turns it on. While it is off no
+// One on/off value for the deployment, ON unless an auto-fix admin turned it off (D-134 reversed the
+// D-133 default; GAOS_AI_DEFAULT=off starts a store with no saved row off). While it is off no
 // turn starts, GAOS starts no request to ai-manager, and a message from outside that would give an
 // agent work is dropped with one bell notice. Every gate reads the atomic mirror, never the store's
 // lock: ArcadeStore holds its mutex across workspace calls.
@@ -22,9 +25,30 @@ type AISwitch struct {
 	ChangedAt int64  // epoch seconds
 }
 
-// aiDefaultOn is what a new store starts from. It is false everywhere but the test binary, which
-// sets it in an init so that the tests written before the switch keep their meaning.
-var aiDefaultOn bool
+// aiDefaultOn is what a store with no saved row starts from (D-134): on, unless GAOS_AI_DEFAULT is
+// off, 0 or false. A saved row always wins over it.
+var aiDefaultOn = aiDefaultFromEnv()
+
+func aiDefaultFromEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("GAOS_AI_DEFAULT"))) {
+	case "off", "0", "false":
+		return false
+	}
+	return true
+}
+
+// downgradeUnsetSwitch is the boot rule for a failed provider check (D-134). A switch nobody ever
+// changed (Rev 0, no saved row) is on only because that is the default, so a gateway that cannot
+// be reached turns it off in memory, writes no row and lets the board boot. A switch an admin
+// turned on keeps the old rule: the boot fails. It reports whether it downgraded.
+func downgradeUnsetSwitch(ctx context.Context, st Store) bool {
+	sw, err := st.AISwitch(ctx)
+	if err != nil || sw.Rev != 0 {
+		return false
+	}
+	st.AIFlag().Store(false)
+	return true
+}
 
 const (
 	// noticeAIDropped and noticeAISwitch are the switch's two notice kinds. Neither is ever sent.

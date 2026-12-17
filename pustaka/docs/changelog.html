@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-92-0">v0.92.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>The AI manager switch is on by default (D-134, BR-77 amended).</strong> A deployment with no saved choice now starts with agents on, so a new pull request opens its review card. A saved choice still wins, and <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. If the boot provider check fails while the switch is on only by default, the switch is off for that boot and GAOS still starts; a switch an admin turned on keeps the old rule.</li>
+        <li><span class="chg change">Changed</span> <strong>On upgrade:</strong> every deployment where nobody ever used the switch comes up on at its next restart and starts dispatching turns, including pull requests that were waiting. Set <code>GAOS_AI_DEFAULT=off</code> before restarting to keep it off (a memory-store deployment needs this to stay off across restarts). A Blueprint published while the switch was off is not resynced automatically and is refused at dispatch until it is synced.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-91-3">v0.91.3 <time datetime="2026-12-17">2026-12-17</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>The Contacts table is paged.</strong> It shows five contacts a page with the back office&rsquo;s shared pager (D-097); the page lives in the address as <code>page=N</code>, and the links keep <code>?product=</code>.</li>
