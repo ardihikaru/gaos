@@ -32,7 +32,7 @@
   <table class="tbl">
     <thead><tr><th>Trigger</th><th>GAOS opens</th><th>Worked by</th></tr></thead>
     <tbody>
-      <tr><td>A pull request opens (not a draft, not from a fork)</td><td>A PR review card</td><td>The <code>pr-reviewer</code> agent</td></tr>
+      <tr><td>A pull request opens (not a draft, not from a fork)</td><td>A PR review card</td><td>A reviewer agent: <code>pr-reviewer-be</code>, <code>pr-reviewer-fe</code> or <code>pr-reviewer-auto</code>, chosen from the pull request&rsquo;s changed files (D-135), or the legacy <code>pr-reviewer</code></td></tr>
       <tr><td>The same event</td><td>An e2e automation card</td><td>The QA tool (a job GAOS starts and polls)</td></tr>
       <tr><td>A pull request merges</td><td>A unit-test card; a review or e2e card that has not started is canceled. On a product with unit checks on, a fix-target repository gets no unit-test card: GAOS reads its CI check, or Jenkins posts the result, instead (<a href="agents.html#release-b-unit">unit tests</a>)</td><td>The <code>unit-test</code> agent; GitHub Actions or Jenkins for a watched repository</td></tr>
       <tr><td>The staging deploy finishes</td><td>An e2e run card</td><td>The QA tool</td></tr>
@@ -97,7 +97,7 @@
   <p>On the <strong>Agents</strong> page an admin (an account in <code>GAOS_AUTOFIX_ADMINS</code>) assigns agents to a
   product, and one agent can serve several products. The page filters by product. A product whose assignments were
   never saved runs every flow above, as before. Once they are saved, a flow runs only when an agent of its role is
-  assigned: no <code>pr-reviewer</code>, no review card; no <code>qa</code>, and the staging callback answers
+  assigned: no reviewer role (<code>pr-reviewer</code>, <code>-be</code>, <code>-fe</code> or <code>-auto</code>), no review card; a review card whose own role is not assigned takes the first assigned reviewer role, so a pull request is not left unreviewed because of its files; no <code>qa</code>, and the staging callback answers
   <code>422 unassigned</code>. Saving also turns on <em>changes requested</em> for medium and worse findings (below).
   <strong>Reset</strong> returns the product to &ldquo;not configured&rdquo;. Assignment switches a role on; it does not
   choose which agent runs a card (<a href="../product/decision-log.html#d-102">D-102</a>). The details, the severity board and the runbook are on <a href="agents.html">Agents, severity and review fixes</a>.</p>

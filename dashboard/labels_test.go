@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -29,31 +30,43 @@ func TestTheTaskRoleVocabularyMatchesTheDDL(t *testing.T) {
 	if m == nil {
 		t.Fatal("Task.role declares no regexp; its vocabulary is unconstrained")
 	}
+	// A database that already exists keeps the regexp it first declared, so a later file ALTERs
+	// both properties; the vocabulary a deployment enforces is the LAST ALTER in filename order
+	// (17-defects.sql, then 29-pr-reviewer-split.sql, D-135).
+	files := schemaSQL(t)
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	effective := map[string]string{"Task.role": m[1], "Agent.role": ""}
+	if am := regexp.MustCompile(`Agent\.role[^;]*regexp '([^']+)'`).FindStringSubmatch(files["05-capacity.sql"]); am == nil || am[1] != m[1] {
+		t.Errorf("Agent.role regexp in 05-capacity.sql is %v; it must equal Task.role's %q", am, m[1])
+	} else {
+		effective["Agent.role"] = am[1]
+	}
+	for _, n := range names {
+		for prop := range effective {
+			for _, am := range regexp.MustCompile(`ALTER PROPERTY `+regexp.QuoteMeta(prop)+`\s+REGEXP '([^']+)'`).FindAllStringSubmatch(files[n], -1) {
+				effective[prop] = am[1]
+			}
+		}
+	}
+	if effective["Task.role"] != effective["Agent.role"] {
+		t.Errorf("the effective Task.role %q and Agent.role %q differ", effective["Task.role"], effective["Agent.role"])
+	}
 	inDDL := map[string]bool{}
-	for _, v := range strings.Split(m[1], "|") {
+	for _, v := range strings.Split(effective["Task.role"], "|") {
 		inDDL[v] = true
 	}
 	inGo := map[string]bool{}
 	for v := range roles {
 		inGo[v] = true
 	}
-	// Agent.role has its own regexp (05-capacity.sql), and a database that already
-	// exists keeps the regexp it first declared, so 17-defects.sql ALTERs both.
-	// Found live: a fresh tenant refused the agent of a newer role at seed.
-	want := m[1]
-	if am := regexp.MustCompile(`Agent\.role[^;]*regexp '([^']+)'`).FindStringSubmatch(schemaSQL(t)["05-capacity.sql"]); am == nil || am[1] != want {
-		t.Errorf("Agent.role regexp in 05-capacity.sql is %v; it must equal Task.role's %q", am, want)
-	}
-	alter := schemaSQL(t)["17-defects.sql"]
-	for _, prop := range []string{"Task.role", "Agent.role"} {
-		if !regexp.MustCompile(`ALTER PROPERTY ` + regexp.QuoteMeta(prop) + `\s+REGEXP '` + regexp.QuoteMeta(want) + `'`).MatchString(alter) {
-			t.Errorf("17-defects.sql does not ALTER %s to %q: an existing database would refuse a newer role at commit", prop, want)
-		}
-	}
 
 	for v := range inGo {
 		if !inDDL[v] {
-			t.Errorf("Task.role permits %q; Go declares %q - a role the DDL refuses is a row the store cannot write", m[1], v)
+			t.Errorf("Task.role permits %q; Go declares %q - a role the DDL refuses is a row the store cannot write", effective["Task.role"], v)
 		}
 	}
 	for v := range inDDL {

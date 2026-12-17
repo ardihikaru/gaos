@@ -81,6 +81,15 @@ type prCardSpec struct {
 	Title  string
 }
 
+// reviewerRoleFor is the role of an opened pull request's reviewer card: the classified role when the
+// flow set one (D-135), the legacy reviewer otherwise.
+func reviewerRoleFor(ev PREvent) string {
+	if isClassifiedReviewerRole(ev.ReviewerRole) {
+		return ev.ReviewerRole
+	}
+	return roleReviewerLegacy
+}
+
 // prCardsFor is the routing table (§6.1). Every card is an implement task: a
 // "review" task in GAOS is the reviewer of a written design, which a pull
 // request is not.
@@ -89,7 +98,7 @@ func prCardsFor(ev PREvent) []prCardSpec {
 	switch ev.Type {
 	case prTypeOpened:
 		return []prCardSpec{
-			{Job: prJobReviewer, Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto}, Title: "Review " + ref},
+			{Job: prJobReviewer, Role: reviewerRoleFor(ev), Labels: []string{LabelPRReviewAuto}, Title: "Review " + ref},
 			{Job: prJobE2EBuild, Role: "qa", Labels: []string{LabelE2EAutomation}, Title: "E2E automation for " + ref},
 		}
 	case prTypeMerged:
@@ -444,7 +453,11 @@ func (s *MemStore) ownReviewFixLocked(productID string, ev PREvent) bool {
 const skippedUnassigned = "unassigned:"
 
 // gateUnassigned drops the specs whose role does not run for the product and
-// names the dropped roles, in order, once each.
+// names the dropped roles, in order, once each. A reviewer card whose role is
+// not assigned is re-roled to the first assigned reviewer role in the order of
+// reviewerRoles (D-135), so a pull request is never left without a review only
+// because of which files it changed; BR-61 holds, as the card's role is assigned.
+// When no reviewer role is assigned the card is dropped as "unassigned:pr-reviewer".
 func gateUnassigned(m Master, specs []prCardSpec) ([]prCardSpec, string) {
 	if !m.AssignedSet {
 		return specs, ""
@@ -452,12 +465,24 @@ func gateUnassigned(m Master, specs []prCardSpec) ([]prCardSpec, string) {
 	kept := make([]prCardSpec, 0, len(specs))
 	var gated []string
 	for _, spec := range specs {
+		if isPRReviewerRole(spec.Role) && !roleRuns(m, spec.Role) {
+			for _, r := range reviewerRoles {
+				if roleRuns(m, r) {
+					spec.Role = r
+					break
+				}
+			}
+		}
 		if roleRuns(m, spec.Role) {
 			kept = append(kept, spec)
 			continue
 		}
-		if !containsFold(gated, spec.Role) {
-			gated = append(gated, spec.Role)
+		name := spec.Role
+		if isPRReviewerRole(name) {
+			name = roleReviewerLegacy
+		}
+		if !containsFold(gated, name) {
+			gated = append(gated, name)
 		}
 	}
 	if len(gated) == 0 {
@@ -615,6 +640,10 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			case !prAssociationOK(pr.AuthorAssociation):
 				f.logf("prflow: skip association")
 				return flowDone
+			}
+			// D-135: the reviewer role follows the changed files; read here, outside the store lock.
+			if out, stop := f.classifyReviewerRole(ctx, m, &ev); stop {
+				return out
 			}
 		}
 		planned, existing, res, err := f.st.PlanPullRequestCards(ctx, m.ID, ev)
@@ -924,7 +953,7 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 			if n >= prWarmMax {
 				return n
 			}
-			if c.Role != "pr-reviewer" || (c.Status != StatusPending && c.Status != StatusReady) {
+			if !isPRReviewerRole(c.Role) || (c.Status != StatusPending && c.Status != StatusReady) {
 				continue
 			}
 			if _, ok := f.ctx.get(c.DedupKey); ok {
@@ -989,7 +1018,7 @@ const RuleSecretHeld = "secret-held"
 // finishMergedReviewLocked moves t, a pr-reviewer card in REVIEW, to DONE with
 // rule pr-merged. Any other status, or a secret hold, moves nothing.
 func (s *MemStore) finishMergedReviewLocked(t *TaskRecord) []Event {
-	if t == nil || t.Role != "pr-reviewer" || t.Status != StatusReview || t.BlockReason == RuleSecretHeld {
+	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.BlockReason == RuleSecretHeld {
 		return nil
 	}
 	evs, err := s.resolveCardLocked(t, StatusDone, "pull request merged", RulePRMerged)
@@ -1009,7 +1038,7 @@ func (s *MemStore) FinishMergedReviews(ctx context.Context) (Result, error) {
 	var evs []Event
 	for i := range s.tasks {
 		t := &s.tasks[i]
-		if t.Role != "pr-reviewer" || t.Status != StatusReview || t.DedupKey == "" {
+		if !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.DedupKey == "" {
 			continue
 		}
 		owner, repo, n, ok := prKeyParts(t.DedupKey)
@@ -1080,7 +1109,7 @@ func (f *prFlow) prepare(ctx context.Context, owner, repo string, n int) (ghPR, 
 // and the product is listed in GAOS_API_AUTORUN_PRODUCTS. apiAutoPass's claim
 // checks all of it again at start.
 func reviewerAutoStart(m Master, role string) bool {
-	return role == "pr-reviewer" && m.AssignedSet && roleRuns(m, role) && autorunProducts()[m.ID]
+	return isPRReviewerRole(role) && m.AssignedSet && roleRuns(m, role) && autorunProducts()[m.ID]
 }
 
 // reReviewCardsLocked are a pull request's re-review cards (D-112 §4.5). s.mu is held.

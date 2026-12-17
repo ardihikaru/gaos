@@ -433,7 +433,13 @@ func (s *MemStore) PlanReReview(ctx context.Context, productID, owner, repo stri
 		return t.ID, Result{}, nil
 	}
 	ref := repo + "#" + strconv.Itoa(n)
-	spec := prCardSpec{Job: prJobReviewer + "-r" + strconv.Itoa(k), Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto},
+	// D-135: a re-review keeps the role of the pull request's first reviewer card; none found (a
+	// draft self-PR, a pruned card) plans the legacy reviewer, and the assignment gate may re-role it.
+	role := roleReviewerLegacy
+	if orig := s.taskByDedupKeyInLocked(productID, PREvent{Org: owner, Repo: repo, PRNumber: n}.Key(prJobReviewer)); orig != nil && isPRReviewerRole(orig.Role) {
+		role = orig.Role
+	}
+	spec := prCardSpec{Job: prJobReviewer + "-r" + strconv.Itoa(k), Role: role, Labels: []string{LabelPRReviewAuto},
 		Title: fmt.Sprintf("Review %s (round %d)", ref, k)}
 	kept, skipped := gateUnassigned(*m, []prCardSpec{spec})
 	if len(kept) == 0 {

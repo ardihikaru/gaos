@@ -182,7 +182,7 @@ func contractsForWith(kind, taskID, runID, role string, hasCodingPolicy bool) st
 	handoff := gatewayContract(taskID, runID, role)
 	// The PR reviewer owes its own block, then the handoff (D-088). It is an
 	// implement task, so the role and not the kind selects the contract.
-	if role == "pr-reviewer" && taskKind(kind) == TaskKindImplement {
+	if isPRReviewerRole(role) && taskKind(kind) == TaskKindImplement {
 		return prReviewContractWith(taskID, runID, role, prReviewOpts{
 			Lang:                  prReviewLang(),
 			RequirePolicyEvidence: hasCodingPolicy,

@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-93-0">v0.93.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Three PR reviewers: backend, frontend and automation (D-135, BR-56 amended).</strong> A pull request still gets exactly one review card, but its role is now chosen from the changed files: backend code makes it a backend review, otherwise CI and build files or test paths make it an automation review, otherwise the larger of frontend and automation (ties frontend). A repository of kind <code>be</code> is always backend, and an automation-only repository always automation. Three agents join the roster on the Agents page: Quill (backend), Pika (frontend) and Rune (automation). Each carries a baseline (authorisation, injection, secrets) and one lens. The policy-evidence rule is unchanged.</li>
+        <li><span class="chg change">Changed</span> A review card whose role is not assigned to the product takes the first assigned reviewer role (the legacy <code>pr-reviewer</code>, then backend, frontend, automation) instead of being dropped, so a pull request is not left unreviewed because of its files. A product that assigned only the legacy reviewer is covered for all three. The Agents page now holds 18 agents.</li>
+        <li><span class="chg change">Changed</span> <strong>Before downgrading below this version,</strong> cancel or re-role open reviewer cards to <code>pr-reviewer</code>: an older build ignores the new roles. The database schema accepts the three roles from this version on (<code>29-pr-reviewer-split.sql</code>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-92-0">v0.92.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>The AI manager switch is on by default (D-134, BR-77 amended).</strong> A deployment with no saved choice now starts with agents on, so a new pull request opens its review card. A saved choice still wins, and <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. If the boot provider check fails while the switch is on only by default, the switch is off for that boot and GAOS still starts; a switch an admin turned on keeps the old rule.</li>

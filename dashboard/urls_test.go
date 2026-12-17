@@ -634,8 +634,9 @@ func TestTheListPagesPageByFive(t *testing.T) {
 	if u := sq.Header().Get("HX-Replace-Url"); !strings.HasSuffix(u, "/stories?page=2") || strings.Contains(u, "secret") {
 		t.Errorf("/stories?page=2&q=secret wrote the address %q; want stories?page=2 and nothing else", u)
 	}
-	ag := boardHX(t, srv, "GET", "/ui/bo/agents?page=3", at("agents")).Body.String()
-	if n := strings.Count(ag, `<div class="proj agent-row">`); n != len(agents)-10 || !strings.Contains(ag, "of "+strconv.Itoa(len(agents))) {
-		t.Errorf("/agents?page=3 shows %d agent(s); want %d of %d", n, len(agents)-10, len(agents))
+	// Five a page: with 18 agents (D-135 added three reviewers) the last page is the fourth and holds the rest.
+	ag := boardHX(t, srv, "GET", "/ui/bo/agents?page=4", at("agents")).Body.String()
+	if n := strings.Count(ag, `<div class="proj agent-row">`); n != len(agents)-15 || !strings.Contains(ag, "of "+strconv.Itoa(len(agents))) {
+		t.Errorf("/agents?page=4 shows %d agent(s); want %d of %d", n, len(agents)-15, len(agents))
 	}
 }

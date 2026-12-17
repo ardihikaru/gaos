@@ -11,7 +11,7 @@ package main
 // records, written into the graph once, and MemStore stops being the default.
 
 var roleOrder = []string{"architect", "backend", "frontend", "qa", "security", "devops", "planner",
-	"pr-reviewer", "unit-test", "triager", "fixer", "test-planner", "automation-planner"}
+	"pr-reviewer", "pr-reviewer-be", "pr-reviewer-fe", "pr-reviewer-auto", "unit-test", "triager", "fixer", "test-planner", "automation-planner"}
 
 var roles = map[string]Role{
 	"architect": {"architect", "System Architect", "SA", "var(--role-architect)", "architecture", "claude-opus-5"},
@@ -26,7 +26,12 @@ var roles = map[string]Role{
 	// the unit-test agent writes code, so it is the middle tier. The e2e work
 	// is the QA tool's and uses the existing qa role.
 	"pr-reviewer": {"pr-reviewer", "PR Reviewer", "PR", "var(--role-security)", "architecture", "claude-opus-5"},
-	"unit-test":   {"unit-test", "Unit Test Builder", "UT", "var(--role-qa)", "qa", "claude-sonnet-5"},
+	// The three classified reviewers (D-135): one card per pull request still, its role chosen from the
+	// changed files; the legacy reviewer above stays for the API, a failed read and the at-merge review.
+	"pr-reviewer-be":   {"pr-reviewer-be", "Backend PR Reviewer", "BR", "var(--role-backend)", "architecture", "claude-opus-5"},
+	"pr-reviewer-fe":   {"pr-reviewer-fe", "Frontend PR Reviewer", "FR", "var(--role-frontend)", "architecture", "claude-opus-5"},
+	"pr-reviewer-auto": {"pr-reviewer-auto", "Automation PR Reviewer", "AR", "var(--role-qa)", "architecture", "claude-opus-5"},
+	"unit-test":        {"unit-test", "Unit Test Builder", "UT", "var(--role-qa)", "qa", "claude-sonnet-5"},
 	// The defect agents (D-091): the triager classifies, the fixer proposes edits.
 	"triager": {"triager", "Defect Triager", "DT", "var(--role-qa)", "qa", "claude-opus-5"},
 	"fixer":   {"fixer", "Defect Fixer", "DF", "var(--role-backend)", "backend", "claude-sonnet-5"},
@@ -55,6 +60,9 @@ var agents = []Agent{
 	{"a-13", "Mica", "fixer"},
 	{"a-14", "Nova", "test-planner"},
 	{"a-15", "Orion", "automation-planner"},
+	{"a-16", "Pika", "pr-reviewer-fe"},
+	{"a-17", "Quill", "pr-reviewer-be"},
+	{"a-18", "Rune", "pr-reviewer-auto"},
 }
 
 func agentByID(id string) *Agent {
@@ -67,7 +75,7 @@ func agentByID(id string) *Agent {
 }
 
 var rooms = []Room{
-	{"architecture", "Architecture", 3, "Design, ADRs, trade-offs"},
+	{"architecture", "Architecture", 6, "Design, ADRs, trade-offs"},
 	{"backend", "Backend", 4, "API, domain, migrations"},
 	{"qa", "QA", 3, "Tests, regressions, scores"},
 	{"release", "Release", 2, "Approvals, rollout"},
