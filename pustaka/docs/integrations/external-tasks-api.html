@@ -156,7 +156,10 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
   <p>The answer is <code>201</code> for a new card, <code>200</code> with <code>"created":false</code> for the same
   <code>externalId</code> again:</p>
   <pre><code>{"taskId":"wf-pr-p-2-policy-go-209-3","created":true,"status":"PENDING","column":"backlog",
- "updatedAt":1797490000,"viewUrl":"/app/ro/v1.&lt;token&gt;"}</code></pre>
+ "updatedAt":1797490000,"viewUrl":"/app/ro/v1.&lt;token&gt;",
+ "milestones":{"mergedAt":0,"deployStartedAt":0,"deployedAt":0,"doneAt":0}}</code></pre>
+  <p><strong>Milestones.</strong> Every answer also carries <code>"milestones":{"mergedAt":0,"deployStartedAt":0,"deployedAt":0,"doneAt":0}</code>, unix seconds, <code>0</code> until the step has happened: both repositories merged, the docs-app deploy triggered, the deploy finished, the card closed. A client can wait on <code>deployedAt</code> to know the change is live. Without the deploy step <code>deployedAt</code> stays <code>0</code>.</p>
+
   <p><code>updatedAt</code> is when the card last changed, in unix seconds. <code>viewUrl</code> is a read-only link
   to the card, minted on every answer and valid for 30 days: anyone holding it sees the card, its column and
   <em>Terakhir diperbarui (WIB)</em>, and can change nothing. It is a path under <code>/app</code> unless the operator has set the public URL,
@@ -188,6 +191,18 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
   <p>It also needs the product in <code>GAOS_API_AUTORUN_PRODUCTS</code>, <code>GAOS_RUNNER</code> on or manual, and room under
   <code>GAOS_API_AUTORUN_DAILY</code> (a card counts once, on its first claim). A card the worker may not take stays in the backlog.
   <code>source:policy</code> is still never dispatched by the scheduler or the unattended pass: the worker is its only consumer.</p>
+  <p><strong>The deploy step.</strong> After the second merge the worker can ask the docs host to pull, rebuild and redeploy the portal, so the card is DONE only when the change is live (D-138, <code>docs/designs/policy-timeline-and-deploy.md</code>). It <code>POST</code>s <code>GAOS_POLICY_SYNC_DEPLOY_URL</code> with <code>Authorization: Bearer</code> and polls <code>GET &lt;url&gt;/&lt;id&gt;</code> every 3 seconds for at most 4 minutes until <code>state</code> is <code>succeeded</code>.</p>
+  <table class="tbl">
+    <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>GAOS_POLICY_SYNC_DEPLOY_URL</code></td><td>The hook&rsquo;s <code>/deploy</code> URL. Empty: no deploy step, the card closes at the merge.</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_DEPLOY_TOKEN_FILE</code></td><td>Path of the bearer token file; in production <code>prod.policy-sync-deploy-token</code>. Read on every run.</td></tr>
+      <tr><td><code>GAOS_POLICY_SYNC_DEPLOY_ALLOW_PRIVATE</code></td><td><code>1</code> allows a plain-http or LAN hook, and only that one configured host. Otherwise the URL must be https and public.</td></tr>
+    </tbody>
+  </table>
+  <p>A <code>401</code>, a <code>403</code> or a build that reports <code>failed</code> ends the card <code>failed</code> (<code>policy-sync-deploy</code>); a network error, a 5xx or a build still running after 4 minutes puts it back in <code>ready</code> and only the deploy is repeated. The hook&rsquo;s answer is <code>{"id","sha","state","startedAt","finishedAt"}</code>; no redirect is followed and the token is never written to an event or a log.</p>
+  <p><strong>The journey page.</strong> The read-only link of a policy card shows a &ldquo;Perjalanan tugas&rdquo; stepper: entered the backlog, claimed by the worker, each pull request opened and merged, deploy triggered and finished, done, each with its WIB time and the wait since the step before. While the card is open the page polls <code>GET /ro/&lt;token&gt;/timeline</code> (the same token, GET only, no cookie; it carries times, repository names and pull request numbers only).</p>
+
   <p><strong>Failure modes.</strong> A network error, a 5xx, a 429 or a merge conflict puts the card back in <code>ready</code>
   and it is tried again after 60 and then 300 seconds, twice at most; then it is <code>failed</code>. A parity-gate refusal,
   an unreadable delta, a refused request (auth, not found) or a bad token file fails it at once. The API shows only

@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-97-0">v0.97.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The deploy step of the policy-sync worker (D-138).</strong> With <code>GAOS_POLICY_SYNC_DEPLOY_URL</code> set, the worker triggers the docs-app deploy hook after both pull requests are merged and closes the card DONE only when the hook reports <code>succeeded</code>. A refused or failed deploy ends the card FAILED with <code>policy-sync-deploy</code>; an unreachable hook requeues it and repeats only the deploy. Unset, the card still closes at the merge.</li>
+        <li><span class="chg add">Added</span> <strong>The journey of a policy card.</strong> The read-only page of a policy card shows a &ldquo;Perjalanan tugas&rdquo; stepper (backlog, claimed, each pull request opened and merged, deploy triggered and finished, done) in WIB with the wait between steps, and follows the card by polling the new <code>GET /ro/{token}/timeline</code>. The policy-events answers gain <code>milestones</code> (<code>mergedAt</code>, <code>deployStartedAt</code>, <code>deployedAt</code>, <code>doneAt</code>).</li>
+        <li><span class="chg add">Added</span> Deploy: <code>GAOS_POLICY_SYNC_DEPLOY_URL</code>, <code>GAOS_POLICY_SYNC_DEPLOY_ALLOW_PRIVATE</code>, the <code>prod.policy-sync-deploy-token</code> mount at <code>/run/secrets/policy-sync-deploy-token</code> (read-only), its pre-flight and stack checks; <code>.gitignore</code> now covers <code>deploy/stacks/*.policy-*</code>.</li>
+        <li><span class="chg change">Changed</span> On upgrade: create the empty <code>deploy/stacks/prod.policy-sync-deploy-token</code> (mode 600) and do a full tagged deploy, not a restart. With the deploy variables unset nothing else changes.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-96-1">v0.96.1 <time datetime="2026-12-17">2026-12-17</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A tag deploy now links <code>prod.policy-sync-*</code> secret files into the tagged worktree.</strong> The link loop of <code>rebuild-restart.sh --tag</code> matched only <code>*.env</code>, <code>*.aim-*</code>, <code>*.api-*</code>, <code>*.bo-*</code>, <code>*.bt-*</code>, <code>*.pr-*</code> and <code>*.traffic-*</code>, so the policy-sync worker's Gitea token was never linked: Docker created an empty root-owned directory in its place and the worker closed every card with <code>policy-sync-config</code>.</li>

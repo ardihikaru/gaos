@@ -17,9 +17,9 @@ A policy card (v0.95.0/v0.96.0) is DONE the moment both pull requests are merged
 
 `GAOS_POLICY_SYNC_DEPLOY_URL` (the hook's `/deploy` URL), `GAOS_POLICY_SYNC_DEPLOY_TOKEN_FILE` (read every run), `GAOS_POLICY_SYNC_DEPLOY_ALLOW_PRIVATE=1`.
 
-Contract assumed of the hook (built on the docs host, not here): `POST /deploy` with `Authorization: Bearer <token>` and an empty body answers 200/202 `{"id","state"}`; a `POST` while a deploy runs answers the running id. `GET /deploy/<id>` answers `{"id","sha","state":"running|ok|failed","startedAt","finishedAt"}`.
+Contract assumed of the hook (built on the docs host, not here): `POST /deploy` with `Authorization: Bearer <token>` and an empty body answers 200/202 `{"id","state"}`; a `POST` while a deploy runs answers the running id. `GET /deploy/<id>` answers `{"id","sha","state":"running|succeeded|failed","startedAt","finishedAt"}`.
 
-Flow: note `deploy docs app dipicu`; poll every 3 s for at most 4 minutes; `ok` → note `deploy selesai (<sha7>)` and the card closes DONE; `failed` → FAILED `policy-sync-deploy`; 401/403/other 4xx → FAILED `policy-sync-deploy`; network error, 5xx, 429, timeout of the poll → retry (READY with the existing backoff). A retry runs both merges again, which answer "already applied", and reaches the deploy step: only the deploy is repeated, and a second `POST` while one runs returns the running id.
+Flow: note `deploy docs app dipicu`; poll every 3 s for at most 4 minutes; `succeeded` (or `ok`) → note `deploy selesai (<sha7>)` and the card closes DONE; `failed` → FAILED `policy-sync-deploy`; 401/403/other 4xx → FAILED `policy-sync-deploy`; network error, 5xx, 429, timeout of the poll → retry (READY with the existing backoff). A retry runs both merges again, which answer "already applied", and reaches the deploy step: only the deploy is repeated, and a second `POST` while one runs returns the running id.
 
 Safety: no redirects; 20 s per call; 8 MiB body cap; the token is never in an event, log or error. https is required; plain http and a private/LAN host are allowed only with `ALLOW_PRIVATE=1`, and then only the configured host is ever dialled. Without it, a literal private IP in the URL is a `policy-sync-config` failure.
 
@@ -40,4 +40,4 @@ For `source:policy` task cards only. A server-rendered vertical stepper ("Perjal
 
 ## 7. Tests
 
-httptest fakes for the hook (success, slow, 401, `failed`, resume after a transient failure), closed and secret-free events, timeline order and degradation, `/ro/.../timeline` GET-only and free of personal data, milestones in the API, template render and escaping. Registered in `qa-test-plan.html` (TC-1169 onwards).
+httptest fakes for the hook (success, slow, 401, `failed`, resume after a transient failure), closed and secret-free events, timeline order and degradation, `/ro/.../timeline` GET-only and free of personal data, milestones in the API, template render and escaping. Registered in `qa-test-plan.html` (TC-1169 to TC-1179).

@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and thirty-six entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty-seven entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-138">
+        <td>D-138</td><td>2026-12-18</td>
+        <td><strong>A policy card is DONE when the change is live, and its journey is shown on the read-only page.</strong>
+        Context: DONE at the merge said nothing about the documentation portal, which shows a change only after its app is rebuilt, and nobody could see when a card entered the backlog, was taken, merged or deployed (the operator, 2026-12-18). Decision: (1) after both merges the worker POSTs a deploy hook on the docs host (<code>GAOS_POLICY_SYNC_DEPLOY_URL</code>, a bearer token file) and polls it for up to four minutes; the card is DONE only when the hook says succeeded, FAILED <code>policy-sync-deploy</code> when it refuses or fails, requeued when it is unreachable; unset, nothing changes; (2) the steps are a closed set of phrases on the existing step note, so the event catalog gains no type; (3) the journey is read from the events, never stored, and degrades to status transitions for an older card; (4) the policy-events answers gain <code>milestones</code>; (5) a policy card&rsquo;s read-only page shows a &ldquo;Perjalanan tugas&rdquo; stepper and polls <code>GET /ro/{token}/timeline</code>.
+        Evidence: <code>docs/designs/policy-timeline-and-deploy.md</code>; the EGM review of that design is pending.</td>
+        <td><a href="qa-test-plan.html#go-policy-timeline">TC-1169 to TC-1179</a>; <a href="../integrations/external-tasks-api.html#policy-sync">Policy sync</a></td>
       </tr>
       <tr id="d-137">
         <td>D-137</td><td>2026-12-17</td>

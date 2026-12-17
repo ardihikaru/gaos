@@ -788,6 +788,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /m/look", s.handleConfirmLook)
 	handle("POST /m/act", s.handleConfirmAct)
 	handle("GET /ro/{token}", s.handleReadOnlyView)
+	handle("GET /ro/{token}/timeline", s.handleReadOnlyTimeline)
 	handle("GET /p/{ref}", s.handleProductPage)
 	handle("GET /p/{ref}/{section}", s.handleProductPage)
 	handle("GET /healthz", s.handleHealth)

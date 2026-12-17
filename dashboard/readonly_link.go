@@ -185,6 +185,8 @@ type roViewData struct {
 	Meta       [][2]string
 	Body       string
 	ExpiresAt  string
+	// Timeline is the "Perjalanan tugas" stepper of a policy task card; nil for every other item.
+	Timeline *roTimeline
 }
 
 var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
@@ -276,7 +278,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
   <div class="top">
     <span class="badge ro">GAOS · Read-only</span>
     <span class="badge">{{.Kind}}</span>
-    {{if .Status}}<span class="badge">{{.Status}}</span>{{end}}
+    {{if .Status}}<span class="badge" id="roStatus">{{.Status}}</span>{{end}}
     <button type="button" class="theme-btn" id="roThemeBtn" aria-label="Switch to light theme" title="Switch theme (T)">
       <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>
       <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5Z"/></svg>
@@ -290,6 +292,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
     <dt>Reference</dt><dd>{{.TargetID}}</dd>
     {{range .Meta}}<dt>{{index . 0}}</dt><dd>{{index . 1}}</dd>{{end}}
   </dl>
+  {{with .Timeline}}{{template "tl" .}}{{end}}
   {{if .Body}}<pre>{{.Body}}</pre>{{end}}
   <p class="foot">Read-only snapshot link. Expires {{.ExpiresAt}} UTC. No write actions are available on this page.</p>
 </main>
@@ -434,6 +437,12 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 		}
 		if card.UpdatedAt > 0 {
 			v.Meta = append(v.Meta, [2]string{"Terakhir diperbarui (WIB)", wibStamp(card.UpdatedAt)})
+		}
+		if hasLabel(card.Labels, LabelSourcePolicy) {
+			if steps, terr := s.store.PolicyTimeline(ctx, p.ProductID, p.TargetID); terr == nil {
+				tl := buildROTimeline(steps, card.Status)
+				v.Timeline = &tl
+			}
 		}
 		return v, nil
 	}

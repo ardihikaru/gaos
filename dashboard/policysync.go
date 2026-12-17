@@ -36,9 +36,9 @@ const (
 	psBlockRetries = "policy-sync-retries" // the transient failures outlasted the retry budget
 	psBlockConfig  = "policy-sync-config"  // a token file is unreadable or a token kind is refused
 
-	psLease      = 10 * 60 // seconds a claim holds the card before a crash recovery may take it
-	psMaxRetries = 2       // transient failures requeued per round; the third failure is final
-	psPassLimit  = 5 * time.Minute
+	psLease      = 10 * 60         // seconds a claim holds the card before a crash recovery may take it
+	psMaxRetries = 2               // transient failures requeued per round; the third failure is final
+	psPassLimit  = 5 * time.Minute // plus psDeployMax when the deploy step is on
 	psTick       = 15 * time.Second
 )
 
@@ -50,6 +50,9 @@ type psConfig struct {
 	GitHubRepo, GiteaURL, GiteaRepo string
 	GiteaTokenFile, GitHubTokenFile string
 	Branch                          string
+	// The deploy step (policysync_deploy.go); off when DeployURL is empty.
+	DeployURL, DeployTokenFile string
+	DeployAllowPrivate         bool
 }
 
 func psConfigFromEnv() (psConfig, bool) {
@@ -62,6 +65,7 @@ func psConfigFromEnv() (psConfig, bool) {
 		Branch:          envOr("GAOS_POLICY_SYNC_BRANCH", "main"),
 	}
 	c.Branch = strings.TrimSpace(c.Branch)
+	psDeployFromEnv(&c)
 	ok := c.GitHubRepo != "" && c.GiteaURL != "" && c.GiteaRepo != "" && c.GiteaTokenFile != "" && c.GitHubTokenFile != "" && c.Branch != ""
 	return c, ok
 }
@@ -212,9 +216,15 @@ func (s *MemStore) PolicySyncNote(ctx context.Context, taskID, text string) (Res
 		return Result{}, ErrNotFound
 	}
 	t.LeaseUntil = autoFixNow() + psLease
-	ev := s.emit(TaskMoved, t.DeskID, taskID+": "+text, KindInfo,
-		EventPayload{Task: taskID, Rule: rulePolicySync + ":step", Reason: text, To: StatusRunning})
+	ev := s.stepEventLocked(t, text)
 	return Result{NewEvents: []Event{ev}, Floor: s.floor()}, nil
+}
+
+// stepEventLocked is the TaskMoved step note; its text is one of the closed phrases the timeline reads
+// (policy_timeline.go) or a plain progress line. Caller holds s.mu.
+func (s *MemStore) stepEventLocked(t *TaskRecord, text string) Event {
+	return s.emit(TaskMoved, t.DeskID, t.ID+": "+text, KindInfo,
+		EventPayload{Task: t.ID, Rule: rulePolicySync + ":step", Reason: text, To: t.Status})
 }
 
 // PolicySyncFinish ends a run: done (RUNNING → REVIEW → DONE), retry (RUNNING → READY with a backoff,
@@ -249,6 +259,7 @@ func (s *MemStore) PolicySyncFinish(ctx context.Context, taskID string, out psOu
 		}
 		t.LeaseUntil, t.Retry, t.BlockReason = 0, 0, ""
 		note(KindInfo)
+		ev = append(ev, s.stepEventLocked(t, "selesai"))
 	case "retry":
 		if !step(StatusReady, rulePolicySync+":retry") {
 			return Result{}, reject("the card cannot be requeued from " + t.Status)
@@ -262,6 +273,7 @@ func (s *MemStore) PolicySyncFinish(ctx context.Context, taskID string, out psOu
 		}
 		t.LeaseUntil, t.Retry, t.BlockReason = 0, 0, out.Code // a fresh budget for an operator's retry
 		note(KindFail)
+		ev = append(ev, s.stepEventLocked(t, "gagal ("+out.Code+")"))
 	}
 	return Result{NewEvents: ev, Floor: s.floor()}, nil
 }
@@ -298,7 +310,7 @@ func (r psRepoResult) String() string {
 // otherwise a branch, one commit per file, a verified read-back, a pull request, the merge and the
 // deletion of the branch. Every step first looks at what an earlier attempt left.
 func psSyncRepo(ctx context.Context, repo psRepo, base string, d psDelta,
-	plan func(read func(string) (string, bool, error)) (psPlan, error)) (psRepoResult, error) {
+	plan func(read func(string) (string, bool, error)) (psPlan, error), note func(string)) (psRepoResult, error) {
 	res := psRepoResult{Label: repo.Label()}
 	branch := psBranchName(d)
 	p, err := plan(func(path string) (string, bool, error) { return repo.ReadFile(ctx, base, path) })
@@ -379,11 +391,13 @@ func psSyncRepo(ctx context.Context, repo psRepo, base string, d psDelta,
 		if err != nil {
 			return res, err
 		}
+		note(fmt.Sprintf("PR %s #%d dibuka", res.Label, pr.Number))
 	}
 	if err := repo.MergePR(ctx, pr.Number, "chore(policy): sync "+d.PolicyID+" governance (GAOS)"); err != nil {
 		return res, err
 	}
 	res.State, res.PR = "merged", pr
+	note(fmt.Sprintf("PR %s #%d ter-merge", res.Label, pr.Number))
 	if err := repo.DeleteBranch(ctx, branch); err != nil {
 		// The merge happened; a branch left behind is tidied by the next run's already-applied path.
 		log.Printf("policy-sync: %s: the merged branch could not be deleted", repo.Label())
@@ -429,18 +443,32 @@ func psRun(ctx context.Context, cfg psConfig, t TaskRecord, note func(string)) p
 		return psFail(err, nil)
 	}
 	var done []string
-	r1, err := psSyncRepo(ctx, gh, cfg.Branch, d, func(read func(string) (string, bool, error)) (psPlan, error) { return planPolicyRepo(read, d) })
+	note("diklaim worker")
+	r1, err := psSyncRepo(ctx, gh, cfg.Branch, d, func(read func(string) (string, bool, error)) (psPlan, error) { return planPolicyRepo(read, d) }, note)
 	if err != nil {
 		return psFail(err, done)
 	}
 	done = append(done, r1.String())
 	note(r1.String())
-	r2, err := psSyncRepo(ctx, gitea, cfg.Branch, d, func(read func(string) (string, bool, error)) (psPlan, error) { return planDocsRepo(read, d) })
+	r2, err := psSyncRepo(ctx, gitea, cfg.Branch, d, func(read func(string) (string, bool, error)) (psPlan, error) { return planDocsRepo(read, d) }, note)
 	if err != nil {
 		return psFail(err, done)
 	}
 	done = append(done, r2.String())
 	note(r2.String())
+	if cfg.DeployURL != "" {
+		sha, err := psDeploy(ctx, cfg, note)
+		if err != nil {
+			return psFail(err, done)
+		}
+		if sha != "" {
+			note("deploy selesai (" + sha + ")")
+			done = append(done, "docs app deployed ("+sha+")")
+		} else {
+			note("deploy selesai")
+			done = append(done, "docs app deployed")
+		}
+	}
 	return psOutcome{Kind: "done", Text: "policy-sync done: " + strings.Join(done, "; ")}
 }
 
@@ -474,7 +502,11 @@ func policySyncPass(ctx context.Context, st Store) bool {
 	if !ok {
 		return false
 	}
-	rctx, cancel := context.WithTimeout(ctx, psPassLimit)
+	limit := psPassLimit
+	if cfg.DeployURL != "" {
+		limit += psDeployMax
+	}
+	rctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out := psRun(rctx, cfg, t, func(text string) {
 		if _, err := st.PolicySyncNote(ctx, t.ID, text); err != nil {
