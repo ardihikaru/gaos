@@ -180,27 +180,22 @@ type cardIndex struct {
 	prByRef   map[string]PullRequest   // lower-cased owner/repo#n → this product's row
 	byBundle  map[string][]PullRequest // lower-cased bundle key → this product's rows
 	memo      map[string]cardWork      // task id → derived
+	// tasksOf answers "the product's cards of this subject". The full index reads bySubject; the
+	// single-card path first records which subjects related() asks for, then scans once for them.
+	tasksOf func(subject string) []*TaskRecord
+	// prRow and bundleRows answer the same two questions for the pull-request rows: the full index
+	// reads prByRef and byBundle, the single-card path scans the rows and keeps no map of them.
+	canons     map[string]string                    // raw name → canon: a product names a few repositories, thousands of times
+	prRow      func(ref string) (PullRequest, bool) // ref is lower-cased owner/repo#n
+	bundleRows func(bundle string) []PullRequest    // bundle is a lower-cased bundle key
 }
 
 // buildCardIndex indexes a product's cards and pull-request rows. tasks nil means "every card of
 // the product". Caller holds s.mu.
 func (s *MemStore) buildCardIndex(m *Master, productID string, tasks []*TaskRecord) *cardIndex {
-	ix := &cardIndex{m: m, productID: productID, defects: s.defects,
-		bySubject: map[string][]*TaskRecord{}, prByRef: map[string]PullRequest{},
-		byBundle: map[string][]PullRequest{}, memo: map[string]cardWork{}}
-	if len(m.AutoFix.AutomationRepos) > 0 {
-		ix.auto = ix.canon(m.AutoFix.AutomationRepos[0])
-	}
-	for _, r := range s.pullRequests {
-		if r.ProductID != productID {
-			continue
-		}
-		ix.prByRef[strings.ToLower(r.Repo)+"#"+itoa(r.Number)] = r
-		if r.BundleKey != "" {
-			k := strings.ToLower(r.BundleKey)
-			ix.byBundle[k] = append(ix.byBundle[k], r)
-		}
-	}
+	ix := s.newCardIndex(m, productID)
+	s.indexRows(ix)
+	ix.tasksOf = func(k string) []*TaskRecord { return ix.bySubject[k] }
 	if tasks == nil {
 		for i := range s.tasks {
 			if s.tasks[i].DeskID == productID {
@@ -216,10 +211,98 @@ func (s *MemStore) buildCardIndex(m *Master, productID string, tasks []*TaskReco
 	return ix
 }
 
+// newCardIndex is the part every path needs: the automation repository. Caller holds s.mu.
+func (s *MemStore) newCardIndex(m *Master, productID string) *cardIndex {
+	ix := &cardIndex{m: m, productID: productID, defects: s.defects,
+		bySubject: map[string][]*TaskRecord{}, memo: map[string]cardWork{}}
+	if len(m.AutoFix.AutomationRepos) > 0 {
+		ix.auto = ix.canon(m.AutoFix.AutomationRepos[0])
+	}
+	return ix
+}
+
+// indexRows is the full index's pull-request rows: two maps, built in one pass.
+func (s *MemStore) indexRows(ix *cardIndex) {
+	ix.prByRef, ix.byBundle = map[string]PullRequest{}, map[string][]PullRequest{}
+	for _, r := range s.pullRequests {
+		if r.ProductID != ix.productID {
+			continue
+		}
+		ix.prByRef[strings.ToLower(r.Repo)+"#"+itoa(r.Number)] = r
+		if r.BundleKey != "" {
+			k := strings.ToLower(r.BundleKey)
+			ix.byBundle[k] = append(ix.byBundle[k], r)
+		}
+	}
+	ix.prRow = func(ref string) (PullRequest, bool) { r, ok := ix.prByRef[ref]; return r, ok }
+	ix.bundleRows = func(k string) []PullRequest { return ix.byBundle[k] }
+}
+
+// buildCardIndexFor is the index of ONE card (BoardCard, D-095): not every card of the product, only
+// the ones that share a subject with this card. It must stay as cheap as the scan that found the
+// card, so it derives no card it does not keep and builds no map per card.
+//
+// It reuses related() twice rather than restating its traversal: the first pass answers every
+// tasksOf with nothing and records the subjects asked for (they come from the pull-request rows and
+// the defect, never from a task); one scan then keeps the cards of those subjects; the second pass,
+// run by cardRepo, reads them. A card of any other subject cannot reach the result.
+func (s *MemStore) buildCardIndexFor(m *Master, productID string, t *TaskRecord) *cardIndex {
+	ix := s.newCardIndex(m, productID)
+	ix.prRow = func(ref string) (PullRequest, bool) {
+		h := strings.LastIndex(ref, "#")
+		if h <= 0 {
+			return PullRequest{}, false
+		}
+		for _, r := range s.pullRequests {
+			if r.ProductID == productID && strings.EqualFold(r.Repo, ref[:h]) && itoa(r.Number) == ref[h+1:] {
+				return r, true
+			}
+		}
+		return PullRequest{}, false
+	}
+	ix.bundleRows = func(k string) (rows []PullRequest) {
+		for _, r := range s.pullRequests {
+			if r.ProductID == productID && r.BundleKey != "" && strings.EqualFold(r.BundleKey, k) {
+				rows = append(rows, r)
+			}
+		}
+		return rows
+	}
+	wanted := map[string]bool{}
+	ix.tasksOf = func(k string) []*TaskRecord { wanted[k] = true; return nil }
+	ix.related(t, ix.work(t))
+	if len(wanted) > 0 {
+		for i := range s.tasks {
+			x := &s.tasks[i]
+			if x.DeskID != productID || x.ID == t.ID {
+				continue
+			}
+			// derive, not work: a card that is not kept is not memoized.
+			if sub := ix.derive(x).subject; sub != "" && wanted[sub] {
+				ix.bySubject[sub] = append(ix.bySubject[sub], x)
+			}
+		}
+	}
+	ix.tasksOf = func(k string) []*TaskRecord { return ix.bySubject[k] }
+	return ix
+}
+
 // canon is a repository name made safe to show and compare: it must parse, holds no
 // bidirectional control, is clipped, and takes the stored spelling when the product links it. "" when it is
 // not a repository (the card then shows none, never a guess).
 func (ix *cardIndex) canon(raw string) string {
+	if c, ok := ix.canons[raw]; ok {
+		return c
+	}
+	c := ix.canonOf(raw)
+	if ix.canons == nil {
+		ix.canons = map[string]string{}
+	}
+	ix.canons[raw] = c
+	return c
+}
+
+func (ix *cardIndex) canonOf(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return ""
@@ -396,17 +479,17 @@ func (ix *cardIndex) related(t *TaskRecord, w cardWork) (repos []string, tasks [
 	rows := func(list []PullRequest) {
 		for _, r := range list {
 			addRepo(r.Repo)
-			addTasks(ix.bySubject[strings.ToLower(r.Repo)+"#"+itoa(r.Number)])
+			addTasks(ix.tasksOf(strings.ToLower(r.Repo) + "#" + itoa(r.Number)))
 			for _, l := range r.Links {
-				if lr, ok := ix.prByRef[strings.ToLower(l)]; ok {
+				if lr, ok := ix.prRow(strings.ToLower(l)); ok {
 					addRepo(lr.Repo)
-					addTasks(ix.bySubject[strings.ToLower(l)])
+					addTasks(ix.tasksOf(strings.ToLower(l)))
 				}
 			}
 		}
 	}
 	if w.subject != "" {
-		addTasks(ix.bySubject[w.subject])
+		addTasks(ix.tasksOf(w.subject))
 		switch {
 		case strings.HasPrefix(w.subject, "defect:"):
 			if d := ix.defects[strings.TrimPrefix(w.subject, "defect:")]; d != nil {
@@ -415,14 +498,14 @@ func (ix *cardIndex) related(t *TaskRecord, w cardWork) (repos []string, tasks [
 				}
 			}
 		case strings.HasPrefix(w.subject, "bundle:"):
-			rows(ix.byBundle[strings.TrimPrefix(w.subject, "bundle:")])
+			rows(ix.bundleRows(strings.TrimPrefix(w.subject, "bundle:")))
 		default:
-			if row, ok := ix.prByRef[w.subject]; ok {
+			if row, ok := ix.prRow(w.subject); ok {
 				rows([]PullRequest{row})
 				if row.BundleKey != "" {
 					bk := strings.ToLower(row.BundleKey)
-					rows(ix.byBundle[bk])
-					addTasks(ix.bySubject["bundle:"+bk])
+					rows(ix.bundleRows(bk))
+					addTasks(ix.tasksOf("bundle:" + bk))
 				}
 			}
 		}
@@ -450,19 +533,22 @@ func (ix *cardIndex) related(t *TaskRecord, w cardWork) (repos []string, tasks [
 	return repos, tasks
 }
 
-// decorateCardsRepoLocked puts the repository on the given cards. ix nil means "build one": the
-// single-card path has no walk to share. Caller holds s.mu.
+// decorateCardsRepoLocked puts the repository on the given cards. ix nil means the single-card path,
+// which has no walk to share: it builds the index of that one card (buildCardIndexFor). Caller holds s.mu.
 func (s *MemStore) decorateCardsRepoLocked(cards []BoardCard, byID map[string]*TaskRecord, m *Master, productID string, ix *cardIndex) {
 	if len(cards) == 0 {
 		return
 	}
-	if ix == nil {
-		ix = s.buildCardIndex(m, productID, nil)
-	}
 	for i := range cards {
-		if t := byID[cards[i].ID]; t != nil {
-			cards[i].Repo = ix.cardRepo(t)
+		t := byID[cards[i].ID]
+		if t == nil {
+			continue
 		}
+		cix := ix
+		if cix == nil {
+			cix = s.buildCardIndexFor(m, productID, t)
+		}
+		cards[i].Repo = cix.cardRepo(t)
 	}
 }
 
