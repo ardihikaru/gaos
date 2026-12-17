@@ -172,7 +172,7 @@ function severityChip(card) {
 // names come from outside.
 const KINDS = { be: "back end", fullstack: "full stack" };
 const POP_LIST = 5;
-let repoPop = null; // { el, anchor, id, host, closing }
+let repoPop = null; // { el, anchor, id, observer, focused }
 
 function shortName(name) {
   const i = name.lastIndexOf("/");
@@ -349,9 +349,14 @@ function openRepoPop(anchor, card, byKey) {
     repoPop.anchor = next;
     next.setAttribute("aria-expanded", "true");
     placeRepoPop();
+    // The redraw dropped the focused chip: give focus to its replacement, so
+    // Esc and Tab keep working for someone who opened it with the mouse.
+    if (repoPop.focused && (!document.activeElement || document.activeElement === document.body)) {
+      next.focus({ preventScroll: true });
+    }
   });
   observer.observe(host, { childList: true, subtree: true });
-  repoPop = { el, anchor, id: card.id, observer };
+  repoPop = { el, anchor, id: card.id, observer, focused: document.activeElement === anchor };
   anchor.setAttribute("aria-expanded", "true");
   placeRepoPop();
   el.classList.add("is-in"); // the one entry animation, here and nowhere else
@@ -382,8 +387,17 @@ function wireRepoPop() {
       }
     }
   }, true);
+  // Where focus is, as far as the popover cares. A removed element fires no
+  // focusin, so a redraw leaves the last answer standing.
+  document.addEventListener("focusin", (ev) => {
+    if (!repoPop) return;
+    repoPop.focused = ev.target === repoPop.anchor || repoPop.el.contains(ev.target);
+  });
   document.addEventListener("pointerdown", (ev) => {
     if (!repoPop || repoPop.el.contains(ev.target) || repoPop.anchor.contains(ev.target)) return;
+    // Another chip: its click swaps the popover in one step (instant close),
+    // so the old one does not play its exit while the new one enters.
+    if (ev.target instanceof Element && ev.target.closest(".repo-chip[data-repo-card]")) return;
     closeRepoPop(false);
   }, true);
   const reflow = (ev) => {
