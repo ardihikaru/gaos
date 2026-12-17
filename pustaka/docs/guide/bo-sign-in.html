@@ -24,7 +24,7 @@
        data-tags="auth, login, session, back-office, operations"
        data-hashtags="auth, operations"
        data-published="2026-11-15"
-       data-updated="2026-11-15"
+       data-updated="2026-12-18"
        data-version-from="0.39.0"
        data-version-to=""></div>
 
@@ -48,6 +48,33 @@
   <code>prod.bo-session-key</code> are gitignored), and the dashboard warns at start when either is readable by
   others.</p>
 
+  <p>For an automation account, append <code>:read-only</code> immediately after the hash
+  (<a href="../product/decision-log.html#d-141">D-141</a>). A read-only account can read the same Board,
+  conversations, policies, traffic, PR and auto-fix views as an operator. The back-office gate refuses
+  methods other than GET, HEAD and OPTIONS with 403 before the handler runs. The one exception is
+  <code>POST /ui/notices/seen</code>, which sets the browser&rsquo;s read-mark cookie. Sign-in and sign-out
+  remain public. The Board still shows its write controls, and the server refuses their actions.</p>
+  <p>Edit an existing account&rsquo;s line in place. For a repeated address the first hash is used and
+  any valid read-only line makes the account read-only. An unknown role suffix skips the line.
+  Do not list a read-only address in the auto-fix admins file: it would see the admin version of
+  read views. The dashboard logs both the number of read-only accounts and the admin overlap at startup.</p>
+  <ol>
+    <li>Deploy a version that supports the role first. On your workstation, generate a password from
+    24 random bytes and save it under <code>~/.gaos/&lt;account&gt;.password</code> with mode 0600. For example,
+    in a subshell with <code>umask 077</code>, use <code>openssl rand -base64 24 | tr -d '=+/'</code>
+    and redirect the output to that file.</li>
+    <li>If you need a password copy on the dashboard host, transfer it over SSH via standard input
+    into a mode-0600 file. Run <code>hash-password</code> using the deployed dashboard image and
+    capture the output for the users file. Keep the password and hash out of arguments and logs.</li>
+    <li>Back up <code>deploy/stacks/prod.bo-users</code> outside <code>deploy/stacks/</code> with mode
+    0600. Check that the file ends in a newline, and append one if needed. Append
+    <code>&lt;address&gt;:&lt;hash&gt;:read-only</code> in place for the new account so the bind mount
+    keeps pointing at the same file. Restart the dashboard with <code>docker restart gaos-prod-dashboard-1</code>.</li>
+    <li>Sign in with an existing operator account first. Then sign in with the read-only account,
+    open the Board (200), and confirm that a card move returns 403 with <code>this account is read-only</code>
+    and the card&rsquo;s status stays the same.</li>
+  </ol>
+
   <h2 id="sessions">Sessions and revocation</h2>
   <p>The cookie is <code>v1.&lt;email&gt;.&lt;expiry&gt;.&lt;fingerprint&gt;.&lt;mac&gt;</code>, signed with
   HMAC-SHA256 under <code>GAOS_BO_SESSION_KEY_FILE</code> (raw bytes, at least 32) and the deployment label
@@ -55,7 +82,7 @@
   they end in these ways only:</p>
   <ul>
     <li>twelve hours after sign-in (no sliding renewal);</li>
-    <li>when the account's password changes or the account is removed, once the dashboard restarts with the
+    <li>when the account's password or role changes or the account is removed, once the dashboard restarts with the
     edited file (the fingerprint is part of the signature);</li>
     <li>when the key changes or, with no key file, when the dashboard restarts.</li>
   </ul>
@@ -81,7 +108,7 @@
   host, is refused with 403, sign-in and sign-out included. Replay is a <code>POST</code> now.</p>
 
   <h2 id="limits">What this does not do</h2>
-  <p>All accounts are equal; there are no roles and no per-tenant scoping. Events record no actor, so the log
+  <p>Account access is deployment-wide. Events record no actor, so the log
   cannot yet say which operator cleared a Blocker. There is no password-reset page: an operator with shell access
   edits the file. Pages on the same origin as the dashboard (the docs) can still make requests as a signed-in
   operator; no check stops a docs page from loading a third-party script yet.</p>

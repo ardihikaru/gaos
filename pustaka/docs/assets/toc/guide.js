@@ -98,11 +98,11 @@ window.DOCS.nav.push({
       tags: ["auth", "login", "session", "back-office", "operations", "password"],
       sections: [
         { anchor: "what-it-is", title: "What it is", text: "An account is a line of a file, a session is a signed twelve-hour cookie, and there is no open mode." },
-        { anchor: "accounts", title: "Accounts", text: "The users file format, the hash-password command, and why the file and the key are secrets." },
+        { anchor: "accounts", title: "Accounts", text: "The users file format, the hash-password command, and how to provision a read-only account." },
         { anchor: "sessions", title: "Sessions and revocation", text: "The cookie's shape, the key and the deployment label, and the only ways a session ends." },
         { anchor: "throttle", title: "Throttle", text: "Five failures lock one account for fifteen minutes; why there is no per-address lock." },
         { anchor: "routes", title: "What needs a session", text: "Public, bearer and back-office routes, and the cross-origin rule." },
-        { anchor: "limits", title: "What this does not do", text: "No roles, no tenant scoping, no actor on events, no reset page." }
+        { anchor: "limits", title: "What this does not do", text: "No per-tenant scoping, no actor on events, no reset page." }
       ]
     },
     {
