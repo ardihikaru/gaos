@@ -106,11 +106,30 @@ else
   # The values live in deploy/local/instances/<label>.env (git-ignored). Run:
   #   set -a; . deploy/local/instances/<label>.env; set +a
   #   ./deploy/rebuild-restart.sh prod deploy --tag vX.Y.Z
-  # The post-deploy checks that `ssh clino` fail when run on that instance's own VM: probe
-  # http://$GAOS_TUNNEL_IP:18301/api/healthz and https://$GAOS_HOST/api/healthz by hand instead.
+  # The post-deploy probes run on that VM itself (GAOS_TUNNEL_IP set means no clino; see PROBE_VIA below).
   HOST="${GAOS_HOST:-gaos.mfardiansyah.id}"
 fi
 TUNNEL="${GAOS_TUNNEL_IP:-10.10.0.2}"
+
+# WHERE THE PROBES RUN. The post-deploy probes (status, healthz, routes, base href) curl the
+# tier's tunnel port. On the original instance that port is reached from the edge host, clino,
+# over ssh. An instance on its own VM (D-085, GAOS_TUNNEL_IP set) has no clino: its stack is on
+# this very machine and its tunnel IP is bound here, so the probes run here. Without this, every
+# probe came back empty and a healthy deploy reported seven failures (2026-12-17, v0.100.0).
+# GAOS_PROBE_VIA=local|clino overrides the choice.
+if [ -n "${GAOS_PROBE_VIA:-}" ]; then PROBE_VIA="$GAOS_PROBE_VIA"
+elif [ -n "${GAOS_TUNNEL_IP:-}" ]; then PROBE_VIA=local
+else PROBE_VIA=clino
+fi
+case "$PROBE_VIA" in
+  local|clino) ;;
+  *) echo "GAOS_PROBE_VIA must be 'local' or 'clino', not '$PROBE_VIA'"; exit 2 ;;
+esac
+# probe "<shell command>": run it where the tunnel port is reachable, stderr merged into stdout.
+# This function is the ONLY place this script names clino (check-stacks.sh holds it to that).
+probe() {
+  if [ "$PROBE_VIA" = local ]; then bash -c "$1" 2>&1; else ssh -o ConnectTimeout=8 clino "$1" 2>&1; fi
+}
 
 dc() { docker compose -f "$COMPOSE" "$@"; }
 
@@ -120,7 +139,7 @@ if [ "$ACTION" = status ]; then
   dc ps --format '{{.Service}}\t{{.Status}}\t{{.Ports}}'
   echo
   echo "== healthz through the tunnel =="
-  ssh -o ConnectTimeout=8 clino "curl -sS -H 'Host: $HOST' http://$TUNNEL:$PORT/api/healthz" 2>&1
+  probe "curl -sS -H 'Host: $HOST' http://$TUNNEL:$PORT/api/healthz"
   echo
   exit 0
 fi
@@ -490,7 +509,7 @@ echo "== healthz through the tunnel =="
 HEALTH=""
 waited=0
 while :; do
-  HEALTH="$(ssh -o ConnectTimeout=8 clino "curl -sS -m 5 -H 'Host: $HOST' http://$TUNNEL:$PORT/api/healthz" 2>&1)"
+  HEALTH="$(probe "curl -sS -m 5 -H 'Host: $HOST' http://$TUNNEL:$PORT/api/healthz")"
   case "$HEALTH" in *'"ok":true'*) break ;; esac
   [ "$waited" -ge "${GAOS_HEALTH_WAIT:-90}" ] && break
   sleep 3
@@ -506,13 +525,13 @@ echo
 echo "== routes =="
 for pair in "/:200" "/app:301" "/docs:301" "/app/:200"; do
   path="${pair%:*}"; want="${pair#*:}"
-  got="$(ssh -o ConnectTimeout=8 clino "curl -sS -o /dev/null -w '%{http_code}' -H 'Host: $HOST' http://$TUNNEL:$PORT$path" 2>&1)"
+  got="$(probe "curl -sS -o /dev/null -w '%{http_code}' -H 'Host: $HOST' http://$TUNNEL:$PORT$path")"
   if [ "$got" = "$want" ]; then vok "$path -> $got"; else vbad "$path -> $got, want $want"; fi
 done
 
 echo
 echo "== base href survived the strip =="
-BASE="$(ssh -o ConnectTimeout=8 clino "curl -sS -H 'Host: $HOST' http://$TUNNEL:$PORT/app/" 2>&1 | grep -o '<base href="[^"]*">')"
+BASE="$(probe "curl -sS -H 'Host: $HOST' http://$TUNNEL:$PORT/app/" | grep -o '<base href="[^"]*">')"
 if [ "$BASE" = '<base href="/app/">' ]; then vok "$BASE"; else vbad "base href: '$BASE', want '<base href=\"/app/\">'"; fi
 
 # D-094: a page route three levels below the mount. Signed out it is refused
@@ -521,7 +540,7 @@ if [ "$BASE" = '<base href="/app/">' ]; then vok "$BASE"; else vbad "base href: 
 # every asset, and nothing would log it.
 echo
 echo "== a deep page keeps the base and is refused signed out =="
-DEEP="$(ssh -o ConnectTimeout=8 clino "curl -sS -w '\n%{http_code}' -H 'Host: $HOST' http://$TUNNEL:$PORT/app/p/x/board" 2>&1)"
+DEEP="$(probe "curl -sS -w '\n%{http_code}' -H 'Host: $HOST' http://$TUNNEL:$PORT/app/p/x/board")"
 DEEP_CODE="${DEEP##*$'\n'}"
 DEEP_BASE="$(printf '%s' "$DEEP" | grep -o '<base href="[^"]*">')"
 if [ "$DEEP_CODE" = "401" ] && [ "$DEEP_BASE" = '<base href="/app/">' ]; then
@@ -533,7 +552,7 @@ fi
 if [ "$FULL_VERIFY" -eq 1 ]; then
   echo
   echo "== X-Forwarded-For trust list =="
-  ssh -o ConnectTimeout=8 clino "curl -sS -H 'Host: $HOST' -H 'X-Forwarded-For: 203.0.113.9' http://$TUNNEL:$PORT/api/healthz > /dev/null" 2>&1
+  probe "curl -sS -H 'Host: $HOST' -H 'X-Forwarded-For: 203.0.113.9' http://$TUNNEL:$PORT/api/healthz > /dev/null"
   sleep 1
   LOGLINE="$(dc logs --tail 5 traefik 2>&1 | grep '/api/healthz' | tail -1)"
   case "$LOGLINE" in

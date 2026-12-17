@@ -480,6 +480,43 @@ figure document "document types" "$n_doc"    "the schema declares"
 figure types    "graph types"    "$((n_vertex + n_edge + n_doc))" "the schema declares"
 figure events   "event types"    "$n_event"  "the catalog declares"
 
+# ---------------------------------------------------------------- TC-1223, TC-1224
+# The post-deploy probes run where the stack is. rebuild-restart.sh curls the tier's tunnel port
+# through probe(): over `ssh clino` on the original instance, on this machine for an instance on
+# its own VM (GAOS_TUNNEL_IP set). The selection block is cut out of the script and run with a
+# fake ssh, so what is asserted is the behaviour and not the wording.
+echo
+echo "== the post-deploy probes run where the stack is =="
+PROBE_BLOCK=$(awk '/^# WHERE THE PROBES RUN/{f=1} f{print} f&&/^probe\(\) \{/{p=1} p&&/^\}/{exit}' deploy/rebuild-restart.sh)
+probe_run() { # probe_run [VAR=value ...]: what probe 'echo ran-here' does under that environment
+  env -i "$@" bash -c "ssh() { echo \"via-ssh \$*\"; }; $PROBE_BLOCK; probe 'echo ran-here'" 2>&1
+}
+if [ -z "$PROBE_BLOCK" ]; then
+  bad "rebuild-restart.sh has no probe selection block (# WHERE THE PROBES RUN ... probe())"
+else
+  got=$(probe_run GAOS_TUNNEL_IP=10.9.9.9)
+  [ "$got" = "ran-here" ] && ok "an instance on its own VM (GAOS_TUNNEL_IP set) probes locally" \
+                          || bad "GAOS_TUNNEL_IP set: probe gave '$got', want it to run locally ('ran-here')"
+  got=$(probe_run)
+  case "$got" in
+    "via-ssh -o ConnectTimeout=8 clino echo ran-here") ok "the original instance (no GAOS_TUNNEL_IP) probes over ssh clino" ;;
+    *) bad "no GAOS_TUNNEL_IP: probe gave '$got', want 'via-ssh -o ConnectTimeout=8 clino echo ran-here'" ;;
+  esac
+  got=$(probe_run GAOS_TUNNEL_IP=10.9.9.9 GAOS_PROBE_VIA=clino)
+  case "$got" in
+    via-ssh*clino*) ok "GAOS_PROBE_VIA=clino overrides the instance default" ;;
+    *) bad "GAOS_PROBE_VIA=clino: probe gave '$got', want the ssh path" ;;
+  esac
+  got=$(probe_run GAOS_PROBE_VIA=bogus); rc=$?
+  case "$got" in
+    *"GAOS_PROBE_VIA must be 'local' or 'clino', not 'bogus'"*) ok "an unknown GAOS_PROBE_VIA is refused by name" ;;
+    *) bad "GAOS_PROBE_VIA=bogus: gave '$got' (rc $rc), want the refusal naming 'local' or 'clino'" ;;
+  esac
+  named=$(grep -vE '^[[:space:]]*#' deploy/rebuild-restart.sh | grep -cE 'ssh .*clino( |")')
+  [ "$named" = "1" ] && ok "rebuild-restart.sh names clino in exactly one command (probe())" \
+                     || bad "rebuild-restart.sh names 'ssh ... clino' in $named commands, want exactly 1 (inside probe()): a probe that skips probe() fails on an instance's own VM"
+fi
+
 echo
 if [ "$fails" -eq 0 ]; then
   printf '\033[32mall checks passed\033[0m\n'
