@@ -327,7 +327,7 @@ func TestTheAISwitchUnderArcade(t *testing.T) {
 	}
 }
 
-// TC-1135 (D-134): with nothing forced, a new store reads on.
+// TC-1136 (D-134): with nothing forced, a new store reads on.
 func TestANewStoreStartsWithTheAIManagerOn(t *testing.T) {
 	ctx := context.Background()
 	s := NewMemStore(1)
@@ -340,7 +340,7 @@ func TestANewStoreStartsWithTheAIManagerOn(t *testing.T) {
 	}
 }
 
-// TC-1136: a saved off row survives the default flip.
+// TC-1137: a saved off row survives the default flip.
 func TestASavedOffSwitchSurvivesTheDefaultFlip(t *testing.T) {
 	s := NewMemStore(1)
 	s.restoreAISwitch(AISwitch{On: false, Rev: 3, ChangedBy: "op", ChangedAt: 1})
@@ -350,7 +350,7 @@ func TestASavedOffSwitchSurvivesTheDefaultFlip(t *testing.T) {
 	}
 }
 
-// TC-1137: GAOS_AI_DEFAULT keeps a store with no row off.
+// TC-1138: GAOS_AI_DEFAULT keeps a store with no row off.
 func TestTheEnvOverrideKeepsANewStoreOff(t *testing.T) {
 	for v, want := range map[string]bool{"": true, "on": true, "1": true, "off": false, "OFF": false, "0": false, "false": false, " False ": false} {
 		t.Setenv("GAOS_AI_DEFAULT", v)
@@ -360,7 +360,7 @@ func TestTheEnvOverrideKeepsANewStoreOff(t *testing.T) {
 	}
 }
 
-// TC-1138: a failed boot check turns a default-on switch off for the boot and writes no row; an
+// TC-1139: a failed boot check turns a default-on switch off for the boot and writes no row; an
 // admin's on keeps the old rule.
 func TestAFailedBootSmokeOnADefaultOnSwitchDowngradesToOff(t *testing.T) {
 	ctx := context.Background()

@@ -2265,7 +2265,7 @@
         <td>D-134</td><td>2026-12-17</td>
         <td><strong>The AI manager switch is on by default; a saved choice and <code>GAOS_AI_DEFAULT=off</code> still keep it off.</strong>
         Context: <a href="#d-133">D-133</a> made the switch off until an auto-fix admin turned it on, so a deployment where nobody had used it dropped every new pull request&rsquo;s review card (2026-12-17). Decision: a store with no saved row starts on; a saved row always wins; <code>GAOS_AI_DEFAULT=off</code> (or <code>0</code>, <code>false</code>) starts a store with no row off. A boot whose provider check fails turns a never-changed switch off for that boot and writes no row, so the board still starts; a switch an admin turned on keeps the old rule and the boot fails. Consequence on upgrade: every deployment with no saved row comes up on at its next restart and starts dispatching, including pull requests already waiting; a Blueprint published while the switch was off is not resynced and is refused at dispatch until it is (BR-39). Amends D-133 and BR-77.</td>
-        <td><a href="qa-test-plan.html#go-ai-switch-default">TC-1135&hellip;TC-1138</a>; TC-1111, TC-1118 amended; <a href="brd.html">BR-77</a>; <code>docs/designs/pr-reviewer-split.md</code></td>
+        <td><a href="qa-test-plan.html#go-ai-switch-default">TC-1136&hellip;TC-1139</a>; TC-1111, TC-1118 amended; <a href="brd.html">BR-77</a>; <code>docs/designs/pr-reviewer-split.md</code></td>
       </tr>
       <tr id="d-133">
         <td>D-133</td><td>2026-12-14</td>

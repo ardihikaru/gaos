@@ -2369,3 +2369,37 @@ a.info-btn.info-link{display:inline-grid;place-items:center;text-decoration:none
 @media (prefers-reduced-motion:reduce){
   .aip-btn:active,.aip-add-btn:active,.aip-mini:active{transform:none}
 }
+
+/* The Contacts search (v0.91.5): an icon-led field the height of the product select beside it,
+   wide enough to read a full account name, with the "/" shortcut shown until it is used. Colour
+   transitions only, 150 ms -- it is touched tens of times a day. */
+.ct-filter{margin:0 0 12px}
+.ct-filter select{height:32px}
+.ct-search{position:relative;display:flex;align-items:center;flex:1 1 260px;max-width:340px}
+.ct-search input{
+  width:100%;height:32px;padding:0 30px 0 32px;font:inherit;font-size:12.5px;color:var(--ink);
+  background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-s);
+  -webkit-appearance:none;appearance:none;
+  transition:border-color 150ms var(--ease-out),background-color 150ms var(--ease-out);
+}
+.ct-search input::placeholder{color:var(--ink-3)}
+.ct-search input:focus{outline:none}
+.ct-search input:focus-visible{outline:2px solid var(--brass);outline-offset:1px;border-color:var(--brass);background:var(--panel)}
+.ct-search input::-webkit-search-decoration{-webkit-appearance:none}
+.ct-search input::-webkit-search-cancel-button{-webkit-appearance:none;width:14px;height:14px;margin:0;cursor:pointer;
+  background:var(--ink-3);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 4l8 8M12 4l-8 8' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.ct-search-ico{position:absolute;left:10px;width:14px;height:14px;fill:none;stroke:var(--ink-3);stroke-width:1.6;stroke-linecap:round;pointer-events:none;
+  transition:stroke 150ms var(--ease-out)}
+.ct-search:focus-within .ct-search-ico{stroke:var(--brass)}
+.ct-search-kbd{position:absolute;right:8px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px;
+  font-family:var(--font-mono);font-size:11px;line-height:1;color:var(--ink-3);
+  border:1px solid var(--line);border-radius:4px;background:var(--panel);pointer-events:none;
+  transition:opacity 150ms var(--ease-out)}
+.ct-search:focus-within .ct-search-kbd,.ct-search input:not(:placeholder-shown)+.ct-search-kbd{opacity:0}
+@media (hover:hover) and (pointer:fine){
+  .ct-search input:hover:not(:focus-visible){border-color:var(--brass-soft)}
+  .ct-search input::-webkit-search-cancel-button:hover{background:var(--ink)}
+}
+@media (pointer:coarse){ .ct-search-kbd{display:none} .ct-search input{padding-right:12px} }
+@media (max-width:640px){ .ct-search{max-width:none;flex-basis:100%} }

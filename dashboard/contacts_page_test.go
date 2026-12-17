@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -239,5 +240,54 @@ func TestTheContactsTableIsPagedByFive(t *testing.T) {
 	w = do(t, srv, "GET", "/ui/bo/contacts?product=p-1", nil, boCookies()...)
 	if !strings.Contains(w.Body.String(), `hx-get="ui/bo/contacts?product=p-1&amp;page=2"`) {
 		t.Errorf("the contacts page links drop ?product=")
+	}
+}
+
+// TC-1135: the Contacts table filters by ?q= (the account or the name, case-insensitive) and by
+// ?product= (that product's contacts plus the all-products ones); a filter that matches nothing
+// says so, the page links keep the filter, and Clear filters appears only while one is set.
+func TestTheContactsTableFilters(t *testing.T) {
+	ctx := context.Background()
+	srv, st := newTestServer(t)
+	for _, c := range []Contact{
+		{GitHubLogin: "alice-gh", DisplayName: "Alice", Destination: "6285550004444"},
+		{ProductID: "p-1", GitHubLogin: "bob-gh", DisplayName: "Bobby", Destination: "6285550004444"},
+		{ProductID: "p-2", GitHubLogin: "carol-gh", DisplayName: "Carol", Destination: "6285550004444"},
+	} {
+		if _, err := st.UpsertContact(ctx, c, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(q string) string {
+		w := do(t, srv, "GET", "/ui/bo/contacts"+q, nil, boCookies()...)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /ui/bo/contacts%s answered %d", q, w.Code)
+		}
+		return w.Body.String()
+	}
+	has := func(body, login string) bool { return strings.Contains(body, `<span class="mono">`+login+`</span>`) }
+	body := get("")
+	if !has(body, "alice-gh") || !has(body, "bob-gh") || !has(body, "carol-gh") || strings.Contains(body, "Clear filters") {
+		t.Errorf("the unfiltered contacts page must list every contact and offer no Clear filters")
+	}
+	if body = get("?q=BOBBY"); !has(body, "bob-gh") || has(body, "alice-gh") || has(body, "carol-gh") || !strings.Contains(body, "Clear filters") {
+		t.Errorf("?q= must match the name case-insensitively and keep only that contact")
+	}
+	if body = get("?q=carol-g"); !has(body, "carol-gh") || has(body, "bob-gh") {
+		t.Errorf("?q= must match the account")
+	}
+	if body = get("?product=p-1"); !has(body, "bob-gh") || !has(body, "alice-gh") || has(body, "carol-gh") {
+		t.Errorf("?product= must keep that product's contacts and the all-products ones")
+	}
+	if body = get("?q=nobody"); !strings.Contains(body, "No contacts match these filters.") || strings.Contains(body, "No contacts yet.") {
+		t.Errorf("a filter that matches nothing must say so, not claim the registry is empty")
+	}
+	for i := 0; i < 6; i++ {
+		if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: fmt.Sprintf("dev-%d", i), Destination: "6285550004444"}, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if body = get("?q=dev"); !strings.Contains(body, `hx-get="ui/bo/contacts?q=dev&amp;page=2"`) {
+		t.Errorf("the contacts page links drop ?q=")
 	}
 }

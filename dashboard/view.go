@@ -282,6 +282,13 @@ type ContactsView struct {
 	Product string
 	// Pager pages Rows, listPageSize a page (D-097); Rows holds only the current page.
 	Pager Pager
+	// Query is the ?q= search (account or name), trimmed and clipped; ProductOpts is the product
+	// filter, whose selected value is Product. Total is every contact, before the filter.
+	Query       string
+	ProductOpts []AFOpt
+	Total       int
+	// ResetHref is the page with no filter, for the Clear filters link.
+	ResetHref string
 }
 
 // ProductOption is one product in the Contacts form's select.

@@ -169,7 +169,8 @@
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (openModal()) return; // a dialog owns the keyboard while it is up
 
-    if (e.key === "/") { e.preventDefault(); var s = document.getElementById("search"); if (s) s.focus(); }
+    // "/" goes to the page's own search when it has one (Contacts), else to the global one.
+    if (e.key === "/") { e.preventDefault(); var s = document.querySelector("[data-page-search]") || document.getElementById("search"); if (s) { s.focus(); s.select(); } }
     if (e.key === "t" || e.key === "T") toggleTheme();
   });
 
