@@ -439,6 +439,10 @@ type Master struct {
 	// never overwritten, so a path that later names another project is refused.
 	GitLabProjects map[string]int64
 
+	// RepoChecks is what the last check of each linked repository found (D-139,
+	// cardrepo.go): lower-cased entry → result. Display and audit only; no flow reads it.
+	RepoChecks map[string]RepoCheck
+
 	// UnitChecks is the product's unit-test check (D-105, unitchecks.go): which
 	// GitHub Actions workflow and check of a fix-target repository's merge commit
 	// GAOS reads. Off by default.
@@ -661,6 +665,12 @@ func (m Master) Clone() Master {
 		c.RepoKinds = make(map[string]string, len(m.RepoKinds))
 		for k, v := range m.RepoKinds {
 			c.RepoKinds[k] = v
+		}
+	}
+	if m.RepoChecks != nil {
+		c.RepoChecks = make(map[string]RepoCheck, len(m.RepoChecks))
+		for k, v := range m.RepoChecks {
+			c.RepoChecks[k] = v
 		}
 	}
 	if m.GitLabProjects != nil {

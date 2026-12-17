@@ -62,6 +62,7 @@ window.DOCS.nav.push({
       sections: [
         { anchor: "routing", title: "What opens what", text: "A pull request, a merge and a staging deploy; the cap, the draft and fork filters." },
         { anchor: "linked-repos", title: "Linked repositories", text: "Only linked repositories start GAOS's flows; an auto-fix admin links and unlinks them on the product page; the checks, the toasts and what an unlink does (D-127)." },
+        { anchor: "card-repository", title: "Which repository a card is worked in", text: "The chip, the popover, the filter and No repo: read from the card's key, never stored; the last check of a linked repository (D-139)." },
         { anchor: "assignment", title: "Which agents a product has", text: "Assigned agents switch the flows on per product; see Agents, severity and review fixes." },
         { anchor: "labels", title: "The labels", text: "A closed vocabulary, one per family; manual and QA-tool cards are never dispatched." },
         { anchor: "review", title: "The review", text: "The gaos-pr-review block; GAOS screens and posts it as a comment." },

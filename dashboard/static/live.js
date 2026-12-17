@@ -141,7 +141,7 @@
 
      The search text travels in a header and never in a URL: the search box
      has no name, so nothing can serialise it, and a URL is what gets logged. */
-  var BOARD_KEYS = ["view", "role", "story", "label", "wf", "waiting", "empty", "sort", "dir"];
+  var BOARD_KEYS = ["view", "role", "story", "label", "repo", "wf", "waiting", "empty", "sort", "dir"];
   function boardForm() { return document.getElementById("boardFilters"); }
   function onBoard() {
     var m = main();

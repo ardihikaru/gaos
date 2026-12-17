@@ -164,12 +164,262 @@ function severityChip(card) {
   return el;
 }
 
+// ---- the card's repository (D-139) ---------------------------------------
+// card.repo is derived by the server: name is the repository the change lands
+// in, about the one the card is about when that differs. The chip is quiet when
+// the repository is linked (a healthy card adds no noise); only "No repo" and
+// "unlinked" are drawn differently. Every node is made with textContent: the
+// names come from outside.
+const KINDS = { be: "back end", fullstack: "full stack" };
+const POP_LIST = 5;
+let repoPop = null; // { el, anchor, id, observer, focused }
+
+function shortName(name) {
+  const i = name.lastIndexOf("/");
+  return i >= 0 && i < name.length - 1 ? name.slice(i + 1) : name;
+}
+
+function repoChip(card) {
+  const r = card.repo;
+  if (!r || !r.state) return null;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "repo-chip mono";
+  b.dataset.repoCard = card.id;
+  b.setAttribute("aria-haspopup", "true");
+  b.setAttribute("aria-expanded", repoPop && repoPop.id === card.id ? "true" : "false");
+  const label = document.createElement("span");
+  label.className = "repo-chip-t";
+  label.dir = "auto";
+  if (r.state === "none" || !r.name) {
+    b.classList.add("is-none");
+    label.textContent = "No repo";
+    b.title = "No repository: this card's key does not say where the work lands" + (r.about ? "; it is about " + r.about : "");
+    b.setAttribute("aria-label", "Repository of " + card.id + ": none");
+    b.append(label);
+  } else {
+    const kind = KINDS[r.kind];
+    if (kind) {
+      const dot = document.createElement("i");
+      dot.className = "repo-dot is-" + r.kind;
+      dot.setAttribute("aria-hidden", "true");
+      b.append(dot);
+    }
+    label.textContent = shortName(r.name);
+    b.append(label);
+    const gone = r.state === "unlinked";
+    if (gone) {
+      b.classList.add("is-gone");
+      const u = document.createElement("span");
+      u.className = "repo-chip-u";
+      u.textContent = " · unlinked";
+      b.append(u);
+    }
+    b.title = r.name + (kind ? " (" + kind + ")" : "") + (gone ? ": no longer linked to this product" : "");
+    b.setAttribute("aria-label", "Repository of " + card.id + ": " + r.name + (gone ? ", no longer linked" : ""));
+  }
+  // A chip opens a popover: the keys the board gives a focused card (Enter,
+  // Delete, F2 ...) belong to the chip while it has focus.
+  b.addEventListener("keydown", (ev) => {
+    if (["Enter", " ", "F2", "Delete", "Backspace"].includes(ev.key)) ev.stopPropagation();
+  });
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (repoPop && repoPop.anchor === b) closeRepoPop(true);
+    else openRepoPop(b, card, ev.detail === 0);
+  });
+  return b;
+}
+
+function popSection(title, ...kids) {
+  const s = document.createElement("section");
+  s.className = "repo-pop-s";
+  const h = document.createElement("h5");
+  h.textContent = title;
+  s.append(h, ...kids);
+  return s;
+}
+
+function popLine(text, cls) {
+  const d = document.createElement("div");
+  d.className = "repo-pop-v mono" + (cls ? " " + cls : "");
+  d.dir = "auto";
+  d.textContent = text;
+  return d;
+}
+
+function popMore(n) {
+  return n > 0 ? popLine("+" + n + " more", "repo-pop-more") : null;
+}
+
+function buildRepoPop(card) {
+  const r = card.repo;
+  const el = document.createElement("div");
+  el.className = "repo-pop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "Repository of " + card.id);
+  el.tabIndex = -1;
+  const worked = r.name
+    ? [popLine(r.name), ...(r.source ? [popLine(r.source, "repo-pop-sub")] : []), ...(r.state === "unlinked" ? [popLine("No longer linked to this product", "repo-pop-warn")] : [])]
+    : [popLine("No repository: the card's key does not say where the work lands.", "repo-pop-sub")];
+  el.append(popSection("Worked in", ...worked));
+  if (r.about) el.append(popSection("About", popLine(r.about)));
+  const repos = r.repos || [];
+  if (repos.length || r.moreRepos > 0) {
+    el.append(popSection("Related repositories", ...repos.slice(0, POP_LIST).map((n) => popLine(n)), popMore((r.moreRepos || 0) + Math.max(0, repos.length - POP_LIST))));
+  }
+  const tasks = r.tasks || [];
+  if (tasks.length || r.moreTasks > 0) {
+    const rows = tasks.slice(0, POP_LIST).map((t) => {
+      const row = document.createElement("div");
+      row.className = "repo-pop-t";
+      const a = document.createElement("a");
+      a.className = "mono";
+      a.href = "c/" + encodeURIComponent(t.id);
+      a.textContent = t.id;
+      a.title = t.title || "";
+      const ti = document.createElement("span");
+      ti.className = "repo-pop-ti";
+      ti.dir = "auto";
+      ti.textContent = t.title || "";
+      const st = document.createElement("span");
+      st.className = "repo-pop-st mono";
+      st.textContent = t.status || "";
+      row.append(a, ti, st);
+      return row;
+    });
+    el.append(popSection("Related tasks", ...rows, popMore((r.moreTasks || 0) + Math.max(0, tasks.length - POP_LIST))));
+  }
+  if (!r.about && !repos.length && !tasks.length && !(r.moreRepos > 0) && !(r.moreTasks > 0)) {
+    el.append(popSection("Related", popLine("Nothing else is linked to this card.", "repo-pop-sub")));
+  }
+  return el;
+}
+
+// Placed under the chip (above when it does not fit), fixed to the viewport so
+// the column's overflow cannot clip it; it grows from the chip.
+function placeRepoPop() {
+  if (!repoPop) return;
+  const { el, anchor } = repoPop;
+  const a = anchor.getBoundingClientRect();
+  const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  const m = 8;
+  const w = Math.min(300, vw - 2 * m);
+  el.style.width = w + "px";
+  // The side with more room wins; the popover scrolls inside what it is given.
+  const below = vh - a.bottom - 4 - m, over = a.top - 4 - m;
+  el.style.maxHeight = "";
+  const above = el.offsetHeight > below && over > below;
+  el.style.maxHeight = Math.max(120, Math.min(360, above ? over : below)) + "px";
+  const h = el.offsetHeight;
+  const left = Math.max(m, Math.min(a.left, vw - w - m));
+  const top = above ? a.top - 4 - h : a.bottom + 4;
+  el.style.left = left + "px";
+  el.style.top = top + "px";
+  const ox = Math.max(0, Math.min(w, a.left + a.width / 2 - left));
+  el.style.transformOrigin = ox + "px " + (above ? "100%" : "0");
+}
+
+function closeRepoPop(refocus, instant) {
+  const p = repoPop;
+  if (!p) return;
+  repoPop = null;
+  p.observer.disconnect();
+  const had = p.el.contains(document.activeElement);
+  if (p.anchor.isConnected) p.anchor.setAttribute("aria-expanded", "false");
+  if (instant) p.el.remove();
+  else {
+    p.el.classList.add("is-out");
+    setTimeout(() => p.el.remove(), 110);
+  }
+  if ((refocus || had) && p.anchor.isConnected) p.anchor.focus({ preventScroll: true });
+}
+
+function openRepoPop(anchor, card, byKey) {
+  if (repoPop) closeRepoPop(false, true);
+  const el = buildRepoPop(card);
+  document.body.append(el);
+  // A live refresh redraws the cards and with them the chip: follow it to the
+  // new chip, quietly (no class change on the popover, so nothing replays).
+  const host = anchor.closest(".sisflow-board-host") || document.body;
+  const observer = new MutationObserver(() => {
+    if (!repoPop || repoPop.anchor.isConnected) return;
+    const next = [...host.querySelectorAll(".repo-chip[data-repo-card]")].find((c) => c.dataset.repoCard === repoPop.id);
+    if (!next) { closeRepoPop(false, true); return; }
+    repoPop.anchor = next;
+    next.setAttribute("aria-expanded", "true");
+    placeRepoPop();
+    // The redraw dropped the focused chip: give focus to its replacement, so
+    // Esc and Tab keep working for someone who opened it with the mouse.
+    if (repoPop.focused && (!document.activeElement || document.activeElement === document.body)) {
+      next.focus({ preventScroll: true });
+    }
+  });
+  observer.observe(host, { childList: true, subtree: true });
+  repoPop = { el, anchor, id: card.id, observer, focused: document.activeElement === anchor };
+  anchor.setAttribute("aria-expanded", "true");
+  placeRepoPop();
+  el.classList.add("is-in"); // the one entry animation, here and nowhere else
+  if (byKey) el.focus({ preventScroll: true });
+}
+
+let repoPopWired = false;
+function wireRepoPop() {
+  if (repoPopWired) return;
+  repoPopWired = true;
+  document.addEventListener("keydown", (ev) => {
+    if (!repoPop) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeRepoPop(true);
+    } else if (ev.key === "Tab" && repoPop.el.contains(document.activeElement)) {
+      // Leaving the popover by Tab hands focus back to the chip, and the Tab
+      // then moves on from it: the popover never strands the tab order.
+      const f = [...repoPop.el.querySelectorAll("a[href]")];
+      const first = document.activeElement === repoPop.el;
+      const last = f.length === 0 || document.activeElement === f[f.length - 1];
+      if (ev.shiftKey ? first || document.activeElement === f[0] : last) {
+        const a = repoPop.anchor;
+        closeRepoPop(false);
+        a.focus({ preventScroll: true });
+        if (ev.shiftKey) ev.preventDefault();
+      }
+    }
+  }, true);
+  // Where focus is, as far as the popover cares. A removed element fires no
+  // focusin, so a redraw leaves the last answer standing.
+  document.addEventListener("focusin", (ev) => {
+    if (!repoPop) return;
+    repoPop.focused = ev.target === repoPop.anchor || repoPop.el.contains(ev.target);
+  });
+  document.addEventListener("pointerdown", (ev) => {
+    if (!repoPop || repoPop.el.contains(ev.target) || repoPop.anchor.contains(ev.target)) return;
+    // Another chip: its click swaps the popover in one step (instant close),
+    // so the old one does not play its exit while the new one enters.
+    if (ev.target instanceof Element && ev.target.closest(".repo-chip[data-repo-card]")) return;
+    closeRepoPop(false);
+  }, true);
+  const reflow = (ev) => {
+    if (!repoPop || (ev && ev.target instanceof Node && repoPop.el.contains(ev.target))) return;
+    const a = repoPop.anchor.getBoundingClientRect();
+    const sc = repoPop.anchor.closest(".sfb-body");
+    const box = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight, left: 0, right: innerWidth };
+    if (a.bottom < box.top || a.top > box.bottom || a.right < box.left || a.left > box.right) closeRepoPop(false);
+    else placeRepoPop();
+  };
+  window.addEventListener("scroll", reflow, true);
+  window.addEventListener("resize", reflow);
+}
+
 function cardFace(product, card, ctx) {
   const face = ctx.defaultRender(card);
   const sev = severityChip(card);
   if (sev) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(sev);
   const badge = vendorBadge(card);
   if (badge) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(badge);
+  const rc = repoChip(card);
+  if (rc) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(rc);
   const qb = qaBadge(card);
   if (qb) (face.querySelector(".sfb-card-content") || face).append(qb);
   const cc = conversationChip(product, card);
@@ -219,6 +469,7 @@ function fadeFresh(host) {
 
 export function mount(host) {
   if (!host || mounted.has(host)) return;
+  wireRepoPop();
   const product = host.dataset.product;
   const base = new URL("products/" + encodeURIComponent(product), document.baseURI).pathname;
   const form = document.getElementById("boardFilters");

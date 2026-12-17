@@ -190,7 +190,10 @@ var funcs = template.FuncMap{
 	// chipText and chipTitle are how a label chip reads (D-103 §2.2): the
 	// repository kinds in words, every other label as it is.
 	"chipText":  chipText,
-	"chipTitle": chipTitle,
+	"shortRepo": shortRepo,
+	// repoCheckable: a placeholder or an entry that does not parse cannot be checked (a click would only spend the shared window).
+	"repoCheckable": func(e string) bool { e = strings.TrimSpace(e); return repoOK(e) && !isPlaceholder(e) },
+	"chipTitle":     chipTitle,
 }
 
 // chipText is a label as its chip shows it. Only the planner-only e2e-kind

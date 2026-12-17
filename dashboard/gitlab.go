@@ -326,7 +326,7 @@ func (c *glClient) do(ctx context.Context, method, path string, q url.Values, bo
 		if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
 			return out, resp.Header, nil
 		}
-		ge := &ghError{Status: resp.StatusCode}
+		ge := &ghError{Status: resp.StatusCode, Limited: resp.StatusCode == http.StatusTooManyRequests}
 		if resp.StatusCode != http.StatusTooManyRequests || attempt == 2 {
 			return nil, nil, ge
 		}

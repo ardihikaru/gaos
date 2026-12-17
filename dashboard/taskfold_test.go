@@ -122,6 +122,7 @@ func foldedBoard(s *MemStore, desk string, events []Event) (Board, Board) {
 	for i := range live.Cards {
 		live.Cards[i].Timing = nil
 		live.Cards[i].Conversation = nil
+		live.Cards[i].Repo = nil // D-139: derived from the key at read time, like the badge
 	}
 	// The design gate's decoration (D-084) is read-time too: the block reason
 	// and the send-back state, and the moves it removes. The fold does not

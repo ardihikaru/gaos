@@ -61,6 +61,9 @@ type BoardCard struct {
 	// (qacatalog.go). Display only: it is filled at read time from the catalog
 	// and nothing about it is stored on, or ever moves, the task (BR-54).
 	Qa *BoardQa `json:"qa,omitempty"`
+	// Repo is the repository the card is worked in and what relates to it (D-139,
+	// cardrepo.go): derived from the card's key at read time, display only, never stored.
+	Repo *CardRepo `json:"repo,omitempty"`
 	// Moves are the columns this card may be moved to now, for a client
 	// that renders only legal actions. The server checks again either way.
 	Moves []string `json:"moves"`
@@ -282,6 +285,7 @@ func (s *MemStore) Board(ctx context.Context, productID string) (Board, error) {
 	s.decorateCardsConversation(b.Cards, byID)
 	s.decorateCardsGate(b.Cards, byID)
 	s.decorateCardsUnit(b.Cards, byID)
+	s.decorateCardsRepoLocked(b.Cards, byID, m, productID, nil)
 	return b, nil
 }
 

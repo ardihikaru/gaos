@@ -137,6 +137,9 @@ type ProductDetail struct {
 	// RepoAdmin shows the link and unlink forms; RepoNotes flags an entry (D-127).
 	RepoAdmin  bool
 	RepoNotes  map[string]string
+	// RepoChecks is the verified state of each linked entry, keyed by the entry as stored in
+	// Master.Repos, so the template's index finds it (D-139, cardrepo.go).
+	RepoChecks map[string]RepoCheckView
 	Projection Projection
 	Coverage   int
 	CovStyle   template.CSS
