@@ -517,7 +517,7 @@ function focusCardById(host, id) {
   const cards = host.querySelectorAll(".sfb-card");
   let el = null;
   for (const c of cards) if (c.dataset.cardId === id) el = c;
-  (el || cards[0] || { focus() {} }).focus();
+  (el || cards[0])?.focus({ preventScroll: true });
 }
 
 function closeMenu(refocus) {
@@ -835,6 +835,13 @@ export function mount(host) {
       // a card that is gone.
       virtual: { threshold: MAX_SHOWN },
       cardTemplate: (card, ctx) => cardFace(host.dataset.product, card, ctx),
+    });
+    // Sisflow redraws first and can reset the scroller during an optimistic move.
+    // Restore both offsets before the browser paints or delivers a scroll event.
+    board.on("board:change", () => {
+      const at = scrolls.get(product);
+      const body = host.querySelector(".sfb-body");
+      if (at && body) [body.scrollLeft, body.scrollTop] = at;
     });
     board.on("board:provider-error", ({ error, status }) => {
       if (status === 409) {
