@@ -43,8 +43,8 @@ func TestPolicyEventPlanReplayAndView(t *testing.T) {
 		t.Errorf("a new policy card is created in the backlog with a time, got %+v", first)
 	}
 	card, err := st.APICardGet(t.Context(), "p-1", first.TaskID, "", "plat")
-	if err != nil || !hasLabel(card.Labels, LabelSourcePolicy) || !hasLabel(card.Labels, "severity:high") || card.AutoDispatch {
-		t.Errorf("the card must carry source:policy and severity:high and no autodispatch, got %+v err=%v", card, err)
+	if err != nil || !hasLabel(card.Labels, LabelSourcePolicy) || !hasLabel(card.Labels, "severity:high") || !card.AutoDispatch {
+		t.Errorf("the card must carry source:policy and severity:high and autodispatch (the policy-sync worker consumes it), got %+v err=%v", card, err)
 	}
 	rec = call(t, srv, "POST", path, tokTasks, policyBody("GO-209:3"))
 	again := policyOut(t, rec.Body.String())
@@ -133,8 +133,8 @@ func TestPolicyCardIsNeverDispatchedAndSkipsPRCaps(t *testing.T) {
 		t.Errorf("a PR review answered %d %s after two policy cards, want 201", rec.Code, rec.Body)
 	}
 	for _, task := range st.tasks {
-		if hasLabel(task.Labels, LabelSourcePolicy) && (task.AutoDispatch || task.APIOwner != "plat") {
-			t.Errorf("policy card %s: autodispatch=%v owner=%q", task.ID, task.AutoDispatch, task.APIOwner)
+		if hasLabel(task.Labels, LabelSourcePolicy) && (!task.AutoDispatch || task.APIOwner != "plat") {
+			t.Errorf("policy card %s: autodispatch=%v (want true) owner=%q", task.ID, task.AutoDispatch, task.APIOwner)
 		}
 	}
 }

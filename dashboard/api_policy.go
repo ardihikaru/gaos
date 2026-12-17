@@ -13,12 +13,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -41,15 +43,24 @@ type apiPolicyPerson struct {
 	Role        string `json:"role"`
 }
 
+// apiPolicyVerifier is a verifier: a name, a role, when they verified (WIB, as the portal shows it)
+// and an optional note. The worker writes all four into the policy files; none is an account name.
+type apiPolicyVerifier struct {
+	DisplayName   string `json:"displayName"`
+	Role          string `json:"role"`
+	VerifiedAtWIB string `json:"verifiedAtWib"`
+	Note          string `json:"note"`
+}
+
 // apiPolicyBody is POST /v1/products/{id}/policy-events.
 type apiPolicyBody struct {
-	ExternalID        string            `json:"externalId"`
-	PolicyID          string            `json:"policyId"`
-	ViolationSeverity string            `json:"violationSeverity"`
-	Verifiers         []apiPolicyPerson `json:"verifiers"`
-	EditedBy          apiPolicyPerson   `json:"editedBy"`
-	EditedAtWIB       string            `json:"editedAtWib"`
-	DocsURL           string            `json:"docsUrl"`
+	ExternalID        string              `json:"externalId"`
+	PolicyID          string              `json:"policyId"`
+	ViolationSeverity string              `json:"violationSeverity"`
+	Verifiers         []apiPolicyVerifier `json:"verifiers"`
+	EditedBy          apiPolicyPerson     `json:"editedBy"`
+	EditedAtWIB       string              `json:"editedAtWib"`
+	DocsURL           string              `json:"docsUrl"`
 }
 
 // apiPolicyOut is the answer of both routes.
@@ -65,6 +76,8 @@ type apiPolicyOut struct {
 // PolicyEventIn is one validated policy event.
 type PolicyEventIn struct {
 	Client, ExternalID, PolicyID, Severity string
+	// Delta is the validated governance delta as JSON (psDelta), stored on the card for the worker.
+	Delta string
 }
 
 func apiPolicyDaily() int { return envPosInt("GAOS_API_POLICY_DAILY", 100) }
@@ -90,10 +103,24 @@ func validatePolicyBody(b apiPolicyBody, client string) (PolicyEventIn, error) {
 	if len(b.Verifiers) > 20 {
 		return bad("verifiers holds at most 20 entries")
 	}
-	for _, p := range append(append([]apiPolicyPerson(nil), b.Verifiers...), b.EditedBy) {
+	for _, p := range b.Verifiers {
 		if len(p.DisplayName) > 120 || len(p.Role) > 60 {
 			return bad("a displayName is at most 120 characters and a role 60")
 		}
+		if len(p.VerifiedAtWIB) > 40 {
+			return bad("a verifier's verifiedAtWib is at most 40 characters")
+		}
+		if len(p.Note) > 300 {
+			return bad("a verifier's note is at most 300 characters")
+		}
+		for _, v := range []string{p.DisplayName, p.Role, p.VerifiedAtWIB, p.Note} {
+			if !policyTextOK(v) {
+				return bad("a verifier field holds a control character or invalid UTF-8")
+			}
+		}
+	}
+	if len(b.EditedBy.DisplayName) > 120 || len(b.EditedBy.Role) > 60 {
+		return bad("a displayName is at most 120 characters and a role 60")
 	}
 	if len(b.EditedAtWIB) > 40 {
 		return bad("editedAtWib is at most 40 characters")
@@ -104,7 +131,30 @@ func validatePolicyBody(b apiPolicyBody, client string) (PolicyEventIn, error) {
 			return bad("docsUrl is an http(s) URL of at most 300 characters")
 		}
 	}
-	return PolicyEventIn{Client: client, ExternalID: b.ExternalID, PolicyID: b.PolicyID, Severity: b.ViolationSeverity}, nil
+	d := psDelta{ExternalID: b.ExternalID, PolicyID: b.PolicyID, Severity: b.ViolationSeverity,
+		EditedBy: psVerifier{DisplayName: b.EditedBy.DisplayName, Role: b.EditedBy.Role}, EditedAtWIB: b.EditedAtWIB}
+	for _, v := range b.Verifiers {
+		d.Verifiers = append(d.Verifiers, psVerifier{DisplayName: v.DisplayName, Role: v.Role, VerifiedAtWIB: v.VerifiedAtWIB, Note: v.Note})
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return bad("the event cannot be stored")
+	}
+	return PolicyEventIn{Client: client, ExternalID: b.ExternalID, PolicyID: b.PolicyID, Severity: b.ViolationSeverity, Delta: string(raw)}, nil
+}
+
+// policyTextOK refuses what would corrupt a Markdown line or an HTML attribute the worker writes: a
+// control character (a newline would start a new list item) or bytes that are not UTF-8.
+func policyTextOK(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || r == 0x2028 || r == 0x2029 {
+			return false
+		}
+	}
+	return true
 }
 
 func policyCardKey(client, externalID string) string {
@@ -157,11 +207,12 @@ func (s *MemStore) PlanPolicyCard(ctx context.Context, productID string, in Poli
 		Labels: []string{LabelSourceAPI, LabelSourcePolicy, "severity:" + in.Severity}}
 	item := cardItem{Key: policyCardKey(in.Client, in.ExternalID),
 		ID:    prWorkflowID(productID) + "-policy-" + sanitizeIDPart(in.ExternalID),
-		Title: title, Spec: spec, Owner: in.Client, Ref: in.Client + ":" + in.ExternalID, At: now}
+		Title: title, Spec: spec, Owner: in.Client, Ref: in.Client + ":" + in.ExternalID, At: now, AutoDispatch: true}
 	planned, _, events := s.planCardsLocked(m, s.desks[idx], []cardItem{item}, "1 policy card planned by the API")
 	if len(planned) == 0 {
 		return TaskRecord{}, false, Result{}, refuse(409, "skipped", "the card could not be planned")
 	}
+	s.taskByIDLocked(planned[0]).PolicyDelta = in.Delta
 	c := m.Clone()
 	card := s.taskByIDLocked(planned[0]).Clone()
 	return card, true, Result{Master: &c, NewEvents: events, Floor: s.floor()}, nil

@@ -181,7 +181,8 @@ func normalizeLabels(labels []string) []string {
 // labels to an agent. A card a person reviews (pr-review:manual or
 // pr-review:needs-manual) and a card the QA-tool job runner drives
 // (e2e:automation, e2e:run) are never dispatched (D-088); nor is any defect:* card (D-091),
-// nor a policy-event card, which only tracks a change made elsewhere.
+// nor a policy-event card: the policy-sync worker (policysync.go) is the only thing that starts one,
+// and it is deterministic, so no model, no scheduler and no generic autodispatch ever may.
 func labelsAllowDispatch(labels []string) bool {
 	for _, l := range labels {
 		switch l {

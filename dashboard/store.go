@@ -177,6 +177,11 @@ type Store interface {
 	// Policy events (api_policy.go): a tracker-only card per policy change.
 	PlanPolicyCard(ctx context.Context, productID string, in PolicyEventIn, now int64) (TaskRecord, bool, Result, error)
 	PolicyCardGet(ctx context.Context, productID, externalID, client string) (TaskRecord, int64, error)
+	// The policy-sync worker's three writes (policysync.go): claim the one eligible card, note a step,
+	// close the run. Persisted like every other mutation.
+	PolicySyncClaim(ctx context.Context) (TaskRecord, Result, bool, error)
+	PolicySyncNote(ctx context.Context, taskID, text string) (Result, error)
+	PolicySyncFinish(ctx context.Context, taskID string, out psOutcome) (Result, error)
 	APICardCancel(ctx context.Context, productID, taskID, client string) (Result, error)
 	APIAutoDispatch(ctx context.Context, productID, taskID string) (Result, error)
 	// PR bundles (D-100, bundles.go): the template's facts and key rules on a row, the alert's
@@ -515,6 +520,15 @@ func (readOnly) PlanAPICard(context.Context, string, APICardIn, int64) (TaskReco
 }
 func (readOnly) PlanPolicyCard(context.Context, string, PolicyEventIn, int64) (TaskRecord, bool, Result, error) {
 	return TaskRecord{}, false, Result{}, reject(replayRefusal)
+}
+func (readOnly) PolicySyncClaim(context.Context) (TaskRecord, Result, bool, error) {
+	return TaskRecord{}, Result{}, false, nil
+}
+func (readOnly) PolicySyncNote(context.Context, string, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+func (readOnly) PolicySyncFinish(context.Context, string, psOutcome) (Result, error) {
+	return Result{}, reject(replayRefusal)
 }
 func (readOnly) PolicyCardGet(context.Context, string, string, string) (TaskRecord, int64, error) {
 	return TaskRecord{}, 0, ErrNotFound

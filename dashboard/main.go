@@ -651,6 +651,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			fx.fw, fx.rd = fgw, fgw
 		}
 		go autoFixLoop(ctx, store, srv.codeSrc)
+		go policySyncLoop(ctx, store) // docs/designs/policy-sync-worker.md: off unless GAOS_POLICY_SYNC_* is complete
 		go fx.resumeFixPRs(ctx)
 		poller := newFixPRPollerForges(store, fg)
 		srv.fixPoll = poller
