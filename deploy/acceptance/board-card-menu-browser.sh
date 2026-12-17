@@ -12,8 +12,7 @@
 # WHAT IT CHANGES ON THE INSTANCE: nothing. Every request the browser makes that
 # is not a GET or HEAD is aborted and fails check N13; no enabled menu item is
 # ever activated. It does sign in once, which starts a 12-hour session, and the
-# account that does so is a full-write account (the back office has no read-only
-# role): use one dedicated to this check.
+# account that does so should be a read-only account dedicated to this check.
 #
 #   GAOS_BROWSER_OK=1 GAOS_ACCEPT_URL=https://<host>/app GAOS_ACCEPT_EMAIL=<account> \
 #   GAOS_ACCEPT_PASSWORD_FILE=<file, mode 600> GAOS_ACCEPT_PRODUCT=<ref> \

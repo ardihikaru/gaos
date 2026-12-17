@@ -911,8 +911,8 @@
   already exposed rather than preparing a release. The rewrite ran on 2026-11-26 and was verified on a fresh clone; D-096 records the outcome.</p>
 
   <h3 id="oq-37">OQ-37 · Should a back-office account have a role?</h3>
-  <p><strong>Why it is open:</strong> the back office has no roles (<a href="decision-log.html#d-079">D-079</a>): every
-  account that can sign in can do everything. <a href="decision-log.html#d-088">D-088</a> adds two things an
+  <p><strong>Why it is open:</strong> <a href="decision-log.html#d-141">D-141</a> answers the read-only automation case.
+  The question remains open for label and contact rights among accounts with write access. <a href="decision-log.html#d-088">D-088</a> adds two things an
   operator can change that matter more than most: a card's label (<code>pr-review:manual</code> stops an automated
   review) and a contact's destination (where a finding is sent). Both are recorded &mdash; the label change as a
   <code>TaskLabeled</code> event naming the actor's alias, the contact change as a log line &mdash; but neither is

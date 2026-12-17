@@ -35,6 +35,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
@@ -66,12 +67,18 @@ const (
 	msgBusy          = "The server is busy. Try again in a moment."
 )
 
+const (
+	readOnlySuffix = "read-only"
+	msgReadOnly    = "this account is read-only"
+)
+
 type account struct {
-	email string
-	iter  int
-	salt  []byte
-	hash  []byte
-	fp    string // first 16 hex chars of SHA-256(stored hash line)
+	email    string
+	iter     int
+	salt     []byte
+	hash     []byte
+	fp       string // first 16 hex chars of SHA-256(stored hash text and optional role)
+	readOnly bool
 }
 
 // attempts is one throttle entry.
@@ -153,8 +160,12 @@ func parseHashLine(line string) (*account, error) {
 	if err != nil || len(hash) != pbkdf2KeyLen {
 		return nil, errors.New("bad hash")
 	}
-	fp := sha256.Sum256([]byte(line))
-	return &account{iter: iter, salt: salt, hash: hash, fp: hex.EncodeToString(fp[:])[:16]}, nil
+	return &account{iter: iter, salt: salt, hash: hash, fp: credentialFingerprint(line)}, nil
+}
+
+func credentialFingerprint(text string) string {
+	fp := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(fp[:])[:16]
 }
 
 func (a *account) verify(pw string) bool {
@@ -166,9 +177,11 @@ func (a *account) verify(pw string) bool {
 }
 
 // parseUsers reads the users file. A bad line is logged by number, never by
-// content, and skipped; a duplicate address keeps the first.
+// content, and skipped. A duplicate address keeps the first hash and the
+// most restrictive role.
 func parseUsers(r io.Reader, logf func(string, ...any)) map[string]*account {
 	out := map[string]*account{}
+	firstHashes := map[string]string{}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), 4096)
 	for n := 1; sc.Scan(); n++ {
@@ -186,17 +199,28 @@ func parseUsers(r io.Reader, logf func(string, ...any)) map[string]*account {
 			logf("auth: users file line %d: bad email (skipped)", n)
 			continue
 		}
-		acc, err := parseHashLine(strings.TrimSpace(line[i+1:]))
+		hashText, suffix, hasSuffix := strings.Cut(line[i+1:], ":")
+		if hasSuffix && (suffix != readOnlySuffix || strings.TrimRightFunc(hashText, unicode.IsSpace) != hashText) {
+			logf("auth: users file line %d: unknown role suffix (skipped)", n)
+			continue
+		}
+		hashText = strings.TrimSpace(hashText)
+		acc, err := parseHashLine(hashText)
 		if err != nil {
 			logf("auth: users file line %d: %v (skipped)", n, err)
 			continue
 		}
-		if _, dup := out[email]; dup {
-			logf("auth: users file line %d: duplicate account (skipped)", n)
-			continue
+		if first := out[email]; first != nil {
+			logf("auth: users file line %d: duplicate account (hash skipped)", n)
+			acc, hashText = first, firstHashes[email]
+		} else {
+			acc.email = email
+			out[email], firstHashes[email] = acc, hashText
 		}
-		acc.email = email
-		out[email] = acc
+		if hasSuffix {
+			acc.readOnly = true
+			acc.fp = credentialFingerprint(hashText + ":" + readOnlySuffix)
+		}
 	}
 	return out
 }
@@ -296,8 +320,25 @@ func authFromEnv(prod bool) *authority {
 		logf("auth: no back-office accounts; nobody can sign in")
 	} else {
 		logf("auth: %d back-office account(s)", len(accts))
+		logf("%s", readOnlyStartupLine(readOnlyAccountCounts(accts)))
 	}
 	return newAuthority(accts, loadKeyFile(os.Getenv("GAOS_BO_SESSION_KEY_FILE"), logf), label)
+}
+
+func readOnlyAccountCounts(accts map[string]*account) (readOnly, alsoAdmin int) {
+	for email, acc := range accts {
+		if acc.readOnly {
+			readOnly++
+			if autoFixAdmin(email) {
+				alsoAdmin++
+			}
+		}
+	}
+	return readOnly, alsoAdmin
+}
+
+func readOnlyStartupLine(readOnly, alsoAdmin int) string {
+	return fmt.Sprintf("auth: %d read-only back-office account(s), %d also listed as auto-fix admins", readOnly, alsoAdmin)
 }
 
 func (a *authority) configured() bool { return a != nil && len(a.accounts) > 0 }
@@ -361,8 +402,9 @@ func (a *authority) verify(v string) (email string, exp time.Time, ok bool) {
 type sessionKey struct{}
 
 type session struct {
-	Email string
-	Exp   time.Time
+	Email    string
+	Exp      time.Time
+	ReadOnly bool
 }
 
 // sessionOf reads the verified session the gate stored on the request.
@@ -392,7 +434,7 @@ func (a *authority) sessionFrom(r *http.Request) (session, bool) {
 	if !ok {
 		return session{}, false
 	}
-	return session{Email: e, Exp: exp}, true
+	return session{Email: e, Exp: exp, ReadOnly: a.accounts[e].readOnly}, true
 }
 
 // ---------- login and the throttle ----------
@@ -590,8 +632,11 @@ type gateTrace struct {
 	served *http.Request
 }
 
-// gateServe is the gate's body: the pattern, the class, the headers, the
-// cross-origin and session checks, and the mux.
+// Marking notices as seen changes only the browser's read-mark cookie.
+var readOnlyMayPost = map[string]bool{"POST /ui/notices/seen": true}
+
+// gateServe classifies the route and checks the origin, session and permissions
+// before passing the request to the mux.
 func (s *server) gateServe(mux *http.ServeMux, bearer map[string]bool, w http.ResponseWriter, r *http.Request, tr *gateTrace) {
 	_, pat := mux.Handler(r)
 	tr.pat = pat
@@ -639,17 +684,41 @@ func (s *server) gateServe(mux *http.ServeMux, bearer map[string]bool, w http.Re
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, ss))
+		if ss.ReadOnly && !safeMethod(r.Method) && !readOnlyMayPost[pat] {
+			s.refuseReadOnly(w, r)
+			return
+		}
 	}
 	tr.served = r
 	mux.ServeHTTP(w, r)
+}
+
+func (s *server) refuseReadOnly(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("HX-Request") != "" {
+		v, _ := s.newView(r)
+		v.Toast = msgReadOnly
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		s.rend.RenderWithChrome(w, "empty", v)
+		return
+	}
+	jsonStatus(w, http.StatusForbidden, map[string]string{"error": msgReadOnly})
+}
+
+func safeMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	default:
+		return false
+	}
 }
 
 // crossOriginOK refuses a non-GET request that a browser marks cross-site, or
 // whose Origin names another host. A request with neither header (curl, a
 // test) passes: it still needs the session.
 func crossOriginOK(r *http.Request) bool {
-	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	if safeMethod(r.Method) {
 		return true
 	}
 	switch r.Header.Get("Sec-Fetch-Site") {
