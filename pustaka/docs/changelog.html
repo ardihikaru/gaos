@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-91-2">v0.91.2 <time datetime="2026-12-17">2026-12-17</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The coding policy catalog attached to backend PR reviews no longer silently drops policies when it grows.</strong> The renderer used to stop at the 36&nbsp;KiB cap and cut every later policy, so a 46-policy catalog reached the reviewer with only 34 (the last twelve never did). It now picks the richest detail level at which <em>every</em> active policy fits (full, then without examples, then a shortened rule, then ID and reference only), and if even that cannot hold them all it names the omitted policy IDs in the document instead of cutting silently.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-91-1">v0.91.1 <time datetime="2026-12-16">2026-12-16</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>Informative masked destinations on the Contacts page for auto-fix admins.</strong> Manual WhatsApp numbers and task-tracker-backed contacts now display a recognizable masked number (<code>62812&hellip;7890</code>, resolved in memory from the bound task tracker per BR-63) or a status note (<code>no WhatsApp</code> / <code>not linked</code>) to auto-fix admins. Non-admin viewers keep the short mask and never see task-tracker numbers.</li>

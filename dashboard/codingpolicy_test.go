@@ -264,3 +264,56 @@ func TestPRReviewerRejectsMissingPolicyEvidenceOnBERepo(t *testing.T) {
 		t.Fatalf("expected 1 posted review when policy evidence is complete, got %d", len(f.posted))
 	}
 }
+
+// A catalog that no longer fits at full detail must keep EVERY policy at a leaner tier
+// instead of cutting the tail (46 realistic policies lost their last 12 at the old cap).
+func TestRenderCodingPolicyPartKeepsEveryPolicyWhenCatalogGrows(t *testing.T) {
+	cat := &codingPolicyCatalog{DocsBaseURL: "https://docs.example.test"}
+	for i := 0; i < 46; i++ {
+		cat.Policies = append(cat.Policies, codingPolicyEntry{
+			ID:                fmt.Sprintf("GO-%03d", 100+i*13),
+			Title:             "Realistic policy title",
+			ViolationSeverity: "medium",
+			Summary:           strings.Repeat("rule detail ", 33),
+			ExpectedFix:       strings.Repeat("expected fix ", 26),
+			Examples:          "```go\n" + strings.Repeat("x := 1\n", 40) + "```",
+			DocsURL:           fmt.Sprintf("https://docs.example.test/p/%d", i),
+			Status:            "active",
+		})
+	}
+	md := renderCodingPolicyPart(cat)
+	if len(md) > codingPolicyMaxBytes {
+		t.Fatalf("rendered %d bytes, exceeds cap %d", len(md), codingPolicyMaxBytes)
+	}
+	for _, p := range cat.Policies {
+		if !strings.Contains(md, "["+p.ID+"]") {
+			t.Fatalf("policy %s was dropped from the rendered catalog (%d bytes)", p.ID, len(md))
+		}
+	}
+	if strings.Contains(md, "Catalog truncated") {
+		t.Fatalf("no truncation notice expected when every policy fits at a leaner tier")
+	}
+	// Small catalogs still render at full detail, with examples.
+	small := &codingPolicyCatalog{Policies: cat.Policies[:3]}
+	if md := renderCodingPolicyPart(small); !strings.Contains(md, "- Example:") {
+		t.Fatalf("a catalog that fits must keep examples")
+	}
+}
+
+// Past what even the id-only tier can hold, the cut is explicit: omitted IDs are listed.
+func TestRenderCodingPolicyPartNamesOmittedPolicies(t *testing.T) {
+	cat := &codingPolicyCatalog{}
+	for i := 0; i < 600; i++ {
+		cat.Policies = append(cat.Policies, codingPolicyEntry{
+			ID: fmt.Sprintf("GO-%04d", i), Title: strings.Repeat("t", 40), ViolationSeverity: "high",
+			DocsURL: "https://docs.example.test/" + strings.Repeat("p", 60), Status: "active",
+		})
+	}
+	md := renderCodingPolicyPart(cat)
+	if len(md) > codingPolicyMaxBytes {
+		t.Fatalf("rendered %d bytes, exceeds cap %d", len(md), codingPolicyMaxBytes)
+	}
+	if !strings.Contains(md, "Catalog truncated") || !strings.Contains(md, "more)") {
+		t.Fatalf("expected an explicit omitted-IDs notice naming the tail")
+	}
+}
