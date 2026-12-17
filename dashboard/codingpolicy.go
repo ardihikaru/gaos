@@ -266,60 +266,130 @@ func exampleSafeForEgress(ex string) bool {
 	return len(reportFindings(EgressPolicy{}, []PacketPart{{Path: codingPolicyPacketPath, Body: ex}})) == 0
 }
 
-// renderCodingPolicyPart formats a fetched coding policy catalog into a compact
-// Markdown document capped at codingPolicyMaxBytes (36 KiB) on policy boundaries.
-func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
-	if cat == nil || len(cat.Policies) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("# Backend Coding Policy Catalog (Authoritative Reference)\n\n")
-	b.WriteString("Use ONLY the Policy IDs (`[ID]`), violation severities, expected fixes, examples, and reference URLs listed below when citing coding policy violations.\n\n")
-	if cat.DocsBaseURL != "" {
-		fmt.Fprintf(&b, "Documentation base URL: %s\n\n", strings.TrimSpace(cat.DocsBaseURL))
-	}
+// Detail tiers for renderCodingPolicyPart, richest first. The renderer picks the richest
+// tier at which EVERY active policy still fits the byte cap: dropping a policy's examples
+// costs the reviewer less than never hearing about the policy at all (a catalog that grew
+// from 40 to 46 policies silently lost its last 12 under the old stop-at-the-cap rule).
+const (
+	policyTierFull      = iota // rule + expected fix + example
+	policyTierNoExample        // rule + expected fix
+	policyTierRuleOnly         // shortened rule
+	policyTierIDOnly           // id, title, severity, reference
+)
 
-	included := 0
-	for _, p := range cat.Policies {
-		if p.Status != "" && !strings.EqualFold(p.Status, "active") {
-			continue
-		}
-		var entry strings.Builder
-		vsev := strings.ToLower(strings.TrimSpace(p.ViolationSeverity))
-		if prSeverityRank(vsev) < 0 {
-			vsev = "medium"
-		}
-		fmt.Fprintf(&entry, "## [%s] %s (violation_severity: %s)\n", sanitizePolicyText(p.ID), sanitizePolicyText(p.Title), vsev)
-		if p.DocsURL != "" {
-			fmt.Fprintf(&entry, "- Reference: %s\n", strings.TrimSpace(p.DocsURL))
+const (
+	policyTierLast          = policyTierIDOnly
+	policyOmittedNoteBudget = 768 // bytes reserved for the omitted-IDs notice
+	policyOmittedIDsShown   = 40
+)
+
+func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
+	var entry strings.Builder
+	vsev := strings.ToLower(strings.TrimSpace(p.ViolationSeverity))
+	if prSeverityRank(vsev) < 0 {
+		vsev = "medium"
+	}
+	fmt.Fprintf(&entry, "## [%s] %s (violation_severity: %s)\n", sanitizePolicyText(p.ID), sanitizePolicyText(p.Title), vsev)
+	if p.DocsURL != "" {
+		fmt.Fprintf(&entry, "- Reference: %s\n", strings.TrimSpace(p.DocsURL))
+	}
+	if tier < policyTierIDOnly {
+		ruleMax := 420
+		if tier >= policyTierRuleOnly {
+			ruleMax = 200
 		}
 		if s := sanitizePolicyText(p.Summary); s != "" {
-			if len(s) > 420 {
-				s = s[:420] + "..."
+			if len(s) > ruleMax {
+				s = s[:ruleMax] + "..."
 			}
 			fmt.Fprintf(&entry, "- Rule: %s\n", s)
 		}
+	}
+	if tier <= policyTierNoExample {
 		if fix := sanitizePolicyText(p.ExpectedFix); fix != "" {
 			if len(fix) > 360 {
 				fix = fix[:360] + "..."
 			}
 			fmt.Fprintf(&entry, "- Expected Fix: %s\n", fix)
 		}
+	}
+	if tier == policyTierFull {
 		if ex := sanitizePolicyText(p.Examples); ex != "" && exampleSafeForEgress(ex) {
 			if len(ex) > 420 {
 				ex = ex[:420] + "\n..."
 			}
 			fmt.Fprintf(&entry, "- Example:\n%s\n", ex)
 		}
-		entry.WriteString("\n")
-		if b.Len()+entry.Len() > codingPolicyMaxBytes {
-			break
-		}
-		b.WriteString(entry.String())
-		included++
 	}
-	if included == 0 {
+	entry.WriteString("\n")
+	return entry.String()
+}
+
+// renderCodingPolicyPart formats a fetched coding policy catalog into a compact
+// Markdown document capped at codingPolicyMaxBytes (36 KiB). Every active policy is
+// kept by lowering the per-policy detail tier; only when even the id-only tier cannot
+// hold them all are the tail policies cut, and their IDs are then listed explicitly.
+func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
+	if cat == nil || len(cat.Policies) == 0 {
 		return ""
 	}
-	return b.String()
+	var head strings.Builder
+	head.WriteString("# Backend Coding Policy Catalog (Authoritative Reference)\n\n")
+	head.WriteString("Use ONLY the Policy IDs (`[ID]`), violation severities, expected fixes, examples, and reference URLs listed below when citing coding policy violations.\n\n")
+	if cat.DocsBaseURL != "" {
+		fmt.Fprintf(&head, "Documentation base URL: %s\n\n", strings.TrimSpace(cat.DocsBaseURL))
+	}
+	var active []codingPolicyEntry
+	for _, p := range cat.Policies {
+		if p.Status == "" || strings.EqualFold(p.Status, "active") {
+			active = append(active, p)
+		}
+	}
+	if len(active) == 0 {
+		return ""
+	}
+
+	var out string
+	for tier := policyTierFull; tier <= policyTierLast; tier++ {
+		var b strings.Builder
+		b.WriteString(head.String())
+		fit := 0
+		limit := codingPolicyMaxBytes
+		if tier == policyTierLast {
+			limit -= policyOmittedNoteBudget // keep room for the omitted-IDs notice
+		}
+		for _, p := range active {
+			entry := renderCodingPolicyEntry(p, tier)
+			if b.Len()+len(entry) > limit {
+				break
+			}
+			b.WriteString(entry)
+			fit++
+		}
+		out = b.String()
+		if fit == len(active) {
+			return out
+		}
+		if tier == policyTierLast {
+			if fit == 0 {
+				return ""
+			}
+			// Still too many even at the leanest tier: say which ones were left out.
+			omitted := active[fit:]
+			shown := omitted
+			if len(shown) > policyOmittedIDsShown {
+				shown = shown[:policyOmittedIDsShown]
+			}
+			ids := make([]string, 0, len(shown))
+			for _, p := range shown {
+				ids = append(ids, sanitizePolicyText(p.ID))
+			}
+			note := fmt.Sprintf("> Catalog truncated at the size cap; %d policies not listed here: %s", len(omitted), strings.Join(ids, ", "))
+			if len(omitted) > len(shown) {
+				note += fmt.Sprintf(" (+%d more)", len(omitted)-len(shown))
+			}
+			return out + note + "\n"
+		}
+	}
+	return out
 }
