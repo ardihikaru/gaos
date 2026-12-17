@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-100-4">v0.100.4 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The Board keeps its scroll position when you cancel or move a card.</strong> You can cancel several cards in a row without scrolling back from Backlog after each one.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-100-3">v0.100.3 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A run that fell back to <code>claude-personal</code> or <code>claude-ardi</code> no longer jams every write behind it.</strong> <code>TaskRun.provider</code> accepted only <code>claude</code> or <code>antigravity</code>, so the record of a run on any other provider step of an AI profile was refused by the graph, and the refused write was retried in front of everything queued after it (&ldquo;background write did not reach the graph&rdquo;). The column now takes any provider name, and a database made under the old rule is altered on boot.</li>
