@@ -255,7 +255,12 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 			}
 			model := step.ModelForTier(prof.DefaultTier)
 			if model == "" {
-				model = p.Model
+				// p.Model is the first step's model (vendorForLocked); it belongs to that provider
+				// alone. A later step with no model of its own takes its provider's default, not a
+				// name another provider hosts (claude-ardi was sent claude-opus-5-5-medium).
+				if k == 0 {
+					model = p.Model
+				}
 				if model == "" && (step.Provider == "" || step.Provider == VendorClaude) {
 					model = a.Model
 				}

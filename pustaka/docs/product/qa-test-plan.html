@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand two hundred and fifteen cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand two hundred and seventeen cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand two hundred and fifteen cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand two hundred and seventeen cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1304,6 +1304,8 @@
       <tr data-tags="go test unit dashboard ai profile save test button stale model gateway offline positive negative implemented"><td>TC-1222</td><td>dashboard (go test)</td><td>Negative</td><td>Saving an AI profile whose chain names a model the gateway&rsquo;s <code>/v1/providers</code> does not list is refused 422 naming the model and the offered list; a listed model saves; an unreachable gateway does not block a save; the Test button flags a stored step whose model is no longer offered.</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino own vm instance tunnel local d-085 positive implemented"><td>TC-1223</td><td>check-stacks.sh</td><td>Positive</td><td>The post-deploy probes of <code>rebuild-restart.sh</code> run where the stack is: on this machine when <code>GAOS_TUNNEL_IP</code> is set (an instance on its own VM, which has no <code>clino</code>), over <code>ssh clino</code> otherwise, and <code>GAOS_PROBE_VIA</code> overrides either</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino one place unknown value refused negative implemented"><td>TC-1224</td><td>check-stacks.sh</td><td>Negative</td><td>An unknown <code>GAOS_PROBE_VIA</code> is refused by name, and <code>rebuild-restart.sh</code> names <code>ssh &hellip; clino</code> in exactly one command (<code>probe()</code>), so a probe added later cannot skip the choice and report a healthy deploy as failed on an instance&rsquo;s own VM</td><td>Implemented</td></tr>
+      <tr data-tags="go test unit dashboard schema taskrun provider regexp ai profile claude-ardi ddl positive negative implemented"><td>TC-1225</td><td>dashboard (go test)</td><td>Negative</td><td>The DDL of <code>TaskRun.provider</code> accepts the name of any step of an AI profile chain (<code>claude-personal</code>, <code>claude-ardi</code>, <code>pool-a</code>) and refuses an empty value, two words, a leading hyphen and a name over 64 characters; the CREATE and the ALTER (for a database made when only <code>claude|antigravity</code> was allowed) declare the same regexp.</td><td>Implemented</td></tr>
+      <tr data-tags="go test unit dashboard ai profile chain fallback model first step provider default positive implemented"><td>TC-1226</td><td>dashboard (go test)</td><td>Positive</td><td>The first chain step keeps the packet&rsquo;s model; a later step that names no model sends none, so its provider uses its own default instead of a model another provider hosts.</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5479,6 +5481,9 @@
   <p><strong>TC-1220, negative</strong> (<code>TestStatusErrorTypesAModelNotOfferedBadRequest</code>, <code>aiprofiles_test.go</code>): <code>a 400 naming a model the provider does not offer must be ErrModelNotOffered, got %v</code>; <code>the gateway's own sentence must stay as detail, got %q</code>; <code>an unrelated 400 must not be ErrModelNotOffered, got %v</code>.</p>
   <p><strong>TC-1221, positive</strong> (<code>TestAProfileStepWithARetiredModelFallsThroughToTheNextStep</code>, <code>aiprofiles_test.go</code>): <code>a retired model must fall through to the next step: posts=%d model=%q err=%v</code>; <code>when every step is stale the last error must surface, got %v</code>.</p>
   <p><strong>TC-1222, negative</strong> (<code>TestAIProfileSaveAndTestKnowWhichModelsTheGatewayOffers</code>, <code>aiprofiles_test.go</code>): <code>a model the gateway does not offer must be refused with 422 naming it: got %d %s</code>; <code>a model the gateway offers must save: got %d %s</code>; <code>an unreachable gateway must not block a save: got %d %s</code>; <code>the Test button must flag a stale model: %s</code>.</p>
+  <h3 id="go-run-provider-and-fallback-model">dashboard &mdash; the run provider column and the model a fallback step sends (TC-1225 &hellip; TC-1226)</h3>
+  <p><strong>TC-1225, negative</strong> (<code>TestTheRunProviderColumnAcceptsEveryProfileProviderName</code>, <code>schema_test.go</code>): <code>TaskRun.provider needs its CREATE and its ALTER to declare a regexp: create=%v alter=%v</code>; <code>the CREATE and the ALTER of TaskRun.provider disagree: %q vs %q</code>; <code>TaskRun.provider refuses %q, a provider name a profile chain may hold: %s</code>; <code>TaskRun.provider accepts %q, which is not a provider name: %s</code>.</p>
+  <p><strong>TC-1226, positive</strong> (<code>TestALaterChainStepWithNoModelDoesNotInheritTheFirstStepsModel</code>, <code>aiprofiles_test.go</code>): <code>the first step keeps the packet's model and a later step with none sends none: %v</code>.</p>
   <h3 id="manual-card-repository">Card repository: the browser checks (TC-1199 &hellip; TC-1201)</h3>
   <p><strong>TC-1199, positive</strong> (manual, at release): The repository chip and its popover on the board: opens from the chip, lists the working repository, about, related repositories and tasks; Esc and an outside click close it and focus returns; both themes; reduced motion removes the scale.</p>
   <p><strong>TC-1200, positive</strong> (manual, at release): The Repositories block: the six states (not checked, readable and writable, read-only, no write token, write unconfirmed, cannot read), the stale chip and Check again with its spinner, for an auto-fix admin and for a viewer who is not one.</p>

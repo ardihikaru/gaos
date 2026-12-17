@@ -658,3 +658,47 @@ func TestAIProfileSaveAndTestKnowWhichModelsTheGatewayOffers(t *testing.T) {
 		t.Fatalf("the Test button must flag a stale model: %s", rec.Body.String())
 	}
 }
+
+// TC-1226: the first step's model belongs to the first step's provider. A later step that names no
+// model takes its provider's default; it is not sent a model another provider hosts.
+func TestALaterChainStepWithNoModelDoesNotInheritTheFirstStepsModel(t *testing.T) {
+	var models []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/chat":
+			var body ChatRequest
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			models = append(models, body.Provider+"="+body.Model)
+			if len(models) == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":"weekly limit","error_code":"quota_exhausted"}`))
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/requests/"):
+			_, _ = w.Write([]byte(`{"text":"---gaos-handoff\nstatus: done\ntask: t-1\nrun: r-1\nsummary: ok\n---","provider":"backup-a","model":"m","session_id":"s"}`))
+		}
+	}))
+	defer srv.Close()
+	st := NewMemStore(1)
+	sealer, _ := newAIProfileSealerFromBase64(testAIKeyBase64())
+	router := &AIProfileRouter{Store: st, Sealer: sealer, Tenant: "t1", Switch: switchedOnFlag(), AllowPrivate: true}
+	if _, err := st.SaveAIProfile(context.Background(), AIProfile{ID: "p", Name: "P", GatewayType: aiGatewayAIManager,
+		BaseURL: srv.URL, AuthType: aiAuthNone, DefaultTier: aiTierHeavy, IsDefault: true,
+		Chain: []FallbackStep{{Provider: "pool-a", HeavyModel: "hosted-by-a"}, {Provider: "backup-a"}}}, -1, false, "a@example.com"); err != nil {
+		t.Fatalf("SaveAIProfile: %v", err)
+	}
+	ad := &AIMAdapter{Router: router, Tenant: "t1", PollEvery: time.Millisecond, Deadline: 5 * time.Second}
+	// p.Model is what vendorForLocked gives the packet: the first step's model.
+	cleared, _, err := Screen(EgressPolicy{}, Target{}, Packet{DeskID: "p-1", TaskID: "t-1", RunID: "r-1", Model: "hosted-by-a",
+		Parts: []PacketPart{{Kind: KindTask, Path: "task.md", Body: "do work"}}})
+	if err != nil {
+		t.Fatalf("Screen: %v", err)
+	}
+	if _, err := ad.turn(context.Background(), cleared, ""); err != nil {
+		t.Fatalf("turn: %v", err)
+	}
+	if len(models) != 2 || models[0] != "pool-a=hosted-by-a" || models[1] != "backup-a=" {
+		t.Fatalf("the first step keeps the packet's model and a later step with none sends none: %v", models)
+	}
+}
