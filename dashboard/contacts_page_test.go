@@ -200,3 +200,44 @@ func TestContactsDatalistUnion(t *testing.T) {
 		t.Errorf("with both bound the list must be one de-duplicated union, acme first: %s", body)
 	}
 }
+
+// TC-1132: the Contacts table is paged like every other back-office list (D-097), listPageSize
+// (five) rows a page. Seven contacts give a first page of five with a link to page 2, a second
+// page of two, and a page past the end clamps to the last one; ?product= survives the page links.
+func TestTheContactsTableIsPagedByFive(t *testing.T) {
+	ctx := context.Background()
+	srv, st := newTestServer(t)
+	logins := []string{"pg-a", "pg-b", "pg-c", "pg-d", "pg-e", "pg-f", "pg-g"}
+	for _, l := range logins {
+		if _, err := st.UpsertContact(ctx, Contact{GitHubLogin: l, Destination: "6285550003333"}, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := func(body string) (n int) {
+		for _, l := range logins {
+			if strings.Contains(body, `<span class="mono">`+l+`</span>`) {
+				n++
+			}
+		}
+		return n
+	}
+	body := contactsPage(t, srv)
+	if n := shown(body); n != listPageSize {
+		t.Fatalf("the first contacts page lists %d contacts, want %d", n, listPageSize)
+	}
+	if !strings.Contains(body, "Showing 1–5 of 7") || !strings.Contains(body, `hx-get="ui/bo/contacts?page=2"`) {
+		t.Errorf("the first contacts page has no pager to page 2: %s", body)
+	}
+	w := do(t, srv, "GET", "/ui/bo/contacts?page=2", nil, boCookies()...)
+	if n := shown(w.Body.String()); w.Code != http.StatusOK || n != 2 || !strings.Contains(w.Body.String(), "Showing 6–7 of 7") {
+		t.Errorf("the second contacts page answered %d with %d contacts, want 200 with 2", w.Code, n)
+	}
+	w = do(t, srv, "GET", "/ui/bo/contacts?page=99", nil, boCookies()...)
+	if !strings.Contains(w.Body.String(), "Showing 6–7 of 7") {
+		t.Errorf("a contacts page past the end did not clamp to the last page")
+	}
+	w = do(t, srv, "GET", "/ui/bo/contacts?product=p-1", nil, boCookies()...)
+	if !strings.Contains(w.Body.String(), `hx-get="ui/bo/contacts?product=p-1&amp;page=2"`) {
+		t.Errorf("the contacts page links drop ?product=")
+	}
+}
