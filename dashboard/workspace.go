@@ -503,6 +503,11 @@ func (s *MemStore) releaseDriftLocked(deskID string) []Event {
 		if s.tasks[j].DeskID == deskID && s.tasks[j].Status == StatusBlocked && !operatorHolds(s.tasks[j].BlockReason) {
 			if m, ok := s.moveTaskLocked(s.tasks[j].ID, StatusReady, MoveDriftRelease); ok {
 				ev = append(ev, m)
+				// A reason on a BLOCKED card belongs to the block it is in (D-084): the release
+				// ends that block, and its reason with it, as an operator's unblock does.
+				if !strings.HasPrefix(s.tasks[j].BlockReason, plannedReasonPrefix) {
+					s.tasks[j].BlockReason = ""
+				}
 			}
 		}
 	}

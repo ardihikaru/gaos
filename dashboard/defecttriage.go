@@ -27,6 +27,11 @@ const (
 	defectJobFix    = "fix"
 )
 
+// autofixReasonPrefix starts every BlockReason of a defect card that waits for a
+// person (§5.3, §8.2). operatorHolds keys on it, so a Blueprint sync's drift
+// release cannot free a card whose block was never the drift's.
+const autofixReasonPrefix = "autofix-"
+
 // The reasons a defect card is blocked for a person (§5.3).
 const (
 	BlockNotEasy      = "autofix-not-easy"

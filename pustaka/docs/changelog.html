@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-98-2">v0.98.2 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A Blueprint sync no longer frees a defect card that waits for a person.</strong> A sync released every blocked card on the product except the design gate&rsquo;s and the QA epic&rsquo;s, so cards blocked <code>autofix-not-easy</code>, <code>autofix-no-repo</code> and the other auto-fix reasons went to Ready and kept the stale reason. Every <code>autofix-*</code> block now stays until a person releases it, and a card a sync does release loses its reason, as an unblock does. Five cards on one product were freed this way on 2026-12-04; they are cancelled by hand. Nothing to do on upgrade.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-98-1">v0.98.1 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>Answering for one card no longer reads every card of the product.</strong> Since v0.98.0, dragging a card, sending one back and the other single-card reads built the repository index of the whole product first: on 2,000 cards about eight times the time and forty times the memory of v0.97.0, and growing with the board. A single card now reads only the cards that share its pull request, bundle or defect, and is back at the v0.97.0 cost. The board page itself also got cheaper (a repository name is now parsed once per request, not once per card). Nothing to do on upgrade.</li>
