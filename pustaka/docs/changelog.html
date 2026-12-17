@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-96-1">v0.96.1 <time datetime="2026-12-17">2026-12-17</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A tag deploy now links <code>prod.policy-sync-*</code> secret files into the tagged worktree.</strong> The link loop of <code>rebuild-restart.sh --tag</code> matched only <code>*.env</code>, <code>*.aim-*</code>, <code>*.api-*</code>, <code>*.bo-*</code>, <code>*.bt-*</code>, <code>*.pr-*</code> and <code>*.traffic-*</code>, so the policy-sync worker's Gitea token was never linked: Docker created an empty root-owned directory in its place and the worker closed every card with <code>policy-sync-config</code>.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-96-0">v0.96.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The policy-sync worker (D-137).</strong> A policy-event card is now real work. When <code>GAOS_POLICY_SYNC_GITHUB_REPO</code>, <code>_GITEA_URL</code>, <code>_GITEA_REPO</code> and the token files are set, the product is in <code>GAOS_API_AUTORUN_PRODUCTS</code> and the runner is on or manual, GAOS applies the card&rsquo;s severity and verifiers to the policy repository and the documentation repository, opens a pull request in each, merges it after a parity gate, deletes the branch and closes the card DONE. No model is called. A failure fails the card with a closed reason or retries it twice; a re-run resumes where it stopped.</li>
