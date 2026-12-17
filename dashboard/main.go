@@ -697,7 +697,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			},
 			func(t TaskRecord, reply string) {
 				switch {
-				case t.Role == "pr-reviewer":
+				case isPRReviewerRole(t.Role):
 					rv.afterRun(context.Background(), t, reply)
 				case t.Role == "triager":
 					dt.afterRun(context.Background(), t, reply)

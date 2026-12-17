@@ -117,6 +117,10 @@ type PREvent struct {
 	// QA is the D-116 classification in a repository with an automation directory:
 	// set by prFlow from the changed files at open and again at merge, never stored.
 	QA qaKind
+	// ReviewerRole is the reviewer role classifyReviewerRole chose from the changed files (D-135):
+	// set by prFlow at open, never stored and never read from the town, like MergeChecked. prCardsFor
+	// accepts only one of the three classified roles and plans the legacy reviewer otherwise.
+	ReviewerRole string
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its

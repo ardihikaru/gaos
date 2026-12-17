@@ -79,6 +79,12 @@ func (p VendorPolicy) VendorFor(role string) string {
 		if v := p.Roles[role]; v != "" {
 			return v
 		}
+		// D-135: a classified reviewer with no entry of its own follows the legacy reviewer's.
+		if isPRReviewerRole(role) {
+			if v := p.Roles[roleReviewerLegacy]; v != "" {
+				return v
+			}
+		}
 	}
 	return VendorClaude
 }

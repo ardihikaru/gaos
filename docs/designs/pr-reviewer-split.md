@@ -1,6 +1,6 @@
 # Three PR reviewer roles, the AI manager ON by default, and policy through a search service
 
-Status: **Revision 3.** P1 is final and ready to implement. P2 and P3 take a round-3 review before any code (round 1: `reviews/pr-reviewer-split-review-1.md`; round 2: `reviews/pr-reviewer-split-review-2.md`).
+Status: **Revision 4** (round 3: `reviews/pr-reviewer-split-review-3.md`; the amendments in section 9 supersede sections 3 and 4 where they conflict). P1 shipped as v0.92.0 (PR 135; its cases are TC-1136..TC-1139 after the contacts work took TC-1135). P2 and P3 take a round-3 review before any code (round 1: `reviews/pr-reviewer-split-review-1.md`; round 2: `reviews/pr-reviewer-split-review-2.md`).
 
 ## 1. The problem and the phases
 
@@ -82,14 +82,14 @@ Per-PR spend and the card cap (`prflow.go:58`) are unchanged. Peak concurrency c
 
 | TC | Test (file) | Asserts |
 |---|---|---|
-| TC-1139 | `TestEveryRoleIsInTheSchemaRegexp` (`schema_test.go`) | every id in `roleOrder` matches the DDL regexps |
-| TC-1140 | `TestClassifyReviewerRuleTable` (`prroute_test.go`) | the table, incl. `scripts/x.go` be, `e2e/x.ts` auto, workflow yaml auto, `a.go`+20 `.ts` be, docs-only be, repo kind be |
-| TC-1141 | `TestPlanningUsesTheClassifiedReviewerRole` (`prflow_test.go`) | role on the card, job key unchanged, `replanCapped` classifies, API and failed read plan legacy |
-| TC-1142 | `TestReviewerAssignmentFallback` (`assign_test.go`) | the fe-only + be-PR, new-seats-only + failed-read, none-assigned rows |
-| TC-1143 | `TestReviewContractNamesTheBaselineAndRoleLens` (`prreview_test.go`) | baseline in every role, lens per role, evidence rule unchanged |
-| TC-1144 | `TestReReviewKeepsTheOriginalRoleOrFallsBack` (`prrevision_test.go`) | role copied; missing original falls back |
+| TC-1140 | `TestEveryRoleIsInTheSchemaRegexp` (`schema_test.go`) | every id in `roleOrder` matches the DDL regexps |
+| TC-1141 | `TestClassifyReviewerRuleTable` (`prroute_test.go`) | the table, incl. `scripts/x.go` be, `e2e/x.ts` auto, workflow yaml auto, `a.go`+20 `.ts` be, docs-only be, repo kind be |
+| TC-1142 | `TestPlanningUsesTheClassifiedReviewerRole` (`prflow_test.go`) | role on the card, job key unchanged, `replanCapped` classifies, API and failed read plan legacy |
+| TC-1143 | `TestReviewerAssignmentFallback` (`assign_test.go`) | the fe-only + be-PR, new-seats-only + failed-read, none-assigned rows |
+| TC-1144 | `TestReviewContractNamesTheBaselineAndRoleLens` (`prreview_test.go`) | baseline in every role, lens per role, evidence rule unchanged |
+| TC-1145 | `TestReReviewKeepsTheOriginalRoleOrFallsBack` (`prrevision_test.go`) | role copied; missing original falls back |
 
-Counts 1129 to 1135. Records: `D-135`, BR-56 amended ("the reviewer role assigned" now means any of the four reviewer roles; *Amended by D-135*), `pustaka/docs/integrations/pr-agents.html`, `pustaka/docs/integrations/agents.html`, changelog, `product.semver` 0.93.0.
+Counts 1130 to 1136. Records: `D-135`, BR-56 amended ("the reviewer role assigned" now means any of the four reviewer roles; *Amended by D-135*), `pustaka/docs/integrations/pr-agents.html`, `pustaka/docs/integrations/agents.html`, changelog, `product.semver` 0.93.0.
 
 ## 4. P3: search-service client
 
@@ -111,7 +111,7 @@ New `dashboard/deepsearch.go`, plus the extraction from `codingpolicy.go` of a s
 
 ### 4.4 Tests, records
 
-`TestSearchClientSendsOnlyControlledTermsAndBearer` (TC-1145), `TestSearchHitsAreFilteredByAllowlistRenderedUntrustedAndNeverGateEvidence` (TC-1146), `TestSearchFailureLeavesTheCatalogContextIntact` (TC-1147), in `dashboard/deepsearch_test.go`. Counts 1135 to 1138. Changed: `dashboard/main.go:682` (wiring), `dashboard/prflow.go`, `dashboard/prreview.go` (`prContext` field, `prPacketParts`), `deploy/stacks/dashboard.env.example`, `deploy/stacks/compose.prod.yaml` only if a token mount is needed (else stated unchanged), `README.md` env table, `pustaka/docs/integrations/overview.html:62`, changelog, `product.semver` 0.94.0, `D-136`.
+`TestSearchClientSendsOnlyControlledTermsAndBearer` (TC-1146), `TestSearchHitsAreFilteredByAllowlistRenderedUntrustedAndNeverGateEvidence` (TC-1147), `TestSearchFailureLeavesTheCatalogContextIntact` (TC-1148), in `dashboard/deepsearch_test.go`. Counts 1136 to 1139. Changed: `dashboard/main.go:682` (wiring), `dashboard/prflow.go`, `dashboard/prreview.go` (`prContext` field, `prPacketParts`), `deploy/stacks/dashboard.env.example`, `deploy/stacks/compose.prod.yaml` only if a token mount is needed (else stated unchanged), `README.md` env table, `pustaka/docs/integrations/overview.html:62`, changelog, `product.semver` 0.94.0, `D-136`.
 
 ## 5. Security notes
 
@@ -129,3 +129,29 @@ Authoring FE or automation policy catalogs; three cards per PR; per-product sear
 1. **One card per class per PR.** Rejected in round 1: ten job-keyed code paths, three posts, defects and re-review chains.
 2. **Route by repository kind only.** Rejected: fullstack repos span classes; kind `be` is still honoured.
 3. **Write an explicit OFF row on first boot of an existing store.** Rejected: the operator wants ON; `GAOS_AI_DEFAULT=off` is the opt-out.
+
+## 8. Risks and success metrics
+
+- **Rollback.** A v0.92 binary re-applies the schema in filename order and drops `29-` role regexps back (`dashboard/schema_embed.go:48-77`, `schema/17-defects.sql:79-80`), and ignores `pr-reviewer-be|fe|auto` cards (`prreview.go:429,740`, `main.go:700`, `prflow.go:992,1012`). **Before downgrading below v0.93.0, cancel or re-role open reviewer cards to `pr-reviewer`**; the changelog says so.
+- **Misrouting.** A wrong role changes only the lens, never the evidence gate or whether a review runs.
+- **Seat contention.** Four reviewer roles allow four concurrent reviewer turns (`scheduler.go:399-410`).
+- **Brain Town.** The feed publishes `agent: <role>` (`braintown.go:472-483`); new values reach the receiver; `pustaka/docs/integrations/brain-town.html` names them.
+- **Success metric.** After P2, the share of PRs by role (visible on the cards) and the count of reviews posted per role; the review rate of PRs on a switched-on deployment is 100% of PRs that pass the existing fork and association checks.
+
+## 9. Revision 4 amendments (these supersede sections 3 and 4 where they conflict)
+
+**A1. Assignment, BR-61 intact.** A reviewer card is planned only with a role that has an assigned agent. For a card classified R on a configured product, `gateUnassigned` (`prflow.go:448-467`) picks the first assigned role in the order R, legacy `pr-reviewer`, be, fe, auto and re-roles the card to it; on an unconfigured product every role runs. When no reviewer role is assigned nothing is planned and `Skipped` stays `unassigned:pr-reviewer`, as today. BR-61 is unchanged; BR-56 ("the reviewer role assigned") is amended by D-135 to mean any of the four reviewer roles.
+
+**A2. Routing.** `classifyReviewer(files []ghFile, repoKind, autoDir string, automationOnly bool) string`. Repo kind `be` returns be; then `automationOnly` (the repository is in `AutoFix.AutomationRepos` with no directory, `monorepo.go:42-44`) returns auto. Otherwise each file counts once, new path first, by the first matching row: (1) auto: inside `autoDir`, a path segment `e2e|tests|test|__tests__`, `*.spec.*`, `*.cy.*`; (2) auto-CI: `.sh`, `Dockerfile`, `Makefile`, `.github/workflows/`, `.gitlab-ci.yml`, `.gitlab/`; (3) be: `.go .sql .py .java .kt .cs .rb .rs .php .c .cpp .proto .graphql`; (4) fe: `.html .css .scss .less .js .mjs .jsx .ts .tsx .vue .svelte`; (5) ignored. Role: be if any be file; else auto if any auto-CI file; else the larger of fe and auto, ties fe. Nothing classified is be. The classifier makes its own `pullFiles` read (one accepted extra read per opened PR; `classifyQA` is unchanged); `PREvent.ReviewerRole` carries "never read from Brain Town" in its comment like `MergeChecked`.
+
+**A3. Role-literal sweep.** `bundles.go:255` is a switch arm, so it gains a guard before the switch (`if isPRReviewerRole(t.Role)`). New tests: `TestEveryReviewerRoleRunsTheWholeReviewPath` (plans a card per role and asserts packet parts, `apiContextReady`, `warmContexts`, `FinishMergedReviews` and the after-run dispatch) and `TestNoStrayPRReviewerLiteral` (source scan: no `== "pr-reviewer"`, `!= "pr-reviewer"` or `case "pr-reviewer"` outside `fixtures.go`, `prflow.go` job constants and the merged-review spec). P2 now adds 7 tests (TC-1140..TC-1146): counts 1130 to 1137; `dashboard/` tests 958 to 965; total 983 to 990. `TestEveryRoleIsInTheSchemaRegexp` checks the effective regexp (the last `ALTER PROPERTY Task.role|Agent.role` across files in filename order).
+
+**A4. Contract.** No `prReviewOpts.Role`: the lens switches on the existing `role` argument of `prReviewContractWith` (`prreview.go:167`). Baseline (every role, English in both languages): "Always check authorisation, injection and secrets." Lenses: be: "Also check transactions and error handling."; fe: "Also check accessibility, escaping and state."; auto: "Also check determinism, idempotence, and in CI files workflow triggers, untrusted inputs in run steps, unpinned actions and secrets in logs."; legacy: none.
+
+**A5. Call sites (P3).** `PlanPullRequestCards` callers read the planned reviewer card back by `ev.Key(prJobReviewer)` to get its final role; `fetchContext(ctx, ev, pr, role)` gains the role; `api_tasks.go:231` passes the legacy role.
+
+**A6. Anchors and records.** `main.go:700` (role switch), `main.go:687` (policy wiring), `assign.go:47`. The seeding assumption is **confirmed**: `Agent` rows are written only by `persistAll` and `Agents` reads the projection (`store_arcade.go:226,846-856`), so no boot upsert. `urls_test.go:638` is edited to the new page rows when the test is read. `pustaka/docs/integrations/brain-town.html` lists the new agent values. Section 2.2 of this document is historical: P1 shipped as TC-1136..TC-1139, counts 1126 to 1130.
+
+**A7. P3 definition (when it ships).** Query: a literal string per role, depending on the role only (be: `go sql transactions error handling`, fe: `html css js ts accessibility escaping`, auto: `e2e tests ci workflow idempotence`, legacy: the be string); an empty source list skips the call. Response: sources_status values `ok` and `tbd` only; a failed source drops only that source; at most 8 hits in response order, whole hits dropped at the 8 KiB cap; each hit rendered as `### <title>` / `<badge> <severity>` / `<snippet>` / `<href>`, fenced with a fence longer than any backtick or tilde run inside, links and HTML stripped; a hit failing `exampleSafeForEgress` is dropped whole. The contract's DATA clause names `search-hits.md` in both languages. A review body that echoes 40 or more characters of any hit snippet is held for a person. Search runs only for products on an explicit opt-in list. The operator rule for source lists is "readable by everyone who can read the review, including visitors of public repositories". Helpers: `readTokenFile(path string) (string, error)` (stat, not a directory, read, trim; no mode check) and `boundedHTTPClient(timeout time.Duration) *http.Client`; the mode check lives in `deepsearch.go`; the catalog client's behaviour is byte-for-byte unchanged and its tests prove it. Mount: `./prod.pr-search-token:/run/secrets/pr-search-token:ro`, env `GAOS_DEEPSEARCH_TOKEN_FILE=/run/secrets/pr-search-token`, empty file means off, with `check-stacks.sh` and `rebuild-restart.sh` assertions. Tests added: `TestSearchClientConfigRefusesUnsafeURLsAndTokens`, `TestSearchClientBoundsTheResponse`. Cost: up to 8 KiB per non-catalog review.
+
+**A8. P3 is an open decision, not yet scheduled.** Because the query depends on the role only, the search is a static per-role catalog. The cheaper alternative, extending the existing catalog GET with `kind=fe|auto` (`codingpolicy.go:206`), needs no new token, origin or untrusted part. P3 builds only after the operator chooses between the two and the portal contract (section 4.1) is confirmed.

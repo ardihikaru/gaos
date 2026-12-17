@@ -51,7 +51,7 @@
       <tr><td>A product is created, or is first seen, or its name or visibility changed</td><td><code>product.upserted</code></td><td></td></tr>
       <tr><td>A task is planned (or first seen after a restart)</td><td><code>task.created</code></td><td></td></tr>
       <tr><td>Any task status change</td><td><code>task.moved</code></td><td><code>from</code>, <code>to</code> (board columns), <code>agent</code> when the card enters <em>working</em></td></tr>
-      <tr><td>A turn starts</td><td><code>task.claimed</code></td><td><code>agent</code> (the task's role; GAOS has no agent id)</td></tr>
+      <tr><td>A turn starts</td><td><code>task.claimed</code></td><td><code>agent</code> (the task's role, which for a pull-request review is <code>pr-reviewer</code>, <code>pr-reviewer-be</code>, <code>pr-reviewer-fe</code> or <code>pr-reviewer-auto</code> since D-135; GAOS has no agent id)</td></tr>
       <tr><td>A review task becomes ready</td><td><code>gate.requested</code></td><td></td></tr>
       <tr><td>A review is cleared, or a design is blocked</td><td><code>gate.decided</code></td><td><code>decision</code>: <code>approved</code> or <code>rejected</code></td></tr>
       <tr><td>A task reaches done</td><td><code>task.done</code></td><td></td></tr>

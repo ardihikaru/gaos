@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and thirty-three entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty-four entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-135">
+        <td>D-135</td><td>2026-12-17</td>
+        <td><strong>A pull request is reviewed by a frontend, a backend or an automation reviewer, chosen from its changed files; it still gets exactly one reviewer card.</strong>
+        Context: one reviewer role judged every diff, whatever language it was in (2026-12-17). Decision: three roles join the legacy <code>pr-reviewer</code>: <code>pr-reviewer-be</code>, <code>pr-reviewer-fe</code>, <code>pr-reviewer-auto</code>, with seats Quill, Pika and Rune. The flow reads the changed files once before planning and sets the card&rsquo;s role: a repository of kind <code>be</code> is backend, an automation-only repository is automation; otherwise any backend file makes it backend, else any CI or build file makes it automation, else the larger of frontend and automation (ties frontend); nothing classified is backend. The job key stays <code>pr-reviewer</code>, so the review, alert, defect and re-review chain of a pull request stay one each. A card whose role is not assigned takes the first assigned reviewer role (legacy, then backend, frontend, automation); only when none is assigned is it dropped, so BR-61 holds. Every classified reviewer carries a baseline (authorisation, injection, secrets) and one lens; the policy-evidence rule is unchanged and follows the repository kind and the catalog, never the role. Amends BR-56 (the reviewer role assigned means any of the four). Rollback: before downgrading below v0.93.0, cancel or re-role open reviewer cards to <code>pr-reviewer</code>.</td>
+        <td><a href="qa-test-plan.html#go-pr-reviewer-roles">TC-1140&hellip;TC-1146</a>; TC-534 amended; <a href="brd.html">BR-56</a>; <a href="../integrations/pr-agents.html">Pull-request agents</a>; <code>docs/designs/pr-reviewer-split.md</code></td>
       </tr>
       <tr id="d-134">
         <td>D-134</td><td>2026-12-17</td>
