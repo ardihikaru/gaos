@@ -129,6 +129,39 @@ func classifyReviewer(files []ghFile, repoKind, autoDir string, automationRepo b
 	return roleReviewerFE
 }
 
+// policyKindFor is the coding policy catalog a reviewer card is given (D-136): a repository of kind be
+// gets the be catalog; otherwise the card's final role decides, fe for the frontend reviewer and auto
+// for the automation reviewer. Every other case is "" and gets no policy, as before: the backend or the
+// legacy reviewer on a repository that is not of kind be, and a card with no role.
+func policyKindFor(repoKind, role string) string {
+	if repoKind == RepoKindBE {
+		return policyKindBE
+	}
+	switch role {
+	case roleReviewerFE:
+		return policyKindFE
+	case roleReviewerAuto:
+		return policyKindAuto
+	}
+	return ""
+}
+
+// cardRole is the role of the reviewer card planned under key, which is its final role after the
+// assignment gate; "" when it is not found. Every path that fills a reviewer's context uses it or the
+// card's own role, so the planning and the warm pass after a restart agree.
+func (f *prFlow) cardRole(ctx context.Context, productID, key string) string {
+	cards, err := f.st.PRCards(ctx, productID)
+	if err != nil {
+		return ""
+	}
+	for _, c := range cards {
+		if c.DedupKey == key {
+			return c.Role
+		}
+	}
+	return ""
+}
+
 // classifyReviewerRole reads the changed files once, before the cards are planned and outside the
 // store lock, and sets ev.ReviewerRole. A transient read retries the event (the rule classifyQA
 // follows); any other error leaves the role empty, which plans the legacy reviewer.

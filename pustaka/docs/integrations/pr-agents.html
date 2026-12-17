@@ -98,9 +98,7 @@
   product, and one agent can serve several products. The page filters by product. A product whose assignments were
   never saved runs every flow above, as before. Once they are saved, a flow runs only when an agent of its role is
   assigned: no reviewer role (<code>pr-reviewer</code>, <code>-be</code>, <code>-fe</code> or <code>-auto</code>), no review card; a review card whose own role is not assigned takes the first assigned reviewer role, so a pull request is not left unreviewed because of its files; no <code>qa</code>, and the staging callback answers
-  <code>422 unassigned</code>. Saving also turns on <em>changes requested</em> for medium and worse findings (below).
-  <strong>Reset</strong> returns the product to &ldquo;not configured&rdquo;. Assignment switches a role on; it does not
-  choose which agent runs a card (<a href="../product/decision-log.html#d-102">D-102</a>). The details, the severity board and the runbook are on <a href="agents.html">Agents, severity and review fixes</a>.</p>
+  <code>422 unassigned</code>. Saving also turns on <em>changes requested</em> for medium and worse findings (below).</p>
 
   <h2 id="labels">The labels</h2>
   <p>A card carries at most one label per family, and the vocabulary is closed: another word is refused with 422.
@@ -279,6 +277,9 @@ Content-Type: application/json
 
   <h2 id="unit-checks">Unit tests come from the repository&rsquo;s CI</h2>
   <p>Since v0.67.0 a product can read a fix-target repository&rsquo;s own unit-test check instead of planning the agent unit-test card (<a href="../product/decision-log.html#d-105">D-105</a>): the owner adds one GitHub Actions workflow, GitHub runs it on each merge commit, and GAOS reads that workflow&rsquo;s check. GAOS runs no test. A failing check becomes a unit defect whose triage card waits, Blocked, for an auto-fix admin; a missing, unread or inconclusive check is never a pass. It is off for every product until an auto-fix admin turns it on. Its notices use the kind <code>unit:failure</code> and go to the group. Since v0.68.0 the result can instead come from the organisation&rsquo;s Jenkins, which posts it with the product&rsquo;s own credential (<a href="../product/decision-log.html#d-106">D-106</a>, <a href="agents.html#release-b-unit-jenkins">the Jenkins stage</a>). The flow, the outcomes, the workflow template and the Jenkins stage are on <a href="agents.html#release-b-unit">Agents, severity and review fixes</a>.</p>
+  <p id="coding-policy"><strong>Coding policy.</strong> With <code>GAOS_CODING_POLICY_URL</code> set, a review of a repository of kind <code>be</code> is given the backend catalog, and every finding must cite a policy id, its reference link and a corrected code example (D-136). The frontend and automation reviewers are given the <code>fe</code> and <code>auto</code> catalogs only when <code>GAOS_CODING_POLICY_KINDS</code> lists them, and only once the documentation portal publishes them; until then nothing changes. A request for any kind sends that kind and the repository&rsquo;s owner and name to the portal. The catalog follows the reviewer card&rsquo;s final role, so an author&rsquo;s file mix can move a pull request to another reviewer and its catalog: this is a review aid, not an access control.
+  <strong>Reset</strong> returns the product to &ldquo;not configured&rdquo;. Assignment switches a role on; it does not
+  choose which agent runs a card (<a href="../product/decision-log.html#d-102">D-102</a>). The details, the severity board and the runbook are on <a href="agents.html">Agents, severity and review fixes</a>.</p>
 
   <h2 id="qa">The QA tool does the e2e work</h2>
   <p>The QA tool already writes, runs, repairs and pushes an automation spec in its own automation repository. GAOS

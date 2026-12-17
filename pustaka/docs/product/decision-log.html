@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and thirty-four entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and thirty-five entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-136">
+        <td>D-136</td><td>2026-12-17</td>
+        <td><strong>The coding policy catalog also serves the frontend and automation reviewers, by kind, when the operator lists the kinds.</strong>
+        Context: only backend repositories were given a coding policy, so a frontend or automation review had none; a search-service client was designed and withdrawn in favour of the catalog the integration already calls (2026-12-17). Decision: <code>Fetch</code> accepts the kinds <code>be</code>, <code>fe</code> and <code>auto</code>; <code>fe</code> and <code>auto</code> are requested only when <code>GAOS_CODING_POLICY_KINDS</code> lists them. A repository of kind <code>be</code> gets <code>be</code>; otherwise the reviewer card&rsquo;s final role decides (frontend reviewer: <code>fe</code>, automation reviewer: <code>auto</code>), and every other case gets none, as before; the planning path and the restart warm pass read the same final role. An <code>fe</code> or <code>auto</code> catalog without a valid documentation base URL is ignored. Catalog URLs are rendered only as single-line http or https URLs, and the part is headed as a neutral coding policy catalog. Accepted risks: the policy follows the author&rsquo;s file mix, so it is a review aid and not an access control; the contract&rsquo;s examples still show Go ids; the catalog client still accepts http and an environment token (the portal is reached on a private network). Rollback: v0.93.0 never asks for <code>fe</code> or <code>auto</code>.</td>
+        <td><a href="qa-test-plan.html#go-pr-policy-kinds">TC-1147, TC-1148</a>; <a href="../integrations/pr-agents.html#coding-policy">Coding policy</a>; <code>docs/designs/pr-reviewer-split.md</code></td>
       </tr>
       <tr id="d-135">
         <td>D-135</td><td>2026-12-17</td>

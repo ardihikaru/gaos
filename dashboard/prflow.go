@@ -665,11 +665,11 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		case len(planned) > 0:
 			f.logf("prflow: planned %d card(s) on %s", len(planned), m.ID)
 			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
-				f.fetchContext(ctx, ev, pr)
+				f.fetchContext(ctx, ev, pr, f.cardRole(ctx, m.ID, ev.Key(prJobReviewer)))
 			}
 			// A review planned at merge (D-116) reads the merged pull request's diff.
 			if ev.Type == prTypeMerged && ev.QA == QANo && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
-				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR)
+				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR, "")
 			}
 			f.recordTemplate(ctx, m.ID, ev, pr.Body)
 		case len(existing) > 0:
@@ -885,12 +885,12 @@ func statusPath(from, to string) []string {
 // fetchContext reads the pull request's diff and keeps it for the reviewer.
 // The title is untrusted and is kept as it is; the egress pass screens the
 // packet it ends up in.
-func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR) {
-	f.fetchContextKey(ctx, ev.Key(prJobReviewer), ev.Org, ev.Repo, ev.PRNumber, pr)
+func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR, role string) {
+	f.fetchContextKey(ctx, ev.Key(prJobReviewer), ev.Org, ev.Repo, ev.PRNumber, pr, role)
 }
 
 // fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-112).
-func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR) bool {
+func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR, role string) bool {
 	files, err := f.gh.pullFiles(ctx, owner, repo, n)
 	if err != nil {
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
@@ -900,11 +900,12 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
 	}
 	if f.policy != nil && f.st != nil {
-		if kind := f.repoKind(ctx, owner, repo); kind == RepoKindBE {
+		// D-136: the catalog follows the repository kind, then the card's final role (policyKindFor).
+		if kind := policyKindFor(f.repoKind(ctx, owner, repo), role); kind != "" {
 			if cat := f.policy.Fetch(ctx, kind, owner, repo); cat != nil {
 				if md := renderCodingPolicyPart(cat); md != "" {
 					pc.CodingPolicyMD = md
-					pc.PolicyDocsBase = cat.DocsBaseURL
+					pc.PolicyDocsBase = safePolicyURL(cat.DocsBaseURL)
 					pc.PolicyRequired = true
 				}
 			}
@@ -969,7 +970,7 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 				n++
 				continue
 			}
-			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr) {
+			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr, c.Role) {
 				n++
 			}
 		}
