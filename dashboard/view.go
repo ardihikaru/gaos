@@ -140,6 +140,10 @@ type ProductDetail struct {
 	// RepoChecks is the verified state of each linked entry, keyed by the entry as stored in
 	// Master.Repos, so the template's index finds it (D-139, cardrepo.go).
 	RepoChecks map[string]RepoCheckView
+	// RepoKinds is the kind of each linked entry ("be", "fullstack" or ""), keyed by the entry as stored,
+	// like RepoChecks; KindGuide is what this instance can do with each coding-policy catalog (D-140).
+	RepoKinds  map[string]string
+	KindGuide  KindGuide
 	Projection Projection
 	Coverage   int
 	CovStyle   template.CSS
@@ -195,11 +199,14 @@ type AgentAssign struct {
 	Band           string // the product's readiness band today, for the auto-merge hint
 	KindsSet       int    // how many of Repos have a kind, for the closed summary
 	KindsOpen      bool   // the kinds editor is shown open (after a kinds save)
+	Guide          KindGuide // the instance's coding-policy state, for the kind guide (D-140)
 }
 
 // RepoKindPick is one repository row of the kinds editor.
 type RepoKindPick struct {
 	Repo, Kind string
+	// Orig is the kind the form was rendered with: the save applies only the rows whose posted value differs (D-140).
+	Orig string
 }
 
 // AgentPick is one checkbox of the assignment editor.

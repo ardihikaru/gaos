@@ -1,6 +1,7 @@
 # Repository kinds: say what they do, and set them where the repository is listed
 
-**Status:** In Review, round 2 (2026-12-18). Round 1 is `reviews/repo-kind-guide-consolidated-1.md`.
+**Status:** Approved by the operator 2026-12-18, after round 1 (`reviews/repo-kind-guide-consolidated-1.md`) and without a
+second reviewer round. The operator chose to keep one knob (§5).
 Product version 0.98.1 today; this change is v0.99.0 and D-140. The security lens ran (it touches an admin action on
 the back office and shows deployment configuration, `docs/rules/gaos-design-review.md`).
 **Operator ask (2026-12-18):** explain in the UI the effect and the setup of a repository's kind, make sure there is a
@@ -220,12 +221,14 @@ the Arcade persistence of `SetRepoKind` is covered without a new case.
 
 ## 5. Alternatives and non-goals
 
-**Escalated to the operator: give the backend reviewer the backend catalog whatever the kind.** The incident came from
+**Decided by the operator (2026-12-18): keep one knob.** The alternative was to give the backend reviewer the backend catalog whatever the kind. The incident came from
 `policyKindFor` returning `""` for the backend reviewer on a repository of no kind (`prroute.go:137-147`). Changing that
 rule would fix every future Go repository without anyone setting a kind, and it needs no new UI. It was not taken because
 D-135 and D-136 decided that the policy follows the repository kind, never the role, and that every other case gets none
-(`decision-log.html:2287,2293`); it is a product decision, not a UI one. If the operator chooses it, §2.1's Review column
-changes and the per-row control stays for the staging effects.
+(`decision-log.html:2287,2293`); it is a product decision, not a UI one. The operator kept the rule. They also announced a follow-up, not part of
+this change: a `frontend` kind that brings its own coding-policy repository, and an `automation` kind that brings an
+automation template, next to the Go policy that runs today. The per-row control and the guide are built so a new kind is one
+more option and one more row of the §2.1 table.
 
 **Accepted risk: one knob, two effects.** A kind decides both the review policy and the staging scope; setting `be` to
 get the policy also narrows the staging run and changes what sibling `fullstack` repositories create. The guide and the

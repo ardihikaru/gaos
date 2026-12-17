@@ -288,6 +288,16 @@
             <span class="repo-st tone-{{.Tone}}">{{.Chip}}</span>{{if .Stale}}<span class="repo-st tone-warm">Check is old</span>{{end}}
             {{if .AgeText}}<time class="repo-age" datetime="{{.DateTime}}" title="{{.DateTime}}">{{.AgeText}}</time>{{end}}
           </div>{{end}}
+          {{if repoCheckable $r}}{{$k := index $d.RepoKinds $r}}
+          {{if $d.RepoAdmin}}<form class="kind-control" hx-post="products/{{$d.ID}}/repos" hx-trigger="change delay:400ms" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find select">
+            <input type="hidden" name="action" value="kind"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
+            <select id="kind-{{kindID $r}}" name="kind" aria-label="Kind of {{$r}}"{{if eq $k "be"}} data-kind-guard="be"{{end}}>
+              <option value=""{{if eq $k ""}} selected{{end}}>No kind</option>
+              <option value="be"{{if eq $k "be"}} selected{{end}}>Backend only</option>
+              <option value="fullstack"{{if eq $k "fullstack"}} selected{{end}}>Frontend and backend</option>
+            </select>
+          </form>{{else}}<div class="kind-control"><span class="kind-chip">{{kindLabel $k}}</span></div>{{end}}
+          {{end}}
         </div>
         {{if $d.RepoAdmin}}<div class="repo-acts">
         {{if repoCheckable $r}}<form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
@@ -295,7 +305,7 @@
           <button class="btn repo-btn" type="submit" aria-label="Check {{$r}} again">Check again</button>
         </form>{{end}}
         <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
-              hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}}">
+              hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}} Its kind is forgotten.">
           <input type="hidden" name="action" value="unlink"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
           <button class="btn repo-btn" type="submit" aria-label="Unlink {{$r}}">Unlink</button>
         </form></div>{{end}}
@@ -303,6 +313,10 @@
       {{end}}
       </div>
       <p class="tm-line" style="margin:8px 0 0">Only pull requests in these repositories start GAOS&rsquo;s flows.</p>
+      <details class="kind-guide">
+        <summary>What is a kind?</summary>
+        {{template "kind-guide" $d.KindGuide}}
+      </details>
       {{else}}
       <p class="tm-line" style="margin:0">No repository linked: GAOS acts on no pull request of this product.</p>
       {{end}}
@@ -973,18 +987,19 @@
 {{/* D-103 §2.1. The closed summary says what is set, so a glance answers
      "did my save land?" without opening it. A kinds save reopens this panel. */}}
 <details class="board-help"{{if .KindsOpen}} open{{end}}>
-  <summary>E2E repository kinds for {{.ProductName}} <a class="info-btn info-link" href="../docs/integrations/agents.html#repo-kinds" target="_blank" rel="noopener" aria-label="Repository kinds: open the docs" title="Repository kinds: open the docs">i</a>
+  <summary>Repository kinds for {{.ProductName}} <a class="info-btn info-link" href="../docs/integrations/agents.html#repo-kinds" target="_blank" rel="noopener" aria-label="Repository kinds: open the docs" title="Repository kinds: open the docs">i</a>
     <span class="kinds-sum">{{if .Repos}}{{.KindsSet}} of {{len .Repos}} with a kind{{else}}no repository{{end}} · staging creates {{if .StagingCreates}}on{{else}}off{{end}} · auto-merge {{if not .AutoMergeSpecs}}off{{else if .AutoMergeBand}}on{{else}}waits for Working{{end}}</span></summary>
   <form hx-post="agents/assign" hx-target="#sink" hx-swap="innerHTML" class="agent-editor" data-kinds-form>
     <input type="hidden" name="product" value="{{.Product}}">
     <input type="hidden" name="action" value="kinds">
     {{if .Repos}}
-    <p class="tm-line kinds-intro">A kind says what a staging run of that repository covers. <b>Backend only</b> runs the API and GraphQL cases and writes API specs; <b>Frontend and backend</b> runs every case and writes browser specs.</p>
+    {{template "kind-guide" .Guide}}
     <div class="kinds-list">
     {{range .Repos}}
     <label class="kind-row"><span class="mono kind-repo">{{.Repo}}</span>
+      <input type="hidden" name="orig.{{.Repo}}" value="{{.Orig}}">
       <select name="kind.{{.Repo}}" aria-label="Kind of {{.Repo}}">
-        <option value=""{{if eq .Kind ""}} selected{{end}}>No kind (run every case)</option>
+        <option value=""{{if eq .Kind ""}} selected{{end}}>No kind</option>
         <option value="be"{{if eq .Kind "be"}} selected{{end}}>Backend only</option>
         <option value="fullstack"{{if eq .Kind "fullstack"}} selected{{end}}>Frontend and backend</option>
       </select>
@@ -1011,6 +1026,44 @@
   </form>
 </details>
 {{end}}{{end}}
+{{end}}
+
+{{/* The kind guide (design repo-kind-guide §2.3), shared by the Repositories
+     block and the Agents kinds panel. The dot is a KindGuide: three booleans,
+     never a URL or a token. The table scrolls inside its wrapper so a narrow
+     column never widens. */}}
+{{define "kind-guide"}}
+<div class="kind-guide-body">
+  <p><b>What is a kind?</b> A kind tells GAOS what code a repository holds. It changes how its pull requests are reviewed and what its staging runs cover. A pull request already planned keeps its reviewer; the coding policy and staging follow the kind from the next review round or deploy.</p>
+  <div class="kind-table-wrap" tabindex="0" role="region" aria-label="What each kind changes">
+    <table class="kind-table">
+      <thead><tr><th scope="col"></th><th scope="col">Review</th><th scope="col">Staging run</th><th scope="col">Missing automation</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Backend only</th>
+          <td>The backend reviewer, or the first assigned reviewer when the backend reviewer is not assigned, whatever files changed. It is given the backend coding policy when the instance has it, and then a review that cites no policy evidence is not posted.</td>
+          <td>Labelled <span class="mono">e2e-kind:be</span>. The QA tool then runs the API and GraphQL cases, when it supports kinds.</td>
+          <td>A staging deploy with &ldquo;create missing automation&rdquo; on may create API specs.</td></tr>
+        <tr><th scope="row">Frontend and backend</th>
+          <td>Chosen from the changed files, as for No kind.</td>
+          <td>Labelled <span class="mono">e2e-kind:fullstack</span>. Every case runs.</td>
+          <td>May create browser specs; API specs too when the product has no Backend only repository.</td></tr>
+        <tr><th scope="row">No kind</th>
+          <td>Chosen from the changed files; an automation-only repository gets the automation reviewer. The frontend or automation reviewer gets a coding policy only when the instance lists it, the backend reviewer none.</td>
+          <td>No label. Every case runs.</td>
+          <td>Nothing.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="kind-guide-h"><b>Which should I pick?</b></p>
+  <ul>
+    <li><b>A Go service</b> (backend, consumers, integrations): <b>Backend only</b>. Every finding of its reviews must then cite a policy; a review without that evidence is not posted.</li>
+    <li><b>A web app</b> (React, TypeScript): <b>No kind</b>. The frontend reviewer is chosen from the changed files, and running every case on staging needs no kind. Choose <b>Frontend and backend</b> only if its staging deploys should write missing browser specs (with &ldquo;create missing automation&rdquo; on).</li>
+    <li><b>An automation suite</b>: <b>No kind</b>. Backend only would replace the automation reviewer.</li>
+    <li><b>PHP, SQL migrations, documents, agent workspaces</b>: <b>No kind</b>.</li>
+    <li><b>Not sure</b>: leave <b>No kind</b>; you can change it at any time. Unlinking a repository forgets its kind, so set it again after linking.</li>
+  </ul>
+  <p class="kind-instance"><b>On this instance:</b> Backend coding policy <b>{{if .Backend}}available{{else}}off{{end}}</b> &middot; Frontend policy <b>{{if .Frontend}}available{{else}}off{{end}}</b> &middot; Automation policy <b>{{if .Automation}}available{{else}}off{{end}}</b>. Off means not configured or failed to start (see the log). A deployer turns them on (<span class="mono">GAOS_CODING_POLICY_URL</span>, <span class="mono">GAOS_CODING_POLICY_KINDS</span>; <a href="../docs/integrations/pr-agents.html#coding-policy" target="_blank" rel="noopener">docs</a>).</p>
+</div>
 {{end}}
 
 {{/* The Archive page (D-082). Archived conversations of finished cards, read

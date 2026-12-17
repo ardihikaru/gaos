@@ -513,6 +513,30 @@
     document.body.addEventListener(n, busyEnd);
   });
 
+  // Repository kind control (design repo-kind-guide). Leaving Backend only costs the repository
+  // its backend reviewer and its coding policy, so that one change asks first. Capture phase on
+  // the document: it runs before htmx's own listener on the form, and on cancel the event stops
+  // there, so no request is made and the select goes back to the kind it had.
+  document.addEventListener("change", function (e) {
+    var sel = e.target;
+    if (!sel || !sel.matches || !sel.matches("select[data-kind-guard]")) return;
+    var f = sel.form, ent = f && f.elements.entry ? f.elements.entry.value : "";
+    if (window.confirm("Change the kind of " + ent + "? It will lose the backend reviewer and the backend coding policy.")) return;
+    sel.value = sel.getAttribute("data-kind-guard");
+    e.stopImmediatePropagation();
+  }, true);
+  // The select is its own indicator (hx-disabled-elt); the form says "busy" to assistive tech.
+  document.body.addEventListener("htmx:beforeRequest", function (e) {
+    var f = e.detail && e.detail.elt;
+    if (f && f.classList && f.classList.contains("kind-control")) f.setAttribute("aria-busy", "true");
+  });
+  ["htmx:afterRequest", "htmx:sendError", "htmx:timeout", "htmx:xhr:abort"].forEach(function (n) {
+    document.body.addEventListener(n, function (e) {
+      var f = e.detail && e.detail.elt;
+      if (f && f.classList && f.classList.contains("kind-control")) f.removeAttribute("aria-busy");
+    });
+  });
+
   document.body.addEventListener("htmx:afterRequest", function (e) {
     if (!e.detail.elt || e.detail.elt.id !== "answerForm") return;
     // Not detail.successful: page.html swaps 4xx bodies (the refusal toast),

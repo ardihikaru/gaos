@@ -53,6 +53,11 @@
   <p>The <em>Repositories</em> block, first in the product page&rsquo;s side panel, lists them to everyone signed in.
   An auto-fix admin links one by typing <code>owner/repo</code> (or <code>host/path</code> on the GitLab host) and
   unlinks one with a confirmation. Naming a repository when creating a product is also an admin&rsquo;s act.</p>
+  <p>Each repository in the block also carries its <a href="agents.html#repo-kinds">kind</a>: an auto-fix admin sets it
+  from a select under the name, and everyone signed in sees it. A <em>Backend only</em> repository sends its pull requests
+  to the backend reviewer with the backend coding policy (<a href="#coding-policy">below</a>); the
+  guide under the list says what each kind does on this instance (<a href="../product/decision-log.html#d-140">D-140</a>).
+  Unlinking a repository forgets its kind.</p>
   <h3 id="linked-repos-before">Before linking</h3>
   <ul>
     <li>The account GAOS posts as must have access to the repository (<a href="github-bot-account.html#tutorial">the GitHub bot account</a>).</li>

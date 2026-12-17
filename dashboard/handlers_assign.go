@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -62,8 +63,8 @@ func assignedProducts(masters []Master, products []Product, agentID string) []Ag
 // agentAssignView validates the product filter against the product list (an
 // unknown id is no filter) and, for an admin with a product chosen, builds the
 // editor: every agent, the gated roles first.
-func agentAssignView(r *http.Request, masters []Master, products []Product, roster []Agent, product string) AgentAssign {
-	a := AgentAssign{Opts: []AFOpt{{Value: "", Label: "Every product", On: true}}}
+func agentAssignView(r *http.Request, masters []Master, products []Product, roster []Agent, product string, guide KindGuide) AgentAssign {
+	a := AgentAssign{Opts: []AFOpt{{Value: "", Label: "Every product", On: true}}, Guide: guide}
 	var m *Master
 	for i := range masters {
 		if masters[i].ID == product {
@@ -86,7 +87,7 @@ func agentAssignView(r *http.Request, masters []Master, products []Product, rost
 	}
 	for _, repo := range m.Repos {
 		k := m.RepoKinds[strings.ToLower(repo)]
-		a.Repos = append(a.Repos, RepoKindPick{Repo: repo, Kind: k})
+		a.Repos = append(a.Repos, RepoKindPick{Repo: repo, Kind: k, Orig: k})
 		if k != "" {
 			a.KindsSet++
 		}
@@ -122,10 +123,32 @@ func (s *server) handleAssign(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("product")
 	if r.PostFormValue("action") == "kinds" {
 		// Repository kinds and the two Release B switches (D-103 §2.1): assignment is untouched.
+		// D-140: the save applies only the rows the user changed. Each select is accompanied by
+		// orig.<repo>, the value it was rendered with; a row whose posted value equals it keeps the
+		// product's CURRENT kind, so a form that went stale cannot revert a change made elsewhere. A form
+		// without orig fields (an older client) applies every row, as before.
 		kinds := map[string]string{}
+		cur, err := s.store.Master(r.Context(), id)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			s.fail(w, r, err)
+			return
+		}
+		for k, v := range cur.RepoKinds {
+			kinds[k] = v
+		}
 		for k, v := range r.PostForm {
-			if repo, ok := strings.CutPrefix(k, "kind."); ok && len(v) > 0 {
-				kinds[repo] = v[0]
+			repo, ok := strings.CutPrefix(k, "kind.")
+			if !ok || len(v) == 0 {
+				continue
+			}
+			if orig, has := r.PostForm["orig."+repo]; has && len(orig) > 0 && orig[0] == v[0] {
+				continue
+			}
+			key := strings.ToLower(strings.TrimSpace(repo))
+			if v[0] == "" {
+				delete(kinds, key)
+			} else {
+				kinds[key] = v[0]
 			}
 		}
 		res, err := s.mut(r).SetRepoKinds(r.Context(), id, kinds,

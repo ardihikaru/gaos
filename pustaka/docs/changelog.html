@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-99-0">v0.99.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg new">Added</span> <strong>The kind of a repository is set from the product page, with a guide.</strong> Each linked repository in the Repositories block now has a kind select (an auto-fix admin; everyone else sees the kind as words). The change takes effect after a short pause, makes no call to the forge, and says in one sentence what the kind does on this instance: Backend only sends its pull requests to the backend reviewer with the backend coding policy and lets its staging runs cover the API and GraphQL cases; Frontend and backend, or no kind, leaves the reviewer to the changed files. Leaving Backend only asks first. A &ldquo;What is a kind?&rdquo; guide under the list, and the same guide on the Agents page, explain the three choices and whether this instance has a coding policy to attach. (D-140)</li>
+        <li><span class="chg fix">Fixed</span> <strong>The kinds editor on the Agents page no longer describes a kind as a staging-only setting, and a stale form no longer undoes another admin&rsquo;s change.</strong> The panel is titled Repository kinds, and its save applies only the rows that were changed in that form.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-98-3">v0.98.3 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A refused drag on the Board now says why, and the message stays long enough to read.</strong> The board showed one generic sentence for every refusal and the reload after the move cleared it at once. It now shows the server&rsquo;s own reason (for example <em>the scheduler moves work between backlog and ready, by its dependencies</em>) for about eight seconds; a new drag clears it. Nothing to do on upgrade.</li>

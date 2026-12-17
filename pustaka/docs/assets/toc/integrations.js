@@ -61,7 +61,7 @@ window.DOCS.nav.push({
       tags: ["integration", "github", "pull request", "review", "staging", "jenkins", "whatsapp", "qa tool"],
       sections: [
         { anchor: "routing", title: "What opens what", text: "A pull request, a merge and a staging deploy; the cap, the draft and fork filters." },
-        { anchor: "linked-repos", title: "Linked repositories", text: "Only linked repositories start GAOS's flows; an auto-fix admin links and unlinks them on the product page; the checks, the toasts and what an unlink does (D-127)." },
+        { anchor: "linked-repos", title: "Linked repositories", text: "Only linked repositories start GAOS's flows; an auto-fix admin links and unlinks them on the product page; the checks, the toasts and what an unlink does (D-127); each repository carries its kind, set from a select." },
         { anchor: "card-repository", title: "Which repository a card is worked in", text: "The chip, the popover, the filter and No repo: read from the card's key, never stored; the last check of a linked repository (D-139)." },
         { anchor: "assignment", title: "Which agents a product has", text: "Assigned agents switch the flows on per product; see Agents, severity and review fixes." },
         { anchor: "labels", title: "The labels", text: "A closed vocabulary, one per family; manual and QA-tool cards are never dispatched." },
@@ -91,6 +91,7 @@ window.DOCS.nav.push({
         { anchor: "runbook", title: "Set it up for a product", text: "Assign the reviewer, unit-test, QA, fixer and automation-planner agents; the branch patterns." },
         { anchor: "data-flow", title: "How it works: the data flow", text: "Three flows step by step: a staging deploy runs and creates automation; a new spec is approved, merged and run; a pull request is reviewed and a low finding fixed." },
         { anchor: "release-b", title: "The second release", text: "Built in v0.65.0: repository kinds, creating missing automation on staging, approved specs the QA tool may auto-merge (off by default everywhere) and GAOS then runs; unit tests from the repository\'s CI result — the GitHub Actions check GAOS reads, or the result Jenkins posts (v0.68.0) — with the workflow template and the Jenkins stage." },
+        { anchor: "repo-kind-choose", title: "Which kind do I choose?", text: "Set the kind of a repository from the product page: Backend only for a Go service, none for a web app, an automation suite or documents, and what each choice changes." },
         { anchor: "release-b-unit", title: "Unit tests from the CI result", text: "Turn it on, the two result sources, the watch, the check GAOS reads or the result Jenkins posts, the held defect, the guarded fix, the outcomes and the workflow template." },
         { anchor: "release-b-unit-jenkins", title: "Jenkins posts the unit-test result", text: "Jenkins posts the unit-test result: the stage, the report job, the credential, the body and GAOS's answers." },
         { anchor: "release-b-unit-short", title: "Tests that need a database skip under -short", text: "Tests that need a database or the network skip under go test -short, with a testing.Short() example." },
