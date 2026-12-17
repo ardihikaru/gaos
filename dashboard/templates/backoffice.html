@@ -290,10 +290,10 @@
           </div>{{end}}
         </div>
         {{if $d.RepoAdmin}}<div class="repo-acts">
-        <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+        {{if repoCheckable $r}}<form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
           <input type="hidden" name="action" value="check"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
           <button class="btn repo-btn" type="submit" aria-label="Check {{$r}} again">Check again</button>
-        </form>
+        </form>{{end}}
         <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
               hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}}">
           <input type="hidden" name="action" value="unlink"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">

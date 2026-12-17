@@ -647,13 +647,9 @@ func (s *server) repoCheck(w http.ResponseWriter, r *http.Request, ss session, i
 		} else {
 			has = false
 		}
+		// A probe that did not answer is recorded as unknown, never as the earlier
+		// answer: the record carries a fresh time, so an old "yes" would read as just verified.
 		c.Write = writeStateOf(wa, werr, has)
-		if werr != nil {
-			// A probe that did not answer keeps the previous answer.
-			if prev, had := m.RepoChecks[key]; had {
-				c.Write = prev.Write
-			}
-		}
 		c.Note = writeNote(stored, wa, werr, has)
 	}
 	res, err := s.mut(r).SetRepoCheck(ctx, id, stored, c, ss.Email)

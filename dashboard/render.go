@@ -191,7 +191,9 @@ var funcs = template.FuncMap{
 	// repository kinds in words, every other label as it is.
 	"chipText":  chipText,
 	"shortRepo": shortRepo,
-	"chipTitle": chipTitle,
+	// repoCheckable: a placeholder or an entry that does not parse cannot be checked (a click would only spend the shared window).
+	"repoCheckable": func(e string) bool { e = strings.TrimSpace(e); return repoOK(e) && !isPlaceholder(e) },
+	"chipTitle":     chipTitle,
 }
 
 // chipText is a label as its chip shows it. Only the planner-only e2e-kind
