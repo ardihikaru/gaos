@@ -10,11 +10,10 @@ import (
 	"time"
 )
 
-// The test binary starts every store with the switch on, so the tests written before it keep their
+// Since D-134 a store with no saved row starts on, so the tests written before the switch keep their
 // meaning. The tests of the switch turn it off themselves.
-func init() { aiDefaultOn = true }
 
-// aiOffStore is a store switched off, the way a deployment starts.
+// aiOffStore is a store switched off by an admin.
 func aiOffStore(t *testing.T) *MemStore {
 	t.Helper()
 	s := NewMemStore(1)
@@ -48,14 +47,14 @@ func aiNotices(t *testing.T, s Store, kind string) []Notice {
 	return out
 }
 
-func TestTheAISwitchIsOffByDefaultAndOffAlwaysWins(t *testing.T) {
+func TestTheAISwitchCanBeForcedOffAndOffAlwaysWins(t *testing.T) {
 	aiDefaultOn = false
 	defer func() { aiDefaultOn = true }()
 	ctx := context.Background()
 	s := NewMemStore(1)
 	sw, _ := s.AISwitch(ctx)
 	if sw.On || sw.Rev != 0 || newProjection().aiEnabled() {
-		t.Fatalf("a new store reads %+v; want off, never changed", sw)
+		t.Fatalf("a new store with the default forced off reads %+v; want off, never changed", sw)
 	}
 	switchAI(t, s, true)
 	shown, _ := s.AISwitch(ctx)
@@ -325,5 +324,57 @@ func TestTheAISwitchUnderArcade(t *testing.T) {
 	switchAI(t, second, false)
 	if reopen().AIFlag().Load() {
 		t.Fatal("off did not survive a reload")
+	}
+}
+
+// TC-1136 (D-134): with nothing forced, a new store reads on.
+func TestANewStoreStartsWithTheAIManagerOn(t *testing.T) {
+	ctx := context.Background()
+	s := NewMemStore(1)
+	sw, err := s.AISwitch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sw.On || sw.Rev != 0 || !s.AIFlag().Load() {
+		t.Fatalf("a new store reads %+v, flag %t; want on, never changed", sw, s.AIFlag().Load())
+	}
+}
+
+// TC-1137: a saved off row survives the default flip.
+func TestASavedOffSwitchSurvivesTheDefaultFlip(t *testing.T) {
+	s := NewMemStore(1)
+	s.restoreAISwitch(AISwitch{On: false, Rev: 3, ChangedBy: "op", ChangedAt: 1})
+	sw, _ := s.AISwitch(context.Background())
+	if sw.On || sw.Rev != 3 || s.AIFlag().Load() {
+		t.Fatalf("a saved off row reads %+v, flag %t; want off, rev 3", sw, s.AIFlag().Load())
+	}
+}
+
+// TC-1138: GAOS_AI_DEFAULT keeps a store with no row off.
+func TestTheEnvOverrideKeepsANewStoreOff(t *testing.T) {
+	for v, want := range map[string]bool{"": true, "on": true, "1": true, "off": false, "OFF": false, "0": false, "false": false, " False ": false} {
+		t.Setenv("GAOS_AI_DEFAULT", v)
+		if got := aiDefaultFromEnv(); got != want {
+			t.Errorf("GAOS_AI_DEFAULT=%q gives %t; want %t", v, got, want)
+		}
+	}
+}
+
+// TC-1139: a failed boot check turns a default-on switch off for the boot and writes no row; an
+// admin's on keeps the old rule.
+func TestAFailedBootSmokeOnADefaultOnSwitchDowngradesToOff(t *testing.T) {
+	ctx := context.Background()
+	s := NewMemStore(1)
+	if !downgradeUnsetSwitch(ctx, s) {
+		t.Fatal("a never-changed switch was not downgraded")
+	}
+	if sw, _ := s.AISwitch(ctx); sw.On || sw.Rev != 0 {
+		t.Fatalf("after the downgrade the switch reads %+v; want off, rev 0 (no row written)", sw)
+	}
+	admin := NewMemStore(1)
+	switchAI(t, admin, false)
+	switchAI(t, admin, true)
+	if downgradeUnsetSwitch(ctx, admin) || !admin.AIFlag().Load() {
+		t.Fatal("a switch an admin turned on was downgraded; the boot must fail instead")
 	}
 }
