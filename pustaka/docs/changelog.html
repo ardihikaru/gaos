@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-100-2">v0.100.2 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A deploy of an instance on its own VM no longer reports a healthy stack as failed.</strong> The post-deploy checks (health, routes, base href) ran over <code>ssh clino</code>, which that VM does not have, so every one printed <code>FAIL</code>. They now run on the machine itself when <code>GAOS_TUNNEL_IP</code> is set; <code>GAOS_PROBE_VIA=local|clino</code> overrides the choice. The original instance is unchanged. Nothing to do on upgrade.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-100-1">v0.100.1 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A retired model in an AI profile no longer fails every turn.</strong> When ai-manager answered 400 because a profile step named a model its provider no longer offers, the step failed the task and the rest of the chain was never tried. The step is now skipped like an unavailable one, the next step serves the turn, and the skipped step is logged. If every step is stale the gateway&rsquo;s own sentence is what the attempt shows.</li>
