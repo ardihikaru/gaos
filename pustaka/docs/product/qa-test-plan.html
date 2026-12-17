@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand one hundred and twenty-five cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand one hundred and twenty-six cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand one hundred and twenty-five cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand one hundred and twenty-six cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1214,6 +1214,7 @@
       <tr data-tags="dashboard go test contacts page pager pagination back office positive implemented"><td>TC-1132</td><td>dashboard (go test)</td><td>Positive</td><td>The Contacts table is paged five rows a page with the shared pager: page 2 holds the rest, a page past the end clamps to the last, and <code>?product=</code> survives the page links (<code>TestTheContactsTableIsPagedByFive</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pr reviewer coding policy catalog byte cap tier positive implemented"><td>TC-1133</td><td>dashboard (go test)</td><td>Positive</td><td>A coding policy catalog that outgrows the byte cap keeps every policy at a leaner tier instead of cutting the tail, with no truncation notice (<code>TestRenderCodingPolicyPartKeepsEveryPolicyWhenCatalogGrows</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pr reviewer coding policy catalog omitted ids negative implemented"><td>TC-1134</td><td>dashboard (go test)</td><td>Negative</td><td>A catalog past what even the id-only tier can hold stays under the cap and names the omitted policy IDs explicitly (<code>TestRenderCodingPolicyPartNamesOmittedPolicies</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test contacts page filter search product back office positive implemented"><td>TC-1135</td><td>dashboard (go test)</td><td>Positive</td><td>The Contacts table filters by <code>?q=</code> (account or name, case-insensitive) and <code>?product=</code> (that product plus all-products contacts), says when nothing matches, and keeps the filter in the page links (<code>TestTheContactsTableFilters</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5305,6 +5306,8 @@
   <p><strong>TC-1134, negative</strong> (<code>TestRenderCodingPolicyPartNamesOmittedPolicies</code>): <code>rendered %d bytes, exceeds cap %d</code>; <code>expected an explicit omitted-IDs notice naming the tail</code>.</p>
   <h3 id="go-contacts-pager">The Contacts table is paged (TC-1132)</h3>
   <p><strong>TC-1132, positive</strong> (<code>TestTheContactsTableIsPagedByFive</code>): <code>the first contacts page lists %d contacts, want %d</code>; <code>the first contacts page has no pager to page 2: %s</code>; <code>the second contacts page answered %d with %d contacts, want 200 with 2</code>; <code>a contacts page past the end did not clamp to the last page</code>; <code>the contacts page links drop ?product=</code>.</p>
+  <h3 id="go-contacts-filter">The Contacts table filters (TC-1135)</h3>
+  <p><strong>TC-1135, positive</strong> (<code>TestTheContactsTableFilters</code>): <code>the unfiltered contacts page must list every contact and offer no Clear filters</code>; <code>?q= must match the name case-insensitively and keep only that contact</code>; <code>?q= must match the account</code>; <code>?product= must keep that product's contacts and the all-products ones</code>; <code>a filter that matches nothing must say so, not claim the registry is empty</code>; <code>the contacts page links drop ?q=</code>.</p>
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
   <p><a href="brd.html#evaluation-method">BRD §4.1</a> names three tests as the only honest proof the
   system works. Two are still forward specifications — Given / When / Then, so the target exists in
