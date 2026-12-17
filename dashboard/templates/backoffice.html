@@ -2053,9 +2053,13 @@
 <div class="block">
   <h4>Contacts</h4>
   {{if .Total}}
-  <form class="af-form" method="get" action="ui/bo/contacts" hx-get="ui/bo/contacts" hx-trigger="change, submit" hx-target="#sink" hx-swap="innerHTML">
-    <label><span class="sr-only">Search account or name</span>
-      <input type="search" name="q" value="{{.Query}}" placeholder="Search account or name" maxlength="80" autocomplete="off" spellcheck="false"></label>
+  {{/* The search filters as you type (300 ms after the last key) and keeps its focus across the
+       swap because it has an id; "/" jumps to it (app.js, data-page-search). */}}
+  <form class="af-form ct-filter" method="get" action="ui/bo/contacts" hx-get="ui/bo/contacts" hx-trigger="change, submit, input changed delay:300ms from:#ctSearch" hx-sync="this:replace" hx-target="#sink" hx-swap="innerHTML" role="search" aria-label="Filter contacts">
+    <label class="ct-search"><span class="sr-only">Search account or name</span>
+      <svg class="ct-search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input type="search" id="ctSearch" name="q" value="{{.Query}}" placeholder="Search account or name" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search" data-page-search>
+      <kbd class="ct-search-kbd" aria-hidden="true">/</kbd></label>
     <label><span class="sr-only">Product</span>
       <select name="product">{{range .ProductOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <noscript><button class="btn" type="submit">Apply</button></noscript>
