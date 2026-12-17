@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -410,7 +411,7 @@ func TestAnUnlinkReSendsTheColumnOnALiveRefresh(t *testing.T) {
 // BenchmarkBoardPageWithRepo measures a board page of a product with 2,000 cards, each with a
 // repository, related tasks and pull-request rows. D-139 §3: the decoration must stay cheap
 // (board_page.go records why).
-func benchRepoStore(b *testing.B) *MemStore {
+func benchRepoStore(b testing.TB) *MemStore {
 	st := NewMemStore(1)
 	st.mu.Lock()
 	m := st.masterPtr("p-1")
@@ -442,5 +443,86 @@ func BenchmarkBoardPageWithRepo(b *testing.B) {
 		if _, err := st.BoardPage(ctx, "p-1", BoardQuery{}, BoardWindow{Shown: map[string]int{}}); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// repoStoreWithStrays is benchRepoStore plus the shapes the benchmark fixture lacks: a card with
+// no subject, a card of an unlinked repository, a pull request that links one the product does not
+// have, and another product's card that shares a subject with one of ours.
+func repoStoreWithStrays(t testing.TB) *MemStore {
+	st := benchRepoStore(t)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.pullRequests["p-1/acme/route-api#9001"] = PullRequest{ProductID: "p-1", Repo: "acme/route-api", Number: 9001,
+		Links: []string{"acme/not-ours#7"}}
+	st.tasks = append(st.tasks,
+		TaskRecord{ID: "bn-stray-none", DeskID: "p-1", WorkflowID: "wf-bn", Title: "no key", Status: StatusPending, DedupKey: "free-text"},
+		TaskRecord{ID: "bn-stray-gone", DeskID: "p-1", WorkflowID: "wf-bn", Title: "unlinked", Status: StatusPending, DedupKey: "acme/old-repo#3:pr-reviewer"},
+		TaskRecord{ID: "bn-stray-link", DeskID: "p-1", WorkflowID: "wf-bn", Title: "unknown link", Status: StatusPending, DedupKey: "acme/route-api#9001:pr-reviewer"},
+		TaskRecord{ID: "bn-other", DeskID: "p-2", WorkflowID: "wf-bn", Title: "other product", Status: StatusPending, DedupKey: "acme/route-api#1:pr-reviewer"})
+	return st
+}
+
+// The one-card index keeps only the cards that share a subject with the card, and must say exactly
+// what the full index says for it (D-095, D-139).
+func TestTheOneCardIndexAnswersLikeTheFullIndex(t *testing.T) {
+	st := repoStoreWithStrays(t)
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	m := st.masterPtr("p-1")
+	full := st.buildCardIndex(m, "p-1", nil)
+	checked := 0
+	for i := range st.tasks {
+		tk := &st.tasks[i]
+		if tk.DeskID != "p-1" {
+			continue
+		}
+		want := full.cardRepo(tk)
+		got := st.buildCardIndexFor(m, "p-1", tk).cardRepo(tk)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("card %s: the one-card index says %+v, the full index says %+v", tk.ID, got, want)
+		}
+		checked++
+	}
+	if checked < 2000 {
+		t.Fatalf("compared %d cards, want the whole fixture (2000 and the strays)", checked)
+	}
+	if c := st.buildCardIndexFor(m, "p-1", st.cardLocked("p-1", "bn-stray-none")).cardRepo(st.cardLocked("p-1", "bn-stray-none")); c.State != cardStateNone || len(c.Tasks) != 0 {
+		t.Errorf("a card with no repository: %+v, want state none and no related tasks", c)
+	}
+	// Negative: the other product's card is never related, though its subject is the same.
+	for i := range st.tasks {
+		if st.tasks[i].DeskID != "p-1" || st.tasks[i].DedupKey != "acme/route-api#1:pr-reviewer" {
+			continue
+		}
+		for _, r := range st.buildCardIndexFor(m, "p-1", &st.tasks[i]).cardRepo(&st.tasks[i]).Tasks {
+			if r.ID == "bn-other" {
+				t.Fatalf("card %s lists %s of another product as related", st.tasks[i].ID, r.ID)
+			}
+		}
+	}
+}
+
+// BoardCard must not cost what the whole board costs (D-095). The gate is memory, measured against
+// the full index in the same process, so it does not move between machines. Before the one-card
+// index the two were equal; measured now, the one-card path is about a thirty-fourth of it.
+func TestOneCardDoesNotBuildTheIndexOfEveryCard(t *testing.T) {
+	st := repoStoreWithStrays(t)
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	m := st.masterPtr("p-1")
+	tk := st.cardLocked("p-1", "bn-200-0")
+	bytesOf := func(build func()) int64 {
+		return testing.Benchmark(func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				build()
+			}
+		}).AllocedBytesPerOp()
+	}
+	full := bytesOf(func() { st.buildCardIndex(m, "p-1", nil).cardRepo(tk) })
+	one := bytesOf(func() { st.buildCardIndexFor(m, "p-1", tk).cardRepo(tk) })
+	if one*8 > full {
+		t.Fatalf("one card allocates %d bytes against %d for the index of every card of a 2,000-card product, want at most one eighth: the card's repository is being derived from an index of every card", one, full)
 	}
 }

@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand one hundred and ninety-two cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand one hundred and ninety-four cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand one hundred and ninety-two cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand one hundred and ninety-four cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1281,6 +1281,8 @@
       <tr data-tags="manual browser card repository d-139 chip popover keyboard theme positive implemented"><td>TC-1199</td><td>manual (browser)</td><td>Positive</td><td>The repository chip and its popover on the board: opens from the chip, lists the working repository, about, related repositories and tasks; Esc and an outside click close it and focus returns; both themes; reduced motion removes the scale. Run by the product owner at release.</td><td>Implemented</td></tr>
       <tr data-tags="manual browser card repository d-139 block states check again positive implemented"><td>TC-1200</td><td>manual (browser)</td><td>Positive</td><td>The Repositories block: the six states (not checked, readable and writable, read-only, no write token, write unconfirmed, cannot read), the stale chip and Check again with its spinner, for an auto-fix admin and for a viewer who is not one. Run by the product owner at release.</td><td>Implemented</td></tr>
       <tr data-tags="manual browser card repository d-139 break-ui worst case negative implemented"><td>TC-1201</td><td>manual (browser)</td><td>Negative</td><td>The worst-case toggle of <code>/break-ui</code> on the board and the block: a 200-character name, a four-segment GitLab path, 0 and 50 related tasks, 64 repositories and non-Latin names cause no overflow and no layout shift. Run by the product owner at release.</td><td>Implemented</td></tr>
+      <tr data-tags="go test unit dashboard card repository d-139 d-095 single card index differential positive negative implemented"><td>TC-1202</td><td>dashboard (go test)</td><td>Positive</td><td>One card&rsquo;s repository, popover lists and related tasks are the same from the one-card index as from the index of every card, for every card of a 2,000-card product and its strays; no card of another product is ever related (<code>TestTheOneCardIndexAnswersLikeTheFullIndex</code>).</td><td>Implemented</td></tr>
+      <tr data-tags="go test unit dashboard card repository d-139 d-095 single card cost memory negative implemented"><td>TC-1203</td><td>dashboard (go test)</td><td>Negative</td><td>A single card does not build the index of every card: its allocation stays under one eighth of the full index&rsquo;s on a 2,000-card product (<code>TestOneCardDoesNotBuildTheIndexOfEveryCard</code>).</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5428,6 +5430,8 @@
   <p><strong>TC-1196, positive</strong> (<code>TestLinkingStoresTheFirstCheckAndUnlinkingDeletesIt</code>): see <code>dashboard/repolinks_test.go</code>; the failure messages: <code>the store sets By to the alias: %+v</code>; <code>one mutation, one Result with the master: %+v</code>; <code>an unlink deletes the check</code>; <code>a re-link without a check starts unchecked</code>; <code>SetRepoCheck always returns the master: %+v %v</code>.</p>
   <p><strong>TC-1197, negative</strong> (<code>TestACheckOfAReplacedGitLabProjectIsRecordedAsUnreadable</code>): see <code>dashboard/repolinks_test.go</code>; the failure messages: <code>a check never writes a pin: %v</code>; <code>the replaced project is recorded as unreadable: %+v</code>.</p>
   <p><strong>TC-1198, positive</strong> (<code>TestRepoChecksSurviveAnArcadeRoundTrip</code>): see <code>dashboard/repolinks_test.go</code>; the failure messages: <code>after a reopen the check is %+v</code>.</p>
+  <p><strong>TC-1202, positive</strong> (<code>TestTheOneCardIndexAnswersLikeTheFullIndex</code>): see <code>dashboard/cardrepo_test.go</code>; the failure messages: <code>card %s: the one-card index says %+v, the full index says %+v</code>; <code>compared %d cards, want the whole fixture (2000 and the strays)</code>; <code>a card with no repository: %+v, want state none and no related tasks</code>; <code>card %s lists %s of another product as related</code>.</p>
+  <p><strong>TC-1203, negative</strong> (<code>TestOneCardDoesNotBuildTheIndexOfEveryCard</code>): see <code>dashboard/cardrepo_test.go</code>; the failure messages: <code>one card allocates %d bytes against %d for the index of every card of a 2,000-card product, want at most one eighth: the card&#39;s repository is being derived from an index of every card</code>.</p>
   <h3 id="manual-card-repository">Card repository: the browser checks (TC-1199 &hellip; TC-1201)</h3>
   <p><strong>TC-1199, positive</strong> (manual, at release): The repository chip and its popover on the board: opens from the chip, lists the working repository, about, related repositories and tasks; Esc and an outside click close it and focus returns; both themes; reduced motion removes the scale.</p>
   <p><strong>TC-1200, positive</strong> (manual, at release): The Repositories block: the six states (not checked, readable and writable, read-only, no write token, write unconfirmed, cannot read), the stale chip and Check again with its spinner, for an auto-fix admin and for a viewer who is not one.</p>

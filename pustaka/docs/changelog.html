@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-98-1">v0.98.1 <time datetime="2026-12-18">2026-12-18</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>Answering for one card no longer reads every card of the product.</strong> Since v0.98.0, dragging a card, sending one back and the other single-card reads built the repository index of the whole product first: on 2,000 cards about eight times the time and forty times the memory of v0.97.0, and growing with the board. A single card now reads only the cards that share its pull request, bundle or defect, and is back at the v0.97.0 cost. The board page itself also got cheaper (a repository name is now parsed once per request, not once per card). Nothing to do on upgrade.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-98-0">v0.98.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Every card says which repository it is worked in (D-139).</strong> A quiet chip on the kanban card, and a column in the table, name the repository the card&rsquo;s change lands in: the pull request&rsquo;s repository for a reviewer or defect card, the product&rsquo;s automation repository for a planner, E2E-build, bundle, merged-run or QA-run card. A card whose key does not say shows <code>No repo</code>; a card whose repository was unlinked shows <code>unlinked</code>. The chip opens a popover with what the card is about, its related repositories and its related tasks. Nothing is stored: it is read from the card&rsquo;s key, so every existing card has it.</li>

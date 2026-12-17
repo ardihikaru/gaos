@@ -666,6 +666,11 @@ func sortTableRows(rows []*TaskRecord, q BoardQuery, last map[string]lastChange)
 // BoardCard is one card, decorated as the board decorates it. The three
 // handlers that answer with a single card -- a drag's JSON answer, a
 // send-back's, the timing sheet's title -- used to build the whole board for it.
+//
+// The card's repository is the same trap one level down: it joins the card to the cards that share
+// its subject, and the board's index of every card would make this read O(cards) in memory. It
+// builds buildCardIndexFor instead (cardrepo.go), and TestOneCardDoesNotBuildTheIndexOfEveryCard
+// holds that.
 func (s *MemStore) BoardCard(ctx context.Context, productID, taskID string) (BoardCard, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
