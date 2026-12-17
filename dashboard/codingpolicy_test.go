@@ -317,3 +317,136 @@ func TestRenderCodingPolicyPartNamesOmittedPolicies(t *testing.T) {
 		t.Fatalf("expected an explicit omitted-IDs notice naming the tail")
 	}
 }
+
+// feAutoCatalogServer answers kind=fe and kind=auto with a small active catalog, anything else with tbd.
+func feAutoCatalogServer(t *testing.T, requests *atomic.Int32, kinds *[]string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		k := r.URL.Query().Get("kind")
+		*kinds = append(*kinds, k)
+		if k != "fe" && k != "auto" {
+			_, _ = w.Write([]byte(`{"ok":true,"status":"tbd","policies":[]}`))
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"ok":true,"stack":%q,"status":"active","docs_base_url":"https://docs.example.test","total":1,"policies":[{"id":"%s-001","title":"A rule","violation_severity":"medium","summary":"Do the thing.","expected_fix":"Fix it.","docs_url":"https://docs.example.test/p.html#x","status":"active"}]}`, k, strings.ToUpper(k))
+	}))
+}
+
+// TC-1147 (D-136): fe and auto are requested only when the operator lists them, an unknown kind never is.
+func TestCodingPolicyClientFetchesFEAndAutoKinds(t *testing.T) {
+	var n atomic.Int32
+	var kinds []string
+	srv := feAutoCatalogServer(t, &n, &kinds)
+	defer srv.Close()
+	ctx := context.Background()
+
+	cli := newCodingPolicyClient(srv.URL, "", nil)
+	if cat := cli.Fetch(ctx, policyKindFE, "acme", "web"); cat != nil || n.Load() != 0 {
+		t.Fatalf("fe with GAOS_CODING_POLICY_KINDS unset: catalog %v after %d request(s); want nil and none", cat, n.Load())
+	}
+	cli.kinds = parsePolicyKinds(" FE , auto ,be,qa")
+	if len(cli.kinds) != 2 || !cli.kinds["fe"] || !cli.kinds["auto"] {
+		t.Fatalf("parsePolicyKinds kept %v; want fe and auto only", cli.kinds)
+	}
+	if cat := cli.Fetch(ctx, "qa", "acme", "web"); cat != nil || n.Load() != 0 {
+		t.Fatalf("an unknown kind made %d request(s); want none", n.Load())
+	}
+	if cat := cli.Fetch(ctx, policyKindFE, "acme", "web"); cat == nil || cat.Policies[0].ID != "FE-001" {
+		t.Fatalf("fe catalog %+v; want FE-001", cat)
+	}
+	if cat := cli.Fetch(ctx, policyKindAuto, "acme", "web"); cat == nil || cat.Policies[0].ID != "AUTO-001" {
+		t.Fatalf("auto catalog %+v; want AUTO-001", cat)
+	}
+	if strings.Join(kinds, ",") != "fe,auto" {
+		t.Fatalf("the portal was asked for kinds %v; want fe then auto", kinds)
+	}
+	// A tbd answer is nil, and an fe catalog with no usable docs base URL is nil too.
+	if cat := cli.Fetch(ctx, policyKindBE, "acme", "web"); cat != nil {
+		t.Fatalf("a tbd answer must be nil, got %+v", cat)
+	}
+	noBase := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true,"stack":"fe","status":"active","policies":[{"id":"FE-001","title":"t","status":"active"}]}`))
+	}))
+	defer noBase.Close()
+	c2 := newCodingPolicyClient(noBase.URL, "", nil)
+	c2.kinds = parsePolicyKinds("fe")
+	if cat := c2.Fetch(ctx, policyKindFE, "acme", "web"); cat != nil {
+		t.Fatalf("an fe catalog with no docs base URL must be nil, got %+v", cat)
+	}
+	// URLs that would break the packet are not rendered.
+	for _, bad := range []string{"https://a.test/x\n# injected", "javascript:alert(1)", "https://a.test/a b", "ftp://a.test/x", "https://"} {
+		if safePolicyURL(bad) != "" {
+			t.Errorf("safePolicyURL(%q) kept an unsafe URL", bad)
+		}
+	}
+	if got := safePolicyURL(" http://192.0.2.1:9080 "); got != "http://192.0.2.1:9080" {
+		t.Errorf("safePolicyURL kept %q; want the trimmed http URL", got)
+	}
+}
+
+// TC-1148: the catalog follows the repository kind, then the card's final role, on every path.
+func TestPolicyKindFollowsRepoKindThenReviewerRole(t *testing.T) {
+	for _, c := range []struct{ repoKind, role, want string }{
+		{RepoKindBE, roleReviewerFE, policyKindBE}, {RepoKindBE, "", policyKindBE},
+		{RepoKindFullstack, roleReviewerFE, policyKindFE}, {"", roleReviewerFE, policyKindFE},
+		{RepoKindFullstack, roleReviewerAuto, policyKindAuto},
+		{RepoKindFullstack, roleReviewerBE, ""}, {RepoKindFullstack, roleReviewerLegacy, ""}, {"", "", ""},
+	} {
+		if got := policyKindFor(c.repoKind, c.role); got != c.want {
+			t.Errorf("policyKindFor(%q, %q) = %q; want %q", c.repoKind, c.role, got, c.want)
+		}
+	}
+
+	var n atomic.Int32
+	var kinds []string
+	srv := feAutoCatalogServer(t, &n, &kinds)
+	defer srv.Close()
+	ctx := context.Background()
+	st := NewMemStore(1)
+	if _, err := st.SetRepoKinds(ctx, "p-1", map[string]string{"loop/laundry-web": RepoKindFullstack}, false, false, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	cli := newCodingPolicyClient(srv.URL, "", nil)
+	cli.kinds = parsePolicyKinds("fe,auto")
+	calls := 0
+	f := &prFlow{st: st, gh: countingPR{pr: openPR(), calls: &calls}, ctx: &prContextCache{}, policy: cli, logf: func(string, ...any) {}}
+
+	fill := func(key, role string) prContext {
+		if !f.fetchContextKey(ctx, key, "loop", "laundry-web", 1, openPR(), role) {
+			t.Fatalf("%s: the context was not filled", key)
+		}
+		v, _ := f.ctx.get(key)
+		return v
+	}
+	if v := fill("loop/laundry-web#1:pr-reviewer", roleReviewerFE); !strings.Contains(v.CodingPolicyMD, "FE-001") || !v.PolicyRequired || v.PolicyDocsBase != "https://docs.example.test" {
+		t.Errorf("an fe card on a fullstack repository got %+v; want the fe catalog, evidence required, the catalog's docs base", v)
+	}
+	before := n.Load()
+	for _, role := range []string{roleReviewerBE, roleReviewerLegacy, ""} {
+		if v := fill("loop/laundry-web#2:pr-reviewer", role); v.CodingPolicyMD != "" || v.PolicyRequired {
+			t.Errorf("role %q on a fullstack repository got a catalog %+v; want none, as before", role, v)
+		}
+	}
+	if n.Load() != before {
+		t.Errorf("roles with no catalog still made %d request(s)", n.Load()-before)
+	}
+
+	// The planning path and the warm pass read the same final role: with only the legacy reviewer
+	// assigned, a card classified fe is re-roled to the legacy role, and both paths give it no catalog.
+	if _, err := st.SetAssigned(ctx, "p-1", []string{"a-10"}, true, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	ev := prEvent(prTypeOpened, "laundry-web", 7)
+	ev.ReviewerRole = roleReviewerFE
+	if _, _, _, err := st.PlanPullRequestCards(ctx, "p-1", ev); err != nil {
+		t.Fatal(err)
+	}
+	role := f.cardRole(ctx, "p-1", ev.Key(prJobReviewer))
+	if role != roleReviewerLegacy {
+		t.Fatalf("the planned card has final role %q; want the legacy reviewer after the re-role", role)
+	}
+	if v := fill(ev.Key(prJobReviewer), role); v.CodingPolicyMD != "" || v.PolicyRequired {
+		t.Errorf("a re-roled card got a catalog %+v on the planning path; want none, as on the warm path", v)
+	}
+}

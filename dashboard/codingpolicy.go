@@ -31,6 +31,15 @@ const (
 	codingPolicyTimeout    = 5 * time.Second
 )
 
+// The catalog kinds a reviewer can ask for (D-136). be is the repository kind RepoKindBE; fe and auto
+// follow the reviewer role chosen from the changed files (policyKindFor). fe and auto are requested
+// only when the operator lists them in GAOS_CODING_POLICY_KINDS, so turning them on is a choice.
+const (
+	policyKindBE   = RepoKindBE
+	policyKindFE   = "fe"
+	policyKindAuto = "auto"
+)
+
 // codingPolicyEntry is one policy rule returned by the catalog endpoint.
 type codingPolicyEntry struct {
 	ID                string   `json:"id"`
@@ -74,9 +83,48 @@ type codingPolicyClient struct {
 	logf     func(string, ...any)
 	now      func() time.Time
 
+	// kinds are the optional kinds (fe, auto) the operator turned on; be is always on.
+	kinds map[string]bool
+
 	mu    sync.Mutex
 	cache map[string]codingPolicyCacheItem
 	order []string
+}
+
+// kindEnabled reports whether the client may request a catalog of kind: be always, fe and auto only
+// when GAOS_CODING_POLICY_KINDS lists them. Any other kind is never requested.
+func (c *codingPolicyClient) kindEnabled(kind string) bool {
+	return kind == policyKindBE || ((kind == policyKindFE || kind == policyKindAuto) && c.kinds[kind])
+}
+
+// parsePolicyKinds reads GAOS_CODING_POLICY_KINDS: a comma list; only fe and auto count (be is always on).
+func parsePolicyKinds(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, k := range strings.Split(strings.ToLower(s), ",") {
+		if k = strings.TrimSpace(k); k == policyKindFE || k == policyKindAuto {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// safePolicyURL is a catalog URL fit for the packet: one line of an http or https URL with a host and
+// no space or control character; anything else is "" and the field is not rendered.
+func safePolicyURL(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	for _, r := range s {
+		if r <= 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return s
 }
 
 // newCodingPolicyClientFromEnv builds a coding policy client from environment
@@ -114,7 +162,9 @@ func newCodingPolicyClientFromEnv(logf func(string, ...any)) *codingPolicyClient
 	} else {
 		token = strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_TOKEN"))
 	}
-	return newCodingPolicyClient(rawURL, token, logf)
+	c := newCodingPolicyClient(rawURL, token, logf)
+	c.kinds = parsePolicyKinds(os.Getenv("GAOS_CODING_POLICY_KINDS"))
+	return c
 }
 
 func newCodingPolicyClient(baseURL, token string, logf func(string, ...any)) *codingPolicyClient {
@@ -147,9 +197,11 @@ func prReviewLang() string {
 }
 
 // Fetch returns the active coding policy catalog for (kind, owner, repo), or nil
-// when the integration is off, kind is not RepoKindBE, or the catalog is TBD/empty.
+// when the integration is off, kind is not enabled (be always; fe and auto only when
+// GAOS_CODING_POLICY_KINDS lists them), or the catalog is TBD/empty. A fe or auto catalog
+// with no valid docs base URL is nil: the evidence check needs a host to hold links to.
 func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string) *codingPolicyCatalog {
-	if c == nil || c.disabled || c.baseURL == "" || kind != RepoKindBE {
+	if c == nil || c.disabled || c.baseURL == "" || !c.kindEnabled(kind) {
 		return nil
 	}
 	fullRepo := strings.TrimSpace(repo)
@@ -174,7 +226,7 @@ func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string
 		}
 		return nil
 	}
-	if strings.EqualFold(cat.Status, "tbd") || len(cat.Policies) == 0 {
+	if strings.EqualFold(cat.Status, "tbd") || len(cat.Policies) == 0 || (kind != policyKindBE && safePolicyURL(cat.DocsBaseURL) == "") {
 		cat = nil
 	}
 	c.putCache(cacheKey, cat, now)
@@ -290,8 +342,8 @@ func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
 		vsev = "medium"
 	}
 	fmt.Fprintf(&entry, "## [%s] %s (violation_severity: %s)\n", sanitizePolicyText(p.ID), sanitizePolicyText(p.Title), vsev)
-	if p.DocsURL != "" {
-		fmt.Fprintf(&entry, "- Reference: %s\n", strings.TrimSpace(p.DocsURL))
+	if u := safePolicyURL(p.DocsURL); u != "" {
+		fmt.Fprintf(&entry, "- Reference: %s\n", u)
 	}
 	if tier < policyTierIDOnly {
 		ruleMax := 420
@@ -334,10 +386,13 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 		return ""
 	}
 	var head strings.Builder
-	head.WriteString("# Backend Coding Policy Catalog (Authoritative Reference)\n\n")
+	head.WriteString("# Coding Policy Catalog (Authoritative Reference)\n\n")
+	if st := strings.ToLower(strings.TrimSpace(cat.Stack)); st == policyKindBE || st == policyKindFE || st == policyKindAuto {
+		fmt.Fprintf(&head, "Stack: %s\n\n", st)
+	}
 	head.WriteString("Use ONLY the Policy IDs (`[ID]`), violation severities, expected fixes, examples, and reference URLs listed below when citing coding policy violations.\n\n")
-	if cat.DocsBaseURL != "" {
-		fmt.Fprintf(&head, "Documentation base URL: %s\n\n", strings.TrimSpace(cat.DocsBaseURL))
+	if u := safePolicyURL(cat.DocsBaseURL); u != "" {
+		fmt.Fprintf(&head, "Documentation base URL: %s\n\n", u)
 	}
 	var active []codingPolicyEntry
 	for _, p := range cat.Policies {

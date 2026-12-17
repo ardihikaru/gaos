@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand one hundred and thirty-seven cases, positive and negative, across the four deploy automations, the product seed script and the
+  one thousand one hundred and thirty-nine cases, positive and negative, across the four deploy automations, the product seed script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -76,7 +76,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand one hundred and thirty-seven cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand one hundred and thirty-nine cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1226,6 +1226,8 @@
       <tr data-tags="dashboard go test pr reviewer re-review role fallback d-135 positive negative implemented"><td>TC-1144</td><td>dashboard (go test)</td><td>Positive</td><td>A re-review keeps the first reviewer card&rsquo;s role and falls back to the legacy reviewer when there is none (<code>TestReReviewKeepsTheOriginalRoleOrFallsBack</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pr reviewer role sweep packet context vendor d-135 positive negative implemented"><td>TC-1145</td><td>dashboard (go test)</td><td>Positive</td><td>Every reviewer role has a record and a seat, builds its packet, waits for its context, gets the reviewer contract and follows the legacy vendor entry (<code>TestEveryReviewerRoleRunsTheWholeReviewPath</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pr reviewer role literal source scan d-135 negative implemented"><td>TC-1146</td><td>dashboard (go test)</td><td>Negative</td><td>No non-test source compares a role to the legacy reviewer by literal; <code>isPRReviewerRole</code> is the one test (<code>TestNoStrayPRReviewerLiteral</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test coding policy catalog kinds fe auto env allowlist docs base d-136 positive negative implemented"><td>TC-1147</td><td>dashboard (go test)</td><td>Negative</td><td>fe and auto catalogs are requested only when the operator lists them, an unknown kind never is, a tbd answer or a catalog with no usable docs base URL is nil, and a catalog URL with a newline, a space or a non-http scheme is not rendered (<code>TestCodingPolicyClientFetchesFEAndAutoKinds</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test coding policy kind repo kind reviewer role final role warm d-136 positive negative implemented"><td>TC-1148</td><td>dashboard (go test)</td><td>Positive</td><td>The catalog follows the repository kind then the card&rsquo;s final role: an fe card on a fullstack repository gets the fe catalog with the evidence rule, backend and legacy cards get none, and a re-roled card gets the same answer on the planning path and the warm pass (<code>TestPolicyKindFollowsRepoKindThenReviewerRole</code>)</td><td>Implemented</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="tc-empty">No test case matches — try a broader word.</div>
@@ -5311,6 +5313,10 @@
   <p><strong>TC-1144, positive</strong> (<code>TestReReviewKeepsTheOriginalRoleOrFallsBack</code>): <code>the re-review card has role %q; want the original %q</code>; <code>a re-review with no original has role %q; want %q</code>.</p>
   <p><strong>TC-1145, positive</strong> (<code>TestEveryReviewerRoleRunsTheWholeReviewPath</code>): <code>%s is not a reviewer role</code>; <code>%s has no Role record</code>; <code>%s has no agent seat</code>; <code>%s: the reviewer packet has no pull request part</code>; <code>%s: a reviewer started before its context was ready</code>; <code>%s: a reviewer with its context ready still waits</code>; <code>%s: the reply contract is not the reviewer's</code>; <code>a classified reviewer with no vendor entry runs on %q; want the legacy reviewer's %q</code>.</p>
   <p><strong>TC-1146, negative</strong> (<code>TestNoStrayPRReviewerLiteral</code>): <code>%s:%d compares a role to the legacy reviewer by literal; use isPRReviewerRole: %s</code>.</p>
+  <h3 id="go-pr-policy-kinds">The coding policy catalog by kind (TC-1147, TC-1148)</h3>
+  <p><a href="decision-log.html#d-136">D-136</a> (v0.94.0, design <code>docs/designs/pr-reviewer-split.md</code> section 10).</p>
+  <p><strong>TC-1147, negative</strong> (<code>TestCodingPolicyClientFetchesFEAndAutoKinds</code>): <code>fe with GAOS_CODING_POLICY_KINDS unset: catalog %v after %d request(s); want nil and none</code>; <code>parsePolicyKinds kept %v; want fe and auto only</code>; <code>an unknown kind made %d request(s); want none</code>; <code>fe catalog %+v; want FE-001</code>; <code>auto catalog %+v; want AUTO-001</code>; <code>the portal was asked for kinds %v; want fe then auto</code>; <code>a tbd answer must be nil, got %+v</code>; <code>an fe catalog with no docs base URL must be nil, got %+v</code>; <code>safePolicyURL(%q) kept an unsafe URL</code>; <code>safePolicyURL kept %q; want the trimmed http URL</code>.</p>
+  <p><strong>TC-1148, positive and negative</strong> (<code>TestPolicyKindFollowsRepoKindThenReviewerRole</code>): <code>policyKindFor(%q, %q) = %q; want %q</code>; <code>an fe card on a fullstack repository got %+v; want the fe catalog, evidence required, the catalog's docs base</code>; <code>role %q on a fullstack repository got a catalog %+v; want none, as before</code>; <code>roles with no catalog still made %d request(s)</code>; <code>the planned card has final role %q; want the legacy reviewer after the re-role</code>; <code>a re-roled card got a catalog %+v on the planning path; want none, as on the warm path</code>.</p>
   <h3 id="go-ai-profiles">AI Profiles &amp; single-gate fallback chains (TC-1119 &hellip; TC-1125)</h3>
   <p><strong>TC-1119, positive</strong> (<code>TestAIProfileCryptoSealOpenAndAAD</code>): <code>newAIProfileSealerFromBase64: %v</code>; <code>Seal: %v</code>; <code>sealed blob leaked plaintext</code>; <code>Open: got %q err=%v</code>; <code>Open with wrong tenant AAD must fail</code>; <code>Open with wrong profile AAD must fail</code>; <code>short key must be rejected</code>.</p>
   <p><strong>TC-1120, positive</strong> (<code>TestAIProfileCRUDAndDefaultInvariant</code>): <code>Save p1: %v</code>; <code>delete default: got %v want errAIProfileDeleteDefault</code>; <code>Save p2: %v</code>; <code>SetDefault p2: %v</code>; <code>unexpected default order: %+v</code>; <code>stale rev: got %v want errAIProfileStale</code>; <code>Delete p1: %v</code>.</p>

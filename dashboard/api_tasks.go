@@ -228,7 +228,7 @@ func (s *server) apiTaskCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if in.Kind == APIKindPRReview && s.flow.ctx != nil {
-			s.flow.fetchContext(ctx, apiEvent(in), pr)
+			s.flow.fetchContext(ctx, apiEvent(in), pr, "")
 		}
 	}
 	if (in.Kind == APIKindAutoCreate || in.Kind == APIKindAutoRun) && !s.qaOut.usable() {

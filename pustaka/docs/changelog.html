@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-94-0">v0.94.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The frontend and automation reviewers can be given a coding policy (D-136).</strong> The catalog call now accepts the kinds <code>fe</code> and <code>auto</code> besides <code>be</code>. They are requested only when <code>GAOS_CODING_POLICY_KINDS</code> lists them, and only once the documentation portal publishes them; until then nothing changes. A request for either kind sends the kind and the repository&rsquo;s owner and name to the portal. A repository of kind <code>be</code> still gets the backend catalog, and a backend or legacy reviewer on any other repository still gets none.</li>
+        <li><span class="chg change">Changed</span> A catalog link is rendered only when it is a single-line http or https URL, an <code>fe</code> or <code>auto</code> catalog without a valid documentation base URL is ignored, and the catalog part is headed &ldquo;Coding Policy Catalog&rdquo; with its stack instead of &ldquo;Backend&rdquo;.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-93-0">v0.93.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Three PR reviewers: backend, frontend and automation (D-135, BR-56 amended).</strong> A pull request still gets exactly one review card, but its role is now chosen from the changed files: backend code makes it a backend review, otherwise CI and build files or test paths make it an automation review, otherwise the larger of frontend and automation (ties frontend). A repository of kind <code>be</code> is always backend, and an automation-only repository always automation. Three agents join the roster on the Agents page: Quill (backend), Pika (frontend) and Rune (automation). Each carries a baseline (authorisation, injection, secrets) and one lens. The policy-evidence rule is unchanged.</li>
