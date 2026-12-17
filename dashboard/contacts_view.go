@@ -44,6 +44,14 @@ func (s *server) buildContacts(r *http.Request, bo *BOView, products []Product, 
 			v.Rows = append(v.Rows, row)
 		}
 	}
+	// D-097: the table is paged like every other back-office list, listPageSize rows a page; the
+	// links keep ?product= so the form's select stays where it was.
+	prod := v.Product
+	v.Pager = paginate(len(v.Rows), pageParam(r.URL.Query().Get("page")), listPageSize, func(n int) (string, string) {
+		return agentsHref("ui/bo/contacts", prod, n), agentsHref("contacts", prod, n)
+	})
+	v.Pager.Label = "Contact pages"
+	v.Rows = sliceFor(v.Rows, v.Pager)
 	if v.CanEdit && s.tracker != nil {
 		// D-118 §8: the people of every profile an enabled binding names, one per login; the
 		// profile whose name sorts first wins a login two of them hold.

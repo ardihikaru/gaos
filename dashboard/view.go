@@ -280,6 +280,8 @@ type ContactsView struct {
 	CanEdit bool
 	// Product is the ?product= the form's select starts on, validated against Products.
 	Product string
+	// Pager pages Rows, listPageSize a page (D-097); Rows holds only the current page.
+	Pager Pager
 }
 
 // ProductOption is one product in the Contacts form's select.

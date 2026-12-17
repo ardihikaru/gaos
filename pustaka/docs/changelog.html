@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-91-2">v0.91.2 <time datetime="2026-12-17">2026-12-17</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>The Contacts table is paged.</strong> It shows five contacts a page with the back office&rsquo;s shared pager (D-097); the page lives in the address as <code>page=N</code>, and the links keep <code>?product=</code>.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-91-1">v0.91.1 <time datetime="2026-12-16">2026-12-16</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>Informative masked destinations on the Contacts page for auto-fix admins.</strong> Manual WhatsApp numbers and task-tracker-backed contacts now display a recognizable masked number (<code>62812&hellip;7890</code>, resolved in memory from the bound task tracker per BR-63) or a status note (<code>no WhatsApp</code> / <code>not linked</code>) to auto-fix admins. Non-admin viewers keep the short mask and never see task-tracker numbers.</li>
