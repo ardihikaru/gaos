@@ -50,6 +50,7 @@ type BoardView struct {
 	// The bar.
 	Text                                   string
 	RoleOpts, StoryOpts, LabelOpts, WfOpts []AFOpt
+	RepoOpts                               []AFOpt // D-139
 	SevOpts                                []AFOpt // D-102
 	Filtered                               bool    // a filter or a search narrows the board
 	LiveURL                                string
@@ -70,7 +71,7 @@ type BoardView struct {
 
 // tableHeads are the table's columns that sort, in order.
 var tableHeads = []struct{ Key, Label string }{
-	{"id", "ID"}, {"", "Title"}, {"status", "Status"}, {"severity", "Severity"}, {"role", "Role"}, {"", "Labels"}, {"story", "Story"},
+	{"id", "ID"}, {"", "Title"}, {"status", "Status"}, {"severity", "Severity"}, {"role", "Role"}, {"", "Labels"}, {"", "Repo"}, {"story", "Story"},
 	{"", "Workflow"}, {"", "Attempts"}, {"", "Lead time"}, {"updated", "Changed"}, {"", "Actions"},
 }
 
@@ -86,7 +87,7 @@ func boardOpts(all string, values []string, label func(string) string, on string
 func boardView(p BoardPage, slug string, timelineN int) *BoardView {
 	q := p.Query
 	bv := &BoardView{ProductID: p.ProductID, Slug: slug, Page: p, Table: q.View == "table", Text: p.Text, TimelineN: timelineN,
-		Filtered: p.Text != "" || q.Role != "" || q.Story != "" || q.Label != "" || q.Severity != "" || q.Workflow != "" || q.Waiting}
+		Filtered: p.Text != "" || q.Role != "" || q.Story != "" || q.Label != "" || q.Repo != "" || q.Severity != "" || q.Workflow != "" || q.Waiting}
 	same := func(v string) string { return v }
 	bv.RoleOpts = boardOpts("Every role", p.Facets.Roles, func(v string) string {
 		if r, ok := roles[v]; ok {
@@ -95,6 +96,12 @@ func boardView(p BoardPage, slug string, timelineN int) *BoardView {
 		return v
 	}, q.Role)
 	bv.LabelOpts = boardOpts("Every label", p.Facets.Labels, same, q.Label)
+	bv.RepoOpts = boardOpts("Every repo", p.Facets.Repos, func(v string) string {
+		if v == boardNoRepo {
+			return "No repo"
+		}
+		return v
+	}, q.Repo)
 	// The Severity select always offers medium+, the cards a person must read (D-102).
 	bv.SevOpts = boardOpts("Every severity", append(append([]string{}, p.Facets.Severities...), severityMediumPlus), func(v string) string {
 		if v == severityMediumPlus {
@@ -127,7 +134,7 @@ func boardView(p BoardPage, slug string, timelineN int) *BoardView {
 	asTable.View, asTable.Page = "table", 0
 	bv.BoardGet, bv.BoardHref = frag+"?tab=board&view=&page=", page(asBoard)
 	bv.TableGet, bv.TableHref = frag+"?tab=board&view=table&page=", page(asTable)
-	bv.ResetGet = frag + "?tab=board&role=&story=&label=&wf=&waiting=&empty=&page="
+	bv.ResetGet = frag + "?tab=board&role=&story=&label=&repo=&wf=&waiting=&empty=&page="
 	bv.ResetHref = page(BoardQuery{View: q.View, Sort: q.Sort, Dir: q.Dir})
 
 	if p.Matched == p.All {

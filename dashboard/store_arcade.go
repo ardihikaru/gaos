@@ -612,10 +612,13 @@ func (s *ArcadeStore) SetRepoKinds(ctx context.Context, productID string, kinds 
 		return s.proj.SetRepoKinds(ctx, productID, kinds, staging, autoMerge, actor)
 	})
 }
-func (s *ArcadeStore) SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, actor string) (Result, error) {
+func (s *ArcadeStore) SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, check *RepoCheck, actor string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) {
-		return s.proj.SetRepoLinked(ctx, productID, entry, linked, pin, actor)
+		return s.proj.SetRepoLinked(ctx, productID, entry, linked, pin, check, actor)
 	})
+}
+func (s *ArcadeStore) SetRepoCheck(ctx context.Context, productID, entry string, c RepoCheck, actor string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.SetRepoCheck(ctx, productID, entry, c, actor) })
 }
 func (s *ArcadeStore) PinGitLabProject(ctx context.Context, productID, entry string, id int64) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.PinGitLabProject(ctx, productID, entry, id) })
@@ -1063,6 +1066,17 @@ func (s *ArcadeStore) writeMaster(ctx context.Context, tx *ArcadeTx, m Master) e
 		return err
 	}
 	props["unitChecks"] = unitChecks
+	// D-139: the last check of each linked repository, a struct-valued document property
+	// written like unitChecks (jsonMap), not like the plain maps above.
+	rc := m.RepoChecks
+	if rc == nil {
+		rc = map[string]RepoCheck{}
+	}
+	repoChecks, err := jsonMap(rc)
+	if err != nil {
+		return err
+	}
+	props["repoChecks"] = repoChecks
 	if m.Stage != "" {
 		props["stage"] = m.Stage
 	}
@@ -1738,6 +1752,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		StagingC  *bool             `json:"stagingCreates"`
 		AutoMerge *bool             `json:"autoMergeSpecs"`
 		UnitCheck json.RawMessage   `json:"unitChecks"`
+		RepoCheck json.RawMessage   `json:"repoChecks"`
 		GLPins    map[string]int64  `json:"gitLabProjects"`
 	}
 	if err := s.arc.Query(ctx, arcadeProductSelect(), map[string]any{"t": s.tenant}, &prows); err != nil {
@@ -1808,6 +1823,9 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		}
 		mr.StagingCreates = r.StagingC != nil && *r.StagingC
 		mr.AutoMergeSpecs = r.AutoMerge != nil && *r.AutoMerge
+		if err := decodeInto(r.RepoCheck, &mr.RepoChecks); err != nil {
+			return false, err
+		}
 		if err := decodeInto(r.UnitCheck, &mr.UnitChecks); err != nil {
 			return false, err
 		}
@@ -2462,6 +2480,6 @@ func arcadeProductSelect() string {
 	return `SELECT id, name, repo, goal, slug, code, owner, priority, stage, repos,
 		        brd, stories, diagrams, decisions, policies, knowledgeSources, workspace, vendorPolicy, qaState, autoFix,
 		        assignedAgents, assignedSet, thirdParty, repoKinds, stagingCreates, autoMergeSpecs, unitChecks,
-		        gitLabProjects
+		        gitLabProjects, repoChecks
 		 FROM Product WHERE tenantId = :t ORDER BY id`
 }

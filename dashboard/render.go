@@ -190,6 +190,7 @@ var funcs = template.FuncMap{
 	// chipText and chipTitle are how a label chip reads (D-103 §2.2): the
 	// repository kinds in words, every other label as it is.
 	"chipText":  chipText,
+	"shortRepo": shortRepo,
 	"chipTitle": chipTitle,
 }
 

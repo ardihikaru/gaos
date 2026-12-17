@@ -330,6 +330,9 @@ type ghError struct {
 	// the auto-fix needs (a plan without private-repository drafts). The text
 	// itself is never kept.
 	Draft bool
+	// Limited is set on a 429 and on a 403 that is a rate limit, not a permission answer
+	// (D-139): a repository check must not record the forge's "slow down" as "cannot read".
+	Limited bool
 }
 
 func (e *ghError) Error() string { return fmt.Sprintf("github answered %d", e.Status) }
@@ -394,6 +397,8 @@ func (c *ghClient) do(ctx context.Context, method, u string, body []byte) ([]byt
 			ge.Draft = true
 		}
 		limited := resp.StatusCode == 429 || (resp.StatusCode == 403 && resp.Header.Get("X-RateLimit-Remaining") == "0")
+		// A secondary limit is a 403 with no header; its body says so. Retry behaviour is unchanged.
+		ge.Limited = limited || (resp.StatusCode == 403 && bytes.Contains(bytes.ToLower(out), []byte("rate limit")))
 		if !limited || attempt == 2 {
 			return nil, ge
 		}

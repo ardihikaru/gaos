@@ -93,6 +93,43 @@
   merge (comments only, <a href="../product/decision-log.html#d-116">D-116</a>). Every link and unlink is a
   <code>RecordUpdated</code> line on the timeline, with the admin&rsquo;s alias.</p>
 
+  <h3 id="linked-repos-check">The last check of a linked repository</h3>
+  <p>Each row of the Repositories block shows what the last check found, how long ago and by whom. The link stores the
+  first check. An auto-fix admin repeats it with <strong>Check again</strong>.</p>
+  <ul>
+    <li><strong>Readable &middot; writable</strong>, <strong>Readable &middot; read-only</strong>, <strong>Readable &middot; no write token</strong>:
+    the review token reads the repository, and the write token can push, cannot, or does not exist for that forge.</li>
+    <li><strong>Readable &middot; write unconfirmed</strong>: the write probe did not answer, and no earlier answer is kept.</li>
+    <li><strong>Cannot read</strong>: the forge answered that the review token has no access, that the repository moved, or that
+    the answer was for another repository. On GitLab it also means the path now names another project than the one pinned;
+    GAOS&rsquo;s flows refuse that project too, and a check never changes the pin.</li>
+    <li><strong>Check is old</strong> appears beside the state when the last check is more than seven days old.</li>
+  </ul>
+  <p>A check that the forge did not answer, or that the forge refused because GAOS was sending too many requests, records
+  nothing: the state stays as it was. Every recorded check is a <code>RecordUpdated</code> line on the timeline with the
+  admin&rsquo;s alias, marked <code>changed</code> when the state moved. A check and a link share the same ten-a-minute
+  window. GAOS never checks on a timer.</p>
+
+  <h2 id="card-repository">Which repository a card is worked in</h2>
+  <p>A card on the board names the repository its change lands in. The name is read from the card&rsquo;s key every time
+  the board is drawn; nothing is stored, so every card, old or new, has it.</p>
+  <ul>
+    <li>A <strong>reviewer</strong>, <strong>unit-test</strong> or <strong>revision</strong> card, and a staging run, is worked in the
+    pull request&rsquo;s repository. A <strong>defect</strong> card is worked in the defect&rsquo;s repository.</li>
+    <li>A <strong>planner</strong>, <strong>E2E automation</strong>, <strong>bundle planner</strong>, <strong>merged-run</strong>,
+    <strong>QA-run</strong> or <strong>staging-create</strong> card is worked in the product&rsquo;s first automation
+    repository (the auto-fix settings). The popover names the pull request&rsquo;s repository as what the card is
+    <em>about</em>.</li>
+    <li><strong>No repo</strong> (a dashed chip): the key does not say, for example a policy card, or an automation card of a
+    product with no automation repository. GAOS does not guess.</li>
+    <li><strong>unlinked</strong> (an amber chip): the repository is no longer linked to the product.</li>
+  </ul>
+  <p>The chip opens a popover: where the card is worked, what it is about, its <strong>related repositories</strong> and its
+  <strong>related tasks</strong> (the cards of the same pull request, defect or bundle, and of the pull requests its template
+  links), at most five of each. Only this product&rsquo;s own pull-request rows count, so a link to a pull request GAOS does not
+  follow adds nothing. The board bar has an <strong>Every repo</strong> filter, with <strong>No repo</strong> for the cards that
+  name none, and the table has a Repo column.</p>
+
   <h2 id="assignment">Which agents a product has</h2>
   <p>On the <strong>Agents</strong> page an admin (an account in <code>GAOS_AUTOFIX_ADMINS</code>) assigns agents to a
   product, and one agent can serve several products. The page filters by product. A product whose assignments were

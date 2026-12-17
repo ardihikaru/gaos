@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-98-0">v0.98.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Every card says which repository it is worked in (D-139).</strong> A quiet chip on the kanban card, and a column in the table, name the repository the card&rsquo;s change lands in: the pull request&rsquo;s repository for a reviewer or defect card, the product&rsquo;s automation repository for a planner, E2E-build, bundle, merged-run or QA-run card. A card whose key does not say shows <code>No repo</code>; a card whose repository was unlinked shows <code>unlinked</code>. The chip opens a popover with what the card is about, its related repositories and its related tasks. Nothing is stored: it is read from the card&rsquo;s key, so every existing card has it.</li>
+        <li><span class="chg add">Added</span> A <strong>repository filter</strong> on the board bar (<code>Every repo</code>, <code>No repo</code>), kept in the address like the other filters.</li>
+        <li><span class="chg add">Added</span> <strong>The last check of each linked repository</strong> in the Repositories block: readable, writable, read-only, no write token, write unconfirmed or cannot read, how long ago and by whom, and <strong>Check again</strong> for an auto-fix admin. The link stores the first check; every recorded check leaves a Timeline event; a timeout or a rate limit records nothing; a GitLab path that now names another project reads as unreadable. A check and a link share the ten-a-minute window.</li>
+        <li><span class="chg change">Changed</span> Nothing to do on upgrade: no new variable, no migration. Cards and checks appear as the board and the block are read.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-97-0">v0.97.0 <time datetime="2026-12-18">2026-12-18</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The deploy step of the policy-sync worker (D-138).</strong> With <code>GAOS_POLICY_SYNC_DEPLOY_URL</code> set, the worker triggers the docs-app deploy hook after both pull requests are merged and closes the card DONE only when the hook reports <code>succeeded</code>. A refused or failed deploy ends the card FAILED with <code>policy-sync-deploy</code>; an unreachable hook requeues it and repeats only the deploy. Unset, the card still closes at the merge.</li>

@@ -102,7 +102,7 @@ func (s *MemStore) otherOwnerLocked(self, e string) string {
 
 // SetRepoLinked links (linked=true) or unlinks one repository of a product (D-127). pin is the
 // GitLab project id the route read at link time (0 for GitHub, and for an unlink).
-func (s *MemStore) SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, actor string) (Result, error) {
+func (s *MemStore) SetRepoLinked(ctx context.Context, productID, entry string, linked bool, pin int64, check *RepoCheck, actor string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := s.masterPtr(productID)
@@ -143,6 +143,15 @@ func (s *MemStore) SetRepoLinked(ctx context.Context, productID, entry string, l
 			text += " (GitLab project " + strconv.FormatInt(pin, 10) + ")"
 		}
 		m.Repos = append(m.Repos, e)
+		if check != nil {
+			// D-139: the first verified state is stored in this same mutation.
+			if m.RepoChecks == nil {
+				m.RepoChecks = map[string]RepoCheck{}
+			}
+			c := *check
+			c.By = alias
+			m.RepoChecks[strings.ToLower(e)] = c
+		}
 		ev = s.emit(RecordUpdated, productID, text, KindInfo, EventPayload{Actor: alias, Rule: "repo-link"})
 		toast = "Linked " + e + "."
 	} else {
@@ -154,6 +163,7 @@ func (s *MemStore) SetRepoLinked(ctx context.Context, productID, entry string, l
 		m.Repos = append(append([]string(nil), m.Repos[:i]...), m.Repos[i+1:]...)
 		key := strings.ToLower(stored)
 		delete(m.RepoKinds, key)
+		delete(m.RepoChecks, key) // D-139: a re-link starts unchecked
 		if !glListsEntry(*m, stored) {
 			delete(m.GitLabProjects, key)
 		}
@@ -393,7 +403,7 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 	if !tabNameRe.MatchString(tab) {
 		tab = "brd"
 	}
-	if action != "link" && action != "unlink" {
+	if action != "link" && action != "unlink" && action != "check" {
 		refuse(http.StatusBadRequest, "Unknown action.")
 		return
 	}
@@ -411,9 +421,14 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if action == "check" {
+		s.repoCheck(w, r, ss, id, m, shown, tab, refuse)
+		return
+	}
 	entry, note := shown, ""
 	var warnings []string
 	var pin int64
+	var check *RepoCheck
 	if action == "link" {
 		e, err := linkableEntry(r.PostFormValue("entry"))
 		if err != nil {
@@ -457,13 +472,14 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 			has = false
 		}
 		note = writeNote(e, wa, werr, has)
+		check = &RepoCheck{Read: true, Write: writeStateOf(wa, werr, has), Note: note, At: time.Now().Unix()}
 		masters, _ := s.store.Masters(ctx)
 		products, _ := s.store.Products(ctx)
 		warnings = ownerWarnings(m, masters, func(pid string) string { return productNameOf(products, pid) }, e, facts)
 	} else if i := indexFold(m.Repos, shown); i >= 0 {
 		entry = strings.TrimSpace(m.Repos[i])
 	}
-	res, err := s.mut(r).SetRepoLinked(ctx, id, entry, action == "link", pin, ss.Email)
+	res, err := s.mut(r).SetRepoLinked(ctx, id, entry, action == "link", pin, check, ss.Email)
 	if err != nil {
 		var rr repoRefusal
 		switch {
@@ -554,4 +570,107 @@ func repoNotes(m Master, masters []Master, products []Product) map[string]string
 		}
 	}
 	return out
+}
+
+// writeStateOf is the write half of a check from what the write probe returned: no write client
+// is "none", a failed probe is "unknown", and otherwise what the forge answered.
+func writeStateOf(wa writeAccess, werr error, has bool) string {
+	switch {
+	case !has:
+		return checkWriteNone
+	case werr != nil:
+		return checkWriteUnknown
+	case wa == writeYes:
+		return checkWriteYes
+	case wa == writeNo:
+		return checkWriteNo
+	}
+	return checkWriteUnknown
+}
+
+// repoCheck is the "check" action of POST /products/{id}/repos (D-139 §2.3, steps 6-11). The steps
+// before it (admin, body cap, whitelist, replay, the product) are handleRepoLink's own. The forge
+// target is always the stored entry, never the form's text.
+func (s *server) repoCheck(w http.ResponseWriter, r *http.Request, ss session, id string, m Master, shown, tab string, refuse func(int, string)) {
+	i := indexFold(m.Repos, shown)
+	if i < 0 {
+		refuse(http.StatusNotFound, "Not linked: "+shown+".")
+		return
+	}
+	stored := strings.TrimSpace(m.Repos[i])
+	key := strings.ToLower(stored)
+	if !s.repoLinkAllowed(time.Now()) {
+		refuse(http.StatusTooManyRequests, "Too many link attempts in the last minute. Try again in a minute.")
+		return
+	}
+	if !forgeHas(s.codeSrc, stored) {
+		refuse(http.StatusUnprocessableEntity, "No review token for "+forgeName(stored)+" on this instance: GAOS could not review its pull requests.")
+		return
+	}
+	rd, ok := s.codeSrc.(repoReader)
+	if !ok {
+		refuse(http.StatusUnprocessableEntity, "This instance cannot check access to "+stored+".")
+		return
+	}
+	ctx := r.Context()
+	rctx, cancel := context.WithTimeout(ctx, repoLinkTimeout)
+	facts, err := rd.repoReadable(rctx, stored)
+	cancel()
+	c := RepoCheck{At: time.Now().Unix()}
+	var ge *ghError
+	switch {
+	case errors.As(err, &ge) && ge.Limited:
+		// The forge asked GAOS to slow down: it did not answer, so nothing is recorded.
+		refuse(http.StatusFailedDependency, "The forge is rate-limiting GAOS; try again in a minute.")
+		return
+	case err != nil:
+		status, msg := readRefusal(stored, err)
+		if status == http.StatusFailedDependency {
+			refuse(status, msg) // a timeout or an error that is not an access answer
+			return
+		}
+		c.Write, c.Note = checkWriteUnknown, msg // an access answer is a result
+	case forgeOfEntry(stored) == forgeGitLab && facts.ProjectID > 0 && m.GitLabProjects[key] != 0 && m.GitLabProjects[key] != facts.ProjectID:
+		// The path names another project than the pinned one; the flows refuse it too. A check never writes a pin.
+		c.Write = checkWriteUnknown
+		c.Note = stored + " now names another GitLab project (id " + strconv.FormatInt(facts.ProjectID, 10) +
+			"; this product pinned " + strconv.FormatInt(m.GitLabProjects[key], 10) + ")."
+	default:
+		c.Read = true
+		has := forgeHasWrite(s.fixWriter, stored)
+		var wa writeAccess
+		var werr error
+		if wr, ok := s.fixWriter.(repoWriter); ok && has {
+			wctx, cancel := context.WithTimeout(ctx, repoLinkTimeout)
+			wa, werr = wr.repoWritable(wctx, stored)
+			cancel()
+		} else {
+			has = false
+		}
+		c.Write = writeStateOf(wa, werr, has)
+		if werr != nil {
+			// A probe that did not answer keeps the previous answer.
+			if prev, had := m.RepoChecks[key]; had {
+				c.Write = prev.Write
+			}
+		}
+		c.Note = writeNote(stored, wa, werr, has)
+	}
+	res, err := s.mut(r).SetRepoCheck(ctx, id, stored, c, ss.Email)
+	if err != nil {
+		var rr repoRefusal
+		switch {
+		case errors.As(err, &rr):
+			refuse(rr.Status, rr.Msg)
+		case errors.Is(err, ErrNotFound):
+			refuse(http.StatusNotFound, "No such product.")
+		default:
+			s.fail(w, r, err)
+		}
+		return
+	}
+	if !c.Read && c.Note != "" {
+		res.Toast = c.Note
+	}
+	s.renderBOAfter(w, r, res, id, tab)
 }

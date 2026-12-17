@@ -31,7 +31,7 @@ func refusalOf(t *testing.T, err error) repoRefusal {
 func TestSetRepoLinkedLinks(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
-	res, err := st.SetRepoLinked(ctx, "p-1", "  acme/route-api ", true, 0, testEmail)
+	res, err := st.SetRepoLinked(ctx, "p-1", "  acme/route-api ", true, 0, nil, testEmail)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,20 +48,20 @@ func TestSetRepoLinkedLinks(t *testing.T) {
 	if res.Toast != "Linked acme/route-api." {
 		t.Fatalf("toast %q", res.Toast)
 	}
-	if _, err := st.SetRepoLinked(ctx, "p-1", "ACME/route-api", true, 0, testEmail); refusalOf(t, err).Status != 409 ||
+	if _, err := st.SetRepoLinked(ctx, "p-1", "ACME/route-api", true, 0, nil, testEmail); refusalOf(t, err).Status != 409 ||
 		!strings.HasPrefix(err.Error(), "Already linked") {
 		t.Fatalf("a duplicate in another case: %v", err)
 	}
-	_, err = st.SetRepoLinked(ctx, "p-2", "acme/route-api", true, 0, testEmail)
+	_, err = st.SetRepoLinked(ctx, "p-2", "acme/route-api", true, 0, nil, testEmail)
 	if rr := refusalOf(t, err); rr.Status != 409 || !strings.Contains(rr.Msg, st.productName("p-1")) {
 		t.Fatalf("another product's repository: %v", err)
 	}
 	for _, bad := range []string{"../x", "a/..", "a b", "loop/x", "", "acme"} {
-		if _, err := st.SetRepoLinked(ctx, "p-1", bad, true, 0, testEmail); refusalOf(t, err).Status != 422 {
+		if _, err := st.SetRepoLinked(ctx, "p-1", bad, true, 0, nil, testEmail); refusalOf(t, err).Status != 422 {
 			t.Errorf("%q: %v, want 422", bad, err)
 		}
 	}
-	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/.github", true, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/.github", true, 0, nil, testEmail); err != nil {
 		t.Fatalf("a leading dot is a real repository: %v", err)
 	}
 	st.mu.Lock()
@@ -70,7 +70,7 @@ func TestSetRepoLinkedLinks(t *testing.T) {
 		mp.Repos = append(mp.Repos, "fill/r"+string(rune('a'+i/26))+string(rune('a'+i%26)))
 	}
 	st.mu.Unlock()
-	if _, err := st.SetRepoLinked(ctx, "p-3", "acme/one-more", true, 0, testEmail); refusalOf(t, err).Status != 422 {
+	if _, err := st.SetRepoLinked(ctx, "p-3", "acme/one-more", true, 0, nil, testEmail); refusalOf(t, err).Status != 422 {
 		t.Fatalf("the 65th: %v", err)
 	}
 
@@ -79,12 +79,12 @@ func TestSetRepoLinkedLinks(t *testing.T) {
 	st.mu.Lock()
 	st.masterPtr("p-2").GitLabProjects = map[string]int64{strings.ToLower(glTestEntry): 5}
 	st.mu.Unlock()
-	_, err = st.SetRepoLinked(ctx, "p-2", glTestEntry, true, 6, testEmail)
+	_, err = st.SetRepoLinked(ctx, "p-2", glTestEntry, true, 6, nil, testEmail)
 	if rr := refusalOf(t, err); rr.Status != 409 || !strings.Contains(rr.Msg, "Unlink it, then link it again") {
 		t.Fatalf("a re-pointed GitLab path: %v", err)
 	}
 	other := glTestHost + "/acme/other"
-	if _, err := st.SetRepoLinked(ctx, "p-2", other, true, 7, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-2", other, true, 7, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	if masterOf(t, st, "p-2").GitLabProjects[strings.ToLower(other)] != 7 {
@@ -113,7 +113,7 @@ func TestSetRepoLinkedUnlinks(t *testing.T) {
 	first := masterOf(t, st, "p-1").Repos[0]
 	gl1, gl2 := glTestHost+"/acme/one", glTestHost+"/acme/two"
 	for _, e := range []string{"acme/kinded", gl1, gl2} {
-		if _, err := st.SetRepoLinked(ctx, "p-1", e, true, 9, testEmail); err != nil {
+		if _, err := st.SetRepoLinked(ctx, "p-1", e, true, 9, nil, testEmail); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -124,11 +124,11 @@ func TestSetRepoLinkedUnlinks(t *testing.T) {
 	m.Repos = append(m.Repos, "not a repository!")
 	st.mu.Unlock()
 
-	if _, err := st.SetRepoLinked(ctx, "p-1", "ACME/Kinded", false, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "ACME/Kinded", false, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range []string{gl1, gl2} {
-		if _, err := st.SetRepoLinked(ctx, "p-1", e, false, 0, testEmail); err != nil {
+		if _, err := st.SetRepoLinked(ctx, "p-1", e, false, 0, nil, testEmail); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,17 +142,17 @@ func TestSetRepoLinkedUnlinks(t *testing.T) {
 	if got.GitLabProjects[strings.ToLower(gl2)] != 9 || indexFold(got.AutoFix.TargetRepos, gl2) < 0 {
 		t.Fatal("an auto-fix target keeps its pin and its place in the auto-fix list")
 	}
-	if _, err := st.SetRepoLinked(ctx, "p-1", "not a repository!", false, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "not a repository!", false, 0, nil, testEmail); err != nil {
 		t.Fatalf("a stored entry that does not parse must be unlinkable: %v", err)
 	}
-	res, err := st.SetRepoLinked(ctx, "p-1", first, false, 0, testEmail)
+	res, err := st.SetRepoLinked(ctx, "p-1", first, false, 0, nil, testEmail)
 	if err != nil {
 		t.Fatalf("the placeholder must be unlinkable: %v", err)
 	}
 	if len(masterOf(t, st, "p-1").Repos) > 0 && !strings.Contains(res.NewEvents[0].Text, "is now the primary repository") {
 		t.Fatalf("unlinking index 0 must name the new primary: %q", res.NewEvents[0].Text)
 	}
-	if _, err := st.SetRepoLinked(ctx, "p-1", "x/y", false, 0, testEmail); refusalOf(t, err).Msg != "Not linked: x/y." {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "x/y", false, 0, nil, testEmail); refusalOf(t, err).Msg != "Not linked: x/y." {
 		t.Fatalf("an unknown entry: %v", err)
 	}
 
@@ -167,13 +167,13 @@ func TestSetRepoLinkedUnlinks(t *testing.T) {
 	bm.BRD = BRD{Problem: strings.Repeat("a long enough problem ", 3), Goals: []string{"g"}, Rules: []string{"a", "b", "c"}, OutOfScope: []string{"o"}}
 	bm.Decisions = []Decision{{Title: "d"}}
 	st.mu.Unlock()
-	if _, err := st.SetRepoLinked(ctx, id, "acme/banded", true, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, id, "acme/banded", true, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SetRepoLinked(ctx, id, "loop/banded", false, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, id, "loop/banded", false, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
-	res, err = st.SetRepoLinked(ctx, id, "acme/banded", false, 0, testEmail)
+	res, err = st.SetRepoLinked(ctx, id, "acme/banded", false, 0, nil, testEmail)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,18 +198,23 @@ type ghRepoFake struct {
 	push   map[string]bool // token prefix → push
 	priv   bool
 	delay  time.Duration
+	limit  bool // answer the non-2xx status as a rate limit (D-139)
 }
 
 func (f *ghRepoFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.hits++
-	st, full, noPerm, priv, delay := f.status, f.full, f.noPerm, f.priv, f.delay
+	st, full, noPerm, priv, delay, limit := f.status, f.full, f.noPerm, f.priv, f.delay, f.limit
 	push := f.push[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")[:8]]
 	f.mu.Unlock()
 	if delay > 0 {
 		time.Sleep(delay)
 	}
 	if st != 0 {
+		if limit {
+			w.Header().Set("Retry-After", "0")
+			w.Header().Set("X-RateLimit-Remaining", "0")
+		}
 		if st >= 300 && st < 400 {
 			w.Header().Set("Location", "https://example.invalid/")
 		}
@@ -455,7 +460,7 @@ func TestRepoLinkRouteLinks(t *testing.T) {
 func TestLinkedRepoGatesTheFlow(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
-	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", true, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", true, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	ok := ghPR{AuthorAssociation: "MEMBER"}
@@ -480,7 +485,7 @@ func TestLinkedRepoGatesTheFlow(t *testing.T) {
 		t.Fatalf("the merge of a pull request opened before the link must plan the review at merge: %v", prCards(t, st, "p-1"))
 	}
 	before := len(prCards(t, st, "p-1"))
-	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", false, 0, testEmail); err != nil {
+	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", false, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	if flow.handle(ctx, ev(prTypeOpened, 8)) != flowDone || len(prCards(t, st, "p-1")) != before {
@@ -505,11 +510,11 @@ func TestRepoLinksSurviveARestart(t *testing.T) {
 	tenant := "conf-repo-links-restart"
 	first := newArcadeTestStore(t, arc, tenant)
 	for _, e := range []string{"acme/keep", "acme/drop"} {
-		if _, err := first.SetRepoLinked(ctx, "p-1", e, true, 0, testEmail); err != nil {
+		if _, err := first.SetRepoLinked(ctx, "p-1", e, true, 0, nil, testEmail); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := first.SetRepoLinked(ctx, "p-1", "acme/drop", false, 0, testEmail); err != nil {
+	if _, err := first.SetRepoLinked(ctx, "p-1", "acme/drop", false, 0, nil, testEmail); err != nil {
 		t.Fatal(err)
 	}
 	second, err := NewArcadeStoreFor(ctx, arc, 1, tenant)
@@ -519,6 +524,29 @@ func TestRepoLinksSurviveARestart(t *testing.T) {
 	m := masterOf(t, second, "p-1")
 	if indexFold(m.Repos, "acme/keep") < 0 || indexFold(m.Repos, "acme/drop") >= 0 {
 		t.Errorf("after a reopen the list is %v", m.Repos)
+	}
+}
+
+// TC-1198
+func TestRepoChecksSurviveAnArcadeRoundTrip(t *testing.T) {
+	arc := arcadeTestTarget(t)
+	ctx := t.Context()
+	tenant := "conf-repo-checks-restart"
+	first := newArcadeTestStore(t, arc, tenant)
+	if _, err := first.SetRepoLinked(ctx, "p-1", "acme/keep", true, 0, &RepoCheck{Read: true, Write: checkWriteYes, At: 111}, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	// A repeat check with the same state still moves At, and that must reach the database.
+	if _, err := first.SetRepoCheck(ctx, "p-1", "acme/keep", RepoCheck{Read: true, Write: checkWriteYes, Note: "n", At: 222}, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewArcadeStoreFor(ctx, arc, 1, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := masterOf(t, second, "p-1").RepoChecks["acme/keep"]
+	if !got.Read || got.Write != checkWriteYes || got.At != 222 || got.Note != "n" || got.By == "" {
+		t.Fatalf("after a reopen the check is %+v", got)
 	}
 }
 
@@ -616,5 +644,212 @@ func TestProjectFactsGitLab(t *testing.T) {
 	f.forgetGitLab(glTestEntry)
 	if len(gl.ids) != 0 {
 		t.Fatal("forgetGitLab must evict the cached id")
+	}
+}
+
+// ---------------------------------------------------------------- the re-check (D-139)
+
+// checkEvents are the repo-check events of the store, oldest first.
+func checkEvents(t *testing.T, st *MemStore) []Event {
+	t.Helper()
+	evs, err := st.Events(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []Event
+	for _, e := range evs {
+		// Events() drops the payload, so a repo-check event is found by its text.
+		if e.Type == RecordUpdated && strings.Contains(e.Text, " checked by ") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// TC-1193
+func TestACheckRecordsReadAndWriteAndEmitsAnEventEachTime(t *testing.T) {
+	e := newRepoEnv(t, true)
+	if c, b := e.post(t, "link", "acme/route-api"); c != 200 {
+		t.Fatalf("link: %d %s", c, b)
+	}
+	key := "acme/route-api"
+	got := masterOf(t, e.st, "p-1").RepoChecks[key]
+	if !got.Read || got.Write != checkWriteYes || got.By == "" || strings.Contains(got.By, "@") || got.At == 0 {
+		t.Fatalf("a link stores the first check, with an alias: %+v", got)
+	}
+	if n := len(checkEvents(t, e.st)); n != 0 {
+		t.Fatalf("a link emits its own event, not a repo-check one: %d", n)
+	}
+	// A repeat check that finds the same state still emits one event, without ", changed".
+	c, b := e.post(t, "check", "ACME/Route-Api")
+	if c != 200 || !strings.Contains(b, "acme/route-api") {
+		t.Fatalf("check: %d %s", c, b)
+	}
+	evs := checkEvents(t, e.st)
+	if len(evs) != 1 || strings.Contains(evs[0].Text, ", changed") || strings.Contains(evs[0].Text, "@") {
+		t.Fatalf("one event per check, unchanged, no email: %+v", evs)
+	}
+	// The write token loses its push right: the state changes and the event says so.
+	e.gh.push[writeTok[:8]] = false
+	e.post(t, "check", "acme/route-api")
+	evs = checkEvents(t, e.st)
+	if len(evs) != 2 || !strings.HasSuffix(evs[1].Text, ", changed") || !strings.Contains(evs[1].Text, "read-only") {
+		t.Fatalf("a changed write state is marked: %+v", evs)
+	}
+	if masterOf(t, e.st, "p-1").RepoChecks[key].Write != checkWriteNo {
+		t.Fatal("the stored write state must follow the probe")
+	}
+	// The token is revoked: an access answer is a result, recorded with its text; no write probe runs.
+	e.gh.status = 404
+	hits := e.hits()
+	c, b = e.post(t, "check", "acme/route-api")
+	got = masterOf(t, e.st, "p-1").RepoChecks[key]
+	if c != 200 || got.Read || got.Write != checkWriteUnknown || !strings.Contains(got.Note, "cannot read acme/route-api") {
+		t.Fatalf("an access answer is recorded as unreadable: %d %+v", c, got)
+	}
+	if e.hits()-hits != 1 {
+		t.Fatalf("a failed read runs no write probe: %d forge calls", e.hits()-hits)
+	}
+	if !strings.Contains(b, "cannot read acme/route-api") {
+		t.Fatalf("the toast carries the answer: %s", b)
+	}
+}
+
+// TC-1194
+func TestACheckTimeoutOrRateLimitRecordsNothingAndAReplayIsRefusedFirst(t *testing.T) {
+	e := newRepoEnv(t, true)
+	e.post(t, "link", "acme/route-api")
+	before := masterOf(t, e.st, "p-1").RepoChecks["acme/route-api"]
+	nev := len(checkEvents(t, e.st))
+	expect := func(name string, code int, body string, wantCode int, wantText string) {
+		t.Helper()
+		if code != wantCode || !strings.Contains(body, wantText) {
+			t.Errorf("%s: answered %d, want %d with %q: %s", name, code, wantCode, wantText, body)
+		}
+	}
+	// A repository that is not linked: refused before any forge call.
+	n := e.hits()
+	c, b := e.post(t, "check", "acme/never-linked")
+	expect("not linked", c, b, 404, "Not linked: acme/never-linked.")
+	if e.hits() != n {
+		t.Error("a check of an unlinked entry made a forge call")
+	}
+	// A timeout.
+	old := repoLinkTimeout
+	repoLinkTimeout, e.gh.delay = 20*time.Millisecond, 200*time.Millisecond
+	c, b = e.post(t, "check", "acme/route-api")
+	expect("timeout", c, b, 424, "The forge did not answer")
+	repoLinkTimeout, e.gh.delay = old, 0
+	// A rate limit is a 403 that is not a permission answer.
+	e.gh.status, e.gh.limit = 403, true
+	c, b = e.post(t, "check", "acme/route-api")
+	expect("rate limit", c, b, 424, "rate-limiting")
+	e.gh.status, e.gh.limit = 0, false
+	// A permission 403 is a result.
+	e.gh.status = 403
+	c, _ = e.post(t, "check", "acme/route-api")
+	if c != 200 || masterOf(t, e.st, "p-1").RepoChecks["acme/route-api"].Read {
+		t.Errorf("a permission 403 is recorded as unreadable: %d", c)
+	}
+	e.gh.status = 0
+	if got := len(checkEvents(t, e.st)); got != nev+1 {
+		t.Errorf("only the recorded result left an event: %d new", got-nev)
+	}
+	_ = before
+	// A replay refuses before any forge call.
+	e3 := newRepoEnv(t, true)
+	evs, _ := e3.st.Events(context.Background())
+	if _, err := e3.st.Replay(context.Background(), evs[0].Seq); err != nil {
+		t.Fatal(err)
+	}
+	c, b = e3.post(t, "check", "acme/route-api")
+	expect("replay", c, b, 409, "This view is a replay; nothing is written.")
+	if e3.hits() != 0 {
+		t.Error("a replay made a forge call")
+	}
+}
+
+// TC-1195
+func TestOnlyAnAutoFixAdminCanCheckAndTheWindowIsShared(t *testing.T) {
+	e := newRepoEnv(t, true)
+	e.post(t, "link", "acme/route-api")
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	c, b := e.post(t, "check", "acme/route-api")
+	if c != 403 || !strings.Contains(b, "Only an auto-fix admin") {
+		t.Fatalf("a non-admin check answered %d: %s", c, b)
+	}
+	admins := filepath.Join(t.TempDir(), "admins")
+	_ = os.WriteFile(admins, []byte(testEmail+"\n"), 0o600)
+	t.Setenv("GAOS_AUTOFIX_ADMINS", admins)
+	// One link plus nine checks fill the window; the tenth check is refused, and so is a link.
+	for i := 0; i < 9; i++ {
+		if c, b := e.post(t, "check", "acme/route-api"); c != 200 {
+			t.Fatalf("check %d answered %d: %s", i, c, b)
+		}
+	}
+	if c, b := e.post(t, "check", "acme/route-api"); c != 429 {
+		t.Fatalf("the window is shared with link: %d %s", c, b)
+	}
+	if c, _ := e.post(t, "link", "acme/another"); c != 429 {
+		t.Fatalf("a link is refused by the same window: %d", c)
+	}
+}
+
+// TC-1196
+func TestLinkingStoresTheFirstCheckAndUnlinkingDeletesIt(t *testing.T) {
+	st := NewMemStore(1)
+	ctx := context.Background()
+	first := &RepoCheck{Read: true, Write: checkWriteYes, At: 100, By: "someone@example.test"}
+	res, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", true, 0, first, testEmail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := masterOf(t, st, "p-1").RepoChecks["acme/route-api"]
+	if !got.Read || got.By == "someone@example.test" || strings.Contains(got.By, "@") {
+		t.Fatalf("the store sets By to the alias: %+v", got)
+	}
+	if len(res.NewEvents) == 0 || res.Master == nil {
+		t.Fatalf("one mutation, one Result with the master: %+v", res)
+	}
+	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", false, 0, nil, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := masterOf(t, st, "p-1").RepoChecks["acme/route-api"]; ok {
+		t.Fatal("an unlink deletes the check")
+	}
+	if _, err := st.SetRepoLinked(ctx, "p-1", "acme/route-api", true, 0, nil, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := masterOf(t, st, "p-1").RepoChecks["acme/route-api"]; ok {
+		t.Fatal("a re-link without a check starts unchecked")
+	}
+	// A check of an unlinked entry is a refusal, and a repeat check still returns the master.
+	if _, err := st.SetRepoCheck(ctx, "p-1", "acme/never", RepoCheck{Read: true}, testEmail); refusalOf(t, err).Status != 404 {
+		t.Fatal("a check of an unlinked entry is a 404")
+	}
+	r1, err := st.SetRepoCheck(ctx, "p-1", "acme/route-api", RepoCheck{Read: true, Write: checkWriteYes}, testEmail)
+	if err != nil || r1.Master == nil {
+		t.Fatalf("SetRepoCheck always returns the master: %+v %v", r1, err)
+	}
+}
+
+// TC-1197
+func TestACheckOfAReplacedGitLabProjectIsRecordedAsUnreadable(t *testing.T) {
+	withGitLabHost(t, glTestHost)
+	st := NewMemStore(1)
+	ctx := context.Background()
+	if _, err := st.SetRepoLinked(ctx, "p-2", glTestEntry, true, 6, &RepoCheck{Read: true, Write: checkWriteNone}, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	c := RepoCheck{Read: false, Write: checkWriteUnknown, Note: "names another GitLab project", At: 200}
+	if _, err := st.SetRepoCheck(ctx, "p-2", glTestEntry, c, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	m := masterOf(t, st, "p-2")
+	if m.GitLabProjects[strings.ToLower(glTestEntry)] != 6 {
+		t.Fatalf("a check never writes a pin: %v", m.GitLabProjects)
+	}
+	if got := m.RepoChecks[strings.ToLower(glTestEntry)]; got.Read {
+		t.Fatalf("the replaced project is recorded as unreadable: %+v", got)
 	}
 }

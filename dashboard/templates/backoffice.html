@@ -280,13 +280,25 @@
       {{/* The panel is sticky: a long list scrolls inside the block, so the blocks below stay reachable. */}}
       <div style="max-height:320px;overflow-y:auto;overscroll-behavior:contain">
       {{range $i, $r := $d.Master.Repos}}
-      <div class="proj" style="align-items:flex-start;gap:8px">
-        <span class="mono" style="color:var(--ink);overflow-wrap:anywhere;min-width:0">{{$r}}{{if eq $i 0}} <span style="color:var(--ink-3)">· primary</span>{{end}}{{with index $d.RepoNotes $r}}<span style="display:block;color:var(--ink-3)">{{.}}</span>{{end}}</span>
-        {{if $d.RepoAdmin}}<form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
+      <div class="proj repo-row">
+        <div class="repo-main">
+          <span class="mono repo-name">{{$r}}{{if eq $i 0}} <span class="repo-primary">· primary</span>{{end}}{{with index $d.RepoNotes $r}}<span class="repo-note">{{.}}</span>{{end}}</span>
+          {{/* D-139: the verified state. The chip says it in words; the colour only repeats it. */}}
+          {{with index $d.RepoChecks $r}}<div class="repo-state">
+            <span class="repo-st tone-{{.Tone}}">{{.Chip}}</span>{{if .Stale}}<span class="repo-st tone-warm">Check is old</span>{{end}}
+            {{if .AgeText}}<time class="repo-age" datetime="{{.DateTime}}" title="{{.DateTime}}">{{.AgeText}}</time>{{end}}
+          </div>{{end}}
+        </div>
+        {{if $d.RepoAdmin}}<div class="repo-acts">
+        <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+          <input type="hidden" name="action" value="check"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
+          <button class="btn repo-btn" type="submit" aria-label="Check {{$r}} again">Check again</button>
+        </form>
+        <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
               hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}}">
           <input type="hidden" name="action" value="unlink"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
-          <button class="btn" type="submit" style="padding:3px 9px;font-size:11px">Unlink</button>
-        </form>{{end}}
+          <button class="btn repo-btn" type="submit" aria-label="Unlink {{$r}}">Unlink</button>
+        </form></div>{{end}}
       </div>
       {{end}}
       </div>
@@ -530,6 +542,8 @@
       <select name="story">{{range .StoryOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
     {{if gt (len .LabelOpts) 1}}<label><span class="sr-only">Label</span>
       <select name="label">{{range .LabelOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
+    {{if gt (len .RepoOpts) 1}}<label><span class="sr-only">Repository</span>
+      <select name="repo">{{range .RepoOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
     <label><span class="sr-only">Severity</span>
       <select name="severity">{{range .SevOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <a class="info-btn info-link" href="../docs/integrations/agents.html#severity" target="_blank" rel="noopener" aria-label="Review severity: open the docs" title="Review severity: open the docs">i</a>
@@ -570,6 +584,10 @@
      its next request: how deep this column is open, and what it holds. Every
      class, id and data- attribute of a card is what it was before D-095 --
      app.js, live.js and five tests find cards by them. */}}
+{{/* D-139: the card's repository as text. The client board draws the same chip with its popover
+     (static/board.js repoChip); this is what the server board and the table show. */}}
+{{define "repo-chip"}}{{with .Repo}}{{if eq .State "none"}}<span class="repo-chip is-none mono" title="No repository: this card's key does not say where the work lands{{with .About}}; it is about {{.}}{{end}}">No repo</span>{{else}}<span class="repo-chip{{if eq .State "unlinked"}} is-gone{{end}} mono" title="Worked in {{.Name}}{{with .Source}} ({{.}}){{end}}{{with .About}}; about {{.}}{{end}}{{if eq .State "unlinked"}}; no longer linked to this product{{end}}">{{shortRepo .Name}}{{if eq .State "unlinked"}} · unlinked{{end}}</span>{{end}}{{end}}{{end}}
+
 {{define "board-col"}}
 {{$id := .ProductID}}
 <div class="board-col" id="col-{{.ID}}" data-col="{{.ID}}" data-shown="{{.Shown}}" data-rev="{{.Rev}}"{{if .Hidden}} hidden{{end}}{{if .Send}} hx-swap-oob="true"{{end}}>
@@ -582,6 +600,7 @@
     <div class="mono board-card-meta">{{.ID}} · {{.Role}} · {{.Status}} · {{if .Story}}{{.Story}}{{else}}plan{{end}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</div>
     {{if or (and .Severity (ne .Severity "none")) .Chips}}<div class="mono card-labels">{{if and .Severity (ne .Severity "none")}}<span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span>{{end}}{{range .Chips}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</div>{{end}}
     {{with .Qa}}{{template "qa-badge" .}}{{end}}
+    {{template "repo-chip" .}}
     {{$card := .ID}}
     {{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}
     {{with .Reason}}<div class="mono card-reason">blocked: {{.}}</div>{{end}}
@@ -646,6 +665,7 @@
       <td class="mono">{{if eq .Severity "none"}}<span class="tm-line" title="Review severity: none">none</span>{{else if .Severity}}<span class="card-labels"><span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span></span>{{end}}</td>
       <td class="mono">{{.Role}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</td>
       <td>{{with .Chips}}<span class="mono card-labels">{{range .}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</span>{{end}}</td>
+      <td>{{template "repo-chip" .}}</td>
       <td class="mono">{{if .Story}}{{.Story}}{{else}}Plan{{end}}</td>
       <td class="mono cell-id" title="{{.Workflow}}">{{.Workflow}}</td>
       <td>{{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}</td>
@@ -654,7 +674,7 @@
       <td class="board-row-moves">{{with .SendBack}}{{if .Open}}<button type="button" class="btn card-sendback" id="sb-{{$card}}" data-sheet-open="{{sendBackURL $id $card}}" aria-label="Send the design {{.Design}} back to its author">Revise design</button>{{end}}{{end}}{{range .Moves}}<button class="btn board-move" hx-put="products/{{$id}}/board/cards/{{$card}}/move" hx-vals='{"column":"{{.}}"}' hx-target="#sink" hx-swap="innerHTML">→ {{.}}</button>{{end}}</td>
     </tr>
     {{end}}
-    {{if not .Rows}}<tr><td colspan="12" class="board-norows">{{if eq .Page.All 0}}No tasks yet.{{else}}No cards match these filters.{{end}}</td></tr>{{end}}
+    {{if not .Rows}}<tr><td colspan="13" class="board-norows">{{if eq .Page.All 0}}No tasks yet.{{else}}No cards match these filters.{{end}}</td></tr>{{end}}
     </tbody>
   </table>
   </div>

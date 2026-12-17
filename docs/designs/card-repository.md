@@ -52,8 +52,8 @@ Read-time derivation of a card's working repository, subject repository, related
 | 14 | `dashboard/static/live.js` | modify | `BOARD_KEYS` gains `"repo"` (`:144`), or the filter is dropped on the next live refresh |
 | 15 | `dashboard/static/app.css` | modify | `.repo-chip`, `.repo-pop`, `.repo-state`, in both themes, with new variables (§2.6) |
 | 16 | `dashboard/cardrepo_test.go` | create | TC-1180 … TC-1192 (§3) |
-| 17 | `dashboard/repolinks_test.go` | modify | TC-1193 … TC-1197 (§3) |
-| 18 | `dashboard/store_conformance_test.go` | modify | the read-only refusal map gains `SetRepoCheck`; a `storeContract` row for TC-1198 (an Arcade round trip) |
+| 17 | `dashboard/repolinks_test.go` | modify | TC-1193 … TC-1198 (§3), including the Arcade round trip beside `TestRepoLinksSurviveARestart` |
+| 18 | `dashboard/store_conformance_test.go` | modify | the read-only refusal map gains `SetRepoCheck` |
 | 19 | `dashboard/templates/page.html` | modify | static `?v=0.98.0` |
 | 20 | `pustaka/docs/integrations/pr-agents.html` | modify | `#linked-repos`: the verified state, **Check again**, "unlinked"; a new `h2 id="card-repository"`: the chip, the popover, the filter, "No repo" (there is no board guide page; this page already owns the board's pull-request cards) |
 | 21 | `pustaka/docs/assets/toc/integrations.js` | modify | the `pr-agents` entry gains `card-repository` |
@@ -69,7 +69,7 @@ Read-time derivation of a card's working repository, subject repository, related
 **No DDL file.** `repoKinds`, `gitLabProjects` and `unitChecks` are schema-less document properties (the comment at `store_arcade.go:2459-2460`: a schema-less property "must be named here or it is never read back"); `repoChecks` follows them.
 **No new event type.** The record uses `RecordUpdated` (`events.go:38`), already a fold no-op (`fold.go:442`). BR-05 stays closed. **No new route.** **No CSS class outside `app.css`** (the docs component vocabulary is untouched).
 
-**Counts** (re-read at implementation; other sessions move `main`): Go test funcs +19 (13 in `cardrepo_test.go`, 5 in `repolinks_test.go`, 1 conformance row counted as a test); registered cases +22 (19 + 3 manual); highest TC 1179 → 1201; decisions +1 (D-139). The exact prose forms the validator greps are derived at implementation from the then-current base, written in the same commit as the register rows.
+**Counts** (re-read at implementation; other sessions move `main`): Go test funcs +19 (13 in `cardrepo_test.go`, 6 in `repolinks_test.go`); registered cases +22 (19 + 3 manual); highest TC 1179 → 1201; decisions +1 (D-139). The exact prose forms the validator greps are derived at implementation from the then-current base, written in the same commit as the register rows.
 
 ### 2.1 The working and the subject repository (derived)
 
@@ -92,7 +92,7 @@ Read-time derivation of a card's working repository, subject repository, related
 Rules:
 - Implementation reuses the existing parsers (`parseDefectCardKey`, `plannerKeyParts`/`plannerSourcePR`, `bundleOfCard` `testplanner.go:170`, `prKeyParts`, `keyJob` `prflow.go:1000`) and adds only a `qa-merged` reader beside `qaMergedCase`. It does not write a second "cut at the last colon" rule.
 - `AutomationRepos[0]` empty means `name` is none; `about` still shows, and the chip says `No repo` with the subject in its popover. Nothing is guessed.
-- **Every displayed name** (`name`, `about`, every related repository) passes `parseRepo` (`repoid.go:49-59`), then has bidirectional-control characters removed (the filter `afLineText` uses, `pullrequests.go:330`), then is clipped to 200 runes (`clipRunes`, `board_page.go:216`). A name that fails `parseRepo` is dropped (shown as none), never rendered.
+- **Every displayed name** (`name`, `about`, every related repository) passes `parseRepo` (`repoid.go:49-59`), and is clipped to 200 runes (`clipRunes`, `board_page.go:216`). A name that fails `parseRepo`, **or holds a bidirectional-control character** (`stripBidi` would change it), is dropped (shown as none), never rendered and never cleaned: cleaned, it could read as a repository the product links and give hostile text a `linked` state (found while implementing TC-1190).
 - **Spelling.** When the name equals an entry of `m.Repos` (`strings.EqualFold`, as `productOwns`, `prflow.go:495-503`) the stored spelling is used everywhere (chip, facet, filter value); otherwise the key's text lower-cased. The filter's facet therefore never lists one repository twice.
 - **State.** `linked` when `name` is in `m.Repos`; `unlinked` when it is not (unlinked after the card was made); `none` when there is no `name`. A card whose `name` is the automation repository and which is no longer linked shows `unlinked` as well.
 - **Kind.** `m.RepoKinds[strings.ToLower(entry)]` when `linked`, else "".
@@ -230,7 +230,7 @@ Go tests; every one is a registered case (positive `+`, negative `-`):
 | 1187 | - | `TestRelatedRepositoriesComeOnlyFromThisProductsRows` | cardrepo_test | template links, bundle rows, unknown links ignored, `MoreRepos` |
 | 1188 | + | `TestTheRepoFilterNarrowsTheBoardAndRoundTrips` | cardrepo_test | `parseBoardQuery`, `matches`, `Encode`, `clean`, `Filtered`, `ResetGet` |
 | 1189 | + | `TestTheRepoFilterOffersNoRepoOnlyWhenACardHasNone` | cardrepo_test | the `-` facet; one spelling per repository |
-| 1190 | - | `TestARepositoryNameIsValidatedStrippedAndClipped` | cardrepo_test | `parseRepo`, bidi controls, 200 runes |
+| 1190 | - | `TestARepositoryNameIsValidatedStrippedAndClipped` | cardrepo_test | `parseRepo`, a bidi control drops the name, 200 runes |
 | 1191 | + | `TestEveryBoardDocumentCarriesTheRepo` | cardrepo_test | paged, single-card and unpaged documents |
 | 1192 | + | `TestAnUnlinkReSendsTheColumnOnALiveRefresh` | cardrepo_test | `cardRev` carries the repo |
 | 1193 | + | `TestACheckRecordsReadAndWriteAndEmitsAnEventEachTime` | repolinks_test | §2.3, the `changed` suffix |
@@ -238,7 +238,7 @@ Go tests; every one is a registered case (positive `+`, negative `-`):
 | 1195 | - | `TestOnlyAnAutoFixAdminCanCheckAndTheWindowIsShared` | repolinks_test | 403, 429 shared with link |
 | 1196 | + | `TestLinkingStoresTheFirstCheckAndUnlinkingDeletesIt` | repolinks_test | one mutation, re-link starts unchecked |
 | 1197 | - | `TestACheckOfAReplacedGitLabProjectIsRecordedAsUnreadable` | repolinks_test | the pin comparison; no pin written |
-| 1198 | + | `TestRepoChecksSurviveAnArcadeRoundTrip` | store_conformance_test | the `unitChecks` path; reopen and read back |
+| 1198 | + | `TestRepoChecksSurviveAnArcadeRoundTrip` | repolinks_test | the `unitChecks` path; reopen and read back (skips without the ArcadeDB test target) |
 
 Manual cases (the product owner runs them, D-025): **TC-1199** the chip and popover: keyboard, Esc, both themes; **TC-1200** the Repositories block: all six states of §2.5 and Check again with its spinner; **TC-1201** the `/break-ui` worst-case toggle: no overflow, no layout shift. Section `h3`: `go-card-repository` for 1180-1198, `manual-card-repository` for 1199-1201.
 
