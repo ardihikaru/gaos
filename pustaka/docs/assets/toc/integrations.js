@@ -170,6 +170,7 @@ window.DOCS.nav.push({
         { anchor: "poll", title: "Poll it", text: "GET by task id or by externalId; reason held, blocked, failed." },
         { anchor: "kinds", title: "The other kinds", text: "Unit tests, an e2e automation, an e2e run and its cancel." },
         { anchor: "dispatch", title: "What dispatch answers", text: "scheduler, auto, operator, manual-review, qa-tool per runner mode." },
+        { anchor: "policy-events", title: "Policy events", text: "POST and GET /api/v1/products/{id}/policy-events: a tracker card per policy change, its column, last change and read-only link." },
         { anchor: "errors", title: "Errors", text: "Every status and code." },
         { anchor: "limits", title: "Limits", text: "One write in flight, the open and daily caps, one run per product, autorun." },
         { anchor: "troubleshooting", title: "Troubleshooting", text: "401, 403, a card left in Ready, held, a replay." }

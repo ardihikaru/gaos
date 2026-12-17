@@ -325,6 +325,12 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
 </body>
 </html>`))
 
+// wibStamp formats unix seconds as Western Indonesia Time. A fixed zone, so the image needs no
+// tzdata for it.
+func wibStamp(at int64) string {
+	return time.Unix(at, 0).In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02 15:04") + " WIB"
+}
+
 func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, error) {
 	v := roViewData{
 		Kind:      p.Kind,
@@ -425,6 +431,9 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 		}
 		if len(card.Labels) > 0 {
 			v.Meta = append(v.Meta, [2]string{"Labels", strings.Join(card.Labels, ", ")})
+		}
+		if card.UpdatedAt > 0 {
+			v.Meta = append(v.Meta, [2]string{"Terakhir diperbarui (WIB)", wibStamp(card.UpdatedAt)})
 		}
 		return v, nil
 	}

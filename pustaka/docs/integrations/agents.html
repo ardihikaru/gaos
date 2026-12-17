@@ -207,6 +207,7 @@
     <tbody>
       <tr><td><code>source:api</code></td><td>Created by an <a href="external-tasks-api.html">external-tasks API</a> client (a review, unit tests, an e2e automation or run it asked for).</td></tr>
       <tr><td><code>source:bundle</code></td><td>The test planner's card for a <a href="pr-agents.html#bundles">bundle</a> of merged pull requests.</td></tr>
+      <tr><td><code>source:policy</code></td><td>A tracker card for a policy change, opened through <a href="external-tasks-api.html#policy-events">policy events</a>. It is never dispatched.</td></tr>
     </tbody>
   </table>
   <p>The planner sets them; an operator cannot. An API request for a card GitHub already planned adopts that card and

@@ -458,6 +458,8 @@ func (s *server) registerAPI(handle func(string, http.HandlerFunc)) {
 	// D-103 §4.1: the QA tool asks before it auto-merges an approved spec.
 	handle("GET /v1/products/{id}/spec-auto-merge", s.apiSpecAutoMerge)
 	// D-099: the external-tasks API, for a client with the tasks capability.
+	handle("POST /v1/products/{id}/policy-events", s.apiPolicyCreate)
+	handle("GET /v1/products/{id}/policy-events/{externalId}", s.apiPolicyGet)
 	handle("POST /v1/products/{id}/tasks", s.apiTaskCreate)
 	handle("GET /v1/products/{id}/tasks", s.apiTaskGet)
 	handle("GET /v1/products/{id}/tasks/{taskId}", s.apiTaskGet)

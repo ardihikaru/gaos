@@ -174,6 +174,9 @@ type Store interface {
 	AdoptAPICard(ctx context.Context, productID, taskID string, in APICardIn) (TaskRecord, Result, error)
 	PlanAPICard(ctx context.Context, productID string, in APICardIn, now int64) (TaskRecord, bool, Result, error)
 	APICardGet(ctx context.Context, productID, taskID, externalID, client string) (TaskRecord, error)
+	// Policy events (api_policy.go): a tracker-only card per policy change.
+	PlanPolicyCard(ctx context.Context, productID string, in PolicyEventIn, now int64) (TaskRecord, bool, Result, error)
+	PolicyCardGet(ctx context.Context, productID, externalID, client string) (TaskRecord, int64, error)
 	APICardCancel(ctx context.Context, productID, taskID, client string) (Result, error)
 	APIAutoDispatch(ctx context.Context, productID, taskID string) (Result, error)
 	// PR bundles (D-100, bundles.go): the template's facts and key rules on a row, the alert's
@@ -509,6 +512,12 @@ func (readOnly) AdoptAPICard(context.Context, string, string, APICardIn) (TaskRe
 }
 func (readOnly) PlanAPICard(context.Context, string, APICardIn, int64) (TaskRecord, bool, Result, error) {
 	return TaskRecord{}, false, Result{}, reject(replayRefusal)
+}
+func (readOnly) PlanPolicyCard(context.Context, string, PolicyEventIn, int64) (TaskRecord, bool, Result, error) {
+	return TaskRecord{}, false, Result{}, reject(replayRefusal)
+}
+func (readOnly) PolicyCardGet(context.Context, string, string, string) (TaskRecord, int64, error) {
+	return TaskRecord{}, 0, ErrNotFound
 }
 func (readOnly) APICardCancel(context.Context, string, string, string) (Result, error) {
 	return Result{}, reject(replayRefusal)

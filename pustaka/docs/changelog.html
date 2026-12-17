@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-95-0">v0.95.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Policy events.</strong> A client with the <code>tasks</code> capability can open a tracker card for a policy change with <code>POST /api/v1/products/{id}/policy-events</code> and read it again with <code>GET /api/v1/products/{id}/policy-events/{externalId}</code>. The card is planned in the Backlog with <code>source:policy</code>, is never dispatched to an agent, and the answer carries its column, last change and a read-only link. A policy card counts against neither the open nor the daily card cap; <code>GAOS_API_POLICY_DAILY</code> (default 100) bounds it.</li>
+        <li><span class="chg change">Changed</span> The read-only page of a board card now shows <em>Terakhir diperbarui (WIB)</em>, the card&rsquo;s last change in Western Indonesia Time.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-94-0">v0.94.0 <time datetime="2026-12-17">2026-12-17</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The frontend and automation reviewers can be given a coding policy (D-136).</strong> The catalog call now accepts the kinds <code>fe</code> and <code>auto</code> besides <code>be</code>. They are requested only when <code>GAOS_CODING_POLICY_KINDS</code> lists them, and only once the documentation portal publishes them; until then nothing changes. A request for either kind sends the kind and the repository&rsquo;s owner and name to the portal. A repository of kind <code>be</code> still gets the backend catalog, and a backend or legacy reviewer on any other repository still gets none.</li>

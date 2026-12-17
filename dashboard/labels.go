@@ -44,6 +44,9 @@ const (
 	// and never sets it.
 	LabelSourceAPI    = "source:api"
 	LabelSourceBundle = "source:bundle"
+	// LabelSourcePolicy marks a tracker-only card an API client opened to follow a policy change
+	// (policy events, api_policy.go). It is never dispatched to an agent.
+	LabelSourcePolicy = "source:policy"
 
 	// The repository-kind family (D-103 §2.2): the kind of the repository an e2e
 	// card is for, sent to the QA tool. Planner-only.
@@ -106,6 +109,7 @@ var labelSet = map[string]bool{
 	LabelSeverityCritical:    true,
 	LabelSourceAPI:           true,
 	LabelSourceBundle:        true,
+	LabelSourcePolicy:        true,
 	LabelE2EKindBE:           true,
 	LabelE2EKindFullstack:    true,
 	LabelDefectTriage:        true,
@@ -137,6 +141,7 @@ var labelOrder = []string{
 	// Last, so a card's job label stays first in an API answer (D-102 §22).
 	LabelSourceAPI,
 	LabelSourceBundle,
+	LabelSourcePolicy,
 }
 
 // ValidLabel reports whether a label is in the closed vocabulary.
@@ -175,12 +180,13 @@ func normalizeLabels(labels []string) []string {
 // labelsAllowDispatch reports whether the scheduler may hand a card with these
 // labels to an agent. A card a person reviews (pr-review:manual or
 // pr-review:needs-manual) and a card the QA-tool job runner drives
-// (e2e:automation, e2e:run) are never dispatched (D-088); nor is any defect:* card (D-091).
+// (e2e:automation, e2e:run) are never dispatched (D-088); nor is any defect:* card (D-091),
+// nor a policy-event card, which only tracks a change made elsewhere.
 func labelsAllowDispatch(labels []string) bool {
 	for _, l := range labels {
 		switch l {
 		case LabelPRReviewManual, LabelPRReviewNeedsManual, LabelE2EAutomation, LabelE2ERun,
-			LabelDefectTriage, LabelDefectEasy, LabelDefectMedium, LabelDefectComplex:
+			LabelDefectTriage, LabelDefectEasy, LabelDefectMedium, LabelDefectComplex, LabelSourcePolicy:
 			return false
 		}
 	}

@@ -138,6 +138,33 @@ curl -sS -X POST "$GAOS/products/p-2/tasks/wf-pr-p-2-qa-run-1/cancel" -H "Author
   <code>operator</code>: it waits in Ready for a person. <code>qa-tool</code>: the QA tool runs it. With the runner off,
   every request answers <code>409 runner-off</code>.</p>
 
+  <h2 id="policy-events">Policy events</h2>
+  <p>A platform that owns a policy catalog can follow a change on the board. Both routes need a client with the
+  <code>tasks</code> capability (the admin token is refused on the write); the card is a tracker, started by nobody.</p>
+  <pre><code>curl -sS -X POST "$GAOS/products/p-2/policy-events" \
+  -H "Authorization: Bearer $GAOS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"externalId":"GO-209:3","policyId":"GO-209","violationSeverity":"high",
+       "verifiers":[{"displayName":"Reviewer A","role":"Lead"}],
+       "editedBy":{"displayName":"Editor B","role":"Head"},
+       "editedAtWib":"2026-12-17 14:00 WIB","docsUrl":"https://gaos.example.org/docs/p/go-209"}'
+curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $GAOS_TOKEN"</code></pre>
+  <p><code>externalId</code> is <code>&lt;policyId&gt;:&lt;revision&gt;</code>, 1 to 64 of letters, digits and <code>. _ : -</code>.
+  <code>policyId</code> is <code>GO-</code> and three digits; <code>violationSeverity</code> is <code>critical</code>,
+  <code>high</code>, <code>medium</code> or <code>low</code>; <code>verifiers</code> holds at most 20 people;
+  <code>docsUrl</code> is optional and must be http or https. An unknown field is refused.</p>
+  <p>The answer is <code>201</code> for a new card, <code>200</code> with <code>"created":false</code> for the same
+  <code>externalId</code> again:</p>
+  <pre><code>{"taskId":"wf-pr-p-2-policy-go-209-3","created":true,"status":"PENDING","column":"backlog",
+ "updatedAt":1797490000,"viewUrl":"/app/ro/v1.&lt;token&gt;"}</code></pre>
+  <p><code>updatedAt</code> is when the card last changed, in unix seconds. <code>viewUrl</code> is a read-only link
+  to the card, minted on every answer and valid for 30 days: anyone holding it sees the card, its column and
+  <em>Terakhir diperbarui (WIB)</em>, and can change nothing. It is a path under <code>/app</code> unless the operator has set the public URL,
+  and it is empty when the signing key is not configured. The card carries <code>source:api</code>,
+  <code>source:policy</code> and a <code>severity:*</code> label, is never dispatched to an agent, and is moved by a
+  person. A policy card counts against neither <code>GAOS_API_MAX_OPEN</code> nor <code>GAOS_API_DAILY</code>; a client may open
+  <code>GAOS_API_POLICY_DAILY</code> (default 100) a UTC day, then <code>409 daily-cap</code>. Another client's event,
+  or one that does not exist, is <code>404</code>.</p>
+
   <h2 id="errors">Errors</h2>
   <p>Every error is <code>{"error":"&lt;code&gt;","reason":"&lt;sentence&gt;"}</code>.</p>
   <table class="tbl">
