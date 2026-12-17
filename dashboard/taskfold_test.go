@@ -134,7 +134,7 @@ func foldedBoard(s *MemStore, desk string, events []Event) (Board, Board) {
 		moves[c.ID] = c.Moves
 	}
 	for i := range live.Cards {
-		live.Cards[i].Reason, live.Cards[i].SendBack = "", nil
+		live.Cards[i].Reason, live.Cards[i].SendBack, live.Cards[i].Trimmed = "", nil, nil // Trimmed is read-time too
 		if mv, ok := moves[live.Cards[i].ID]; ok {
 			live.Cards[i].Moves = mv
 		}

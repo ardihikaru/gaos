@@ -306,6 +306,8 @@ type pagedBoard struct {
 	Counts    map[string]int   `json:"counts"` // matching cards per column
 	Matched   int              `json:"matched"`
 	All       int              `json:"all"`
+	// Refusals say why a move is not offered (board.go, boardRefusals).
+	Refusals boardRefusalDoc `json:"refusals"`
 }
 
 func (s *server) handleBoardPaged(w http.ResponseWriter, r *http.Request, id string) {
@@ -322,7 +324,7 @@ func (s *server) handleBoardPaged(w http.ResponseWriter, r *http.Request, id str
 	}
 	trimUnitMoves(r, p.Columns)
 	doc := pagedBoard{ProductID: id, Columns: boardColumns, Rows: []BoardRow{}, Cards: []BoardCard{},
-		Workflows: []WorkflowTiming{}, Counts: map[string]int{}, Matched: p.Matched, All: p.All}
+		Workflows: []WorkflowTiming{}, Counts: map[string]int{}, Matched: p.Matched, All: p.All, Refusals: boardRefusalsDoc}
 	for _, c := range p.Columns {
 		doc.Counts[c.ID] = c.Matched
 		doc.Cards = append(doc.Cards, c.Cards...)

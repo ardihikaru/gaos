@@ -1475,6 +1475,22 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
    with the lanes gone its one lane needs no header. */
 .sisflow-board-host .sfb-search,.sisflow-board-host .sfb-search-shell,
 .sisflow-board-host .sfb-row-header,.sisflow-board-host .sfb-lane-header{display:none}
+/* Nothing in a column's header menu or the toolbar's undo/redo/export can be done on this
+   board (board.js catches the clicks as well; a control that does nothing is not drawn). */
+.sisflow-board-host [data-menu-trigger="column"],
+.sisflow-board-host .sfb-toolbar .sfb-icon-button{display:none}
+
+/* The card menu (board.js). It uses the library's .sfb-menu classes, which are not scoped to
+   its root; the --sfb-* colours are copied onto the menu when it opens. No transition: it
+   appears and goes at once, as the library's does. */
+.gm-menu,.gm-menu *{box-sizing:border-box}
+.gm-menu .gm-row{display:grid;gap:2px}
+.gm-menu .sfb-menu-item.is-disabled{color:var(--sfb-text-muted);cursor:default}
+.gm-menu .sfb-menu-item.is-disabled:hover{background:var(--sfb-menu-surface,var(--sfb-surface))}
+.gm-menu .sfb-menu-item.is-disabled:focus-visible{background:var(--sfb-menu-hover,var(--sfb-surface))}
+.gm-menu .sfb-menu-item.is-danger.is-disabled{color:var(--sfb-text-muted)}
+.gm-menu .gm-why{display:flex;align-items:flex-start;gap:8px;padding:0 8px 6px;font-size:12px;line-height:1.35;color:var(--sfb-text-muted);overflow-wrap:anywhere}
+.gm-menu .gm-i{flex:0 0 auto;width:14px;height:14px;margin-top:1px;border:1px solid currentColor;border-radius:50%;font-size:10px;font-style:italic;font-weight:600;line-height:12px;text-align:center}
 
 /* a card that just arrived: one bar, there at once, gone by fading */
 .board-card.is-fresh::after,.sfb-card.is-fresh::after{

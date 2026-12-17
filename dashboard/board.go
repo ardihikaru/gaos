@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -67,6 +68,10 @@ type BoardCard struct {
 	// Moves are the columns this card may be moved to now, for a client
 	// that renders only legal actions. The server checks again either way.
 	Moves []string `json:"moves"`
+	// Trimmed says why a column the table allows is not in Moves: the sentence
+	// of the read-time rule that removed it (withoutMoveWhy). Display only, so a
+	// menu can give the same reason the 409 would.
+	Trimmed map[string]string `json:"trimmed,omitempty"`
 	// Timing is the card's timing summary (D-081, timing.go): display only,
 	// derived from the event stream at read time.
 	Timing *CardTimingSummary `json:"timing,omitempty"`
@@ -389,16 +394,13 @@ func (s *MemStore) MoveCard(ctx context.Context, productID, taskID string, mv Ca
 	if action == MoveUnblock {
 		if gated, review := s.gateHoldsLocked(&t); gated {
 			s.mu.Unlock()
-			return Result{}, reject(fmt.Sprintf(
-				"%s is held by the design gate: %s has not resolved", t.ID, review))
+			return Result{}, reject(gateHeldWhy(t.ID, review))
 		}
 		// D-084: a review blocked by its own verdict is never re-run on the
 		// same design. The way out is to send the design back.
 		if taskKind(t.Kind) == TaskKindReview && t.BlockReason == ReasonDesignBlocked {
 			s.mu.Unlock()
-			return Result{}, reject(fmt.Sprintf(
-				"%s's findings block its design; send the design back to its author (Revise design) "+
-					"instead of re-running the review on the same design", t.ID))
+			return Result{}, reject(designBlockedUnblockWhy(t.ID))
 		}
 	}
 	// D-084 (D-069 clause 6): the gate is the only writer of DONE for a design
@@ -407,8 +409,7 @@ func (s *MemStore) MoveCard(ctx context.Context, productID, taskID string, mv Ca
 	if action == MoveApprove {
 		if k := taskKind(t.Kind); k == TaskKindDesign || k == TaskKindReview {
 			s.mu.Unlock()
-			return Result{}, reject(fmt.Sprintf(
-				"%s is a %s task; the design gate decides when it is done, not an approval", t.ID, k))
+			return Result{}, reject(gateOwnsDoneWhy(t.ID, k))
 		}
 	}
 	to := map[string]string{MoveApprove: StatusDone, MoveRedo: StatusReady, MoveRetry: StatusReady,
@@ -640,4 +641,84 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		}
 	}()
 	return r, nil
+}
+
+// withoutMoveWhy removes col from the card's moves and records why, in one step,
+// so a read-time trim cannot drop a move without a reason. It records only when
+// col was in Moves: a column the table had already refused keeps the table's own
+// sentence (refusals.byStatus), not the trim's.
+func withoutMoveWhy(c *BoardCard, col, why string) {
+	for _, m := range c.Moves {
+		if m == col {
+			c.Moves = withoutMove(c.Moves, col)
+			if c.Trimmed == nil {
+				c.Trimmed = map[string]string{}
+			}
+			c.Trimmed[col] = why
+			return
+		}
+	}
+}
+
+// cardActionRefusals are the sentences for the card operations a board does not
+// have. The 409 of handleCardRefused and the refusals document read this one
+// variable, so a notice and a response cannot differ.
+var cardActionRefusals = map[string]string{
+	http.MethodPost:   "cards are planned from the product's stories, not created on the board",
+	http.MethodPut:    "a card is the task's plan; it is not edited on the board",
+	http.MethodDelete: "a task is canceled, not deleted; move it to canceled",
+}
+
+// boardRefusalDoc is what the paged board document sends so a client can say why
+// a move is not offered: the columns some status can reach, the table's refusal
+// per status and target column, and the sentence for the two card actions a menu
+// shows. Constants of the source, the same for every viewer.
+type boardRefusalDoc struct {
+	Targets  []string                     `json:"targets"`
+	ByStatus map[string]map[string]string `json:"byStatus"`
+	Actions  map[string]string            `json:"actions"`
+}
+
+// boardRefusalsDoc is built once: its inputs are constants.
+var boardRefusalsDoc = boardRefusals()
+
+// boardRefusals walks legalMove over every status and column. A column is a
+// target when some status other than its own can be moved there; byStatus holds
+// the reason only for a target column that the status is refused.
+func boardRefusals() boardRefusalDoc {
+	doc := boardRefusalDoc{Targets: []string{}, ByStatus: map[string]map[string]string{},
+		Actions: map[string]string{
+			"edit":   cardActionRefusals[http.MethodPut],
+			"delete": cardActionRefusals[http.MethodDelete],
+		}}
+	target := map[string]bool{}
+	for _, s := range taskStatuses() {
+		for _, c := range boardColumns {
+			if c.ID == columnOf(s) {
+				continue
+			}
+			if a, _ := legalMove(TaskRecord{Status: s}, c.ID); a != "" {
+				target[c.ID] = true
+			}
+		}
+	}
+	for _, c := range boardColumns {
+		if target[c.ID] {
+			doc.Targets = append(doc.Targets, c.ID)
+		}
+	}
+	for _, s := range taskStatuses() {
+		for _, c := range doc.Targets {
+			if c == columnOf(s) {
+				continue
+			}
+			if a, why := legalMove(TaskRecord{Status: s}, c); a == "" {
+				if doc.ByStatus[s] == nil {
+					doc.ByStatus[s] = map[string]string{}
+				}
+				doc.ByStatus[s][c] = why
+			}
+		}
+	}
+	return doc
 }
