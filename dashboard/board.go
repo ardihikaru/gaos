@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strings"
@@ -645,6 +646,7 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 	s.mu.Unlock()
 	go func() {
 		if _, err := s.superviseRun(context.WithoutCancel(ctx), ad, productID, c, attempt); err != nil {
+			log.Printf("board: %s did not start: %s", taskID, capRunes(err.Error(), 300))
 			s.moveTaskByID(taskID, StatusReady, MoveNotStarted)
 		}
 	}()

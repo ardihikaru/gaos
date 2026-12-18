@@ -70,7 +70,7 @@ func TestRepositoryTaskTargetsAndIssueReceipts(t *testing.T) {
 	}
 }
 
-func TestARepositoryTurnAsksTheGatewayForANewSession(t *testing.T) {
+func TestARepositoryTurnIsStatelessUnderItsGrant(t *testing.T) {
 	f, ad := newFakeAIM(t)
 	f.reply = `{"request_id":"r","status":"done","result":"ok"}`
 	p := Packet{TaskID: "T-1", RunID: "R-1", Role: "backend", DeskID: "p-5", Vendor: "claude-ardi",
@@ -89,7 +89,7 @@ func TestARepositoryTurnAsksTheGatewayForANewSession(t *testing.T) {
 	if len(f.bodies) != 1 {
 		t.Fatalf("the gateway received %d chat bodies; want 1", len(f.bodies))
 	}
-	if b := f.bodies[0]; !b.NewSession || b.WorkspaceID != p.WorkspaceID || b.WorkspaceGrant == "" {
-		t.Fatalf("a repository turn was sent as new_session=%v workspace=%q grant set=%v; ai-manager refuses a workspace without new_session", b.NewSession, b.WorkspaceID, b.WorkspaceGrant != "")
+	if b := f.bodies[0]; b.NewSession || b.SessionID != "" || !b.NoFallback || b.WorkspaceID != p.WorkspaceID || b.WorkspaceGrant == "" {
+		t.Fatalf("a repository turn was sent as new_session=%v session=%q no_fallback=%v workspace=%q grant set=%v; ai-manager accepts a workspace grant only on a stateless, no-fallback request", b.NewSession, b.SessionID, b.NoFallback, b.WorkspaceID, b.WorkspaceGrant != "")
 	}
 }

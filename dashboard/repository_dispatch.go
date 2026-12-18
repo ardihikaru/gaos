@@ -97,10 +97,7 @@ func (a *AIMAdapter) repositoryTurn(ctx context.Context, cl *AIMClient, c Cleare
 	requestID := a.RequestIDFor(p.RunID)
 	prompt := RenderPrompt(c)
 	req := ChatRequest{Prompt: prompt, Caller: "gaos", WorkspaceID: p.WorkspaceID,
-		Provider: p.Vendor, NoFallback: true, WorkspaceGrant: repositoryGrant(cl, p),
-		// ai-manager refuses a workspace_id without a session to hold it (400), and a
-		// repository task is always a fresh turn: found live, 2026-12-18.
-		NewSession: true}
+		Provider: p.Vendor, NoFallback: true, WorkspaceGrant: repositoryGrant(cl, p)}
 	if err := a.submitWith(ctx, cl, requestID, req, nil); err != nil {
 		return Attempt{}, err
 	}
