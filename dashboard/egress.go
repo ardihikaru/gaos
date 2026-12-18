@@ -99,9 +99,10 @@ type Packet struct {
 	// not the path in Workspace — that is the CLI era's field — and it is not
 	// part of the digest: it says where the turn runs, not what the model is
 	// given.
-	WorkspaceID string
-	Parts       []PacketPart
-	Cites       []Citation
+	WorkspaceID      string
+	RepositorySource repositorySource
+	Parts            []PacketPart
+	Cites            []Citation
 	// Kind is the task's kind (M17): implement, design or review. It is what
 	// the reply contract is chosen by, and the adapter has no other way to
 	// know -- it sees the packet and nothing else. Not part of the digest:

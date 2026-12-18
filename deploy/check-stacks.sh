@@ -332,6 +332,7 @@ for f in deploy/stacks/*.traffic-*; do
   fi
 done
 has $PROD 'prod.pr-github-token:/run/secrets/pr-github-token:ro' "prod mounts the GitHub token file read-only"
+has $PROD 'prod.pr-github-issue-token:/run/secrets/pr-github-issue-token:ro' "prod mounts the dedicated issue token file read-only"
 hasnt $PROD 'GAOS_GITHUB_TOKEN:' "prod passes the GitHub token only as a file, never as an environment variable"
 has $PROD 'prod.pr-gitlab-token:/run/secrets/pr-gitlab-token:ro' "prod mounts the GitLab token file read-only"
 has $PROD 'prod.pr-gitlab-write-token:/run/secrets/pr-gitlab-write-token:ro' "prod mounts the GitLab write token file read-only"

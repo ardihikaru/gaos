@@ -54,6 +54,7 @@ func foldTasks(events []Event, productID string) []TaskRecord {
 					Kind:   taskKind(pt.Kind),
 					Status: StatusPending, Deps: append([]string(nil), pt.Deps...),
 					Priority: pt.Priority, Ordinal: base + i, Gate: pt.Gate,
+					Labels: append([]string(nil), pt.Labels...), DedupKey: pt.DedupKey,
 				})
 			}
 		case TaskMoved:

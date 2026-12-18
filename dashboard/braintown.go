@@ -411,7 +411,7 @@ func (b *brainTown) mapEvent(ctx context.Context, e Event) []btOut {
 		}
 		public := bp.Visibility == "public"
 		for _, pt := range e.Payload.Tasks {
-			t := &btTask{ID: pt.ID, Title: btTitle(public, pt.ID, pt.Title), Kind: kindOrDefault(pt.Kind), Column: ColBacklog}
+			t := &btTask{ID: pt.ID, Title: btTitle(public && !strings.HasPrefix(pt.DedupKey, repositoryTaskPrefix), pt.ID, pt.Title), Kind: kindOrDefault(pt.Kind), Column: ColBacklog}
 			b.markTask(pt.ID)
 			outs = append(outs, b.mk(e, &idx, "task.created", bp, t, nil, e.DeskID))
 		}

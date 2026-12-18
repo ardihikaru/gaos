@@ -1205,40 +1205,47 @@ func (s *ArcadeStore) writeTasks(ctx context.Context, tx *ArcadeTx, deskID strin
 			continue
 		}
 		s.stage(key, fp) // discarded with the transaction if anything below fails
-		if err := s.upsert(ctx, tx, "Task", t.ID, map[string]any{
-			"title": t.Title, "status": t.Status, "role": t.Role,
-			"priority": t.Priority, "modelHint": t.Model,
-			"retryCount": t.Retry, "escalationCount": t.Esc,
-			"approvalRequired": t.Gate, "blockReason": t.BlockReason,
-			"workflowId": t.WorkflowID, "deskId": t.DeskID,
-			"story": t.Story, "ordinal": t.Ordinal, "rank": t.Rank,
-			// The kind is what the design gate branches on (M17, D-069). Without
-			// it a restart erases every task's kind, and the gate is inert on a
-			// restored graph: the review task takes the implement branch and is
-			// handed the author's brief, handoff and operator answer.
-			"kind": t.Kind,
-			// The labels, as one JSON array (D-088). The vocabulary is closed,
-			// so what is written is always a subset of dashboard/labels.go.
-			"labels":   labelsJSON(t.Labels),
-			"dedupKey": t.DedupKey,
-			// D-091: the automatic dispatch's Unix second, counted by the caps.
-			"autoAt": t.AutoAt,
-			// D-099: the external-tasks API's owner, read grants, creation second
-			// and the unattended-start switch.
-			"apiOwner": t.APIOwner, "apiRefs": refsJSON(t.APIRefs), "apiAt": t.APIAt,
-			"autoDispatch": t.AutoDispatch,
-			// The policy-sync worker's input (design section 3.2).
-			"policyDelta": t.PolicyDelta,
-		}); err != nil {
+		if err := s.writeTaskRecord(ctx, tx, t); err != nil {
 			return err
 		}
-		if err := s.edge(ctx, tx, "HAS_TASK", "Workflow", t.WorkflowID, "Task", t.ID); err != nil {
+	}
+	return nil
+}
+
+func (s *ArcadeStore) writeTaskRecord(ctx context.Context, tx *ArcadeTx, t TaskRecord) error {
+	if err := s.upsert(ctx, tx, "Task", t.ID, map[string]any{
+		"title": t.Title, "status": t.Status, "role": t.Role,
+		"priority": t.Priority, "modelHint": t.Model,
+		"retryCount": t.Retry, "escalationCount": t.Esc,
+		"approvalRequired": t.Gate, "blockReason": t.BlockReason,
+		"workflowId": t.WorkflowID, "deskId": t.DeskID,
+		"story": t.Story, "ordinal": t.Ordinal, "rank": t.Rank,
+		// The kind is what the design gate branches on (M17, D-069). Without
+		// it a restart erases every task's kind, and the gate is inert on a
+		// restored graph: the review task takes the implement branch and is
+		// handed the author's brief, handoff and operator answer.
+		"kind": t.Kind,
+		// The labels, as one JSON array (D-088). The vocabulary is closed,
+		// so what is written is always a subset of dashboard/labels.go.
+		"labels":   labelsJSON(t.Labels),
+		"dedupKey": t.DedupKey,
+		// D-091: the automatic dispatch's Unix second, counted by the caps.
+		"autoAt": t.AutoAt,
+		// D-099: the external-tasks API's owner, read grants, creation second
+		// and the unattended-start switch.
+		"apiOwner": t.APIOwner, "apiRefs": refsJSON(t.APIRefs), "apiAt": t.APIAt,
+		"autoDispatch": t.AutoDispatch,
+		// The policy-sync worker's input (design section 3.2).
+		"policyDelta": t.PolicyDelta,
+	}); err != nil {
+		return err
+	}
+	if err := s.edge(ctx, tx, "HAS_TASK", "Workflow", t.WorkflowID, "Task", t.ID); err != nil {
+		return err
+	}
+	for _, dep := range t.Deps {
+		if err := s.edge(ctx, tx, "DEPENDS_ON", "Task", t.ID, "Task", dep); err != nil {
 			return err
-		}
-		for _, dep := range t.Deps {
-			if err := s.edge(ctx, tx, "DEPENDS_ON", "Task", t.ID, "Task", dep); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -2028,6 +2035,10 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 			t.Deps = append(t.Deps, d.ID)
 		}
 		m.tasks = append(m.tasks, t)
+	}
+
+	if err := s.loadRepositoryTasks(ctx, m); err != nil {
+		return false, err
 	}
 
 	// The attempts and the context each was given. T-054 and T-055, and the

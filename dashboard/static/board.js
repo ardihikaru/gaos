@@ -420,6 +420,34 @@ function cardFace(product, card, ctx) {
   if (badge) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(badge);
   const rc = repoChip(card);
   if (rc) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(rc);
+  if (card.repo && card.repo.branch) {
+    const meta = face.querySelector(".sfb-card-content") || face;
+    const branch = document.createElement("span");
+    branch.className = "mono repository-task-branch";
+    branch.textContent = card.repo.branch;
+    branch.title = card.repo.commit;
+    meta.append(branch);
+    if (card.repo.issueURL && card.repo.issueURL.startsWith("https://github.com/")) {
+      const issue = document.createElement("a");
+      issue.href = card.repo.issueURL;
+      issue.target = "_blank";
+      issue.rel = "noopener";
+      issue.textContent = "GitHub issue";
+      issue.addEventListener("click", (event) => event.stopPropagation());
+      meta.append(issue);
+    }
+    if (card.repo.receiptURL) {
+      const receipt = document.createElement("button");
+      receipt.type = "button";
+      receipt.className = "btn";
+      receipt.textContent = "Receipt";
+      receipt.addEventListener("click", (event) => {
+        event.stopPropagation();
+        window.htmx.ajax("GET", card.repo.receiptURL, { target: "#sink" });
+      });
+      meta.append(receipt);
+    }
+  }
   const qb = qaBadge(card);
   if (qb) (face.querySelector(".sfb-card-content") || face).append(qb);
   const cc = conversationChip(product, card);

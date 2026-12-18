@@ -50,6 +50,7 @@ func cssVar(prop, v string) template.CSS {
 // to whatever fragment a mutation returns, and it needs Stats, NewEvents and
 // Toast to be reachable from any of them.
 type View struct {
+	RepositoryTask *repositoryTaskView
 	// Prefix is the mount point when Traefik strips one. It is used in exactly
 	// one place -- <base href> in page.html -- and every other URL in every
 	// template is relative, so this cannot be forgotten in attribute number 41.
@@ -135,8 +136,8 @@ type ProductDetail struct {
 	Tab      string
 	Master   Master
 	// RepoAdmin shows the link and unlink forms; RepoNotes flags an entry (D-127).
-	RepoAdmin  bool
-	RepoNotes  map[string]string
+	RepoAdmin bool
+	RepoNotes map[string]string
 	// RepoChecks is the verified state of each linked entry, keyed by the entry as stored in
 	// Master.Repos, so the template's index finds it (D-139, cardrepo.go).
 	RepoChecks map[string]RepoCheckView
@@ -195,10 +196,10 @@ type AgentAssign struct {
 	Repos          []RepoKindPick
 	StagingCreates bool
 	AutoMergeSpecs bool
-	AutoMergeBand  bool   // the product's band allows auto-merge today (working or complete)
-	Band           string // the product's readiness band today, for the auto-merge hint
-	KindsSet       int    // how many of Repos have a kind, for the closed summary
-	KindsOpen      bool   // the kinds editor is shown open (after a kinds save)
+	AutoMergeBand  bool      // the product's band allows auto-merge today (working or complete)
+	Band           string    // the product's readiness band today, for the auto-merge hint
+	KindsSet       int       // how many of Repos have a kind, for the closed summary
+	KindsOpen      bool      // the kinds editor is shown open (after a kinds save)
 	Guide          KindGuide // the instance's coding-policy state, for the kind guide (D-140)
 }
 

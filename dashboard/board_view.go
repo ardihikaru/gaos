@@ -38,14 +38,15 @@ type BoardSortLink struct {
 
 // BoardView is the Board tab.
 type BoardView struct {
-	ProductID, Slug string
-	Page            BoardPage
-	Cols            []BoardColView
-	Table           bool
-	Rows            []BoardCard
-	Pager           Pager // the table's pages (D-097)
-	Sorts           []BoardSortLink
-	Runner          string // off | noadapter | manual | on: what the help panel says starts a task
+	RepositoryCreate bool
+	ProductID, Slug  string
+	Page             BoardPage
+	Cols             []BoardColView
+	Table            bool
+	Rows             []BoardCard
+	Pager            Pager // the table's pages (D-097)
+	Sorts            []BoardSortLink
+	Runner           string // off | noadapter | manual | on: what the help panel says starts a task
 
 	// The bar.
 	Text                                   string
@@ -223,6 +224,10 @@ func (s *server) buildBoardView(r *http.Request, productID, slug string) (*Board
 	bv := boardView(page, slug, n)
 	bv.Sisflow = boardParamsOf(r).get("surface") == "sisflow"
 	bv.Runner = s.runnerState()
+	if account, signedIn := sessionOf(r); signedIn && !account.ReadOnly {
+		_, durable := s.store.(*ArcadeStore)
+		bv.RepositoryCreate = durable && len(s.repositoryTaskRepos(r.Context(), productID)) != 0
+	}
 	return bv, nil
 }
 

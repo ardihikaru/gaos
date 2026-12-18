@@ -578,6 +578,10 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 			"%s waits on %s, and a task whose prerequisite is not done is not dispatched.",
 			taskID, strings.Join(waiting, ", ")))
 	}
+	if err := s.canStartRepositoryTaskLocked(productID, taskID); err != nil {
+		s.mu.Unlock()
+		return Result{}, err
+	}
 	// A card whose packet context is built outside the lock (a test planner's bundle, a reviewer's
 	// pull request, an automation planner's change) waits for it on every path, the board's too:
 	// the cache is in memory, so after a restart the poller rebuilds it on its next tick, and a
@@ -619,6 +623,10 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		}
 		s.mu.Unlock()
 		return Result{}, reject(fmt.Sprintf("%s is no longer ready (it is %s)", taskID, st))
+	}
+	if err := s.canStartRepositoryTaskLocked(productID, taskID); err != nil {
+		s.mu.Unlock()
+		return Result{}, err
 	}
 	prevAuto := t.AutoAt
 	if claim != nil {

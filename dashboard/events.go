@@ -62,8 +62,9 @@ const (
 	// column. Neither moves a desk: the board is a projection of the task
 	// graph, and reusing the desk-moving events would make a replayed floor
 	// disagree with the live one.
-	TaskMoved     EventType = "TaskMoved"
-	TaskReordered EventType = "TaskReordered"
+	TaskMoved            EventType = "TaskMoved"
+	TaskReordered        EventType = "TaskReordered"
+	RepositoryIssueState EventType = "RepositoryIssueState"
 )
 
 // execution

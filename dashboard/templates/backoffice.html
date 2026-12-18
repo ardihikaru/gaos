@@ -512,7 +512,10 @@
   <div class="board-head">
     <h4>Board — the product's tasks by status</h4>
     <button class="btn btn-primary" type="button" hx-get="ui/cw?product={{.ProductID}}&amp;lock=1" hx-target="#sink" hx-swap="innerHTML">New task</button>
+    {{if .RepositoryCreate}}<button class="btn" type="button" hx-get="products/{{.ProductID}}/board/repository-task" hx-target="#sink">New repository task</button>{{end}}
+
   </div>
+  <section id="repositoryTask" hidden></section>
   {{template "board-help" .}}
   <p class="board-lede">A move is a request: the task state machine decides, and a
   refused move changes nothing. Drag a card, or use its buttons — they show only the moves allowed now.</p>
@@ -615,6 +618,7 @@
     {{if or (and .Severity (ne .Severity "none")) .Chips}}<div class="mono card-labels">{{if and .Severity (ne .Severity "none")}}<span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span>{{end}}{{range .Chips}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</div>{{end}}
     {{with .Qa}}{{template "qa-badge" .}}{{end}}
     {{template "repo-chip" .}}
+    {{template "repository-task-card" .}}
     {{$card := .ID}}
     {{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}
     {{with .Reason}}<div class="mono card-reason">blocked: {{.}}</div>{{end}}
@@ -679,7 +683,7 @@
       <td class="mono">{{if eq .Severity "none"}}<span class="tm-line" title="Review severity: none">none</span>{{else if .Severity}}<span class="card-labels"><span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span></span>{{end}}</td>
       <td class="mono">{{.Role}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</td>
       <td>{{with .Chips}}<span class="mono card-labels">{{range .}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</span>{{end}}</td>
-      <td>{{template "repo-chip" .}}</td>
+      <td>{{template "repo-chip" .}} {{template "repository-task-card" .}}</td>
       <td class="mono">{{if .Story}}{{.Story}}{{else}}Plan{{end}}</td>
       <td class="mono cell-id" title="{{.Workflow}}">{{.Workflow}}</td>
       <td>{{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}</td>

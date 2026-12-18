@@ -163,6 +163,8 @@ func reduce(st FloorState, e Event) FloorState {
 			d.Goal = p.Goal
 		}
 
+	case RepositoryIssueState:
+		// Issue publication is recorded on the repository task receipt.
 	case TaskPlanned:
 		// Tasks live in the graph, not on the desk. Nothing on the floor moves,
 		// and the payload's Tasks list is deliberately not read here.

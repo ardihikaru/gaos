@@ -5,8 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"log"
 	"fmt"
+	"log"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,9 +26,9 @@ import (
 // what makes the reconciler degrade a requeue to an orphan (there is no
 // process to make dead).
 type AIMAdapter struct {
-	Client *AIMClient // legacy / unit-test fixture fallback when Router is nil
-	Router *AIProfileRouter
-	Model  string
+	Client   *AIMClient // legacy / unit-test fixture fallback when Router is nil
+	Router   *AIProfileRouter
+	Model    string
 	Provider string
 	Local    bool
 
@@ -51,8 +51,8 @@ const (
 // ErrCannotStop: ai-manager exposes no cancel (OQ-26). A turn ends on its own.
 var ErrCannotStop = errors.New("ai-manager cannot cancel a turn in flight (OQ-26)")
 
-func (a *AIMAdapter) Name() string   { return "ai-manager" }
-func (a *AIMAdapter) Mode() string   { return InvocationGateway }
+func (a *AIMAdapter) Name() string { return "ai-manager" }
+func (a *AIMAdapter) Mode() string { return InvocationGateway }
 func (a *AIMAdapter) Target() Target {
 	if a.Router != nil {
 		return a.Router.Target(a.Provider, a.Local)
@@ -231,6 +231,9 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 		return Attempt{}, err
 	}
 	p := c.Packet()
+	if p.RepositorySource.Repository != "" {
+		return a.repositoryTurn(ctx, cl, c, sessionID)
+	}
 	baseReqID := a.RequestIDFor(p.RunID)
 	prompt := RenderPrompt(c)
 
