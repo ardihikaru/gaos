@@ -69,3 +69,27 @@ func TestRepositoryTaskTargetsAndIssueReceipts(t *testing.T) {
 		t.Fatal("the receipt linked an issue by a different writer")
 	}
 }
+
+func TestARepositoryTurnAsksTheGatewayForANewSession(t *testing.T) {
+	f, ad := newFakeAIM(t)
+	f.reply = `{"request_id":"r","status":"done","result":"ok"}`
+	p := Packet{TaskID: "T-1", RunID: "R-1", Role: "backend", DeskID: "p-5", Vendor: "claude-ardi",
+		WorkspaceID:      "gaos-t1-p-5-task-0123456789abcdef",
+		RepositorySource: repositorySource{"o/r", "develop", "7d5e4e817a598e11511b323331f36cf4a3b29f32"},
+		Parts:            []PacketPart{{Path: ".gaos/packet/task.md", Kind: KindTask, Body: "# T-1"}}}
+	c, _, err := Screen(EgressPolicy{}, Target{Provider: "anthropic"}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl, _, err := ad.activeClient(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = ad.repositoryTurn(context.Background(), cl, c, "")
+	if len(f.bodies) != 1 {
+		t.Fatalf("the gateway received %d chat bodies; want 1", len(f.bodies))
+	}
+	if b := f.bodies[0]; !b.NewSession || b.WorkspaceID != p.WorkspaceID || b.WorkspaceGrant == "" {
+		t.Fatalf("a repository turn was sent as new_session=%v workspace=%q grant set=%v; ai-manager refuses a workspace without new_session", b.NewSession, b.WorkspaceID, b.WorkspaceGrant != "")
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 )
@@ -576,6 +577,7 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 				// The run never started. Put the task back rather than leaving
 				// it DISPATCHED forever, which would make the next boot
 				// reconcile a run that does not exist.
+				log.Printf("runner: %s did not start: %s", task, capRunes(err.Error(), 300))
 				s.moveTaskByID(task, StatusReady, MoveNotStarted)
 			}
 		}()
