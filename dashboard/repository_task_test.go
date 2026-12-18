@@ -5,11 +5,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestRepositoryTaskTargetsAndIssueReceipts(t *testing.T) {
+	token := filepath.Join(t.TempDir(), "issue-token")
+	if err := os.WriteFile(token, []byte(ghTokenFineGrained+strings.Repeat("x", 40)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GAOS_GITHUB_ISSUE_TOKEN_FILE", token)
+	t.Setenv("GAOS_GITHUB_ISSUE_REPOS", "example/first")
+	if repositoryIssuesFromEnv(&ghClient{}, "", "") == nil {
+		t.Fatal("the configured issue writer did not initialize")
+	}
+
 	in := repositoryTaskInput{Title: " Add focused unit tests ", Targets: []repositoryTaskTarget{
 		{Repository: "Example/Second", Branch: "develop"},
 		{Repository: "example/first", Branch: "feature/unit"},

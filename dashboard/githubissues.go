@@ -38,7 +38,7 @@ func repositoryIssuesFromEnv(reader *ghClient, review, autoFix string) *reposito
 	if len(allowed) == 0 {
 		return nil
 	}
-	cfg.platform = "github-issues"
+	cfg.platform = "github-write"
 	return &repositoryIssueWriter{github: newGHClient(cfg), reader: reader, allowed: allowed}
 }
 
