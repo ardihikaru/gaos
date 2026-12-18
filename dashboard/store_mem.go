@@ -42,7 +42,9 @@ const liveMode = -1
 // returns deep copies. Returning a Desk by reference would hand a caller a
 // pointer the simulation is about to write to.
 type MemStore struct {
-	mu sync.RWMutex
+	repositoryBatches map[string]repositoryTaskBatch
+	repositoryAllowed map[string]bool
+	mu                sync.RWMutex
 
 	// The card timing's per-task index into events (timing.go, D-081):
 	// positions of the TaskPlanned and TaskMoved events bearing on each task,
@@ -65,7 +67,7 @@ type MemStore struct {
 	// The ai-manager switch (D-133, aimswitch.go): ai under mu, aiOn its lock-free mirror.
 	ai         AISwitch
 	aiProfiles map[string]AIProfile
-	aiOn atomic.Bool
+	aiOn       atomic.Bool
 
 	rng *rand.Rand
 
@@ -2419,6 +2421,11 @@ func (s *MemStore) schedulerInputLocked(now int64) SchedulerInput {
 		Now:       now,
 	}
 	for _, t := range s.tasks {
+		if strings.HasPrefix(t.DedupKey, repositoryTaskPrefix) && (t.Status == StatusPending || t.Status == StatusReady) {
+			if s.canStartRepositoryTaskLocked(t.DeskID, t.ID) != nil || (t.Status == StatusReady && runnerMode() == RunnerOn) {
+				continue
+			}
+		}
 		in.Tasks = append(in.Tasks, TaskNode{
 			ID: t.ID, WorkflowID: t.WorkflowID, DeskID: t.DeskID,
 			Title: t.Title, Role: t.Role, Model: t.Model, Status: t.Status,

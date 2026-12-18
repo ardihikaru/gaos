@@ -19,7 +19,7 @@ var catalog = map[EventType]bool{
 	ProductCreated: true, RecordUpdated: true, KnowledgeInjected: true,
 	ReadinessEvaluate: true, ReadinessDropped: true, BlueprintPublished: true,
 	WorkspaceProvisioned: true, BlueprintSynced: true, SessionOpened: true, SessionLost: true,
-	TaskMoved: true, TaskReordered: true,
+	TaskMoved: true, TaskReordered: true, RepositoryIssueState: true,
 	// planning
 	WorkflowCreated: true, TaskPlanned: true, DependencyRewired: true, WorkflowCanceled: true,
 	// execution
@@ -113,6 +113,8 @@ func TestTheUnemittedNamesAreExactlyTheOnesStillOwedToLaterModules(t *testing.T)
 	drive(t, s)
 	driveRunner(t, s)
 	driveRecovery(t, s)
+	s.events = append(s.events, repositoryIssueEvent(repositoryTaskBatch{Product: "p-1"},
+		repositoryTaskEntry{Card: "test", State: "published", Issue: 1}, s.seq+1, s.clock, 1))
 
 	emitted := map[EventType]bool{}
 	for _, e := range s.events {

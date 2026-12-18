@@ -1,0 +1,63 @@
+{{define "repository-task-sheet"}}
+<section id="repositoryTask" class="repository-task" hx-swap-oob="true"{{if not .RepositoryTask}} hidden{{end}} aria-labelledby="repositoryTaskTitle">
+{{with .RepositoryTask}}
+  <div class="repository-task-head">
+    <h4 id="repositoryTaskTitle">{{if .Batch}}Repository task receipt{{else}}New repository task{{end}}</h4>
+    <button class="btn" type="button" onclick="this.closest('section').hidden=true">Close</button>
+  </div>
+  {{$path := printf "products/%s/board/repository-task" .Product}}
+  {{if .Batch}}
+  {{$batch := .Batch.ID}}
+  <p>{{.Batch.Title}}</p>
+  <ul class="repository-task-targets">
+    {{range $i, $entry := .Batch.Entries}}
+    <li>
+      <strong>{{$entry.Repository}}</strong> <span class="mono">{{$entry.Branch}}</span>
+      {{if $entry.IssueURL}}<a href="{{$entry.IssueURL}}" target="_blank" rel="noopener">{{$entry.IssueStatus}}</a>{{else}}<span>{{$entry.IssueStatus}}</span>{{end}}
+      <span class="mono">{{$entry.Card}}</span>
+      {{if or (eq $entry.State "pending") (eq $entry.State "rejected")}}
+      <button type="button" class="btn" hx-post="{{$path}}/{{$batch}}/{{$i}}/retry" hx-target="#sink">Retry issue</button>
+      {{else if or (eq $entry.State "claimed") (eq $entry.State "uncertain")}}
+      <form hx-post="{{$path}}/{{$batch}}/{{$i}}/reconcile" hx-target="#sink">
+        <label>Existing issue number <input type="number" min="1" required name="issue"></label>
+        <button type="submit" class="btn">Link issue</button>
+      </form>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <form hx-post="{{$path}}" hx-target="#sink" hx-disabled-elt="find button[type=submit]">
+    <input type="hidden" name="key" value="{{.RequestID}}">
+    <div class="field"><label for="repositoryTaskName">Title</label><input id="repositoryTaskName" name="title" required maxlength="200"></div>
+    <div class="field"><label for="repositoryTaskBody">Description</label><textarea id="repositoryTaskBody" name="description" maxlength="8192" rows="4"></textarea></div>
+    <fieldset class="repository-task-targets">
+      <legend>Repositories and source branches</legend>
+      <p>Select up to five repositories. The title and description will be sent to GitHub Issues in each selected repository.</p>
+      {{range $i, $repo := .Repos}}
+      <div class="repository-task-option">
+        <label><input type="checkbox" name="repo" value="{{$repo}}" onchange="this.closest('.repository-task-option').querySelector('input[type=text]').required=this.checked"> {{$repo}}</label>
+        <label for="repositoryTaskBranch{{$i}}">Source branch</label>
+        <input id="repositoryTaskBranch{{$i}}" type="text" name="branch.{{$repo}}" maxlength="200" placeholder="develop" autocomplete="off">
+      </div>
+      {{end}}
+    </fieldset>
+    <button type="submit" class="btn btn-primary">Create tasks</button>
+  </form>
+  {{end}}
+{{end}}
+</section>
+{{end}}
+
+{{define "repository-task-result"}}
+{{template "repository-task-sheet" .}}
+{{with .BoardLive}}{{template "board-live" .}}{{end}}
+{{end}}
+
+{{define "repository-task-card"}}
+{{with .Repo}}{{if .Branch}}
+<span class="mono repository-task-branch" title="{{.Commit}}">{{.Branch}}</span>
+{{with .IssueURL}}<a href="{{.}}" target="_blank" rel="noopener">GitHub issue</a>{{end}}
+{{with .ReceiptURL}}<button type="button" class="btn repository-task-receipt" hx-get="{{.}}" hx-target="#sink">Receipt</button>{{end}}
+{{end}}{{end}}
+{{end}}

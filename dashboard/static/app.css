@@ -2556,3 +2556,10 @@ details.kind-guide > summary:focus-visible{outline:2px solid var(--brass);outlin
 .kind-table thead th{color:var(--ink-3);font-weight:500;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .kind-table tbody th{color:var(--ink);font-weight:600;min-width:7rem}
 .kind-instance{padding-top:8px;border-top:1px dashed var(--line-soft)}
+
+.repository-task { margin-block: 12px; max-width: 680px; overflow-wrap: anywhere; }
+.repository-task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.repository-task-targets { min-width: 0; margin-block: 12px; }
+.repository-task-option { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-block: 10px; }
+.repository-task-option input[type="text"], .repository-task input[type="number"] { max-width: 100%; }
+.repository-task-branch { overflow-wrap: anywhere; }

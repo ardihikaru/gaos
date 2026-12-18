@@ -45,10 +45,10 @@ const modelNotOfferedText = "is not offered by provider"
 // AuthType defaults to "basic" when empty; "bearer" uses BearerToken; "none" sends no chat auth.
 // AdminKey is the bearer for /admin/* provisioning only.
 type AIMCredentials struct {
-	AuthType    string
+	AuthType      string
 	Login, Secret string
-	BearerToken string
-	AdminKey    string
+	BearerToken   string
+	AdminKey      string
 }
 
 // LoadAIMCredentials reads the Basic login from a JSON file of the shape
@@ -93,11 +93,12 @@ type ChatRequest struct {
 	Prompt string `json:"prompt"`
 	// Provider is the vendor (M16): "" for Claude, which ai-manager pins
 	// sessions to by default, so a Claude turn's body is what it was before.
-	Provider    string `json:"provider,omitempty"`
-	Model       string `json:"model,omitempty"`
-	NewSession  bool   `json:"new_session,omitempty"`
-	SessionID   string `json:"session_id,omitempty"`
-	WorkspaceID string `json:"workspace_id,omitempty"`
+	Provider       string `json:"provider,omitempty"`
+	Model          string `json:"model,omitempty"`
+	NewSession     bool   `json:"new_session,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
+	WorkspaceID    string `json:"workspace_id,omitempty"`
+	WorkspaceGrant string `json:"workspace_grant,omitempty"`
 	// AskUser lets the agent end its turn with an ai-question block (D-064);
 	// Caller tags the question so GET /v1/questions can filter GAOS's own.
 	AskUser    bool   `json:"ask_user,omitempty"`

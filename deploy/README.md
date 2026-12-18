@@ -138,3 +138,18 @@ It is also why `traefik:v3.3` still works here. The Docker Engine 29 API break
 that forces neighbouring stacks onto v3.6+ is in the **docker provider** — it
 negotiates API 1.24 and the daemon refuses — and that code path never runs when
 `providers` names only `file`.
+
+## Repository tasks
+
+Set `GAOS_GITHUB_ISSUE_REPOS` in the target instance's dashboard env file to
+the comma-separated GitHub repositories enabled for issue creation. GAOS
+also requires each destination to be linked to the product. Install
+`deploy/stacks/prod.pr-github-issue-token` as a mode-0600 raw fine-grained
+token with Issues write access to the selected repositories. The existing
+GitHub reader resolves exact source branches. The issue token is separate
+from both review credentials and worker checkout credentials.
+
+Set `GAOS_REPOSITORY_TASK_PROVIDER` to the Claude worker that supports
+verified Git source provisioning. Its own allowlist and isolated job image
+must be configured before testing a move to Working. Creation never starts
+an agent. The existing runner and product-readiness gates apply.

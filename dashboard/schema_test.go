@@ -47,7 +47,7 @@ const schemaDir = "schema"
 // deliberately outside those numbers.
 const (
 	wantVertexTypes   = 36
-	wantDocumentTypes = 3
+	wantDocumentTypes = 4
 	wantEdgeTypes     = 38
 )
 

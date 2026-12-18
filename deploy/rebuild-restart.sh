@@ -254,7 +254,7 @@ if [ -z "$INSIDE" ]; then
     # is created empty (mode 600, that part off) so an instance with no GitLab deploys unchanged.
     # The inner pass repeats this for a checkout whose own script predates a file (see below).
     if [ "$ENVIRON" = prod ]; then
-      for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.aim-profiles-key prod.aim-profiles.seed.json; do
+      for f in prod.pr-github-issue-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.aim-profiles-key prod.aim-profiles.seed.json; do
         grep -q "$f" "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null || continue
         if [ ! -e "deploy/stacks/$f" ]; then
           (umask 077; : > "deploy/stacks/$f") && ok "created deploy/stacks/$f empty (mode 600): that part stays off until it is filled"
@@ -262,7 +262,7 @@ if [ -z "$INSIDE" ]; then
       done
     fi
     if [ "$ENVIRON" = prod ] && grep -q 'prod.pr-github-token' "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null; then
-      for f in prod.pr-github-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins prod.policy-sync-gitea-token prod.policy-sync-deploy-token; do
+      for f in prod.pr-github-token prod.pr-github-issue-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.pr-staging-auth prod.pr-unit-results-auth prod.pr-wa-auth prod.pr-wa-group prod.pr-github-write-token prod.pr-autofix-admins prod.policy-sync-gitea-token prod.policy-sync-deploy-token; do
         grep -q "$f" "$WT/deploy/stacks/compose.prod.yaml" 2>/dev/null || continue
         if [ ! -f "deploy/stacks/$f" ]; then
           bad "deploy/stacks/$f is missing (or is not a regular file)"
@@ -328,7 +328,7 @@ else
   # it, and stop on a directory left in its place.
   if [ "$ENVIRON" = prod ]; then
     ORIGIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-    for f in prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.aim-profiles-key prod.aim-profiles.seed.json; do
+    for f in prod.pr-github-issue-token prod.pr-gitlab-token prod.pr-gitlab-ca.pem prod.pr-gitlab-write-token prod.aim-profiles-key prod.aim-profiles.seed.json; do
       grep -q "$f" deploy/stacks/compose.prod.yaml 2>/dev/null || continue
       if [ -d "deploy/stacks/$f" ] && [ ! -L "deploy/stacks/$f" ]; then
         bad "deploy/stacks/$f in the worktree is a directory (Docker created it for a missing mount source)"

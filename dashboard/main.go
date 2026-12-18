@@ -63,6 +63,7 @@ func envOr(k, def string) string {
 }
 
 type server struct {
+	repositoryIssues *repositoryIssueWriter
 	// staging is the Jenkins callback's credentials (staging.go); never nil.
 	staging *stagingAuth
 	// unitResults is the unit-results route's credentials (D-106, unitresults.go):
@@ -88,9 +89,9 @@ type server struct {
 	// glWriteOn: the GitLab write token is configured and passed its check (D-115).
 	glWriteOn bool
 	// fixWriter is the write-token client, nil when no token is set: the duplicate close (D-108).
-	aiSealer *aiProfileSealer
-	aiRouter *AIProfileRouter
-	aiTenant string
+	aiSealer  *aiProfileSealer
+	aiRouter  *AIProfileRouter
+	aiTenant  string
 	fixWriter forgeWriter
 	// fixPoll is the pull-request poller, for the Auto-fix view's GitHub status; nil when off.
 	fixPoll fixPollSource
@@ -460,6 +461,12 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// staging callback uses them too.
 	gcfg := ghConfigFromEnv()
 	ghc := newGHClient(gcfg)
+	srv.repositoryIssues = repositoryIssuesFromEnv(ghc, gcfg.token, ghWriteConfigFromEnv().token)
+	if arc, ok := store.(*ArcadeStore); ok && srv.repositoryIssues != nil {
+		arc.proj.mu.Lock()
+		arc.proj.repositoryAllowed = srv.repositoryIssues.allowed
+		arc.proj.mu.Unlock()
+	}
 	flow := &prFlow{st: store, ctx: &prContextCache{}, logf: log.Printf}
 	srv.flow = flow
 	var authors authorSource
@@ -833,6 +840,11 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/blueprint/sync", s.handleSyncBlueprint)
 	handle("PUT /products/{id}/vendors", s.handleSaveVendors)
 	handle("GET /products/{id}/board", s.handleBoard)
+	handle("GET /products/{id}/board/repository-task", s.handleRepositoryTaskOpen)
+	handle("POST /products/{id}/board/repository-task", s.handleRepositoryTaskCreate)
+	handle("GET /products/{id}/board/repository-task/{batch}", s.handleRepositoryTaskReceipt)
+	handle("POST /products/{id}/board/repository-task/{batch}/{index}/{action}", s.handleRepositoryTaskReceipt)
+
 	handle("GET /products/{id}/board/live", s.handleBoardLive)                   // the Board's own route (D-095)
 	handle("GET /products/{id}/board/cards/{taskId}/timing", s.handleCardTiming) // D-081
 	handle("PUT /products/{id}/board/cards/{taskId}/move", s.handleMoveCard)
@@ -849,8 +861,8 @@ func (s *server) routes() http.Handler {
 	handle("POST /integrations/ai-profiles/{id}/default", s.handleAIProfileDefault)
 	handle("POST /integrations/ai-profiles/{id}/delete", s.handleAIProfileDelete)
 	handle("POST /integrations/ai-profiles/{id}/test", s.handleAIProfileTest)
-	handle("POST /contacts", s.handleContactSave)                                  // D-088
-	handle("POST /contacts/delete", s.handleContactDelete)                         // D-088
+	handle("POST /contacts", s.handleContactSave)          // D-088
+	handle("POST /contacts/delete", s.handleContactDelete) // D-088
 	handle("POST /products/{id}/board/cards", s.handleCardRefused)
 	handle("PUT /products/{id}/board/cards/{taskId}", s.handleCardRefused)
 	handle("DELETE /products/{id}/board/cards/{taskId}", s.handleCardRefused)

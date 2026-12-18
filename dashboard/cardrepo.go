@@ -140,15 +140,19 @@ func ageWords(d time.Duration) string {
 
 // CardRepo is a card's repository as the board shows it. Derived at read time, never stored.
 type CardRepo struct {
-	Name      string         `json:"name"`            // working repository: where the change lands; "" when none
-	About     string         `json:"about,omitempty"` // subject repository, when it differs from Name
-	Kind      string         `json:"kind,omitempty"`  // "be" | "fullstack" | ""
-	State     string         `json:"state"`           // "linked" | "unlinked" | "none"
-	Source    string         `json:"source,omitempty"`
-	Repos     []string       `json:"repos,omitempty"` // related repositories, at most cardRelatedMax
-	Tasks     []CardRepoTask `json:"tasks,omitempty"` // related tasks, at most cardRelatedMax
-	MoreRepos int            `json:"moreRepos,omitempty"`
-	MoreTasks int            `json:"moreTasks,omitempty"`
+	Branch     string         `json:"branch,omitempty"`
+	Commit     string         `json:"commit,omitempty"`
+	IssueURL   string         `json:"issueURL,omitempty"`
+	ReceiptURL string         `json:"receiptURL,omitempty"`
+	Name       string         `json:"name"`            // working repository: where the change lands; "" when none
+	About      string         `json:"about,omitempty"` // subject repository, when it differs from Name
+	Kind       string         `json:"kind,omitempty"`  // "be" | "fullstack" | ""
+	State      string         `json:"state"`           // "linked" | "unlinked" | "none"
+	Source     string         `json:"source,omitempty"`
+	Repos      []string       `json:"repos,omitempty"` // related repositories, at most cardRelatedMax
+	Tasks      []CardRepoTask `json:"tasks,omitempty"` // related tasks, at most cardRelatedMax
+	MoreRepos  int            `json:"moreRepos,omitempty"`
+	MoreTasks  int            `json:"moreTasks,omitempty"`
 }
 
 // CardRepoTask is a related task in a card's popover. CardRef is another type (conversation.go).
@@ -336,6 +340,9 @@ func (ix *cardIndex) work(t *TaskRecord) cardWork {
 // next, so a pull request of a repository whose owner is named like a key prefix is still one.
 func (ix *cardIndex) derive(t *TaskRecord) cardWork {
 	key, pid := t.DedupKey, ix.productID
+	if batch, repo, ok := repositoryTaskParts(key); ok {
+		return cardWork{name: ix.canon(repo), source: "repository task", subject: "repository-task:" + batch}
+	}
 	automation := func(about, source, subject string) cardWork {
 		if about == ix.auto {
 			about = ""
@@ -549,6 +556,14 @@ func (s *MemStore) decorateCardsRepoLocked(cards []BoardCard, byID map[string]*T
 			cix = s.buildCardIndexFor(m, productID, t)
 		}
 		cards[i].Repo = cix.cardRepo(t)
+		if b, entry, ok := s.repositoryEntryLocked(*t); ok {
+			cards[i].Repo.Branch, cards[i].Repo.Commit = entry.Branch, entry.Commit
+			cards[i].Repo.IssueURL = entry.IssueURL()
+			cards[i].Repo.ReceiptURL = "products/" + b.Product + "/board/repository-task/" + b.ID
+			if entry.State != "published" {
+				withoutMoveWhy(&cards[i], ColWorking, "Publish the GitHub issue before starting this task.")
+			}
+		}
 	}
 }
 

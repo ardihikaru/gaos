@@ -521,6 +521,14 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 	}
 	for _, d := range decision.Ready {
 		s.mu.RLock()
+		card := s.taskByIDLocked(d.TaskID)
+		repositoryTask := card != nil && strings.HasPrefix(card.DedupKey, repositoryTaskPrefix)
+		s.mu.RUnlock()
+		if repositoryTask {
+			s.readyPending(ScheduleDecision{Ready: []Dispatch{d}})
+			continue
+		}
+		s.mu.RLock()
 		attempt := s.nextAttemptLocked(d.TaskID)
 		s.mu.RUnlock()
 		// BR-39 before the egress pass: a product whose workspace does not hold
@@ -629,7 +637,26 @@ func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Clear
 	}
 	pkt := s.freezePacketFor(s.desks[idx], d.TaskID, attempt)
 	pkt.Vendor, pkt.Model = s.vendorForLocked(d.DeskID, pkt.Role)
-	if ta, ok := s.adapter.(TurnAdapter); ok {
+	var repositoryBlueprint BlueprintVersion
+	var repositoryAdapter *AIMAdapter
+	if task := s.taskByIDLocked(d.TaskID); task != nil && strings.HasPrefix(task.DedupKey, repositoryTaskPrefix) {
+		if err := s.canStartRepositoryTaskLocked(d.DeskID, task.ID); err != nil {
+			s.mu.RUnlock()
+			return Cleared{}, EgressVerdict{Reason: err.Error()}, err
+		}
+		batch, entry, _ := s.repositoryEntryLocked(*task)
+		repositoryAdapter = s.adapter.(*AIMAdapter)
+		pkt.RepositorySource = repositorySource{entry.Repository, entry.Branch, entry.Commit}
+		pkt.WorkspaceID = workspaceID(repositoryAdapter.Tenant, d.DeskID, "-task-"+shortHash(task.ID, 16))
+		pkt.Vendor, pkt.Model = repositoryProvider(), ""
+		if master := s.masterPtr(d.DeskID); master != nil {
+			repositoryBlueprint, _ = master.Blueprint.Latest()
+		}
+		pkt.Parts = append(pkt.Parts, PacketPart{Path: ".gaos/packet/repository-task.md", Kind: KindTask, Body: "Task: " + batch.Title + "\n" + batch.Description +
+			"\n\nWork in the verified checkout of " + entry.Repository + " from " + entry.Branch + " at " + entry.Commit +
+			". Keep changes local. Do not push or merge."})
+	}
+	if ta, ok := s.adapter.(TurnAdapter); ok && repositoryAdapter == nil {
 		pkt.SessionID, pkt.SessionReason = s.sessionForLocked(d.TaskID, ta, pkt.Vendor, pkt.Model, time.Now().Unix())
 	}
 	pol, tgt := s.egress, s.egressTargetLocked()
@@ -641,6 +668,14 @@ func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Clear
 	}
 	if c.empty() {
 		return Cleared{}, v, nil
+	}
+	if repositoryAdapter != nil {
+		if verdict := s.screenBlueprintFiles(d.DeskID, repositoryBlueprint.Files); verdict != nil {
+			return Cleared{}, *verdict, reject(verdict.Reason)
+		}
+		if err := repositoryAdapter.prepareRepositoryCheckout(ctx, pkt, repositoryBlueprint); err != nil {
+			return Cleared{}, EgressVerdict{Reason: "The worker did not verify the repository checkout: " + err.Error()}, err
+		}
 	}
 	// A review runs in the product's reviewer workspace, and the folder is
 	// reset before the turn: it holds the standing files and nothing else
