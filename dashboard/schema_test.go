@@ -420,7 +420,7 @@ func TestTheRunProviderColumnAcceptsEveryProfileProviderName(t *testing.T) {
 		t.Fatalf("the CREATE and the ALTER of TaskRun.provider disagree: %q vs %q", create[1], alter[1])
 	}
 	re := regexp.MustCompile(`^(?:` + alter[1] + `)$`)
-	for _, ok := range []string{"claude", "antigravity", "claude-personal", "claude-ardi", "pool-a", "minimax.cli"} {
+	for _, ok := range []string{"claude", "antigravity", "claude-personal", "claude-ardi", "claude-lucky", "pool-a", "minimax.cli"} {
 		if !re.MatchString(ok) {
 			t.Errorf("TaskRun.provider refuses %q, a provider name a profile chain may hold: %s", ok, alter[1])
 		}
