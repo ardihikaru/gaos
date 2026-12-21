@@ -18,6 +18,16 @@ func TestRepositoryTaskTargetsAndIssueReceipts(t *testing.T) {
 	}
 	t.Setenv("GAOS_GITHUB_ISSUE_TOKEN_FILE", token)
 	t.Setenv("GAOS_GITHUB_ISSUE_REPOS", "example/first")
+	for _, p := range []string{"claude", "claude-ardi", "claude-personal", "claude-lucky"} {
+		t.Setenv("GAOS_REPOSITORY_TASK_PROVIDER", p)
+		if repositoryProvider() != p {
+			t.Fatalf("the repository task provider %q was not accepted", p)
+		}
+	}
+	t.Setenv("GAOS_REPOSITORY_TASK_PROVIDER", "antigravity")
+	if repositoryProvider() != "" {
+		t.Fatal("the repository task provider accepted a provider outside the claude family")
+	}
 	if repositoryIssuesFromEnv(&ghClient{}, "", "") == nil {
 		t.Fatal("the configured issue writer did not initialize")
 	}

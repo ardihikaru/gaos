@@ -20,7 +20,7 @@ type repositorySource struct {
 
 func repositoryProvider() string {
 	switch p := strings.TrimSpace(os.Getenv("GAOS_REPOSITORY_TASK_PROVIDER")); p {
-	case "claude", "claude-ardi", "claude-personal":
+	case "claude", "claude-ardi", "claude-personal", "claude-lucky":
 		return p
 	default:
 		return ""
