@@ -1379,6 +1379,13 @@ func (s *MemStore) recordHandoff(a ArtifactRecord) {
 // Attempts at or after `attempt` are excluded so a packet frozen twice for the
 // same attempt does not cite itself. Assumes the lock is held.
 func (s *MemStore) latestHandoffFor(deskID, taskID string, attempt int) (ArtifactRecord, bool) {
+	return s.latestHandoffIn(deskID, taskID, attempt, false)
+}
+
+// latestHandoffIn is latestHandoffFor, optionally limited to the task's own earlier attempts. A
+// repository task is its own thing on a product's desk: the handoff or failure of another card
+// is not its lesson (found live, 2026-12-18: a bundle's model error reached a smoke task).
+func (s *MemStore) latestHandoffIn(deskID, taskID string, attempt int, ownOnly bool) (ArtifactRecord, bool) {
 	var (
 		best  ArtifactRecord
 		found bool
@@ -1387,7 +1394,7 @@ func (s *MemStore) latestHandoffFor(deskID, taskID string, attempt int) (Artifac
 		// Handoffs only. The prompt and the reply are artifacts too (BR-41),
 		// and the newest artifact of an attempt is its reply -- citing that
 		// as the lesson hands the next agent a transcript, not a handoff.
-		if a.DeskID != deskID || a.Kind != ArtifactHandoff {
+		if a.DeskID != deskID || a.Kind != ArtifactHandoff || (ownOnly && a.TaskID != taskID) {
 			continue
 		}
 		if a.TaskID == taskID && a.Attempt >= attempt {
@@ -1452,7 +1459,13 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 	// on the product overwrites it, so reading it told a task of either
 	// workflow the other one's objective.
 	goal := d.Goal
+	repoTask := false
 	if t := s.taskByIDLocked(taskID); t != nil {
+		// A repository task has no objective but its own description: the desk's goal belongs
+		// to the product's workflows and would contradict it (found live, 2026-12-18).
+		if repoTask = strings.HasPrefix(t.DedupKey, repositoryTaskPrefix); repoTask {
+			goal = ""
+		}
 		if g := s.workflowGoals[t.WorkflowID]; strings.TrimSpace(g) != "" {
 			goal = g
 		}
@@ -1506,8 +1519,12 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 	// author's side of the desk, and D-069 clause 3 withholds them from the
 	// reviewer: what is withheld is the author's session state.
 	if kind != TaskKindReview {
+		objective := ""
+		if strings.TrimSpace(goal) != "" {
+			objective = "\n\n## Objective\n" + goal
+		}
 		add(".gaos/packet/task.md", KindTask,
-			"# "+taskID+"\n\n"+brief+"\n\n## Objective\n"+goal+
+			"# "+taskID+"\n\n"+brief+objective+
 				"\n\n## Definition of done\nThe work above, AND the handoff: one gaos-handoff block at the end "+
 				"of your reply — see .gaos/packet/handoff.md for its exact shape. "+
 				"A reply that does the work and carries no block is recorded as failed.\n")
@@ -1551,7 +1568,7 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 			}
 		}
 
-		if a, ok := s.latestHandoffFor(d.ID, taskID, attempt); ok {
+		if a, ok := s.latestHandoffIn(d.ID, taskID, attempt, repoTask); ok {
 			path, body := ".gaos/packet/context/handoff-previous.md", a.Body
 			if sig := s.failureOfRunLocked(a.RunID); sig != "" {
 				path = ".gaos/packet/context/failure-previous.md"

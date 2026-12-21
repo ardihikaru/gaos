@@ -93,3 +93,23 @@ func TestARepositoryTurnIsStatelessUnderItsGrant(t *testing.T) {
 		t.Fatalf("a repository turn was sent as new_session=%v session=%q no_fallback=%v workspace=%q grant set=%v; ai-manager accepts a workspace grant only on a stateless, no-fallback request", b.NewSession, b.SessionID, b.NoFallback, b.WorkspaceID, b.WorkspaceGrant != "")
 	}
 }
+
+func TestARepositoryTaskPacketCarriesNeitherTheDesksGoalNorAnotherCardsHandoff(t *testing.T) {
+	s := NewMemStore(3)
+	deskID := s.desks[0].ID
+	s.desks[0].Goal = "Automate a Playwright case in another repository"
+	s.mu.Lock()
+	s.tasks = append(s.tasks, TaskRecord{ID: "repo-task-1", DedupKey: repositoryTaskPrefix + "abc", Status: StatusReady})
+	s.artifacts["other-a1-handoff"] = ArtifactRecord{ID: "other-a1-handoff", Kind: ArtifactHandoff, TaskID: "other",
+		DeskID: deskID, RunID: "other-a1", Attempt: 1, Body: "failed: model claude-opus-5-5-medium", CreatedAt: 1}
+	pkt := s.freezePacketFor(s.desks[0], "repo-task-1", 1)
+	s.mu.Unlock()
+	for _, part := range pkt.Parts {
+		if strings.Contains(part.Body, "Playwright") || strings.Contains(part.Body, "## Objective") {
+			t.Fatalf("%s carries the desk's goal; a repository task has only its own description", part.Path)
+		}
+		if strings.Contains(part.Path, "-previous.md") || strings.Contains(part.Body, "claude-opus-5-5-medium") {
+			t.Fatalf("%s carries another card's handoff or failure into a repository task", part.Path)
+		}
+	}
+}
