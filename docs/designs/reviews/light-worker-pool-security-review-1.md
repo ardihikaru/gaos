@@ -1,6 +1,6 @@
 # Security review 1: light-worker-pool (rev 1)
 
-Paths are relative to `/home/ardi/devel/projects/ardihikaru/my-projects/gaos-light-worker-pool`. "Design" is `docs/designs/light-worker-pool.md`. ai-manager and ai-claude-cli are not in this repository, so I could not verify claims about them.
+Paths are relative to the repository root. "Design" is `docs/designs/light-worker-pool.md`. ai-manager and ai-claude-cli are not in this repository, so I could not verify claims about them.
 
 ## What this proposes
 

@@ -158,15 +158,15 @@ No new screen, event type, task status, packet kind, CSS class, schema statement
 
 | Phase | Files in `dashboard/` unless a path is given | Change | Tests |
 |---|---|---|---|
-| 1. Setting and choice | `lightworkers.go`, `lightworkers_test.go` (create), `parallel.go` (`start.worker`), `store_mem.go` (the rest map) | §2, §3.1, rests | 1302, 1303 |
-| 2. Dispatch | `board.go`, `runner.go`, `parallel.go`, `egress.go` (`Packet.Worker`), `vendors.go` (`runProvider`), `adapter_aimanager.go`, `aimanager.go`, `aimanager_admin.go` (`errGatewayUnreachable`), `workspace.go` (`errDigestMismatch`, `checkAfterTurn`), `turns.go` (`collectTurn`), `apidispatch.go` | §3.2 to §3.4, §4 | 1304 to 1308, 1311, 1312 |
-| 3. Display, pruning, strangers | `board.go`, `board_page.go`, `runner.go`, `main.go`, `conversation.go`, `store_mem.go` (`closeRun`), `prflow.go`, `bundles.go` | §5 | 1309, 1313, 1314 |
-| 4. Deploy | `deploy/stacks/compose.prod.yaml`, `deploy/stacks/dashboard.env.example`, `deploy/check-stacks.sh`, `deploy/README.md` | pass and document the variable, empty by default | 1310 |
+| 1. Setting and choice | `lightworkers.go`, `lightworkers_test.go` (create), `parallel.go` (`start.worker`), `store_mem.go` (the rest map) | §2, §3.1, rests | 1306, 1307 |
+| 2. Dispatch | `board.go`, `runner.go`, `parallel.go`, `egress.go` (`Packet.Worker`), `vendors.go` (`runProvider`), `adapter_aimanager.go`, `aimanager.go`, `aimanager_admin.go` (`errGatewayUnreachable`), `workspace.go` (`errDigestMismatch`, `checkAfterTurn`), `turns.go` (`collectTurn`), `apidispatch.go` | §3.2 to §3.4, §4 | 1308 to 1312, 1315, 1316 |
+| 3. Display, pruning, strangers | `board.go`, `board_page.go`, `runner.go`, `main.go`, `conversation.go`, `store_mem.go` (`closeRun`), `prflow.go`, `bundles.go` | §5 | 1313, 1317, 1318 |
+| 4. Deploy | `deploy/stacks/compose.prod.yaml`, `deploy/stacks/dashboard.env.example`, `deploy/check-stacks.sh`, `deploy/README.md` | pass and document the variable, empty by default | 1314 |
 | 5. Registers | `pustaka/docs/product/{brd,decision-log,open-questions,qa-test-plan}.html`, `pustaka/docs/architecture/gateway.html`, `pustaka/docs/infra/environments.html`, `pustaka/docs/changelog.html`, `pustaka/docs/assets/toc.js`, `pustaka/docs/assets/toc/product.js`, `README.md`, `.claude/rules/qa-test-plan.md`, `deploy/check-workspace.sh` | D-149, BR-38, BR-45, OQ-47, v0.109.0 | |
 
 Each phase ends with `cd dashboard && go vet . && go test ./...` passing; phase 2 also with `go test -race -run 'LightWorker|TestConcurrent|TestOneCard' .`. Phase 5 ends with `cd pustaka && go run . check ./docs`, `./deploy/check-stacks.sh` and `./deploy/check-workspace.sh` passing.
 
-**Counts,** from `main` at v0.108.0: Go tests 1126 + 12 = 1138. Cases 1292 + 13 = 1305 (12 Go, 1 shell). Decisions 147 + 1 = 148. Rules and questions unchanged.
+**Counts,** from `main` at v0.108.0: Go tests 1126 + 12 = 1138. Cases 1292 + 13 = 1305 (12 Go, 1 shell). (Merged on v0.108.1: 1130 + 12 = 1142 and 1296 + 13 = 1309.) Decisions 147 + 1 = 148. Rules and questions unchanged.
 
 **D-149** amends D-146: a light card may run on a provider outside the profile, named by the operator. BR-38 gains: *The operator may name workers that run light cards only; each runs at most the number of turns it was given.* BR-45 gains: *Exception (D-149): a light card of a product whose limit is above 1 may run on a light worker outside the vendor policy. Only that worker must hold the published Blueprint. The attempt records which worker served it.* Setting the limit above 1 is how a product opts in.
 
@@ -174,19 +174,19 @@ Each phase ends with `cd dashboard && go vet . && go test ./...` passing; phase 
 
 | TC | Test | Asserts |
 |---|---|---|
-| 1302 | `TestTheLightWorkersAreRead` | order, places, twice, 0, 7, text, `profile`, a name in the chain, a bad name not in the log; off when empty, at limit 1 and with a `Local` target, with and without a stored profile |
-| 1303 | `TestALightCardGoesToTheFreestWorker` | most free places first, then order; the profile only when all are full; nothing when that is full too |
-| 1304 | `TestLightWorkersAreNeverOverfilled` | 20 concurrent starts in two products: no worker above its places; a main card still starts beside them on the profile |
-| 1305 | `TestALightWorkerThatIsOffIsPassedOver` | one start moves on to the next worker; the first is not asked for 10 minutes; all off: the profile; workers full and profile off: refused, and the next free place is used at once; the card stays `READY`, desk unchanged |
-| 1306 | `TestALightWorkerRestsAfterALostTurn` | a worker with two places takes nothing until 35 minutes from the start of a `gateway-failed` or `request-lost` run, also after a restart; a turn whose recovery fails, for quota too, makes it rest at once and its card is not `READY` before that; after a normal end the place is free at once; a newer run that ended well does not end the rest |
-| 1307 | `TestAnAnswerResumesOnItsLightWorker` | a worker with one place: same worker, folder and session; resting, full, removed, `profile=0` or folder gone: a new session with the answer in the packet |
-| 1308 | `TestTheErrorDecidesTheRest` | every row of §4: 400, 401, 403, 404, 412, 423, a 5xx in preparation, model not offered, expired deadline: 10 minutes; 5xx as a result: 35 from the start; quota, foreign folder, wrong digest, observed drift: 60, the last three with the event; switch off, no key, 409 on a turn: none; the card's state for each |
-| 1309 | `TestTheBoardShowsTheLightWorker` | the badge and the `RunStarted` line; a main card's badge is unchanged |
-| 1310 | `deploy/check-stacks.sh` | prod passes `GAOS_LIGHT_WORKERS`, empty by default |
-| 1311 | `TestALightWorkerTurnStaysOnItsWorker` | prepared there only; one submit with that provider, no model, no fallback; screened as not local: refused under `local-only`, and a profile switched to `Local` before or during preparation sends nothing |
-| 1312 | `TestAnUnreachableGatewayRestsNobody` | no connection, refused and silent: no rest and card `READY`, both in preparation (desk unchanged, the product left out of the pass for 10 minutes) and on submit; during polling, also of a turn recovered after a restart: asked again, and the turn's result is used; submit answered by nothing or a 502: polled, not sent twice; a gateway that connects and stays silent in preparation: the worker rests and the next is tried; a cancelled request changes nothing; three silent workers still leave the profile its 60 seconds |
-| 1313 | `TestPruningReachesTheLightWorkers` | sessions on a configured worker and on one that left the setting are deleted; one that is off is reported; a reply that names another provider does not change the run |
-| 1314 | `TestAnUnknownAuthorIsAStrangerForTheLightWorkers` | empty association and empty source repository: refused with the setting, on open, in `prepare`, in the planner's context and for the review at merge; a failed lookup at merge is retried and then gets its review; as today without the setting |
+| 1306 | `TestTheLightWorkersAreRead` | order, places, twice, 0, 7, text, `profile`, a name in the chain, a bad name not in the log; off when empty, at limit 1 and with a `Local` target, with and without a stored profile |
+| 1307 | `TestALightCardGoesToTheFreestWorker` | most free places first, then order; the profile only when all are full; nothing when that is full too |
+| 1308 | `TestLightWorkersAreNeverOverfilled` | 20 concurrent starts in two products: no worker above its places; a main card still starts beside them on the profile |
+| 1309 | `TestALightWorkerThatIsOffIsPassedOver` | one start moves on to the next worker; the first is not asked for 10 minutes; all off: the profile; workers full and profile off: refused, and the next free place is used at once; the card stays `READY`, desk unchanged |
+| 1310 | `TestALightWorkerRestsAfterALostTurn` | a worker with two places takes nothing until 35 minutes from the start of a `gateway-failed` or `request-lost` run, also after a restart; a turn whose recovery fails, for quota too, makes it rest at once and its card is not `READY` before that; after a normal end the place is free at once; a newer run that ended well does not end the rest |
+| 1311 | `TestAnAnswerResumesOnItsLightWorker` | a worker with one place: same worker, folder and session; resting, full, removed, `profile=0` or folder gone: a new session with the answer in the packet |
+| 1312 | `TestTheErrorDecidesTheRest` | every row of §4: 400, 401, 403, 404, 412, 423, a 5xx in preparation, model not offered, expired deadline: 10 minutes; 5xx as a result: 35 from the start; quota, foreign folder, wrong digest, observed drift: 60, the last three with the event; switch off, no key, 409 on a turn: none; the card's state for each |
+| 1313 | `TestTheBoardShowsTheLightWorker` | the badge and the `RunStarted` line; a main card's badge is unchanged |
+| 1314 | `deploy/check-stacks.sh` | prod passes `GAOS_LIGHT_WORKERS`, empty by default |
+| 1315 | `TestALightWorkerTurnStaysOnItsWorker` | prepared there only; one submit with that provider, no model, no fallback; screened as not local: refused under `local-only`, and a profile switched to `Local` before or during preparation sends nothing |
+| 1316 | `TestAnUnreachableGatewayRestsNobody` | no connection, refused and silent: no rest and card `READY`, both in preparation (desk unchanged, the product left out of the pass for 10 minutes) and on submit; during polling, also of a turn recovered after a restart: asked again, and the turn's result is used; submit answered by nothing or a 502: polled, not sent twice; a gateway that connects and stays silent in preparation: the worker rests and the next is tried; a cancelled request changes nothing; three silent workers still leave the profile its 60 seconds |
+| 1317 | `TestPruningReachesTheLightWorkers` | sessions on a configured worker and on one that left the setting are deleted; one that is off is reported; a reply that names another provider does not change the run |
+| 1318 | `TestAnUnknownAuthorIsAStrangerForTheLightWorkers` | empty association and empty source repository: refused with the setting, on open, in `prepare`, in the planner's context and for the review at merge; a failed lookup at merge is retried and then gets its review; as today without the setting |
 
 The tests of D-146 (TC-1271 to TC-1281) stay unchanged: they are the case without light workers.
 
@@ -217,19 +217,19 @@ Reports: `docs/designs/reviews/light-worker-pool-{comprehension,zoom-out,critic,
 
 | Finding | Highest severity | Disposition | Note |
 |---|---|---|---|
-| A worker that refuses turns is chosen again on every tick | Blocker | PROPOSE FIX | every error makes it rest, §4, TC-1308 |
-| The egress pass judges the profile, not the worker; `Local` without a stored profile | High / Major | PROPOSE FIX | §2, §3.3, TC-1302, TC-1311 |
+| A worker that refuses turns is chosen again on every tick | Blocker | PROPOSE FIX | every error makes it rest, §4, TC-1312 |
+| The egress pass judges the profile, not the worker; `Local` without a stored profile | High / Major | PROPOSE FIX | §2, §3.3, TC-1306, TC-1315 |
 | Pull-request text runs as the user of a personal machine | High | ESCALATE | the operator's choice, recorded in D-149; §6 |
 | An empty author association passes the stranger check | High (part of the row above) | ESCALATE | exists today and is not about where a turn runs |
 | Separate tokens are stated, not required | High | PROPOSE FIX | a checked step, §9 |
-| Pruning does not reach a light worker | High / Major | PROPOSE FIX | §5, TC-1313 |
+| Pruning does not reach a light worker | High / Major | PROPOSE FIX | §5, TC-1317 |
 | Pruning cannot be repeated after a failed deletion | High (part of the row above) | ESCALATE | exists today; expiry limits it to 30 days |
 | BR-45 is contradicted | Major | PROPOSE FIX | §7 |
-| The worker is decided twice; a resume blocks itself | Major | PROPOSE FIX | decided once, §3.2, TC-1307 |
+| The worker is decided twice; a resume blocks itself | Major | PROPOSE FIX | decided once, §3.2, TC-1311 |
 | Session, vendor and home of a light worker | Major | PROPOSE FIX | §3.3 |
 | `profile=0` strands a card | Major | PROPOSE FIX | §3.4 |
 | Two clocks for one lost turn | Major | PROPOSE FIX | one rest from the records, §4 |
-| A gateway outage or a closed page blames every worker | Major | PROPOSE FIX | §4, TC-1312 |
+| A gateway outage or a closed page blames every worker | Major | PROPOSE FIX | §4, TC-1316 |
 | Two rules for "nothing is left"; a failed profile pauses the product | Major | PROPOSE FIX | §4 |
 | Where the pause is set | Major | PROPOSE FIX | §4 |
 | Boot recovery starts a lost turn again | Major | PROPOSE FIX | 35 minutes there too, §4 |
@@ -247,12 +247,12 @@ Reports: `docs/designs/reviews/light-worker-pool-critic-2.md`, `light-worker-poo
 
 | Finding | Highest severity | Disposition | Note |
 |---|---|---|---|
-| Gateway outage and a machine that is off are not told apart; `admin` was missed | Blocker | PROPOSE FIX | §4 "Gateway or worker?", TC-1312 |
-| The stranger check fails open | High | PROPOSE FIX | §5, TC-1314; this replaces the ESCALATE of round 1 |
+| Gateway outage and a machine that is off are not told apart; `admin` was missed | Blocker | PROPOSE FIX | §4 "Gateway or worker?", TC-1316 |
+| The stranger check fails open | High | PROPOSE FIX | §5, TC-1318; this replaces the ESCALATE of round 1 |
 | 90 seconds are not enough to reach the profile | Major | PROPOSE FIX | §4, 60 + 60 seconds |
-| The 35 minutes never apply after a restart | Major | PROPOSE FIX | the rest is set before the wait, §4, TC-1306 |
-| Errors that say nothing about the worker; outcomes without a row | Major | PROPOSE FIX | the table of §4 with a default row, TC-1308 |
-| A switch to `Local` during preparation (SEC-2) | Medium | PROPOSE FIX | asked again before the move, §3.2, TC-1311 |
+| The 35 minutes never apply after a restart | Major | PROPOSE FIX | the rest is set before the wait, §4, TC-1310 |
+| Errors that say nothing about the worker; outcomes without a row | Major | PROPOSE FIX | the table of §4 with a default row, TC-1312 |
+| A switch to `Local` during preparation (SEC-2) | Medium | PROPOSE FIX | asked again before the move, §3.2, TC-1315 |
 | Observed drift leaves the machine in service (SEC-5) | Medium | PROPOSE FIX | 60 minutes, §4 |
 | Names are not tied to a gateway (SEC-3) | Medium | DECLINE | true of the profile's chain and every saved profile today, and only the operator can switch; a line in §9 |
 | A removed worker counts as the profile | Nit | PROPOSE FIX | §3.1, §3.4 |
@@ -265,12 +265,12 @@ Report: `docs/designs/reviews/light-worker-pool-critic-3.md`.
 
 | Finding | Severity | Disposition | Note |
 |---|---|---|---|
-| An unreachable gateway during a turn takes the 35-minute path | Blocker | PROPOSE FIX | §4 "Submit and poll", TC-1312 |
+| An unreachable gateway during a turn takes the 35-minute path | Blocker | PROPOSE FIX | §4 "Submit and poll", TC-1316 |
 | The result of a refused start is undefined | Major | PROPOSE FIX | `startWait`, §3.3, §4 |
 | `restWorker` cannot see the errors | Major | PROPOSE FIX | §4 "Seeing the error" |
 | A silently dropped connection rests every worker | Major | PROPOSE FIX | `GotConn`, §4 |
-| A healthy run hides a lost one | Major | PROPOSE FIX | any run, §4, TC-1306 |
-| The stranger rule misses the merge path | Major | PROPOSE FIX | §5, TC-1314 |
+| A healthy run hides a lost one | Major | PROPOSE FIX | any run, §4, TC-1310 |
+| The stranger rule misses the merge path | Major | PROPOSE FIX | §5, TC-1318 |
 | Files missing from the change list | Major | PROPOSE FIX | §7 |
 
 ### Round 4, the check of revision 4
@@ -279,10 +279,10 @@ Report: `docs/designs/reviews/light-worker-pool-critic-4.md`. No Blocker; the se
 
 | Finding | Severity | Disposition | Note |
 |---|---|---|---|
-| A recovered turn dies on one refused poll | Major | PROPOSE FIX | §3.3, TC-1312 |
-| A 5xx on submit does not prove that nothing runs | Major | PROPOSE FIX | it is polled, §4, TC-1312 |
-| A failed lookup at merge drops the review | Major | PROPOSE FIX | §5, TC-1314 |
-| TC-1312 asserts a pause the text does not provide | Nit | PROPOSE FIX | §8 |
+| A recovered turn dies on one refused poll | Major | PROPOSE FIX | §3.3, TC-1316 |
+| A 5xx on submit does not prove that nothing runs | Major | PROPOSE FIX | it is polled, §4, TC-1316 |
+| A failed lookup at merge drops the review | Major | PROPOSE FIX | §5, TC-1318 |
+| TC-1316 asserts a pause the text does not provide | Nit | PROPOSE FIX | §8 |
 
 ### While building
 
@@ -292,4 +292,5 @@ Small differences from the text above, none of which changes a decision:
 - The session reason of a card's first attempt stays `first`, not `workspace`.
 - A run in a run workspace also never takes a provider name from a reply that its product does not use (§5, pruning).
 - An opened pull request in a repository for which GAOS has no forge client counts as a stranger's while workers are named: nobody can say who its author is (§5).
-- A review of the code found three defects, now fixed and tested: a resumed card whose worker was silent blamed the gateway (TC-1307); an uncertain answer followed by a 4xx started a second turn (TC-1312); a card or row planned before the setting still brought an unknown author's text to a worker (TC-1314). Such a card now waits without its context until the operator cancels it or empties the setting.
+- A review of the code found three defects, now fixed and tested: a resumed card whose worker was silent blamed the gateway (TC-1311); an uncertain answer followed by a 4xx started a second turn (TC-1316); a card or row planned before the setting still brought an unknown author's text to a worker (TC-1318). Such a card now waits without its context until the operator cancels it or empties the setting.
+- v0.108.1 landed on `main` first and took TC-1302 to TC-1305, so the cases of this design moved up by four, here too; the review reports keep the old numbers. It repeats a poll that got no answer for every turn, so the rule of §4 needs no code of its own and `Resume` is told nothing. It also sends a submit again under the same request id when the reply was lost; a light worker's turn now does the same before it polls, because the first request may not have arrived. A proxy's error page, which v0.108.1 tells from the gateway's own 5xx, blames no worker either.

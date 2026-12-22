@@ -45,6 +45,14 @@
     </section>
 
     <section class="rel rv">
+      <h3 id="v0-108-1">v0.108.1 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A short network failure on the way to ai-manager no longer ends a turn.</strong> GAOS sends the request or the poll again under the same request id until the turn deadline. Before, one lost reply marked the turn failed, or started the next provider of the AI profile while the first could still be working in the same workspace.</li>
+        <li><span class="chg change">Changed</span> While ai-manager cannot be reached at all, a turn waits up to <code>GAOS_AIM_TURN_DEADLINE</code> (11 minutes) before it fails, and no other provider is tried: they all go through the same gateway.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-108-0">v0.108.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>On GitHub, a review&rsquo;s findings are comments on the lines they are about</strong>, with a short summary. Findings on lines the diff does not show stay in the summary, in full. GitLab and pull requests opened by an agent keep one text (<a href="product/decision-log.html#d-148">D-148</a>).</li>

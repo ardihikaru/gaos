@@ -366,6 +366,10 @@ func logStepSkipped(prof AIProfile, k int, step FallbackStep, err error) {
 
 func classifyAIMError(err error) string {
 	switch {
+	case errors.Is(err, ErrGatewayUnreachable):
+		// Every step goes through the same gateway, and this step's turn may be running in the
+		// workspace: another provider would not help and could be a second writer.
+		return ""
 	case errors.Is(err, ErrQuotaExhausted):
 		return aiFallbackQuota
 	case errors.Is(err, ErrGatewayTransient):
@@ -379,13 +383,47 @@ func classifyAIMError(err error) string {
 
 func (a *AIMAdapter) submitWith(ctx context.Context, cl *AIMClient, reqID string, req ChatRequest, ans *PacketAnswer) error {
 	if ans != nil && ans.QuestionID != "" && req.SessionID != "" {
-		err := cl.SubmitAnswer(ctx, ans.QuestionID, reqID,
-			AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: req.Prompt})
-		if err == nil || ctx.Err() != nil {
+		err := a.untilAnswered(ctx, func(ctx context.Context) error {
+			return cl.SubmitAnswer(ctx, ans.QuestionID, reqID,
+				AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: req.Prompt})
+		})
+		if err == nil || ctx.Err() != nil || errors.Is(err, ErrGatewayUnreachable) {
 			return err
 		}
 	}
-	return cl.Submit(ctx, reqID, req)
+	return a.untilAnswered(ctx, func(ctx context.Context) error { return cl.Submit(ctx, reqID, req) })
+}
+
+// untilAnswered repeats a POST until ai-manager itself answers it. The request id makes the
+// repeat harmless. It gives up at the turn deadline: a turn that a lost reply had started has
+// ended by then, so the next attempt cannot meet it in the workspace.
+func (a *AIMAdapter) untilAnswered(ctx context.Context, post func(context.Context) error) error {
+	every, deadline := a.pacing()
+	dc, cancel := context.WithTimeout(ctx, deadline)
+	defer cancel()
+	for {
+		err := post(dc)
+		if !errors.Is(err, ErrGatewayUnreachable) {
+			return err
+		}
+		select {
+		case <-dc.Done():
+			return err
+		case <-time.After(every):
+		}
+	}
+}
+
+// pacing is the wait between two calls and the whole-turn ceiling.
+func (a *AIMAdapter) pacing() (every, deadline time.Duration) {
+	every, deadline = a.PollEvery, a.Deadline
+	if every <= 0 {
+		every = defaultAIMPoll
+	}
+	if deadline <= 0 {
+		deadline = defaultAIMDeadline
+	}
+	return every, deadline
 }
 
 // Resume polls a turn this process did not start, by the request id the run
@@ -399,7 +437,7 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 	if err != nil {
 		return Attempt{}, err
 	}
-	att, pollErr, _ := a.pollUntil(ctx, cl, c, reqID, r.Detail["lightWorker"] != "")
+	att, pollErr, _ := a.pollWith(ctx, cl, c, reqID)
 	return att, pollErr
 }
 
@@ -409,25 +447,21 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 func (a *AIMAdapter) Stop(RunRecord) error { return ErrCannotStop }
 
 func (a *AIMAdapter) pollWith(ctx context.Context, cl *AIMClient, c Cleared, reqID string) (Attempt, error, error) {
-	return a.pollUntil(ctx, cl, c, reqID, false)
-}
-
-// pollUntil polls to a result or the deadline. patient (a light worker's turn, D-149): a poll that
-// got no answer says nothing about the turn, so it is asked again.
-func (a *AIMAdapter) pollUntil(ctx context.Context, cl *AIMClient, c Cleared, reqID string, patient bool) (Attempt, error, error) {
-	every, deadline := a.PollEvery, a.Deadline
-	if every <= 0 {
-		every = defaultAIMPoll
-	}
-	if deadline <= 0 {
-		deadline = defaultAIMDeadline
-	}
+	every, deadline := a.pacing()
 	dc, cancel := context.WithTimeout(context.WithoutCancel(ctx), deadline)
 	defer cancel()
+	late := ErrGatewayTransient // why the deadline passed: a slow turn, or a gateway that went away
 	for {
 		reply, done, err := cl.Result(dc, reqID)
-		if patient && errors.Is(err, errNoAnswer) {
-			err = nil
+		switch {
+		case errors.Is(err, ErrGatewayUnreachable):
+			// The poll was lost, not the turn: ask again. A poll the deadline itself cut says nothing.
+			if dc.Err() == nil {
+				late = ErrGatewayUnreachable
+			}
+			done, err = false, nil
+		case err == nil:
+			late = ErrGatewayTransient
 		}
 		if err != nil {
 			if att, ok := a.answered(c, err); ok {
@@ -442,7 +476,7 @@ func (a *AIMAdapter) pollUntil(ctx context.Context, cl *AIMClient, c Cleared, re
 		}
 		select {
 		case <-dc.Done():
-			return a.failed(c, ExitCrashed, SigGatewayFailed, "the turn passed its deadline"), nil, ErrGatewayTransient
+			return a.failed(c, ExitCrashed, SigGatewayFailed, "the turn passed its deadline"), nil, late
 		case <-time.After(every):
 		}
 	}

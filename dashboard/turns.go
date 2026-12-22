@@ -223,12 +223,12 @@ func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, ta TurnAdapter, 
 	s.mu.RLock()
 	light := s.onLightWorkerLocked(&r)
 	s.mu.RUnlock()
-	detail, held := map[string]string{"requestId": r.RequestID}, ta.TurnDeadline()
+	held := ta.TurnDeadline()
 	if light {
-		detail["lightWorker"], held = r.Provider, lostTurnTime
+		held = lostTurnTime
 	}
 	att, err := ad.Resume(context.WithoutCancel(ctx), c, RunRecord{
-		RunID: r.ID, TaskID: r.TaskID, Attempt: r.Attempt, Detail: detail,
+		RunID: r.ID, TaskID: r.TaskID, Attempt: r.Attempt, Detail: map[string]string{"requestId": r.RequestID},
 	})
 	if err != nil || att.Failure == SigRequestLost {
 		if light {

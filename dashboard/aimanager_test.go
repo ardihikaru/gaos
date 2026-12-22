@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -31,6 +32,11 @@ type fakeAIM struct {
 	submit   int    // POST status; 0 = 202
 	down     bool
 	provider string
+	// loseSubmits and losePolls are how many POSTs are taken in, and how many
+	// polls arrive, whose reply never reaches GAOS: the connection is cut, or
+	// with proxy set, the proxy in front answers a page of its own.
+	loseSubmits, losePolls int
+	proxy                  bool
 	// adminDown fails every admin call, the way an unreachable worker does.
 	adminDown bool
 
@@ -51,9 +57,45 @@ type fakeAIM struct {
 	agySplit    bool // the pool's members hold different copies until a PUT
 }
 
+// lose drops this reply when *n says so.
+func (f *fakeAIM) lose(w http.ResponseWriter, n *int) bool {
+	if *n == 0 {
+		return false
+	}
+	*n--
+	if f.proxy {
+		w.WriteHeader(http.StatusBadGateway)
+		w.Write([]byte("<html>502 Bad Gateway</html>"))
+		return true
+	}
+	conn, _, err := w.(http.Hijacker).Hijack()
+	if err == nil {
+		conn.Close()
+	}
+	return true
+}
+
 type fakeAnswer struct {
 	RequestID string
 	AnswerRequest
+}
+
+// endedGateway is the default client's transport until the test ends, and then
+// knows no request: a turn a test left behind stops there, where a closed port
+// would have it poll into the next tests' traffic records until its deadline.
+type endedGateway struct {
+	base  string
+	ended atomic.Bool
+}
+
+func (e *endedGateway) RoundTrip(r *http.Request) (*http.Response, error) {
+	if e.ended.Load() {
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	}
+	if tr := trafficWrap("ai-manager", e.base, nil); tr != nil {
+		return tr.RoundTrip(r)
+	}
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
@@ -61,10 +103,12 @@ func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
 	f := &fakeAIM{posts: map[string]int{}, provider: "claude", spaces: map[string][]WorkspaceFile{},
 		answers: map[string][]fakeAnswer{}}
 	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
+	over := &endedGateway{base: srv.URL}
+	t.Cleanup(func() { over.ended.Store(true); srv.Close() })
 	ad := &AIMAdapter{
-		Client: &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"}},
-		Model:  "claude-sonnet-5", Provider: "anthropic", Tenant: "t1",
+		Client: &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"},
+			HTTP: &http.Client{Timeout: 30 * time.Second, Transport: over}},
+		Model: "claude-sonnet-5", Provider: "anthropic", Tenant: "t1",
 		PollEvery: time.Millisecond, Deadline: 5 * time.Second,
 	}
 	return f, ad
@@ -87,6 +131,9 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.Unmarshal(b, &body)
 		f.bodies = append(f.bodies, body)
 		f.posts[id]++
+		if f.lose(w, &f.loseSubmits) {
+			return
+		}
 		if f.submit != 0 {
 			w.WriteHeader(f.submit)
 			w.Write([]byte(`{"error":"scripted refusal"}`))
@@ -100,6 +147,9 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		json.Unmarshal(b, &a)
 		f.answers[qid] = append(f.answers[qid], fakeAnswer{RequestID: r.Header.Get("X-Request-ID"), AnswerRequest: a})
+		if f.lose(w, &f.loseSubmits) {
+			return
+		}
 		if f.answerStatus != 0 {
 			w.WriteHeader(f.answerStatus)
 			w.Write([]byte(`{"error":"scripted answer refusal"}`))
@@ -108,6 +158,9 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprintf(w, `{"request_id":%q,"question_id":%q,"status":"pending"}`, r.Header.Get("X-Request-ID"), qid)
 	case strings.HasSuffix(r.URL.Path, "/result"):
+		if f.lose(w, &f.losePolls) {
+			return
+		}
 		if f.pending > 0 {
 			f.pending--
 			w.WriteHeader(http.StatusAccepted)

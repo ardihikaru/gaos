@@ -19,11 +19,13 @@ import (
 	"time"
 )
 
-// Light cards on workers of their own (D-149, TC-1302 to TC-1314).
+// Light cards on workers of their own (D-149, TC-1306 to TC-1318).
 
 const (
 	hangUp = -1 // the gateway takes the request and never answers
-	drop   = -2 // the gateway takes the request, acts on it, and the connection ends
+	drop   = -2 // the gateway takes the request, acts on it, and the connection ends; once
+
+	proxyPage = "<proxy>" // workerGateway.body: a 5xx without the gateway's own sentence
 )
 
 // workerGateway stands before the fake gateway and gives each light worker its own behaviour.
@@ -80,6 +82,7 @@ func (g *workerGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-g.quit:
 		}
 	case status == drop:
+		g.set(g.chat, worker, 0)
 		g.f.ServeHTTP(httptest.NewRecorder(), r)
 		if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
 			c.Close()
@@ -87,12 +90,18 @@ func (g *workerGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case answer != 0 && strings.HasSuffix(r.URL.Path, "/answer"):
 		g.f.ServeHTTP(httptest.NewRecorder(), r)
 		w.WriteHeader(answer)
+		io.WriteString(w, `{"error":"the worker is unreachable"}`)
 	case status != 0:
 		if r.URL.Path == "/v1/chat" {
 			g.f.ServeHTTP(httptest.NewRecorder(), r) // recorded as sent
 		}
+		if why == "" && status >= 500 {
+			why = "the worker is unreachable" // the gateway's own 5xx has a sentence, a proxy's has none
+		}
 		w.WriteHeader(status)
-		fmt.Fprintf(w, `{"error":%q}`, why)
+		if why != proxyPage {
+			fmt.Fprintf(w, `{"error":%q}`, why)
+		}
 	case result && reply != "":
 		io.WriteString(w, reply)
 	default:
@@ -119,6 +128,19 @@ type poolEnv struct {
 	net atomic.Int32 // 0 the gateway answers, 1 it refuses connections, 2 packets vanish
 }
 
+// endedPool knows no request once the test ends, as endedGateway does: a turn left behind stops.
+type endedPool struct {
+	tr    http.RoundTripper
+	ended atomic.Bool
+}
+
+func (p *endedPool) RoundTrip(r *http.Request) (*http.Response, error) {
+	if p.ended.Load() {
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	}
+	return p.tr.RoundTrip(r)
+}
+
 const (
 	netOK = iota
 	netRefused
@@ -135,7 +157,7 @@ func newPool(t *testing.T, workers, limit string) *poolEnv {
 	t.Cleanup(func() { close(e.g.quit) })
 	cl := *e.ad.Client
 	cl.Base = srv.URL
-	cl.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DisableKeepAlives: true,
+	over := &endedPool{tr: &http.Transport{DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			switch e.net.Load() {
 			case netRefused:
@@ -146,6 +168,8 @@ func newPool(t *testing.T, workers, limit string) *poolEnv {
 			}
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		}}}
+	t.Cleanup(func() { over.ended.Store(true) })
+	cl.HTTP = &http.Client{Timeout: 30 * time.Second, Transport: over}
 	e.ad.Client = &cl
 	t.Setenv("GAOS_LIGHT_WORKERS", workers)
 	e.now.Store(time.Now().Unix())
@@ -809,8 +833,15 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 	}
 	workerPrepareTime = prep
 
+	// A proxy answers in the gateway's place: no worker was asked.
+	e := newPool(t, "w1=1", "3")
+	e.g.body["w1"] = proxyPage
+	e.g.set(e.g.admin, "w1", http.StatusBadGateway)
+	e.refused(e.light(), "the card stays ready")
+	quiet(e, "a proxy's error page")
+
 	// On the submit: nothing was sent.
-	e := newPool(t, "w1=1,w2=1", "3")
+	e = newPool(t, "w1=1,w2=1", "3")
 	id := e.light()
 	e.mu.Lock()
 	e.tasks[len(e.tasks)-1].Status = StatusRunning
@@ -822,7 +853,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.net.Store(netRefused)
-	if _, err := e.superviseRun(context.Background(), e.ad, e.desk, c, 1); !errors.Is(err, errGatewayUnreachable) {
+	if _, err := e.superviseRun(context.Background(), e.ad, e.desk, c, 1); !errors.Is(err, errGatewayNotReached) {
 		t.Fatalf("a submit that never connected gave %v; want the turn's error, so the card is started again", err)
 	}
 	quiet(e, "a submit without a gateway")
@@ -843,7 +874,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 	e.g.mu.Unlock()
 	recovered := make(chan Attempt, 1)
 	go func() {
-		att, _ := e.ad.Resume(context.Background(), c, RunRecord{Detail: map[string]string{"requestId": e.ad.RequestIDFor(run), "lightWorker": "w1"}})
+		att, _ := e.ad.Resume(context.Background(), c, RunRecord{Detail: map[string]string{"requestId": e.ad.RequestIDFor(run)}})
 		recovered <- att
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -856,15 +887,17 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 	}
 	quiet(e, "polls without a gateway")
 
-	// The submit reached somebody and no answer, or a 502, came back: polled, and not sent twice.
-	for _, how := range []int{drop, http.StatusBadGateway} {
+	// The submit reached somebody and no answer, or a 502, came back: a lost reply is asked for
+	// again under the same id, and the turn is polled. No second turn starts.
+	for how, posts := range map[int]int{drop: 2, http.StatusBadGateway: 1} {
 		e := newPool(t, "w1=1", "3")
 		e.g.set(e.g.chat, "w1", how)
 		id := e.light()
 		e.mustStart(id)
 		e.complete(id)
-		if r := e.lastRun(id); r.FailureSignature != "" || chatPosts(e.f) != 1 {
-			t.Fatalf("a submit answered by %d ended %q after %d request(s); want its result after one", how, r.FailureSignature, chatPosts(e.f))
+		if r := e.lastRun(id); r.FailureSignature != "" || r.Attempt != 1 || chatPosts(e.f) != posts || len(e.f.posts) != 1 {
+			t.Fatalf("a submit answered by %d ended attempt %d %q after %d request(s) under %d id(s); want the result of the first after %d under one",
+				how, r.Attempt, r.FailureSignature, chatPosts(e.f), len(e.f.posts), posts)
 		}
 	}
 

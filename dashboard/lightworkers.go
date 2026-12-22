@@ -262,7 +262,7 @@ func noWorkerFree(taskID string) error {
 // reached. No worker rests for these.
 func saysNothingAboutTheWorker(err error) bool {
 	return errors.Is(err, errAIMOff) || errors.Is(err, errNoGatewayClient) || errors.Is(err, ErrNoAdminKey) ||
-		errors.Is(err, errGatewayUnreachable)
+		errors.Is(err, errGatewayNotReached) || errors.Is(err, errProxyAnswered)
 }
 
 // restWorker makes a worker ("" is the profile) rest for as long as the error says (design §4).
@@ -370,9 +370,10 @@ func (s *MemStore) toWorkerLocked(pkt *Packet, t *TaskRecord, st start, gone boo
 	return pkt.WorkspaceID, false
 }
 
-// lightTurn is one turn on a light worker: one submit to that provider, with its own default model
-// and no fallback, then the poll. What may already be running is never sent again: an answer
-// that did not arrive is asked for by the same request id.
+// lightTurn is one turn on a light worker: a submit to that provider, with its own default model
+// and no fallback, then the poll. When the gateway was never reached nothing was sent, and the
+// card can start again anywhere. Otherwise the turn may be running: whatever is asked then is
+// asked under the same request id, which starts no second turn.
 func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, sessionID, prompt, wsID string) (Attempt, error) {
 	p := c.Packet()
 	reqID := a.RequestIDFor(p.RunID)
@@ -382,21 +383,30 @@ func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, se
 	} else {
 		req.NewSession, req.WorkspaceID = true, wsID
 	}
-	mayRun := func(err error) bool {
-		return errors.Is(err, ErrGatewayTransient) && !errors.Is(err, errGatewayUnreachable)
+	sent := false // a request of this id may have been accepted
+	send := func(post func(context.Context) error) error {
+		err := post(ctx)
+		if errors.Is(err, ErrGatewayTransient) && !errors.Is(err, errGatewayNotReached) {
+			sent = true
+		}
+		if sent && errors.Is(err, ErrGatewayUnreachable) {
+			err = a.untilAnswered(ctx, post)
+		}
+		return err
 	}
-	sent := false // an earlier request of this id may have been accepted
+	submit := func(ctx context.Context) error { return cl.Submit(ctx, reqID, req) }
 	var err error
 	if ans := p.Answer; ans != nil && ans.QuestionID != "" && sessionID != "" {
-		err = cl.SubmitAnswer(ctx, ans.QuestionID, reqID, AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: prompt})
-		sent = mayRun(err)
-		if err != nil {
-			err = cl.Submit(ctx, reqID, req) // the same id: the gateway starts no second turn
+		err = send(func(ctx context.Context) error {
+			return cl.SubmitAnswer(ctx, ans.QuestionID, reqID, AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: prompt})
+		})
+		if err != nil && !errors.Is(err, ErrGatewayUnreachable) {
+			err = send(submit)
 		}
 	} else {
-		err = cl.Submit(ctx, reqID, req)
+		err = send(submit)
 	}
-	if err != nil && !mayRun(err) && !sent {
+	if err != nil && !sent {
 		if errors.Is(err, ErrSessionGone) {
 			att, _ := a.answered(c, err)
 			att.Prompt, att.RequestID = prompt, reqID
@@ -404,7 +414,7 @@ func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, se
 		}
 		return Attempt{}, err
 	}
-	att, err, _ := a.pollUntil(ctx, cl, c, reqID, true)
+	att, err, _ := a.pollWith(ctx, cl, c, reqID)
 	att.Prompt = prompt
 	return att, err
 }
