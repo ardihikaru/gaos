@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-112-0">v0.112.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>A review now posts only findings that cite a coding policy,</strong> when the repository has a policy catalog. A cited policy must exist in the catalog (<a href="product/decision-log.html#d-152">D-152</a>).</li>
+        <li><span class="chg add">Added</span> <strong>The Policy proposals page.</strong> A high or critical problem that no policy covers is kept there, not on the pull request. An auto-fix admin approves or dismisses it, copies the policy draft, and enters the policy id once it is published.</li>
+        <li><span class="chg change">Changed</span> A review waits while its policy catalog cannot be read. A review that reports an attempt to instruct the reviewer is not posted, and a person takes the card.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-111-0">v0.111.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Auto-fix and the unit-test creator each have a switch per product</strong>, on the Auto-fix page under <em>Agents by product</em>, for auto-fix admins (<a href="integrations/autofix.html#switches">The switches</a>, <a href="product/decision-log.html#d-151">D-151</a>). Pull-request review and e2e work do not change.</li>
