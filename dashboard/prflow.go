@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -245,7 +246,7 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// A merge request that was a QA merge request at open and is not one at merge was
 	// never reviewed: it gets a review at merge, comments only (D-116). Its job is not
 	// a reviewer job, so the moot-cancel below leaves it alone.
-	if ev.Type == prTypeMerged && ev.QA == QANo && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
+	if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
 		!s.hasReviewRowLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber) {
 		specs = append(specs, prCardSpec{Job: prJobReviewerMerged, Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto},
 			Title: "Review at merge " + ev.Repo + "#" + strconv.Itoa(ev.PRNumber)})
@@ -544,6 +545,20 @@ func prAssociationOK(a string) bool {
 	return false
 }
 
+// prSourceRefused is why a pull request opens no card for where it comes from: "fork", "stranger",
+// or "". While light workers are configured (D-149) its text reaches more machines, so a
+// source repository or an author the forge does not name counts as one too.
+func prSourceRefused(pr ghPR) string {
+	strict, head := lightWorkersNamed(), pr.Head.Repo.FullName
+	switch {
+	case !prAllowForks() && (strict || head != "") && (head == "" || !strings.EqualFold(head, pr.Base.Repo.FullName)):
+		return "fork"
+	case !prAssociationOK(pr.AuthorAssociation), strict && pr.AuthorAssociation == "":
+		return "stranger"
+	}
+	return ""
+}
+
 // flowOutcome is what the reader does with the cursor after an event (design §3.2).
 type flowOutcome int
 
@@ -618,6 +633,17 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				ev.MergeChecked = true
 			}
 			mergedPR = got
+			// D-149: with light workers a review at merge asks what a review at open asks.
+			if ev.QA == QANo && lightWorkersNamed() {
+				if err != nil && lookupTransient(err) {
+					f.logf("prflow: merged pr-lookup-failed %s; retrying", ghErrorClass(err))
+					return flowRetry
+				}
+				if why := prSourceRefused(got); err != nil || why != "" {
+					f.logf("prflow: no review at merge: %s", cmp.Or(why, "pr-lookup"))
+					ev.NoReview = true
+				}
+			}
 			// A watched repository's merge plants the watch of its unit check (D-105 §4.2).
 			// Planting is idempotent, so a transient failure replays the event.
 			if m.UnitChecks.Enabled && unitFixTarget(m, ev.Org+"/"+ev.Repo) {
@@ -627,6 +653,11 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				}
 				f.plantUnitWatch(ctx, m, ev, got, err)
 			}
+		}
+		if ev.Type == prTypeOpened && lightWorkersNamed() && !forgeHas(f.gh, ev.Org+"/"+ev.Repo) {
+			// D-149: no forge says who the author is, which counts as a stranger here.
+			f.logf("prflow: skip association")
+			return flowDone
 		}
 		if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && !ev.Draft {
 			var err error
@@ -641,10 +672,10 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				return flowDone
 			case pr.Draft:
 				ev.Draft = true
-			case !prAllowForks() && pr.Head.Repo.FullName != "" && !strings.EqualFold(pr.Head.Repo.FullName, pr.Base.Repo.FullName):
+			case prSourceRefused(pr) == "fork":
 				f.logf("prflow: skip fork")
 				return flowDone
-			case !prAssociationOK(pr.AuthorAssociation):
+			case prSourceRefused(pr) != "":
 				f.logf("prflow: skip association")
 				return flowDone
 			}
@@ -675,7 +706,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				f.fetchContext(ctx, ev, pr, f.cardRole(ctx, m.ID, ev.Key(prJobReviewer)))
 			}
 			// A review planned at merge (D-116) reads the merged pull request's diff.
-			if ev.Type == prTypeMerged && ev.QA == QANo && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
+			if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR, "")
 			}
 			f.recordTemplate(ctx, m.ID, ev, pr.Body)
@@ -1120,12 +1151,8 @@ func (f *prFlow) prepare(ctx context.Context, owner, repo string, n int) (ghPR, 
 		return ghPR{}, "", err
 	case pr.Draft:
 		return pr, "draft", nil
-	case !prAllowForks() && pr.Head.Repo.FullName != "" && !strings.EqualFold(pr.Head.Repo.FullName, pr.Base.Repo.FullName):
-		return pr, "fork", nil
-	case !prAssociationOK(pr.AuthorAssociation):
-		return pr, "stranger", nil
 	}
-	return pr, "", nil
+	return pr, prSourceRefused(pr), nil
 }
 
 // reviewerAutoStart reports whether a reviewer card starts unattended (D-112 §4.7,

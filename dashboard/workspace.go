@@ -144,6 +144,9 @@ func adoptedWorkspaces() map[string]bool {
 	return out
 }
 
+// errDigestMismatch: the worker holds other files than the ones it was just given.
+var errDigestMismatch = errors.New("the worker does not hold what it was given")
+
 // errForeignWorkspace: the workspace exists on the gateway and this instance never provisioned it.
 var errForeignWorkspace = errors.New("the workspace already exists on ai-manager and this GAOS instance never provisioned it: another instance on the same ai-manager may own it; give this instance its own GAOS_AIM_TENANT, or remove that folder if it is this instance's own (D-122)")
 
@@ -227,7 +230,7 @@ func (a *AIMAdapter) syncWorkspace(ctx context.Context, vendor, id string, files
 		return "", provisioned, err
 	}
 	if cur.Digest != want {
-		return cur.Digest, provisioned, fmt.Errorf("the workspace %s reports digest %s after the sync, and the published version is %s", id, cur.Digest, want)
+		return cur.Digest, provisioned, fmt.Errorf("%w: the workspace %s reports digest %s after the sync, and the published version is %s", errDigestMismatch, id, cur.Digest, want)
 	}
 	return cur.Digest, provisioned, nil
 }
@@ -239,6 +242,11 @@ func (s *MemStore) screenBlueprintFiles(deskID string, files []BlueprintFile) *E
 	s.mu.RLock()
 	pol, tgt := s.egress, s.egressTargetLocked()
 	s.mu.RUnlock()
+	return screenFilesFor(pol, tgt, deskID, files)
+}
+
+// screenFilesFor is screenBlueprintFiles for a target the caller chose.
+func screenFilesFor(pol EgressPolicy, tgt Target, deskID string, files []BlueprintFile) *EgressVerdict {
 	parts := make([]PacketPart, len(files))
 	for i, f := range files {
 		parts[i] = PacketPart{Path: f.Path, Kind: KindRules, Body: f.Content}
@@ -645,6 +653,12 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 			pin, vendor = r.BlueprintVersion, runVendor(r)
 		}
 	}
+	worker := "" // the light worker it ran on (D-149)
+	for i := range s.runs {
+		if r := &s.runs[i]; r.ID == runID && s.onLightWorkerLocked(r) {
+			worker = r.Provider
+		}
+	}
 	var v BlueprintVersion
 	wsID := ""
 	if m := s.masterPtr(deskID); m != nil && pin > 0 {
@@ -687,6 +701,12 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 	if isRunWorkspace(wsID) {
 		// No later card uses the folder, so nothing is refused: it is said, and that is all (D-146).
 		text := fmt.Sprintf("run %s changed its own instructions; its workspace %s is not used again: %s", runID, wsID, why)
+		if worker != "" {
+			// The machine loaded or holds something it was not given: it gets no card for an hour.
+			text = fmt.Sprintf("run %s changed its own instructions; its workspace %s on %s is not used again, and that light worker gets no card for %d minutes: %s",
+				runID, wsID, worker, int(restLong/time.Minute), why)
+			s.restFor(worker, restLong, why)
+		}
 		log.Printf("blueprint: %s", capRunes(text, 400))
 		s.mu.Lock()
 		if i := s.deskIdxByID(deskID); i >= 0 {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strings"
@@ -157,6 +158,31 @@ func (c *AIMClient) client() *http.Client {
 	return &http.Client{Timeout: 30 * time.Second, Transport: trafficWrap("ai-manager", c.Base, nil)}
 }
 
+var (
+	// errNoGatewayClient: GAOS has no usable client for the gateway; nothing was asked.
+	errNoGatewayClient = errors.New("ai-manager: no client is configured for the gateway")
+	// errNoAnswer: the request ended without an HTTP answer.
+	errNoAnswer = fmt.Errorf("%w: no answer", ErrGatewayTransient)
+	// errGatewayUnreachable: it never got a connection, so it says nothing about any worker (D-149).
+	errGatewayUnreachable = fmt.Errorf("%w, the gateway was not reached", errNoAnswer)
+	// errCredentialsRefused: the gateway's own 401 or a worker's passed on; they look the same.
+	errCredentialsRefused = errors.New("ai-manager answered 401: the gateway or the worker refused the credentials")
+)
+
+// traceConn notes whether the request got a connection to the gateway.
+func traceConn(req *http.Request) (*http.Request, func() bool) {
+	var got atomic.Bool
+	tr := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { got.Store(true) }}
+	return req.WithContext(httptrace.WithClientTrace(req.Context(), tr)), got.Load
+}
+
+func noAnswer(reached bool, method, path string) error {
+	if reached {
+		return fmt.Errorf("%w: %s %s unreachable", errNoAnswer, method, path)
+	}
+	return fmt.Errorf("%w: %s %s unreachable", errGatewayUnreachable, method, path)
+}
+
 // do sends one request with the Basic login. The credentials never appear in
 // an error: errors name the method, the path and the status only (TC-284).
 func (c *AIMClient) do(ctx context.Context, method, path, requestID string, body any) (int, []byte, error) {
@@ -191,9 +217,10 @@ func (c *AIMClient) do(ctx context.Context, method, path, requestID string, body
 	if requestID != "" {
 		req.Header.Set("X-Request-ID", requestID)
 	}
+	req, reached := traceConn(req)
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %s %s unreachable", ErrGatewayTransient, method, path)
+		return 0, nil, noAnswer(reached(), method, path)
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -246,6 +273,8 @@ func statusError(status int, body []byte) error {
 	switch {
 	case status == http.StatusTooManyRequests || strings.EqualFold(e.ErrorCode, "quota_exhausted"):
 		base = ErrQuotaExhausted
+	case status == http.StatusUnauthorized:
+		base = errCredentialsRefused
 	case status == http.StatusConflict:
 		base = ErrTurnRunning
 	case status == http.StatusGone:

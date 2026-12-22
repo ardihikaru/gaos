@@ -1,6 +1,6 @@
 # Light cards on workers of their own
 
-> **Status:** In Review (rev 5, 2026-12-22; triage in §12)
+> **Status:** Approved (rev 5, 2026-12-22, by the operator; triage in §12)
 > **Policy:** `docs/rules/gaos-design-review.md`
 > **Builds on:** `docs/designs/parallel-turns.md` (D-146), "the parallel design". It left this out on purpose (its §10).
 > **Paths.** A bare name (`parallel.go`) is in `dashboard/`. Other paths are relative to the repository root. "ai-manager" (the gateway) and "worker" (ai-claude-cli) are the operator's services in another repository; statements about them were read on 2026-12-22 and are assumptions here.

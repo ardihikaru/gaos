@@ -287,6 +287,7 @@ func (s *MemStore) Board(ctx context.Context, productID string) (Board, error) {
 		}
 	}
 	byID := s.productTasksLocked(productID)
+	s.decorateCardsWorkerLocked(b.Cards)
 	s.decorateBoardQa(&b, m)
 	s.decorateBoardTiming(&b, productID, time.Now().Unix())
 	s.decorateCardsConversation(b.Cards, byID)
@@ -587,7 +588,22 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		return Result{}, reject(fmt.Sprintf("%s is no longer ready (it is %s)", taskID, card.Status))
 	}
 	attempt := s.nextAttemptLocked(taskID)
+	// D-149: with light workers configured, the place of a light card is chosen here, once, and
+	// taken under this lock.
+	var place lightChoice
+	pool := false
+	if !main && taskKind(card.Kind) != TaskKindReview {
+		if workers, _ := s.lightPoolLocked(productID); len(workers) > 0 {
+			pool = true
+			ok := false
+			if place, ok = s.chooseWorkerLocked(card, true); !ok {
+				s.mu.Unlock()
+				return Result{}, noWorkerFree(taskID)
+			}
+		}
+	}
 	token := s.beginStartLocked(taskID, main)
+	s.starting[taskID] = start{token: token, main: main, worker: place.worker, resume: place.resume}
 	s.mu.Unlock()
 	started := false
 	defer func() {
@@ -597,9 +613,19 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 	}()
 
 	d := Dispatch{TaskID: taskID, DeskID: productID}
-	c, v, err := s.clearFor(ctx, d, attempt)
+	var c Cleared
+	var v EgressVerdict
+	var err error
+	if pool {
+		c, v, err = s.clearLight(ctx, d, attempt, place)
+	} else {
+		c, v, err = s.clearFor(ctx, d, attempt)
+	}
 	if wait := (*prepareWait)(nil); errors.As(err, &wait) {
 		return Result{}, wait // not a refusal: the card stays READY and the desk is untouched
+	}
+	if wait := (*startWait)(nil); errors.As(err, &wait) {
+		return Result{}, wait // the same
 	}
 	if err != nil {
 		s.refuseDispatch(d, v)
@@ -619,10 +645,17 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 	s.mu.Lock()
 	// Where it runs is now a fact of the packet, and no longer a forecast.
 	main = !isRunWorkspace(c.Packet().WorkspaceID) && c.Packet().Kind != TaskKindReview
-	s.starting[taskID] = start{token: token, main: main}
+	st := s.starting[taskID]
+	st.main = main
+	s.starting[taskID] = st
 	if err := s.admitLocked(productID, taskID, token, main, move); err != nil {
 		s.mu.Unlock()
 		return Result{}, err
+	}
+	// D-149: the setting, the limit or the profile may have changed while the worker prepared.
+	if w := c.Packet().Worker; w != "" && !s.lightWorkerListedLocked(productID, w) {
+		s.mu.Unlock()
+		return Result{}, noWorkerFree(taskID)
 	}
 	t := s.taskPtr(taskID)
 	if err := s.canStartRepositoryTaskLocked(productID, taskID); err != nil {

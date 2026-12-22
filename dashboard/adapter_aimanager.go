@@ -64,10 +64,14 @@ func (a *AIMAdapter) Target() Target {
 // a.Client only for legacy/unit-test fixtures).
 func (a *AIMAdapter) activeClient(ctx context.Context, probe bool) (*AIMClient, AIProfile, error) {
 	if a.Router != nil {
-		return a.Router.ClientFor(ctx, "", probe)
+		cl, prof, err := a.Router.ClientFor(ctx, "", probe)
+		if err != nil {
+			err = fmt.Errorf("%w: %w", errNoGatewayClient, err)
+		}
+		return cl, prof, err
 	}
 	if a.Client == nil {
-		return nil, AIProfile{}, ErrGatewayTransient
+		return nil, AIProfile{}, fmt.Errorf("%w: %w", errNoGatewayClient, ErrGatewayTransient)
 	}
 	if probe {
 		cp := *a.Client
@@ -243,6 +247,10 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 		wsID = a.WorkspaceFor(p.DeskID)
 	}
 
+	if p.Worker != "" { // D-149: a light worker is outside the profile and its chain
+		return a.lightTurn(ctx, cl, c, sessionID, prompt, wsID)
+	}
+
 	// If an AIProfile with a fallback chain is active, walk its steps with per-step X-Request-ID
 	// and no_fallback=true. Otherwise keep the legacy single-step behavior for direct unit tests.
 	if len(prof.Chain) > 0 {
@@ -391,7 +399,7 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 	if err != nil {
 		return Attempt{}, err
 	}
-	att, pollErr, _ := a.pollWith(ctx, cl, c, reqID)
+	att, pollErr, _ := a.pollUntil(ctx, cl, c, reqID, r.Detail["lightWorker"] != "")
 	return att, pollErr
 }
 
@@ -401,6 +409,12 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 func (a *AIMAdapter) Stop(RunRecord) error { return ErrCannotStop }
 
 func (a *AIMAdapter) pollWith(ctx context.Context, cl *AIMClient, c Cleared, reqID string) (Attempt, error, error) {
+	return a.pollUntil(ctx, cl, c, reqID, false)
+}
+
+// pollUntil polls to a result or the deadline. patient (a light worker's turn, D-149): a poll that
+// got no answer says nothing about the turn, so it is asked again.
+func (a *AIMAdapter) pollUntil(ctx context.Context, cl *AIMClient, c Cleared, reqID string, patient bool) (Attempt, error, error) {
 	every, deadline := a.PollEvery, a.Deadline
 	if every <= 0 {
 		every = defaultAIMPoll
@@ -412,6 +426,9 @@ func (a *AIMAdapter) pollWith(ctx context.Context, cl *AIMClient, c Cleared, req
 	defer cancel()
 	for {
 		reply, done, err := cl.Result(dc, reqID)
+		if patient && errors.Is(err, errNoAnswer) {
+			err = nil
+		}
 		if err != nil {
 			if att, ok := a.answered(c, err); ok {
 				return att, nil, err

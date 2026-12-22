@@ -220,17 +220,29 @@ func (s *MemStore) recoverTurns(ctx context.Context, ad Adapter, ta TurnAdapter)
 
 // collectTurn polls one recovered turn to its end and finishes it.
 func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, ta TurnAdapter, c Cleared, r TaskRunRecord) {
+	s.mu.RLock()
+	light := s.onLightWorkerLocked(&r)
+	s.mu.RUnlock()
+	detail, held := map[string]string{"requestId": r.RequestID}, ta.TurnDeadline()
+	if light {
+		detail["lightWorker"], held = r.Provider, lostTurnTime
+	}
 	att, err := ad.Resume(context.WithoutCancel(ctx), c, RunRecord{
-		RunID: r.ID, TaskID: r.TaskID, Attempt: r.Attempt, Detail: map[string]string{"requestId": r.RequestID},
+		RunID: r.ID, TaskID: r.TaskID, Attempt: r.Attempt, Detail: detail,
 	})
 	if err != nil || att.Failure == SigRequestLost {
+		if light {
+			// The turn may still run there: the whole worker rests until it must have ended, and the
+			// card waits as long, so no second review runs beside the first (D-149).
+			s.restUntil(r.Provider, r.StartedAt+int64(lostTurnTime/time.Second), "a turn recovered after a restart cannot be read")
+		}
 		s.mu.Lock()
 		e := s.emit(TaskOrphaned, r.DeskID, fmt.Sprintf("turn %s on %s is unknown to the gateway; the product stays held until it must have ended", r.RequestID, r.TaskID),
 			KindFail, EventPayload{Rule: SigRequestLost})
 		s.deskStateLocked(r.DeskID, StateBlocked) // what the fold does with TaskOrphaned
 		s.mu.Unlock()
 		s.publish(e)
-		if wait := time.Until(time.Unix(r.StartedAt, 0).Add(ta.TurnDeadline())); wait > 0 {
+		if wait := time.Until(time.Unix(r.StartedAt, 0).Add(held)); wait > 0 {
 			time.Sleep(wait)
 		}
 		s.mu.Lock()

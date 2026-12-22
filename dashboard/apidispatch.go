@@ -144,7 +144,8 @@ func apiAutoPass(ctx context.Context, st Store) int {
 						apiRefusalLast[c.ID] = err.Error()
 						log.Printf("api: %s is ready but not started: %s", c.ID, capRunes(err.Error(), 200))
 					}
-					if wait := (*prepareWait)(nil); errors.As(err, &wait) {
+					wait, held := (*prepareWait)(nil), (*startWait)(nil)
+					if errors.As(err, &wait) || (errors.As(err, &held) && held.pause) {
 						apiPausedUntil[d.ID], paused = autoFixNow()+int64(prepareRetryPause/time.Second), true
 					}
 					apiRefusalMu.Unlock()

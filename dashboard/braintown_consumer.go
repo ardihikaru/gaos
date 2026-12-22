@@ -121,6 +121,9 @@ type PREvent struct {
 	// set by prFlow at open, never stored and never read from the town, like MergeChecked. prCardsFor
 	// accepts only one of the three classified roles and plans the legacy reviewer otherwise.
 	ReviewerRole string
+	// NoReview: the merged pull request is a stranger's or a fork's, so no review is planned at
+	// merge (D-149). Set by prFlow, never stored and never read from the town.
+	NoReview bool
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its

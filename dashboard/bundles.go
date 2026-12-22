@@ -394,8 +394,7 @@ func (p *fixPRPoller) bundlePass(ctx context.Context, now time.Time) {
 					continue
 				}
 				pr, err := src.pullRequest(ctx, o, rp, n)
-				if err != nil || !prAssociationOK(pr.AuthorAssociation) ||
-					(!prAllowForks() && pr.Head.Repo.FullName != "" && !strings.EqualFold(pr.Head.Repo.FullName, pr.Base.Repo.FullName)) {
+				if err != nil || prSourceRefused(pr) != "" {
 					unfollowed[r.BundleKey] = append(unfollowed[r.BundleKey], l)
 					continue
 				}
