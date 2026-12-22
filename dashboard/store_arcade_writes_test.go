@@ -219,3 +219,37 @@ func TestAManualPassPublishesItsReadiesAsOneWrite(t *testing.T) {
 		t.Fatalf("a pass that moved nothing published %d write(s); want 0", len(writes))
 	}
 }
+
+// v0.104.5: the sweeps opened an empty transaction every tick, so a network
+// outage was logged as a review that could not be finished when there was none.
+func TestASweepThatFindsNothingOpensNoTransaction(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	g := &fakeGraph{}
+	s, ms, desk := arcadeOver(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		g.handler(w, r)
+	})
+	ctx := context.Background()
+	for name, sweep := range map[string]func() (Result, error){
+		"FinishMergedReviews":    func() (Result, error) { return s.FinishMergedReviews(ctx) },
+		"CancelMergedBlockedE2E": func() (Result, error) { return s.CancelMergedBlockedE2E(ctx) },
+		"ExpireQuestions":        func() (Result, error) { return s.ExpireQuestions(ctx, 1) },
+	} {
+		if _, err := sweep(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if calls != 0 {
+			t.Fatalf("%s found nothing and still sent %d request(s) to the database; want 0", name, calls)
+		}
+	}
+	// A result that carries something still goes to the graph.
+	if err := persistOnce(t, s, ms, desk, 9201); err != nil {
+		t.Fatalf("persist: %v", err)
+	}
+	if n := countPrefix(g.take(), "INSERT INTO Event"); n != 1 {
+		t.Fatalf("a result with one event inserted %d event(s); want 1", n)
+	}
+}

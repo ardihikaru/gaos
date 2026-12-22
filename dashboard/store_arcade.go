@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -733,7 +734,14 @@ func (s *ArcadeStore) mutate(ctx context.Context, apply func() (Result, error)) 
 // One transaction, because a sequence number allocated without the event that
 // claims it would leave a hole in a stream BR-04 says is append-only, and an
 // event written without the state change it describes is worse.
+//
+// A mutation that changed nothing opens no transaction. The sweeps run every
+// tick and almost always find nothing; an empty begin and commit bought nothing
+// and turned each short network outage into a held lock and a logged failure.
 func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
+	if reflect.ValueOf(r).IsZero() {
+		return nil
+	}
 	tx, err := s.arc.Begin(ctx)
 	if err != nil {
 		return err
