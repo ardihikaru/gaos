@@ -322,6 +322,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		switch runnerMode() {
 		case RunnerOn:
 			log.Printf("runner on: a cleared dispatch spawns %s and spends against it", adapter.Name())
+			if strings.TrimSpace(os.Getenv("GAOS_PARALLEL_TURNS")) != "" {
+				log.Printf("parallel turns: the limit is ignored while GAOS_RUNNER=on")
+			}
 		case RunnerManual:
 			log.Printf("runner manual (GAOS_RUNNER): the scheduler readies work; only a board move ready -> working spawns %s and spends against it", adapter.Name())
 		default:

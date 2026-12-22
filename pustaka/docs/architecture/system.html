@@ -95,7 +95,7 @@ for task in tasks where status in (DISPATCHED, RUNNING) and no turn was recorded
   <p>A turn that cannot be proved finished is not assumed finished, and a lost one is not assumed
   dead. ai-manager keeps request records in memory, so a request it no longer knows may still be
   running in the workspace; the product stays held &mdash; the per-product graph lease of
-  <code>BR-38</code> allows one live turn per product &mdash; until the turn deadline has passed,
+  <code>BR-38</code> allows one live turn in the main workspace, and one per product by default &mdash; until the turn deadline has passed,
   and only then is the task requeued (<a href="../product/decision-log.html#d-060">D-060</a>). The
   turn is made dead by waiting, because nothing can signal it. A task that claims to be running
   with no turn behind it never reached the gateway, so nothing anywhere can still be doing its work,
@@ -133,7 +133,7 @@ for task in tasks where status in (DISPATCHED, RUNNING) and no turn was recorded
 
   <p><strong>Autonomy begins when the scheduler can find a READY task without a human naming
   it.</strong> That requires four things at once: an acyclic dependency graph, a capable agent for
-  the role, a product with no live turn (the graph lease of <code>BR-38</code>), and a readiness gate that passed. Miss any one and the
+  the role, a product with room for a turn (the graph lease of <code>BR-38</code>), and a readiness gate that passed. Miss any one and the
   work queues instead of starting — which is the correct failure, and the one the product's board
   and its blocking reasons are there to make visible.</p>
 

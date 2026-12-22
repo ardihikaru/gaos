@@ -30,7 +30,7 @@ const (
 	bundleGrace        = 10 * time.Minute // the newest member joined at least this long ago
 	alertGraceCode     = 10 * time.Minute // alert (a): a template with no code
 	alertGraceTemplate = 60 * time.Minute // alert (b): no template at all
-	bundleMaxPlanners  = 2                // open test-planner cards per product
+	bundleMaxPlanners  = 2                // open test-planner cards per product, or its parallel limit
 	bundleMaxFiles     = 100
 	bundleNotesMax     = 8 << 10
 	alertNoTaskCode    = "no-task-code"
@@ -189,7 +189,7 @@ func (s *MemStore) PlanBundleCard(ctx context.Context, productID, bundleKey stri
 			open++
 		}
 	}
-	if open >= bundleMaxPlanners {
+	if open >= max(bundleMaxPlanners, parallelLimit(productID)) {
 		return TaskRecord{}, false, Result{}, nil
 	}
 	title := fmt.Sprintf("Test plan for %s (%d PRs)", bundleKey, members)

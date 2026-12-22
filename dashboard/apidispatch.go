@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // MoveAPI is the unattended start of an autoDispatch card (D-099).
@@ -86,9 +87,19 @@ func (s *ArcadeStore) APIAutoDispatch(ctx context.Context, productID, taskID str
 var (
 	apiRefusalMu   sync.Mutex
 	apiRefusalLast = map[string]string{}
+	apiPausedUntil = map[string]int64{} // by product, under apiRefusalMu: a run workspace could not be prepared
 )
 
-// apiAutoPass starts at most one eligible card per listed product (BR-38). Under on and off it
+// apiPaused reports whether the product's light cards are out of the pass, so a provider that is
+// down is asked every ten minutes and not on every tick (D-146).
+func apiPaused(productID string) bool {
+	apiRefusalMu.Lock()
+	defer apiRefusalMu.Unlock()
+	return autoFixNow() < apiPausedUntil[productID]
+}
+
+// apiAutoPass starts eligible cards of each listed product up to its parallel limit, the cards that
+// use the main workspace first (BR-38, D-146). Under on and off it
 // does nothing: the scheduler dispatches under on, and off spends nothing.
 func apiAutoPass(ctx context.Context, st Store) int {
 	if runnerMode() != RunnerManual || !st.AIFlag().Load() {
@@ -111,9 +122,19 @@ func apiAutoPass(ctx context.Context, st Store) int {
 		if err != nil {
 			continue
 		}
-		sort.Slice(cards, func(i, j int) bool { return cards[i].ID < cards[j].ID })
+		limit := parallelLimit(d.ID)
+		sort.Slice(cards, func(i, j int) bool {
+			if a, b := isLightRole(cards[i].Role), isLightRole(cards[j].Role); limit > 1 && a != b {
+				return b
+			}
+			return cards[i].ID < cards[j].ID
+		})
+		started, paused := 0, limit > 1 && apiPaused(d.ID)
 		for _, c := range cards {
 			if c.Status != StatusReady || !c.AutoDispatch || c.BlockReason == BlockEgress {
+				continue
+			}
+			if paused && isLightRole(c.Role) {
 				continue
 			}
 			if _, err := st.APIAutoDispatch(ctx, d.ID, c.ID); err != nil {
@@ -123,6 +144,9 @@ func apiAutoPass(ctx context.Context, st Store) int {
 						apiRefusalLast[c.ID] = err.Error()
 						log.Printf("api: %s is ready but not started: %s", c.ID, capRunes(err.Error(), 200))
 					}
+					if wait := (*prepareWait)(nil); errors.As(err, &wait) {
+						apiPausedUntil[d.ID], paused = autoFixNow()+int64(prepareRetryPause/time.Second), true
+					}
 					apiRefusalMu.Unlock()
 				} else {
 					log.Printf("api: an unattended start failed: %v", err)
@@ -130,7 +154,9 @@ func apiAutoPass(ctx context.Context, st Store) int {
 				continue
 			}
 			n++
-			break
+			if started++; started >= limit {
+				break
+			}
 		}
 	}
 	return n

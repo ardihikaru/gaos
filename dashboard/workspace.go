@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"slices"
 	"sort"
@@ -104,6 +105,9 @@ type WorkspaceGateway interface {
 	// (M17.5, D-071): a second root holding the same standing files, so a
 	// review never runs in the author's folder.
 	ReviewWorkspaceFor(productID string) string
+	// RunWorkspaceFor is the workspace of one attempt at a card that needs no
+	// product folder (D-146). No other card ever runs in it.
+	RunWorkspaceFor(productID, runID string) string
 	// SyncWorkspace makes vendor's copy of the workspace hold exactly files,
 	// provisioning it first if needed, and returns the digest it now reports.
 	SyncWorkspace(ctx context.Context, vendor, workspaceID string, files []BlueprintFile) (digest string, provisioned bool, err error)
@@ -678,6 +682,19 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 		why = observedDrift(v, att.Observed)
 	}
 	if why == "" {
+		return
+	}
+	if isRunWorkspace(wsID) {
+		// No later card uses the folder, so nothing is refused: it is said, and that is all (D-146).
+		text := fmt.Sprintf("run %s changed its own instructions; its workspace %s is not used again: %s", runID, wsID, why)
+		log.Printf("blueprint: %s", capRunes(text, 400))
+		s.mu.Lock()
+		if i := s.deskIdxByID(deskID); i >= 0 {
+			s.log(&s.desks[i], "blueprint: "+text, "y")
+		}
+		e := s.emit(WorkspaceProvisioned, deskID, text, KindWarn, EventPayload{Reason: why, Rule: RuleObservedDrift, Version: v.N, Digest: digest})
+		s.mu.Unlock()
+		s.publish(e)
 		return
 	}
 	reason := why + "; the next dispatch is refused until the Blueprint is synced (BR-39)"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -495,17 +496,6 @@ func reorderColumn(tasks []TaskRecord, productID, taskID string, index int) int 
 	return index
 }
 
-// liveTurnLocked names another task of product that holds its one live turn
-// (BR-38), or "". Caller holds s.mu.
-func (s *MemStore) liveTurnLocked(productID, taskID string) string {
-	for _, o := range s.tasks {
-		if o.DeskID == productID && o.ID != taskID && (o.Status == StatusDispatched || o.Status == StatusRunning) {
-			return o.ID
-		}
-	}
-	return ""
-}
-
 // dispatchNow is the board's "ready → working": the scheduler's own route for
 // one task, with every gate it applies -- the graph lease (BR-38), the drift
 // gate (BR-39), the egress pass (BR-32), the readiness floor (BR-07) -- and the
@@ -549,17 +539,18 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 				"readiness %d is below the planning floor of %d; nothing is dispatched (BR-07)", score, PlanFloor))
 		}
 	}
-	if live := s.liveTurnLocked(productID, taskID); live != "" {
+	card := s.taskPtr(taskID)
+	if card == nil || card.DeskID != productID {
 		s.mu.Unlock()
-		return Result{}, reject(fmt.Sprintf("%s already has a live turn (%s); one at a time per product (BR-38)", productID, live))
+		return Result{}, ErrNotFound
+	}
+	main := s.usesMainLocked(card)
+	if err := s.admitLocked(productID, taskID, 0, main, move); err != nil {
+		s.mu.Unlock()
+		return Result{}, err
 	}
 	if claim != nil {
-		t := s.taskPtr(taskID)
-		if t == nil || t.DeskID != productID {
-			s.mu.Unlock()
-			return Result{}, ErrNotFound
-		}
-		if err := claim(t, false); err != nil {
+		if err := claim(card, false); err != nil {
 			s.mu.Unlock()
 			return Result{}, err
 		}
@@ -591,11 +582,25 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		s.mu.Unlock()
 		return Result{}, reject(taskID + "'s context is not built yet; it is rebuilt within a minute, then start it again")
 	}
+	if card.Status != StatusReady {
+		s.mu.Unlock()
+		return Result{}, reject(fmt.Sprintf("%s is no longer ready (it is %s)", taskID, card.Status))
+	}
 	attempt := s.nextAttemptLocked(taskID)
+	token := s.beginStartLocked(taskID, main)
 	s.mu.Unlock()
+	started := false
+	defer func() {
+		if !started {
+			s.endStart(taskID, token)
+		}
+	}()
 
 	d := Dispatch{TaskID: taskID, DeskID: productID}
 	c, v, err := s.clearFor(ctx, d, attempt)
+	if wait := (*prepareWait)(nil); errors.As(err, &wait) {
+		return Result{}, wait // not a refusal: the card stays READY and the desk is untouched
+	}
 	if err != nil {
 		s.refuseDispatch(d, v)
 		if move == MoveAutoFix || move == MoveAPI {
@@ -612,19 +617,14 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 	// passed the check above. Re-check under the lock that takes the move, and
 	// start no turn unless this call is the one that moved the task.
 	s.mu.Lock()
-	if live := s.liveTurnLocked(productID, taskID); live != "" {
+	// Where it runs is now a fact of the packet, and no longer a forecast.
+	main = !isRunWorkspace(c.Packet().WorkspaceID) && c.Packet().Kind != TaskKindReview
+	s.starting[taskID] = start{token: token, main: main}
+	if err := s.admitLocked(productID, taskID, token, main, move); err != nil {
 		s.mu.Unlock()
-		return Result{}, reject(fmt.Sprintf("%s already has a live turn (%s); one at a time per product (BR-38)", productID, live))
+		return Result{}, err
 	}
 	t := s.taskPtr(taskID)
-	if t == nil || t.Status != StatusReady {
-		st := "gone"
-		if t != nil {
-			st = t.Status
-		}
-		s.mu.Unlock()
-		return Result{}, reject(fmt.Sprintf("%s is no longer ready (it is %s)", taskID, st))
-	}
 	if err := s.canStartRepositoryTaskLocked(productID, taskID); err != nil {
 		s.mu.Unlock()
 		return Result{}, err
@@ -643,8 +643,13 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		return Result{}, reject(fmt.Sprintf("%s is no longer ready (it is %s)", taskID, t.Status))
 	}
 	r := s.result(taskID+": dispatched.", e)
+	if s.reserved[productID].taskID == taskID {
+		delete(s.reserved, productID) // its turn came; a later retry asks again
+	}
+	started = true // from here superviseRun ends the start, once the run is recorded
 	s.mu.Unlock()
 	go func() {
+		defer s.endStart(taskID, token)
 		if _, err := s.superviseRun(context.WithoutCancel(ctx), ad, productID, c, attempt); err != nil {
 			log.Printf("board: %s did not start: %s", taskID, capRunes(err.Error(), 300))
 			s.moveTaskByID(taskID, StatusReady, MoveNotStarted)

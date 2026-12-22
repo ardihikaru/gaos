@@ -34,7 +34,7 @@
     provisioning API (<a href="#upstream">last section</a>, live on prod since 2026-11-02), and the
     ai-manager adapter with the reply handoff and the error mapping below
     (<code>GAOS_MODEL_MODE=aimanager</code>), and since v0.25.0 one workspace per product with its
-    sync, the drift gate and one live turn per product, and since v0.27.0 a session per task and recovery
+    sync, the drift gate and one live turn per product (a limit per product since v0.106.0), and since v0.27.0 a session per task and recovery
     by request id (<a href="../delivery/implementation-plan.html#sub-m14-5">M14.5</a>), proved by one
     real turn through <code>live-aim-run.sh</code>. Since v0.28.0 the board (M14.6); since v0.29.0
     this is the only path, because M14.7 deleted the CLI adapter of
@@ -94,7 +94,7 @@
   <div class="codeblock">
     <div class="bar"><span class="lang">turn</span><button class="copy">copy</button></div>
     <pre>scheduler finds READY task T in product P
-  │  workspace lease for P is free            <span class="c"># BR-38: one live turn per workspace</span>
+  │  workspace lease for P is free            <span class="c"># BR-38: one live turn per workspace, N per product</span>
   │  P.workspace.syncedDigest == pinned digest <span class="c"># BR-39: else DispatchRefused(blueprint-drift)</span>
   ▼
 brief   = BuildBrief(T, P.record, cited handoffs, last review)

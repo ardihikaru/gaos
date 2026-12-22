@@ -286,7 +286,7 @@
   <code>dashboard/store_arcade.go</code> reads and writes it, so a restart rebuilds state from the
   database rather than from fixtures. The scheduler decides as a pure function of the task graph.
   Each product has a Blueprint and one workspace, and model work runs only through ai-manager, one
-  live turn per product: every turn is recorded with a request id before it is sent, and a restart
+  live turn per product unless its limit is raised: every turn is recorded with a request id before it is sent, and a restart
   polls each open turn by that id rather than guessing. Real models have answered those turns. After
   each turn GAOS checks that the workspace still holds the pinned Blueprint, and refuses the next
   dispatch if it does not. What is <em>not</em> built is the judgement around the work:
