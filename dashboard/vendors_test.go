@@ -245,6 +245,36 @@ func TestAPoolThatFailsTheSyncLeavesTheProductHeldAndNeverFallsBack(t *testing.T
 	}
 }
 
+func TestTheSyncMessageNamesEachVendorOnce(t *testing.T) {
+	s, f, id := publishedStore(t)
+	ctx := context.Background()
+	if _, err := s.SaveVendorPolicy(ctx, id, mixedBackend()); err != nil {
+		t.Fatal(err)
+	}
+	for _, down := range []bool{false, true} { // the product's workspace and the reviewer's give the same answer
+		f.agyDown = down
+		r, err := s.SyncBlueprint(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []string{"Claude CLI", "Antigravity"} {
+			if n := strings.Count(r.Toast, v); n != 1 {
+				t.Fatalf("with the pool down=%v the sync named %s %d times: %q; want once", down, v, n, r.Toast)
+			}
+		}
+	}
+	for _, c := range []struct{ got, want string }{
+		{syncToast(4, "ws", []string{"a"}, false, nil, []string{"a: refused"}),
+			"Blueprint version 4 is in the workspace ws on a. Not synced — reviewer workspace on a: refused"},
+		{syncToast(4, "ws", nil, false, []string{"a: refused"}, nil),
+			"Blueprint version 4 is only in the reviewer workspace, not in ws. Not synced — a: refused"},
+	} {
+		if c.got != c.want {
+			t.Fatalf("a sync that wrote one of the two workspaces said %q; want %q", c.got, c.want)
+		}
+	}
+}
+
 func TestTheVendorPolicyAndEachRunsVendorSurviveAReopen(t *testing.T) {
 	arc := arcadeTestTarget(t)
 	ctx := t.Context()
