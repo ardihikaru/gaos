@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-104-5">v0.104.5 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> The background sweeps for merged reviews, blocked e2e cards and unanswered questions no longer open a database transaction when there is nothing to change. A short network outage used to be logged as &ldquo;merged reviews could not be finished&rdquo; when no review was waiting, and held up the board while it lasted.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-104-4">v0.104.4 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> The message after a Blueprint sync names each account, and each failure, once. A sync writes the product&rsquo;s workspace and the reviewer&rsquo;s, and the message listed both. When only one of the two was written, it now says which.</li>
