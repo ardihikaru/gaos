@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -33,14 +36,14 @@ func TestALostSubmitReplyIsSentAgainUnderTheSameID(t *testing.T) {
 	for _, proxy := range []bool{false, true} {
 		f, ad := newFakeAIM(t)
 		chainOf(t, ad)
-		f.loseSubmits, f.proxy = 2, proxy
+		f.loseSubmits, f.pending, f.proxy = 1, 2, proxy
 		f.reply = chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
 		att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
 		if err != nil || att.Outcome() != HandoffComplete {
 			t.Fatalf("proxy=%v: a lost 202 gave %+v %v, want the completed turn", proxy, att, err)
 		}
-		if id := ad.RequestIDFor("R-1"); len(f.posts) != 1 || f.posts[id] != 3 {
-			t.Fatalf("proxy=%v: posts by request id %v, want three under %s and no other", proxy, f.posts, id)
+		if id := ad.RequestIDFor("R-1"); len(f.posts) != 1 || f.posts[id] != 1 {
+			t.Fatalf("proxy=%v: posts by request id %v, want one under %s: the turn was there to be asked about", proxy, f.posts, id)
 		}
 	}
 }
@@ -62,24 +65,25 @@ func TestALostPollKeepsTheTurn(t *testing.T) {
 	}
 }
 
+const always = 1 << 30
+
 // TC-1304
 func TestAnUnreachableGatewayStartsNoOtherProvider(t *testing.T) {
-	const always = 1 << 30
 	for _, c := range []struct {
 		name           string
-		submits, polls int
+		pending, polls int
 		status         int
 		want           string // the last provider asked
 	}{
-		{"no submit answered", always, 0, 0, "pool-a"},
 		{"no poll answered", 0, always, 0, "pool-a"},
+		{"still running at the deadline", always, 0, 0, "pool-a"},
 		// ai-manager's own failure ended the turn, so the next provider runs.
 		{"ai-manager failed the turn", 0, 0, http.StatusBadGateway, "pool-b"},
 	} {
 		f, ad := newFakeAIM(t)
 		chainOf(t, ad)
 		ad.Deadline = 100 * time.Millisecond
-		f.loseSubmits, f.losePolls, f.status, f.reply = c.submits, c.polls, c.status, `{"error":"the provider failed"}`
+		f.pending, f.losePolls, f.status, f.reply = c.pending, c.polls, c.status, `{"error":"the provider failed"}`
 		att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
 		if err != nil || att.Failure != SigGatewayFailed {
 			t.Fatalf("%s: %+v %v, want a failed attempt with %s", c.name, att, err, SigGatewayFailed)
@@ -95,15 +99,124 @@ func TestAnUnreachableGatewayStartsNoOtherProvider(t *testing.T) {
 // TC-1305
 func TestALostAnswerReplyIsSentAgainAsAnAnswer(t *testing.T) {
 	f, ad := newFakeAIM(t)
-	f.loseSubmits = 2
-	err := ad.submitWith(context.Background(), ad.Client, "req-1", ChatRequest{Prompt: "go on", SessionID: "s-1"},
-		&PacketAnswer{QuestionID: "q-1", Choice: 1})
-	if err != nil || len(f.answers["q-1"]) != 3 || len(f.bodies) != 0 {
-		t.Fatalf("%v with %d answer(s) and %d plain turn(s), want the answer three times and no plain turn", err, len(f.answers["q-1"]), len(f.bodies))
+	f.loseSubmits, f.reply = 1, chatReply("ok", "0.1", "")
+	post := ad.poster(ad.Client, "req-1", ChatRequest{Prompt: "go on", SessionID: "s-1"}, &PacketAnswer{QuestionID: "q-1", Choice: 1})
+	reply, err := ad.follow(context.Background(), ad.Client, "req-1", post)
+	if got := f.answers["q-1"]; err != nil || reply.Text != "ok" || len(got) != 1 || got[0].RequestID != "req-1" || len(f.bodies) != 0 {
+		t.Fatalf("%q %v with answers %+v and %d plain turn(s), want the turn of the one answer and no plain turn", reply.Text, err, got, len(f.bodies))
 	}
-	for _, a := range f.answers["q-1"] {
-		if a.RequestID != "req-1" {
-			t.Fatalf("an answer was sent again under %q, want req-1", a.RequestID)
+}
+
+// TC-1319
+func TestNothingIsSentToAGatewayThatIsDown(t *testing.T) {
+	for _, proxy := range []bool{false, true} {
+		s, f, ad, desk := turnStore(t)
+		chainOf(t, ad)
+		ad.SendWithin, f.proxy = 30*time.Millisecond, proxy
+		f.lostAsks = always
+		_, err := s.superviseRun(context.Background(), ad, desk, turnCleared(t, s, desk, "t-1", 1), 1)
+		if !errors.Is(err, errNothingSent) || len(f.posts) != 0 {
+			t.Fatalf("proxy=%v: a gateway that is down gave %v after posts %v; want nothing sent", proxy, err, f.posts)
+		}
+		if r := waitForRun(t, s, runIDFor("t-1", 1), RunStatusExited); r.FailureSignature != "run-not-started" {
+			t.Fatalf("proxy=%v: the run ended %q, want run-not-started", proxy, r.FailureSignature)
+		}
+	}
+	// The first step ran and failed, then the gateway went away: that attempt is the run's.
+	f, ad := newFakeAIM(t)
+	chainOf(t, ad)
+	ad.SendWithin = 30 * time.Millisecond
+	f.status, f.reply = http.StatusBadGateway, `{"error":"the provider failed"}`
+	f.onResult = func() { f.lostAsks = always }
+	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+	if err != nil || att.Failure != SigGatewayFailed || att.Provider != "pool-a" || len(f.posts) != 1 {
+		t.Fatalf("a later step that was not sent gave %+v %v after posts %v; want the first step's failed attempt", att, err, f.posts)
+	}
+}
+
+// TC-1320
+func TestASubmitThatNeverArrivedIsSentAgain(t *testing.T) {
+	for _, proxy := range []bool{false, true} {
+		f, ad := newFakeAIM(t)
+		chainOf(t, ad)
+		f.missSubmits, f.proxy = 2, proxy
+		f.reply = chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+		att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+		if id := ad.RequestIDFor("R-1"); err != nil || att.Outcome() != HandoffComplete || len(f.posts) != 1 || f.posts[id] != 3 {
+			t.Fatalf("proxy=%v: %+v %v after posts %v; want the third post under %s completed", proxy, att, err, f.posts, id)
+		}
+	}
+}
+
+// TC-1321
+func TestARunningTurnIsNotGivenUp(t *testing.T) {
+	f, ad := newFakeAIM(t)
+	chainOf(t, ad)
+	ad.SendWithin = 5 * time.Millisecond
+	f.pending, f.reply = 50, chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+	if err != nil || att.Outcome() != HandoffComplete || len(f.bodies) != 1 {
+		t.Fatalf("a slow turn gave %+v %v after %d turn(s); want it completed by the one that was sent", att, err, len(f.bodies))
+	}
+}
+
+// TC-1322
+func TestAnOutageKeepsTheAcceptedTurn(t *testing.T) {
+	f, ad := newFakeAIM(t)
+	chainOf(t, ad)
+	ad.SendWithin = 5 * time.Millisecond
+	f.losePolls, f.reply = 20, chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+	f.onPost = func() { f.unauthorized = 5 }
+	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+	if err != nil || att.Outcome() != HandoffComplete || len(f.bodies) != 1 || f.losePolls != 0 || f.unauthorized != 0 {
+		t.Fatalf("after an outage: %+v %v, %d turn(s); want the result of the accepted turn", att, err, len(f.bodies))
+	}
+}
+
+// TC-1323
+func TestAProxys404IsNotALostTurn(t *testing.T) {
+	f, ad := newFakeAIM(t)
+	f.reply = chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+	n := 0
+	ad.Client.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet {
+			n++
+		}
+		if r.Method == http.MethodGet && (n <= 3 || n == 5) { // before the submit, and in the poll
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Request: r,
+				Body: io.NopCloser(strings.NewReader("404 page not found"))}, nil
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+	if err != nil || att.Outcome() != HandoffComplete || len(f.bodies) != 1 {
+		t.Fatalf("a proxy's 404 gave %+v %v after %d turn(s); want it asked again and the turn completed", att, err, len(f.bodies))
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TC-1324
+func TestARefusedSubmitIsAskedAbout(t *testing.T) {
+	for _, taken := range []bool{true, false} {
+		f, ad := newFakeAIM(t)
+		chainOf(t, ad)
+		f.submit, f.takenAnyway = http.StatusBadGateway, taken
+		f.onPost = func() {
+			if !taken && len(f.bodies) == 2 {
+				f.submit = 0
+			}
+		}
+		f.reply = chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+		att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
+		want := 2
+		if taken {
+			want = 1
+		}
+		if err != nil || att.Outcome() != HandoffComplete || len(f.bodies) != want {
+			t.Fatalf("a submit answered 502, taken=%v: %+v %v after %d turn(s); want it completed after %d", taken, att, err, len(f.bodies), want)
 		}
 	}
 }

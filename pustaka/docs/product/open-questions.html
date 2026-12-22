@@ -15,12 +15,12 @@
   <p class="eyebrow">Product</p>
   <h1>Open questions</h1>
   <p class="lede">Forty-seven decisions the <a href="brd.html">BRD</a> refuses to invent, each with
-  the options actually available, the trade-off each one carries, and what it blocks. Twenty-five are
+  the options actually available, the trade-off each one carries, and what it blocks. Twenty-six are
   answered — the entire commercial block, the licence, the budget guard, the submodule boundary,
   and now what success means, what Mission Control is, the provider strategy, tenancy, the
   database version, which CLI ships first, whether the sisflow board may be vendored, and how a
-  platform-run reviewer is made genuinely zero-context. Of the twenty
-  still open, five arrived on 2026-11-02 with the move to ai-manager as the gateway — each one a thing
+  platform-run reviewer is made genuinely zero-context. Of the twenty-one
+  still open, four arrived on 2026-11-02 with the move to ai-manager as the gateway — each one a thing
   that move makes GAOS depend on without yet controlling — two are left from the three that arrived on
   2026-11-14 with the QA sync (<a href="#oq-33">OQ-33</a> has since been answered), and the rest are older.</p>
 
@@ -113,7 +113,7 @@
       <tr data-tags="technical workspace repository code worktree concurrency product new"><td><a href="#oq-27">OQ-27</a></td><td>Technical</td><td>Where does a product's actual code live inside its workspace, and may one workspace ever run more than one turn at a time?</td><td>BR-38, BR-42, D-058</td><td>Open — narrowed by <a href="decision-log.html#d-071">D-071</a></td></tr>
       <tr data-tags="technical knowledge source template repository clone licence pin blueprint new"><td><a href="#oq-28">OQ-28</a></td><td>Technical</td><td>How does a knowledge source repository reach the model — cloned, summarised, or indexed — and whose licence governs it?</td><td>A-9, D-058</td><td>Open — raised 2026-11-02</td></tr>
       <tr data-tags="technical admin key token least privilege ai-manager security new"><td><a href="#oq-29">OQ-29</a></td><td>Technical</td><td>Should GAOS hold a token scoped to its own workspaces instead of ai-manager's admin bearer?</td><td>D-059, BR-29</td><td>Open — raised 2026-11-02</td></tr>
-      <tr data-tags="operations ai-manager restart async request records lost recovery new"><td><a href="#oq-30">OQ-30</a></td><td>Operations</td><td>ai-manager keeps async request records in memory. Is the deadline rule enough, or should ai-manager persist them?</td><td>D-060, recovery</td><td>Open — raised 2026-11-02</td></tr>
+      <tr data-tags="operations ai-manager restart async request records lost recovery answered"><td><a href="#oq-30">OQ-30</a></td><td>Operations</td><td>ai-manager keeps async request records in memory. Is the deadline rule enough, or should ai-manager persist them?</td><td>D-060, recovery</td><td>Answered → <a href="decision-log.html#d-150">D-150</a></td></tr>
       <tr data-tags="operations question answer wait expiry session lifetime temp bucket answered"><td><a href="#oq-31">OQ-31</a></td><td>Operations</td><td>How long may an agent's question wait for the operator before it expires, and what happens to the task then?</td><td>I-11, BR-44, D-064</td><td>Answered → <a href="decision-log.html#d-066">D-066</a></td></tr>
       <tr data-tags="technical design gate review zero-context isolation blueprint workspace session security answered"><td><a href="#oq-32">OQ-32</a></td><td>Technical</td><td>How does a platform-run reviewer become genuinely zero-context, and what may the standing files it necessarily contains contain?</td><td>D-068, BR-39, BR-42, M17</td><td>Answered → <a href="decision-log.html#d-069">D-069</a></td></tr>
       <tr data-tags="technical qa tools api contract gaos results catalog endpoints sync integration answered"><td><a href="#oq-33">OQ-33</a></td><td>Technical</td><td>The two endpoints GAOS calls on the QA tools (<code>GET /api/v1/gaos/results</code>, <code>POST /api/v1/gaos/catalog</code>) are a contract only. When do the QA tools serve them?</td><td>D-075, the two sync buttons</td><td>Answered → <a href="decision-log.html#d-077">D-077</a></td></tr>
@@ -758,12 +758,16 @@
   would bound the damage of a leaked GAOS secret to GAOS's own products.</p>
 
   <h3 id="oq-30">OQ-30 · Request records lost on an ai-manager restart</h3>
-  <p><strong>Why it is open:</strong> ai-manager's async records live in memory for 24 hours. If it
-  restarts while a turn is running, GAOS's poll gets <code>404</code> and cannot tell a finished turn
-  from a running one. <a href="decision-log.html#d-060">D-060</a>'s deadline rule makes that safe —
-  wait until the turn must have ended, then requeue — but the finished turn's result is lost, and paid
+  <p><strong>Why it was open:</strong> ai-manager's async records lived in memory for 24 hours. If it
+  restarted while a turn was running, GAOS's poll got <code>404</code> and could not tell a finished turn
+  from a running one. <a href="decision-log.html#d-060">D-060</a>'s deadline rule made that safe —
+  wait until the turn must have ended, then requeue — but the finished turn's result was lost, and paid
   for. A durable request store upstream would turn the <code>404</code> branch into an ordinary
   adoption.</p>
+  <p><strong>Answered</strong> as <a href="decision-log.html#d-150">D-150</a>, 2026-12-22: ai-manager
+  has that store now. It writes a request to disk before it accepts it, keeps an unfinished one until
+  it ends, and takes its jobs up again after a restart. A <code>404</code> therefore means that nothing
+  runs, and GAOS no longer waits.</p>
 
   <h3 id="oq-31">OQ-31 · How long may a question wait?</h3>
   <p><strong>Why it was open:</strong> <a href="decision-log.html#d-064">D-064</a> let a task wait in

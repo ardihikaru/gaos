@@ -253,6 +253,7 @@ func TestOffARunningTurnIsStillCollected(t *testing.T) {
 	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: "t-1", DeskID: desk, Attempt: 1, Status: RunStatusRunning,
 		Invocation: ad.Mode(), RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix()})
 	s.mu.Unlock()
+	f.seed(ad.RequestIDFor(run))
 	switchAI(t, s, false)
 	if _, err := s.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)

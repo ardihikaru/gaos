@@ -44,7 +44,7 @@ window.DOCS.nav.push({
         { anchor: "ai-profiles", title: "AI Profiles & centralized routing", text: "Single-gate routing through the Default AI Profile across dispatch, workspaces, switch probe, egress, closeRun, and session resumption." },
         { anchor: "common", title: "Common behaviour", text: "The two helpers, headers, the 30 s timeout and the status map." },
         { anchor: "chat", title: "POST /v1/chat", text: "Submit a turn: body, request id, accepted and refused." },
-        { anchor: "result", title: "GET /v1/requests/{id}/result", text: "Poll a turn every 2 s up to 660 s; the reply fields GAOS reads." },
+        { anchor: "result", title: "GET /v1/requests/{id}/result", text: "Ask about a turn every 2 s until it ends, and what each status means; the reply fields GAOS reads." },
         { anchor: "answer", title: "POST /v1/questions/{id}/answer", text: "Answer a question and resume; fallback to a plain chat." },
         { anchor: "providers", title: "GET /v1/providers", text: "The boot check and the vendors pane." },
         { anchor: "provision", title: "POST /admin/workspaces/provision", text: "Create a product's workspace." },

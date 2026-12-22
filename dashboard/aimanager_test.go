@@ -24,6 +24,7 @@ import (
 type fakeAIM struct {
 	mu       sync.Mutex
 	posts    map[string]int
+	known    map[string]bool // the request ids it accepted, or that a test seeded
 	bodies   []ChatRequest
 	auth     []string
 	pending  int    // 202s before the result
@@ -37,6 +38,12 @@ type fakeAIM struct {
 	// with proxy set, the proxy in front answers a page of its own.
 	loseSubmits, losePolls int
 	proxy                  bool
+	missSubmits            int            // POSTs lost before ai-manager reads them
+	takenAnyway            bool           // a submit refused with f.submit was accepted all the same
+	failed                 map[string]int // the stored failure of one request
+	lostAsks               int            // asks for a result lost, whatever the id
+	onPost, onResult       func()         // run under the lock, when a turn is posted and after a result is given
+	unauthorized           int            // polls answered 401 by the gateway itself
 	// adminDown fails every admin call, the way an unreachable worker does.
 	adminDown bool
 
@@ -90,7 +97,7 @@ type endedGateway struct {
 
 func (e *endedGateway) RoundTrip(r *http.Request) (*http.Response, error) {
 	if e.ended.Load() {
-		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+		return unknownRequest(r), nil
 	}
 	if tr := trafficWrap("ai-manager", e.base, nil); tr != nil {
 		return tr.RoundTrip(r)
@@ -98,9 +105,47 @@ func (e *endedGateway) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
+// seed makes the fake know a request, as if a process before this one had sent it.
+func (f *fakeAIM) seed(ids ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, id := range ids {
+		f.known[id] = true
+	}
+}
+
+// knowsWhatItAccepted answers 404 for the result of a request h did not accept, as ai-manager does.
+func knowsWhatItAccepted(h http.HandlerFunc) http.Handler {
+	var accepted sync.Map
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/v1/requests/"), "/result"); ok {
+			if _, known := accepted.Load(id); !known {
+				w.WriteHeader(http.StatusNotFound)
+				io.WriteString(w, unknownRequestBody)
+				return
+			}
+		}
+		rec := httptest.NewRecorder()
+		h(rec, r)
+		if r.URL.Path == "/v1/chat" && rec.Code == http.StatusAccepted {
+			accepted.Store(r.Header.Get("X-Request-ID"), true)
+		}
+		w.WriteHeader(rec.Code)
+		w.Write(rec.Body.Bytes())
+	})
+}
+
+// unknownRequest is ai-manager's answer for an id it does not have.
+func unknownRequest(r *http.Request) *http.Response {
+	return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Request: r,
+		Body: io.NopCloser(strings.NewReader(unknownRequestBody))}
+}
+
+const unknownRequestBody = `{"error":"unknown or expired request id"}`
+
 func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
 	t.Helper()
-	f := &fakeAIM{posts: map[string]int{}, provider: "claude", spaces: map[string][]WorkspaceFile{},
+	f := &fakeAIM{posts: map[string]int{}, known: map[string]bool{}, provider: "claude", spaces: map[string][]WorkspaceFile{},
 		answers: map[string][]fakeAnswer{}}
 	srv := httptest.NewServer(f)
 	over := &endedGateway{base: srv.URL}
@@ -109,7 +154,7 @@ func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
 		Client: &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"},
 			HTTP: &http.Client{Timeout: 30 * time.Second, Transport: over}},
 		Model: "claude-sonnet-5", Provider: "anthropic", Tenant: "t1",
-		PollEvery: time.Millisecond, Deadline: 5 * time.Second,
+		PollEvery: time.Millisecond, Deadline: 5 * time.Second, SendWithin: 200 * time.Millisecond, SettleFor: 20 * time.Millisecond,
 	}
 	return f, ad
 }
@@ -118,6 +163,12 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
+	if f.unauthorized > 0 && strings.HasSuffix(r.URL.Path, "/result") {
+		f.unauthorized--
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"unauthorized"}`)
+		return
+	}
 	if f.down {
 		w.WriteHeader(http.StatusBadGateway)
 		w.Write([]byte(`{"error":"claude worker unreachable"}`))
@@ -131,6 +182,13 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.Unmarshal(b, &body)
 		f.bodies = append(f.bodies, body)
 		f.posts[id]++
+		if f.onPost != nil {
+			f.onPost()
+		}
+		if f.lose(w, &f.missSubmits) {
+			return
+		}
+		f.known[id] = f.known[id] || f.submit == 0 || f.takenAnyway
 		if f.lose(w, &f.loseSubmits) {
 			return
 		}
@@ -147,6 +205,7 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		json.Unmarshal(b, &a)
 		f.answers[qid] = append(f.answers[qid], fakeAnswer{RequestID: r.Header.Get("X-Request-ID"), AnswerRequest: a})
+		f.known[r.Header.Get("X-Request-ID")] = f.answerStatus == 0
 		if f.lose(w, &f.loseSubmits) {
 			return
 		}
@@ -158,6 +217,15 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		fmt.Fprintf(w, `{"request_id":%q,"question_id":%q,"status":"pending"}`, r.Header.Get("X-Request-ID"), qid)
 	case strings.HasSuffix(r.URL.Path, "/result"):
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/requests/"), "/result")
+		if f.lose(w, &f.lostAsks) {
+			return
+		}
+		if !f.known[id] { // it never got a request of this id
+			w.WriteHeader(http.StatusNotFound)
+			io.WriteString(w, unknownRequestBody)
+			return
+		}
 		if f.lose(w, &f.losePolls) {
 			return
 		}
@@ -166,10 +234,18 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
+		if st := f.failed[id]; st != 0 {
+			w.WriteHeader(st)
+			io.WriteString(w, `{"error":"the provider failed"}`)
+			return
+		}
 		if f.status != 0 {
 			w.WriteHeader(f.status)
 		}
 		w.Write([]byte(f.reply))
+		if f.onResult != nil {
+			f.onResult()
+		}
 	case strings.HasPrefix(r.URL.Path, "/admin/"):
 		f.serveAdmin(w, r)
 	case r.URL.Path == "/v1/providers":

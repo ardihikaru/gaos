@@ -551,6 +551,10 @@ func (s *MemStore) dispatch(ctx context.Context, productID, taskID, move string,
 		return Result{}, err
 	}
 	if claim != nil {
+		if s.gatewayPausedLocked() {
+			s.mu.Unlock()
+			return Result{}, reject("ai-manager could not be reached; automatic starts wait")
+		}
 		if err := claim(card, false); err != nil {
 			s.mu.Unlock()
 			return Result{}, err

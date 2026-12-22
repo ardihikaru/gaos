@@ -427,7 +427,7 @@
       <tr><td>Unproductive retry</td><td>Identical failure signature twice</td><td>Do not escalate the tier — route to a design review (a meeting — <a href="#to-be-exceptions">§7.5</a>)</td><td><code>MeetingStarted</code>, later a <code>Decision</code></td></tr>
       <tr><td>Budget throttle</td><td>Spend reaches the throttle threshold or the paced ceiling, or the token rate ceiling is hit</td><td>Stop dispatching; defer ready tasks with a resume time; let in-flight runs finish</td><td>Resumes by itself when the window advances — <a href="#budget-guard">§8.10.1</a></td></tr>
       <tr><td>Guard exhaustion</td><td>3 retries, or 2 escalations, or the budget cap</td><td>Stop; emit <code>GuardExhausted</code> with a reason code</td><td>Human intervention</td></tr>
-      <tr><td>Orphaned task</td><td>On boot, a task's turn is polled by its request id and ai-manager no longer knows it</td><td>Emit <code>TaskOrphaned</code> (rule <code>request-lost</code>), hold the product until the turn deadline passes, then requeue it on a new session (<a href="decision-log.html#d-060">D-060</a>)</td><td>Requeued or failed</td></tr>
+      <tr><td>Orphaned task</td><td>On boot, a task's turn is polled by its request id and ai-manager no longer knows it</td><td>Emit <code>TaskOrphaned</code> (rule <code>request-lost</code>), and requeue it at once on a new session: nothing of it runs (<a href="decision-log.html#d-150">D-150</a>)</td><td>Requeued or failed</td></tr>
       <tr><td>Readiness drop</td><td>Drift penalty pushes the effective score below a band boundary</td><td>Emit <code>ReadinessDropped</code>, show it on the product card, re-apply the stricter band's gates immediately</td><td>Stricter gating, not a silent recalculation</td></tr>
       <tr><td>Total collapse</td><td>Final score below 30</td><td>Stop; call a multi-agent design review (a meeting — <a href="#to-be-exceptions">§7.5</a>)</td><td>A recorded <code>Decision</code></td></tr>
     </tbody>
@@ -729,8 +729,9 @@ egress:                               <span class="c"># domain L applies in BOTH
     stores the prompt, the reply and the handoff itself (<a href="#rules-gateway">BR-41</a>).</li>
     <li><strong>The handoff travels in the reply</strong>, as one fenced <code>gaos-handoff</code>
     block that must echo the current run id (<a href="decision-log.html#d-057">D-057</a>).</li>
-    <li><strong>One live turn per workspace</strong>, and recovery is a poll by request id with a
-    deadline rather than a process to adopt or kill (<a href="decision-log.html#d-060">D-060</a>,
+    <li><strong>One live turn per workspace</strong>, and recovery asks ai-manager about the
+    request id rather than adopting or killing a process (<a href="decision-log.html#d-060">D-060</a>,
+    <a href="decision-log.html#d-150">D-150</a>,
     <a href="#rules-gateway">BR-38</a>).</li>
   </ul>
 
@@ -860,7 +861,7 @@ egress:                               <span class="c"># domain L applies in BOTH
       <tr><td>D-16</td><td>The handoff is the last <code>gaos-handoff</code> block in the reply and must echo the current run id; otherwise <code>handoff-missing</code></td><td>GAOS cannot read a file written on another host; D-9's contract must survive the move — <a href="decision-log.html#d-057">D-057</a></td><td><strong>Built</strong> — <code>ExtractHandoff</code> (<code>T-149</code>); <a href="qa-test-plan.html#ni-aim">TC-280, TC-281</a></td></tr>
       <tr><td>D-17</td><td>Every attempt pins the published Blueprint version it ran under, and the workspace must match it at submit</td><td>The rules an attempt followed are part of its evidence — <a href="decision-log.html#d-058">D-058</a></td><td><strong>Built</strong> before the turn: the drift gate on both routes and <code>PINNED_TO</code> (<a href="qa-test-plan.html#go-workspace">TC-292, TC-294</a>); and, since v0.30.0, after it: the workspace digest is re-read and the context the worker reports is compared with the pinned version, and drift refuses the next dispatch as <code>observed-drift</code> (<a href="qa-test-plan.html#go-after-turn">TC-317…TC-319</a>)</td></tr>
       <tr><td>D-18</td><td>At most one live turn per product workspace, held as a lease on the <code>Workspace</code> vertex</td><td>The successor to D-3: one folder per product means two turns would be two full-permission agents in one checkout — <a href="decision-log.html#d-060">D-060</a></td><td><strong>Built</strong> as a graph lease in the scheduler (<code>T-157</code>) and, since <a href="decision-log.html#d-146">D-146</a>, an admission check at dispatch; <a href="qa-test-plan.html#go-workspace">TC-295</a></td></tr>
-      <tr><td>D-19</td><td>Every turn carries a deterministic request id persisted before it is sent; on boot, each open id is polled and adopted, kept, or — if lost — held until the turn deadline and requeued on a new session</td><td>The successor to D-4: there is no process to adopt or kill, only a request to ask about — <a href="decision-log.html#d-060">D-060</a></td><td><strong>Built</strong> — recovery by request id (<code>T-161</code>); <a href="qa-test-plan.html#ni-workspace">TC-297, TC-298</a></td></tr>
+      <tr><td>D-19</td><td>Every turn carries a deterministic request id persisted before it is sent; on boot, each open id is polled and adopted, kept, or — if ai-manager does not know it — requeued at once on a new session</td><td>The successor to D-4: there is no process to adopt or kill, only a request to ask about — <a href="decision-log.html#d-060">D-060</a>, <a href="decision-log.html#d-150">D-150</a></td><td><strong>Built</strong> — recovery by request id (<code>T-161</code>); <a href="qa-test-plan.html#ni-workspace">TC-297, TC-298</a></td></tr>
     </tbody>
   </table>
   <div class="adm note">

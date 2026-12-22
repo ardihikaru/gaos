@@ -98,10 +98,8 @@ func (a *AIMAdapter) repositoryTurn(ctx context.Context, cl *AIMClient, c Cleare
 	prompt := RenderPrompt(c)
 	req := ChatRequest{Prompt: prompt, Caller: "gaos", WorkspaceID: p.WorkspaceID,
 		Provider: p.Vendor, NoFallback: true, WorkspaceGrant: repositoryGrant(cl, p)}
-	if err := a.submitWith(ctx, cl, requestID, req, nil); err != nil {
-		return Attempt{}, err
-	}
-	att, err, _ := a.pollWith(ctx, cl, c, requestID)
+	reply, err := a.follow(ctx, cl, requestID, a.poster(cl, requestID, req, nil))
+	att, err := a.ended(c, requestID, reply, err)
 	att.Prompt, att.Provider = prompt, p.Vendor
 	return att, err
 }

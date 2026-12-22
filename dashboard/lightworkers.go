@@ -34,9 +34,9 @@ var (
 	workerChooseTime  = 40 * time.Second // a new light worker is tried only this early in a start
 )
 
-// lostTurnTime is how long after its start a turn nobody waits for may still occupy its worker:
-// GAOS stops waiting after 660 s, the worker lets a job run for 30 minutes. A variable for the tests.
-var lostTurnTime = 35 * time.Minute
+// lostTurnTime is how long after its end a turn that GAOS stopped watching may still occupy its
+// worker, which lets a job run for 30 minutes. A variable for the tests.
+var lostTurnTime = 30 * time.Minute
 
 var workerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`) // TaskRun.provider's pattern
 
@@ -185,7 +185,7 @@ func (s *MemStore) restingLocked(worker string) bool {
 	for i := range s.runs {
 		r := &s.runs[i]
 		if r.Provider == worker && (r.FailureSignature == SigGatewayFailed || r.FailureSignature == SigRequestLost) &&
-			now < r.StartedAt+int64(lostTurnTime/time.Second) {
+			now < r.EndedAt+int64(lostTurnTime/time.Second) {
 			return true
 		}
 	}
@@ -261,7 +261,7 @@ func noWorkerFree(taskID string) error {
 // saysNothingAboutTheWorker: the switch, GAOS's own configuration, or a gateway that was never
 // reached. No worker rests for these.
 func saysNothingAboutTheWorker(err error) bool {
-	return errors.Is(err, errAIMOff) || errors.Is(err, errNoGatewayClient) || errors.Is(err, ErrNoAdminKey) ||
+	return errors.Is(err, errAIMOff) || errors.Is(err, errNothingSent) || errors.Is(err, errNoGatewayClient) || errors.Is(err, ErrNoAdminKey) ||
 		errors.Is(err, errGatewayNotReached) || errors.Is(err, errProxyAnswered)
 }
 
@@ -370,10 +370,8 @@ func (s *MemStore) toWorkerLocked(pkt *Packet, t *TaskRecord, st start, gone boo
 	return pkt.WorkspaceID, false
 }
 
-// lightTurn is one turn on a light worker: a submit to that provider, with its own default model
-// and no fallback, then the poll. When the gateway was never reached nothing was sent, and the
-// card can start again anywhere. Otherwise the turn may be running: whatever is asked then is
-// asked under the same request id, which starts no second turn.
+// lightTurn is one turn on a light worker: sent to that provider, with its own default model and no
+// fallback, and followed like any other.
 func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, sessionID, prompt, wsID string) (Attempt, error) {
 	p := c.Packet()
 	reqID := a.RequestIDFor(p.RunID)
@@ -383,38 +381,8 @@ func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, se
 	} else {
 		req.NewSession, req.WorkspaceID = true, wsID
 	}
-	sent := false // a request of this id may have been accepted
-	send := func(post func(context.Context) error) error {
-		err := post(ctx)
-		if errors.Is(err, ErrGatewayTransient) && !errors.Is(err, errGatewayNotReached) {
-			sent = true
-		}
-		if sent && errors.Is(err, ErrGatewayUnreachable) {
-			err = a.untilAnswered(ctx, post)
-		}
-		return err
-	}
-	submit := func(ctx context.Context) error { return cl.Submit(ctx, reqID, req) }
-	var err error
-	if ans := p.Answer; ans != nil && ans.QuestionID != "" && sessionID != "" {
-		err = send(func(ctx context.Context) error {
-			return cl.SubmitAnswer(ctx, ans.QuestionID, reqID, AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: prompt})
-		})
-		if err != nil && !errors.Is(err, ErrGatewayUnreachable) {
-			err = send(submit)
-		}
-	} else {
-		err = send(submit)
-	}
-	if err != nil && !sent {
-		if errors.Is(err, ErrSessionGone) {
-			att, _ := a.answered(c, err)
-			att.Prompt, att.RequestID = prompt, reqID
-			return att, nil
-		}
-		return Attempt{}, err
-	}
-	att, err, _ := a.pollWith(ctx, cl, c, reqID)
+	reply, err := a.follow(ctx, cl, reqID, a.poster(cl, reqID, req, p.Answer))
+	att, err := a.ended(c, reqID, reply, err)
 	att.Prompt = prompt
 	return att, err
 }
