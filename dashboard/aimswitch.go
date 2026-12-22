@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -23,6 +24,8 @@ type AISwitch struct {
 	Rev       int    // 0 if never changed; +1 per change
 	ChangedBy string // actorHandle of the account, never its email
 	ChangedAt int64  // epoch seconds
+	// BootOff: off only because this boot's provider check failed (D-142). Never saved.
+	BootOff bool
 }
 
 // aiDefaultOn is what a store with no saved row starts from (D-134): on, unless GAOS_AI_DEFAULT is
@@ -41,13 +44,51 @@ func aiDefaultFromEnv() bool {
 // changed (Rev 0, no saved row) is on only because that is the default, so a gateway that cannot
 // be reached turns it off in memory, writes no row and lets the board boot. A switch an admin
 // turned on keeps the old rule: the boot fails. It reports whether it downgraded.
-func downgradeUnsetSwitch(ctx context.Context, st Store) bool {
+// recoverBootSwitch undoes it once the gateway answers (D-142).
+func downgradeUnsetSwitch(st Store) bool {
+	return st.bootSwitchOff()
+}
+
+// bootSwitchRetry is how often a switch that is off for the boot asks the gateway again.
+const bootSwitchRetry = time.Minute
+
+// recoverBootSwitch is one retry of the failed boot check. It turns on only a switch that
+// downgradeUnsetSwitch turned off, never one an admin or GAOS_AI_DEFAULT turned off, and writes no
+// row. done says there is nothing left to retry; on says this call turned the switch on.
+func recoverBootSwitch(ctx context.Context, st Store, ad Adapter) (done, on bool) {
 	sw, err := st.AISwitch(ctx)
-	if err != nil || sw.Rev != 0 {
-		return false
+	if err != nil {
+		return false, false
 	}
-	st.AIFlag().Store(false)
-	return true
+	if !sw.BootOff {
+		return true, false
+	}
+	if probeAdapter(ctx, ad) != nil {
+		return false, false
+	}
+	// An admin may have changed the switch during the probe; bootSwitchOn checks again under the lock.
+	return true, st.bootSwitchOn()
+}
+
+// retryBootSwitch runs recoverBootSwitch until the gateway answers or an admin decides.
+func (s *server) retryBootSwitch(ctx context.Context) {
+	t := time.NewTicker(bootSwitchRetry)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			done, on := recoverBootSwitch(ctx, s.store, s.adapter)
+			if on {
+				s.probedAt.Store(time.Now().Unix())
+				log.Printf("ai switch: the gateway answered the provider check; the default-on switch is on again")
+			}
+			if done {
+				return
+			}
+		}
+	}
 }
 
 const (
@@ -90,13 +131,37 @@ func (s *MemStore) AISwitch(ctx context.Context) (AISwitch, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	a := s.ai
-	a.On = s.aiOn.Load()
+	a.On, a.BootOff = s.aiOn.Load(), s.aiBootOff
 	return a, nil
+}
+
+// bootSwitchOff turns a never-changed switch off for this boot only.
+func (s *MemStore) bootSwitchOff() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ai.Rev != 0 {
+		return false
+	}
+	s.aiBootOff = true
+	s.aiOn.Store(false)
+	return true
+}
+
+// bootSwitchOn undoes bootSwitchOff, unless the switch was changed since.
+func (s *MemStore) bootSwitchOn() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.aiBootOff {
+		return false
+	}
+	s.aiBootOff = false
+	s.aiOn.Store(true)
+	return true
 }
 
 // restoreAISwitch puts a loaded row back.
 func (s *MemStore) restoreAISwitch(a AISwitch) {
-	s.ai = a
+	s.ai, s.aiBootOff = a, false
 	s.aiOn.Store(a.On)
 }
 
@@ -155,6 +220,10 @@ func aiPRRef(repo string, number int) string { return repo + "#" + strconv.Itoa(
 func (s *ArcadeStore) AIFlag() *atomic.Bool { return s.proj.AIFlag() }
 
 func (s *ArcadeStore) AISwitch(ctx context.Context) (AISwitch, error) { return s.proj.AISwitch(ctx) }
+
+func (s *ArcadeStore) bootSwitchOff() bool { return s.proj.bootSwitchOff() }
+
+func (s *ArcadeStore) bootSwitchOn() bool { return s.proj.bootSwitchOn() }
 
 func (s *ArcadeStore) SetAISwitch(ctx context.Context, on bool, rev int, actor string) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.SetAISwitch(ctx, on, rev, actor) })

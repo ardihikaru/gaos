@@ -420,6 +420,8 @@ type AIMStatus struct {
 	ChangedBy string
 	ChangedAt string // "4m ago"; "" when never changed
 	CanSwitch bool
+	AdminList bool // GAOS_AUTOFIX_ADMINS names a usable file
+	BootOff   bool // off only because the boot check failed; GAOS is retrying (D-142)
 }
 
 // QAStatus is the QA tools: the outbound sync and the answer webhook.

@@ -307,10 +307,10 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		if store.AIFlag().Load() {
 			if err := adapter.Smoke(ctx); err != nil {
 				// D-134: a switch that is on only by default must not stop the board from booting.
-				if !downgradeUnsetSwitch(ctx, store) {
+				if !downgradeUnsetSwitch(store) {
 					return fmt.Errorf("boot smoke test: %w", err)
 				}
-				log.Printf("ai switch: the default-on switch is off for this boot, the boot provider check failed: %v", err)
+				log.Printf("ai switch: the default-on switch is off until the gateway answers, the boot provider check failed: %v", err)
 			} else {
 				bootChecked = time.Now()
 			}
@@ -448,6 +448,11 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		btConsumer: btCons, btConsumerOff: btConsOff, qaOut: qaOutboundFromEnv(),
 		auth: authFromEnv(!dev), bootChecked: bootChecked, staging: stagingAuthFromEnv(),
 		unitResults: unitResultsAuthFromEnv(), aiSealer: aiSealer, aiRouter: aiRouter, aiTenant: aiTenant}
+
+	// D-142: a switch that is off only because the boot check failed is tried again.
+	if sw, err := store.AISwitch(ctx); err == nil && sw.BootOff {
+		go srv.retryBootSwitch(ctx)
+	}
 
 	// D-078: the answer webhook. One worker; with the outbound unconfigured it
 	// idles and the QA tool polls GET /v1/products/{id}/inbox/{externalId}.

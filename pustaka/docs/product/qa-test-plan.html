@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand two hundred and twenty-seven cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
+  one thousand two hundred and twenty-nine cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -77,7 +77,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand two hundred and twenty-seven cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand two hundred and twenty-nine cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1312,6 +1312,8 @@
       <tr data-tags="go test dashboard repository tasks github branch positive negative implemented"><td>TC-1234</td><td>dashboard (go test)</td><td>Positive</td><td>Repository task validation preserves explicit branches and binds published issue receipts to their writer; the repository task provider accepts <code>claude</code>, <code>claude-ardi</code>, <code>claude-personal</code> and <code>claude-lucky</code> and refuses any other. (<code>TestRepositoryTaskTargetsAndIssueReceipts</code>)</td><td>Implemented</td></tr>
       <tr data-tags="go test dashboard repository tasks claude-ardi ai-manager stateless grant no fallback positive negative implemented"><td>TC-1235</td><td>dashboard (go test)</td><td>Negative</td><td>A repository task turn is posted stateless and without fallback under its workspace grant, the only shape ai-manager accepts a grant on. (<code>TestARepositoryTurnIsStatelessUnderItsGrant</code>)</td><td>Implemented</td></tr>
       <tr data-tags="go test dashboard repository tasks packet objective goal handoff failure previous leak negative implemented"><td>TC-1236</td><td>dashboard (go test)</td><td>Negative</td><td>A repository task packet carries neither the desk's goal nor another card's handoff or failure. (<code>TestARepositoryTaskPacketCarriesNeitherTheDesksGoalNorAnotherCardsHandoff</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai manager switch boot recovery retry gateway d-142 positive negative implemented"><td>TC-1237</td><td>dashboard (go test)</td><td>Positive</td><td>A never-changed switch that a failed boot check turned off comes back on, at revision 0, when the gateway answers; one an admin or <code>GAOS_AI_DEFAULT=off</code> turned off is left alone (<code>TestABootDowngradeRecoversWhenTheGatewayAnswers</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test ai manager switch integrations disabled button reason admin list d-142 negative implemented"><td>TC-1238</td><td>dashboard (go test)</td><td>Negative</td><td>An admin gets a working switch; an unlisted account and a deployment with no usable admin list get a disabled button, no form, and each its own reason (<code>TestTheSwitchSaysWhyItIsDisabled</code>)</td><td>Implemented</td></tr>
       <tr data-tags="go test unit dashboard ai profile save test button stale model gateway offline positive negative implemented"><td>TC-1222</td><td>dashboard (go test)</td><td>Negative</td><td>Saving an AI profile whose chain names a model the gateway&rsquo;s <code>/v1/providers</code> does not list is refused 422 naming the model and the offered list; a listed model saves; an unreachable gateway does not block a save; the Test button flags a stored step whose model is no longer offered.</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino own vm instance tunnel local d-085 positive implemented"><td>TC-1223</td><td>check-stacks.sh</td><td>Positive</td><td>The post-deploy probes of <code>rebuild-restart.sh</code> run where the stack is: on this machine when <code>GAOS_TUNNEL_IP</code> is set (an instance on its own VM, which has no <code>clino</code>), over <code>ssh clino</code> otherwise, and <code>GAOS_PROBE_VIA</code> overrides either</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino one place unknown value refused negative implemented"><td>TC-1224</td><td>check-stacks.sh</td><td>Negative</td><td>An unknown <code>GAOS_PROBE_VIA</code> is refused by name, and <code>rebuild-restart.sh</code> names <code>ssh &hellip; clino</code> in exactly one command (<code>probe()</code>), so a probe added later cannot skip the choice and report a healthy deploy as failed on an instance&rsquo;s own VM</td><td>Implemented</td></tr>
@@ -5387,12 +5389,14 @@
   <p><strong>TC-1117, negative</strong> (<code>TestTheAINoticesStayInGAOS</code>): <code>%s is not bell-only</code>.</p>
   <p><strong>TC-1118, positive</strong> (<code>TestTheAISwitchUnderArcade</code>): <code>reopen: %v</code>; <code>a database with no row must read off</code>; <code>api while off: %q, %v</code>; <code>the drop notice did not survive a reload</code>; <code>after a reload the switch reads %+v</code>; <code>publish: %v</code>; <code>sync: %v</code>; <code>the sync did not return</code>; <code>off did not survive a reload</code>.</p>
 
-  <h3 id="go-ai-switch-default">The ai-manager switch is on by default (TC-1136 &hellip; TC-1139)</h3>
+  <h3 id="go-ai-switch-default">The ai-manager switch is on by default (TC-1136 &hellip; TC-1139, TC-1237, TC-1238)</h3>
   <p><a href="decision-log.html#d-134">D-134</a> (v0.92.0, design <code>docs/designs/pr-reviewer-split.md</code>). The switch starts on; a saved choice and <code>GAOS_AI_DEFAULT=off</code> keep it off.</p>
   <p><strong>TC-1136, positive</strong> (<code>TestANewStoreStartsWithTheAIManagerOn</code>): <code>a new store reads %+v, flag %t; want on, never changed</code>.</p>
   <p><strong>TC-1137, positive</strong> (<code>TestASavedOffSwitchSurvivesTheDefaultFlip</code>): <code>a saved off row reads %+v, flag %t; want off, rev 3</code>.</p>
   <p><strong>TC-1138, negative</strong> (<code>TestTheEnvOverrideKeepsANewStoreOff</code>): <code>GAOS_AI_DEFAULT=%q gives %t; want %t</code>.</p>
   <p><strong>TC-1139, negative</strong> (<code>TestAFailedBootSmokeOnADefaultOnSwitchDowngradesToOff</code>): <code>a never-changed switch was not downgraded</code>; <code>after the downgrade the switch reads %+v; want off, rev 0 (no row written)</code>; <code>a switch an admin turned on was downgraded; the boot must fail instead</code>.</p>
+  <p><strong>TC-1237, positive and negative</strong> (<code>TestABootDowngradeRecoversWhenTheGatewayAnswers</code>, <a href="decision-log.html#d-142">D-142</a>): <code>with the gateway down the retry says done=%t on=%t; want to stay off and try again</code>; <code>with the gateway back the retry says done=%t on=%t; want on</code>; <code>after the recovery the switch reads %+v; want on, rev 0 (no row written)</code>; <code>the retry turned on a switch an admin turned off</code>; <code>the retry turned on a store GAOS_AI_DEFAULT=off started off</code>.</p>
+  <p><strong>TC-1238, negative</strong> (<code>TestTheSwitchSaysWhyItIsDisabled</code>): <code>%s: the page does not say %q</code>; <code>%s: the page must not say %q</code>.</p>
   <h3 id="go-pr-reviewer-roles">The three PR reviewer roles (TC-1140 &hellip; TC-1146)</h3>
   <p><a href="decision-log.html#d-135">D-135</a> (v0.93.0, design <code>docs/designs/pr-reviewer-split.md</code>). One reviewer card per pull request; its role is chosen from the changed files. TC-534 is amended: it now holds the Go role set to the <em>effective</em> DDL regexp, the last <code>ALTER PROPERTY</code> in filename order (<code>the effective Task.role %q and Agent.role %q differ</code>).</p>
   <p><strong>TC-1140, positive and negative</strong> (<code>TestClassifyReviewerRuleTable</code>): <code>%s: classified %q; want %q</code>.</p>

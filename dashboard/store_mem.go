@@ -68,6 +68,7 @@ type MemStore struct {
 	ai         AISwitch
 	aiProfiles map[string]AIProfile
 	aiOn       atomic.Bool
+	aiBootOff  bool // under mu: off only because the boot check failed (D-142)
 
 	rng *rand.Rand
 

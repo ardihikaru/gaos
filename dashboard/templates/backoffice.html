@@ -1149,16 +1149,17 @@
   </div>
   <div id="ip-aim" class="info-pop" popover>
     <h5>What it does</h5><p>The AI gateway. Every agent turn GAOS runs goes through ai-manager, which holds the model providers.</p>
-    <h5>The switch</h5><p>It is on by default; an auto-fix admin can switch it off, and <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. While off no turn starts, GAOS starts no request to ai-manager, and a message that would give an agent work is dropped with a notification. A turn already running finishes.</p>
+    <h5>The switch</h5><p>It is on by default; an auto-fix admin can switch it off, and <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. If the gateway does not answer at boot, a switch nobody has changed stays off until it does. While off no turn starts, GAOS starts no request to ai-manager, and a message that would give an agent work is dropped with a notification. A turn already running finishes.</p>
     <h5>When connected</h5><p>With the switch on and the runner on or manual, agents take turns and the board can dispatch work; with the runner off, no turn runs.</p>
     <h5>When disconnected</h5><p>No turn can run and work waits. The board and the back office still work.</p>
     <p class="info-req">Mandatory: the workflow GAOS is built around needs it. GAOS still starts and serves the board without it.</p>
   </div>
-  <p class="tm-line">Agents are <b>{{if .AIM.On}}on{{else}}off{{end}}</b>{{if .AIM.ChangedBy}} &middot; changed {{.AIM.ChangedAt}} by <span class="mono">{{.AIM.ChangedBy}}</span>{{end}}.</p>
+  <p class="tm-line">Agents are <b>{{if .AIM.On}}on{{else}}off{{end}}</b>{{if .AIM.ChangedBy}} &middot; changed {{.AIM.ChangedAt}} by <span class="mono">{{.AIM.ChangedBy}}</span>{{end}}.{{if .AIM.BootOff}} The gateway did not answer the boot provider check. GAOS tries again every minute and switches on when it answers.{{end}}</p>
   {{if .AIM.CanSwitch}}<form hx-post="integrations/aimanager" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="on" value="{{if .AIM.On}}0{{else}}1{{end}}"><input type="hidden" name="rev" value="{{.AIM.Rev}}">
     <button class="btn" type="submit">{{if .AIM.On}}Switch off{{else}}Switch on{{end}}</button>
-  </form>{{else}}<p class="tm-line">Only an auto-fix admin can change this.</p>{{end}}
+  </form>{{else}}<button class="btn" type="button" disabled aria-describedby="aimWhy">{{if .AIM.On}}Switch off{{else}}Switch on{{end}}</button>
+  <p class="tm-line" id="aimWhy">{{if .AIM.AdminList}}Only an auto-fix admin can change this, and this account is not on the list (<code>GAOS_AUTOFIX_ADMINS</code>).{{else}}This deployment has no usable admin list: <code>GAOS_AUTOFIX_ADMINS</code> must name a mode-600 file.{{end}}</p>{{end}}
   <div class="tm-scroll"><table class="tm-runs cv-table">
     <tbody>
       <tr><th scope="row">Adapter</th><td class="mono">{{.AIM.Adapter}}</td></tr>

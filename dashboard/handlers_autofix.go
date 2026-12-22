@@ -16,25 +16,31 @@ import (
 // configuration. The file named by GAOS_AUTOFIX_ADMINS lists one address per line;
 // it must be mode 600, and a missing or loose file means nobody (OQ-37).
 func autoFixAdmin(email string) bool {
-	path := strings.TrimSpace(os.Getenv("GAOS_AUTOFIX_ADMINS"))
-	if path == "" || email == "" {
+	list, ok := autoFixAdminList()
+	if !ok || email == "" {
 		return false
 	}
-	st, err := os.Stat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o077 != 0 {
-		return false
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(b), "\n") {
+	for _, line := range strings.Split(list, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") && strings.EqualFold(line, email) {
 			return true
 		}
 	}
 	return false
+}
+
+// autoFixAdminList reads the admin file. ok is false when it is unset, missing, loose or unreadable.
+func autoFixAdminList() (list string, ok bool) {
+	path := strings.TrimSpace(os.Getenv("GAOS_AUTOFIX_ADMINS"))
+	if path == "" {
+		return "", false
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o077 != 0 {
+		return "", false
+	}
+	b, err := os.ReadFile(path)
+	return string(b), err == nil
 }
 
 // formLines reads a textarea: one entry per line, trimmed, without repeats.

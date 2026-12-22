@@ -91,7 +91,8 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 	sw, _ := s.store.AISwitch(ctx)
 	p.AIM.On, p.AIM.Rev, p.AIM.ChangedBy = sw.On, sw.Rev, sw.ChangedBy
 	p.AIM.ChangedAt = agoAt(sw.ChangedAt, now)
-	p.AIM.CanSwitch = admin
+	p.AIM.CanSwitch, p.AIM.BootOff = admin, sw.BootOff
+	_, p.AIM.AdminList = autoFixAdminList()
 	if a, ok := s.adapter.(*AIMAdapter); ok && a != nil {
 		p.AIM.Configured = true
 		if a.Router != nil {
@@ -110,6 +111,8 @@ func (s *server) buildIntegrations(ctx context.Context, bo *BOView, admin bool) 
 		switch at := s.probedAt.Load(); {
 		case at > 0:
 			p.AIM.BootCheck = "passed when switched on, " + agoAt(at, now)
+		case sw.BootOff:
+			p.AIM.BootCheck = "failed at boot; tried again every minute"
 		case !sw.On && s.bootChecked.IsZero():
 			p.AIM.BootCheck = "not run (switched off)"
 		}

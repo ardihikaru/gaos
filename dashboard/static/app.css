@@ -2217,7 +2217,7 @@ a.info-btn.info-link{display:inline-grid;place-items:center;text-decoration:none
 #contactsForm input[type="checkbox"]{width:auto;margin:0;padding:0;flex:0 0 auto;accent-color:var(--brass)}
 #contactsForm input[type="checkbox"]:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 #contactsForm .field > label:has(input[type="checkbox"]){display:flex;align-items:center;gap:8px;cursor:pointer}
-#contactsForm .btn[disabled]:not(.is-busy){opacity:.55}
+#contactsForm .btn[disabled]:not(.is-busy),#boIntegrations .btn[disabled]:not(.is-busy){opacity:.55}
 #ctKinds{border:1px solid var(--line-soft);border-radius:var(--r-s);margin:0 0 10px;padding:8px 12px 10px;min-width:0}
 #ctKinds legend{
   font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
