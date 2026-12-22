@@ -2174,12 +2174,12 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .prs-hint{margin:0;font-size:12.5px;color:var(--ink-2);overflow-wrap:anywhere}
 .prs-hint.warn{color:var(--block)}
 .prs-slot{display:contents}
-.prs-resync{display:inline-block;margin:4px 0 0 6px;vertical-align:middle}
+/* a row's status chips and their buttons: one line of its own, clear of the reference above and the link below */
+.prs-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:7px 0}
+.af-defect > .af-ref{display:block;margin-bottom:3px}
+.prs-resync{display:inline-block;margin:0}
 .prs-resync .btn{padding:2px 9px;font-size:12px;min-height:0}
 .prs-resync-box{display:grid;gap:6px;margin:4px 0 12px}
-.prs-resync-box .prs-resync{margin:0}
-.prs-resync.rv{display:flex;margin:4px 0 0}
-.prs-resync-box .prs-resync.rv{margin:0}
 
 /* ---- Integrations view: status chips, requirement chips, the info popover (D-098,
    docs/designs/integrations-status-chips.md 3.4). Appended last so .integ-h h4
@@ -2195,6 +2195,7 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .chip.need-opt{color:var(--ink-2)}
 .chip.third-party{color:var(--ink-2);border-style:dashed}
 td .chip{margin-right:6px}
+.prs-tags .chip{margin-right:0}
 .info-btn{
   width:22px;height:22px;border-radius:50%;border:1px solid var(--line);
   background:var(--panel-2);color:var(--ink-2);font-family:var(--font-mono);font-size:12px;
