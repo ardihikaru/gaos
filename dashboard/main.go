@@ -41,6 +41,9 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "review-backtest" {
+		os.Exit(runReviewBacktest(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	fs := flag.NewFlagSet("dashboard", flag.ExitOnError)
 	addr := fs.String("addr", envOr("GAOS_ADDR", ":8080"), "listen address")
 	prod := fs.Bool("prod", false, "parse templates once and skip the filesystem watcher")
@@ -841,6 +844,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/prs/{fixPRID}/close", s.handleCloseFixPR)  // D-108
 	handle("POST /products/{id}/prs/resync", s.handlePRResync)             // D-124
 	handle("POST /products/{id}/prs/review", s.handleReviewNow)            // D-143
+	handle("POST /prs/review", s.handleReviewByRef)                        // D-148
 	handle("GET /ui/bo/prs/live", s.handlePRsLive)                         // the Pull requests view's 30 s poll (D-092)
 	handle("GET /ui/bo/prs/drawer", s.handlePRDrawer)                      // the Pull requests drawer alone (D-124)
 	handle("GET /ui/bo/traffic/live", s.handleTrafficLive)                 // the Traffic view's 30 s poll (D-107)

@@ -113,6 +113,8 @@
       <tr><td>high, critical</td><td>Comment</td><td>Request changes</td><td>Stays in Review, labelled <code>pr-review:needs-manual</code></td></tr>
     </tbody>
   </table>
+  <p>On GitHub a finding whose line the diff shows is a comment on that line; the review&rsquo;s text is then a summary
+  (<a href="pr-agents.html#on-the-line">on the line</a>).</p>
   <p>GAOS never approves. It requests changes only when it knows the pull request's author and the account that posts
   the review, and they differ; otherwise it comments. GAOS reviews a pull request once and never dismisses its own
   review, so a request-changes body ends with: <em>&ldquo;GAOS reviews once. When these points are addressed, a

@@ -1831,12 +1831,24 @@
 <header>
   <div><span class="eyebrow">pull requests</span><h2>{{$.Title}}</h2><p>{{$.Sub}}</p></div>
 </header>
+{{with .Lookup}}{{template "prs-lookup" .}}{{end}}
 <div id="prsView" class="af{{if .Drawer}} has-drawer{{end}}" hx-indicator="#prsView">
   {{template "prs-live" .}}
   {{template "prs-drawer-slot" .}}
 </div>
 {{end}}
 </section>
+{{end}}
+
+{{/* D-148: a review of a pull request GAOS has no row of. Outside #prsLive, so the list's refresh never
+     takes away what is being typed. The pasted link is read, never fetched. */}}
+{{define "prs-lookup"}}
+<form id="prsLookup" class="af-form prs-lookup" hx-post="prs/review" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+  <label for="prsLookupRef">Review a pull request</label>
+  <input id="prsLookupRef" type="text" name="ref" maxlength="300" required autocomplete="off" spellcheck="false" aria-describedby="prsLookupHint"{{if .Off}} disabled{{end}}>
+  <button type="submit" class="btn rv-btn"{{if .Off}} disabled{{end}}>Review now</button>
+  <span class="rv-why" id="prsLookupHint">{{if .Off}}{{.Off}}{{if .AIOff}} <a href="integrations" hx-get="ui/bo/integrations" hx-target="#sink" hx-swap="innerHTML">Integrations</a>{{end}}{{else}}Paste its link, or owner/repo#number{{end}}</span>
+</form>
 {{end}}
 
 {{/* D-124: the drawer's own element. The page renders it plain; the drawer route answers it out of

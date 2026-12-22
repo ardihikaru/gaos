@@ -1,11 +1,10 @@
 # Policy findings on the line, a review by reference, and a backtest
 
 Status: **Approved** by the operator on 2026-12-22, revision 2 (round 1: five reports `reviews/pr-review-inline-*-1.md`, triage in
-`reviews/pr-review-inline-triage-1.md`). Base: `main` at v0.106.0. Security lens: applies.
+`reviews/pr-review-inline-triage-1.md`). Base: `main` at v0.107.0. Security lens: applies.
 
-**Order with another design.** `pr-review-filter.md`, approved on 2026-12-22 and not merged yet, changes `reviewnow.go` and the end of
-`afterRun`: *Review now* restarts a review that failed or never started. This change is rebased on it if it merges first. The decision, version and case
-numbers here (D-147, v0.107.0, TC-1283 on) are read again before the commit and move up if taken.
+**Order with another design.** `pr-review-filter.md` (D-147, v0.107.0) merged first and this change is rebased on it, so its decision, version and cases are
+D-148, v0.108.0 and TC-1289 to TC-1301. Two things follow from it: a stale review ends `FAILED`, and a reference to a pull request whose review failed restarts that card.
 
 Terms. A **catalog** is one coding policy list the documentation portal serves (`be`, `fe` or `auto`, D-136). The **policy part** is that
 catalog rendered into the packet the reviewer reads. A **finding** is one numbered item of a review body (`alertItemStart`,
@@ -129,7 +128,7 @@ The handler is *Review now* with a row built from the reference: the same admin,
 `prepare`, whose answer gives the **canonical name**: the row takes `pr.Base.Repo.FullName`. If that differs from the reference in more than letter case
 (a renamed repository) the answer is 409 "This repository is now called <name>; use that." Without this, a pasted `Owner/Repo` would make a second card beside the
 one an event plans, because card keys are compared exactly (`dashboard/api_cards.go:33`). `reviewNow` then runs with that row and plans, records and starts as it does
-today, with its toast and `HX-Trigger: prs-changed`. A pull request that has a card gets the refusal *Review now* gives. The server log names the account, as today.
+today, with its toast and `HX-Trigger: prs-changed`. A pull request that has a card gets what *Review now* gives it: a restart, or the refusal. The server log names the account, as today.
 
 No schema statement, event type, task status or label is added.
 
@@ -154,7 +153,7 @@ dashboard review-backtest -cases DIR -catalog be=FILE[,fe=FILE,auto=FILE] -out D
 - Exit 0: every case has a reply, all pass, except that up to 10% of all replies may be invalid. Exit 1: any miss, forbidden ID or more invalid replies. Exit 2: a case without a reply, or bad input.
 - After resolving symlinks it refuses a `-cases` or `-out` inside a git work tree: cases hold private code and this repository is public (D-085). Directories are 0700, files 0600.
 
-It is the **first commit** of the branch, before §2 and §3. A build of that commit gives the prompts of today's reviewer, so the same cases score both and show whether this change helps.
+It is built **first**, before §2 and §3. A build taken at that point gives the prompts of today's reviewer, so the same cases score both and show whether this change helps.
 
 The operator's gate, outside this repository: about 12 real cases, four kept for the last run, three replies for each case of the new policy.
 
@@ -164,33 +163,33 @@ Commands run in `dashboard/` unless said; every one is expected to exit 0.
 
 | Phase | Files | Tests | Done when |
 |---|---|---|---|
-| 1 backtest | `reviewbacktest.go` (new), `reviewbacktest_test.go` (new), `main.go`, `prreview.go` and `prinline.go` (new): `reviewItems`, `splitReview`, `patchLines`; `prinline_test.go` (new) | TC-1283 … TC-1286 | `go test -run 'Backtest\|SplitReview\|PatchLines\|ReviewItems' ./...`; baseline prompts written |
-| 2 policy and contract | `codingpolicy.go`, `prreview.go`, `codingpolicy_test.go` | TC-1287 … TC-1289 | `go test -run 'Policy\|Contract' ./...` |
-| 3 inline posting | `prreview.go`, `prflow.go`, `github_reviews.go`, `forge.go`, `prinline_test.go` | TC-1290 … TC-1293 | `go test -run 'Inline\|ReviewStays' ./...` |
-| 4 by reference | `reviewnow.go`, `main.go` (route), `prview.go`, `templates/backoffice.html`, `reviewnow_test.go` | TC-1294, TC-1295 | `go test -run 'ParsePRLink\|ByReference' ./...`; checked in a browser, both themes, narrow width |
+| 1 backtest | `reviewbacktest.go` (new), `reviewbacktest_test.go` (new), `main.go`, `prreview.go` and `prinline.go` (new): `reviewItems`, `splitReview`, `patchLines`; `prinline_test.go` (new) | TC-1289 … TC-1292 | `go test -run 'Backtest\|SplitReview\|PatchLines\|ReviewItems' ./...`; baseline prompts written |
+| 2 policy and contract | `codingpolicy.go`, `prreview.go`, `codingpolicy_test.go` | TC-1293 … TC-1295 | `go test -run 'Policy\|Contract' ./...` |
+| 3 inline posting | `prreview.go`, `prflow.go`, `github_reviews.go`, `forge.go`, `prinline_test.go` | TC-1296 … TC-1299 | `go test -run 'Inline\|ReviewStays' ./...` |
+| 4 by reference | `reviewnow.go`, `main.go` (route), `prview.go`, `templates/backoffice.html`, `reviewnow_test.go` | TC-1300, TC-1301 | `go test -run 'ParsePRLink\|ByReference' ./...`; checked in a browser, both themes, narrow width |
 | 5 records | below | – | `go vet ./... && go test ./...`; in `pustaka/` `go test ./... && go run . check ./docs`; `deploy/check-stacks.sh`; `deploy/check-workspace.sh` |
 
-`bell.html`, `app.js` and `app.css` do not change.
+`bell.html` and `app.js` do not change; `app.css` gains the style of the form's one input.
 
 | Case | Go test | Asserts |
 |---|---|---|
-| TC-1283 | `TestPatchLines` | several hunks, a header without counts, deletions, no-newline mark, malformed header |
-| TC-1284 | `TestSplitReview` | both backtick forms, a range, off-diff, unknown path, over 30, none, a `suggestion` fence; one count of findings for split, alert and validator with numbers in a fence |
-| TC-1285 | `TestReviewBacktestScores` | met, missed, forbidden, invalid, one bad reply of three, no reply, wrong kind, each exit code; the key is not in the prompt |
-| TC-1286 | `TestReviewBacktestKeepsCasesPrivate` | a directory in a work tree, also through a symlink; file modes; a refused prompt is not written; a bad name |
-| TC-1287 | `TestPolicyPartCarriesScopeAndCue` | both lines; whole runes; a secret-like cue or scope is dropped |
-| TC-1288 | `TestPolicyPartNeverBelowCompact` | catalogs sized as in §2: tier, cap, rule and fix kept for all |
-| TC-1289 | `TestReviewContractAsksForScopeAndOneAnchor` | the three rules in both languages and all kinds; absent without a policy part |
-| TC-1290 | `TestInlineReviewIsPostedOnTheLine` | comments, pin, event, marker; alert and validator see the whole body |
-| TC-1291 | `TestInlineRefusalFallsBackToOneBody` | 422 then success; 422 twice is `review-stale`; 500 is not retried |
-| TC-1292 | `TestReviewStaysOneBody` | GitLab, a review at merge, no cached context, an agent's pull request |
-| TC-1293 | `TestInlinePiecesAreScreenedAgain` | an assignment right after the anchor holds the review; nothing is posted |
-| TC-1294 | `TestParsePRLink` | accepted shapes on both forges; another host, `http`, user info, a port, extra path |
-| TC-1295 | `TestReviewByReference` | plans, writes the row, starts; mixed case then a normal delivery makes one card; renamed; non-admin; replay; unknown repository; existing card; draft; fork; the form's three states |
+| TC-1289 | `TestPatchLines` | several hunks, a header without counts, deletions, no-newline mark, malformed header |
+| TC-1290 | `TestSplitReview` | both backtick forms, a range, off-diff, unknown path, over 30, none, a `suggestion` fence; one count of findings for split, alert and validator with numbers in a fence |
+| TC-1291 | `TestReviewBacktestScores` | met, missed, forbidden, invalid, one bad reply of three, no reply, wrong kind, each exit code; the key is not in the prompt |
+| TC-1292 | `TestReviewBacktestKeepsCasesPrivate` | a directory in a work tree, also through a symlink; file modes; a refused prompt is not written; a bad name |
+| TC-1293 | `TestPolicyPartCarriesScopeAndCue` | both lines; whole runes; a secret-like cue or scope is dropped |
+| TC-1294 | `TestPolicyPartNeverBelowCompact` | catalogs sized as in §2: tier, cap, rule and fix kept for all |
+| TC-1295 | `TestReviewContractAsksForScopeAndOneAnchor` | the three rules in both languages and all kinds; absent without a policy part |
+| TC-1296 | `TestInlineReviewIsPostedOnTheLine` | comments, pin, event, marker; alert and validator see the whole body |
+| TC-1297 | `TestInlineRefusalFallsBackToOneBody` | 422 then success; 422 twice is `review-stale`; 500 is not retried |
+| TC-1298 | `TestReviewStaysOneBody` | GitLab, a review at merge, no cached context, an agent's pull request |
+| TC-1299 | `TestInlinePiecesAreScreenedAgain` | an assignment right after the anchor holds the review; nothing is posted |
+| TC-1300 | `TestParsePRLink` | accepted shapes on both forges; another host, `http`, user info, a port, extra path |
+| TC-1301 | `TestReviewByReference` | plans, writes the row, starts; mixed case then a normal delivery makes one card; renamed; non-admin; replay; unknown repository; existing card; draft; fork; the form's three states |
 
-13 Go tests: 1,273 + 13 = 1,286 cases; 1,082 + 13 = 1,095 Go tests in `dashboard/`, 1,120 with `pustaka/`.
+13 Go tests: 1,279 + 13 = 1,292 cases; 1,088 + 13 = 1,101 Go tests in `dashboard/`, 1,126 with `pustaka/`.
 
-Records, in the same commit as the code they describe. Under `pustaka/docs/`: `product/decision-log.html` (D-147), `product/brd.html` (BR-56: an auto-fix admin's start "by its row or by its reference"),
+Records, in the same commit as the code they describe. Under `pustaka/docs/`: `product/decision-log.html` (D-148), `product/brd.html` (BR-56: an auto-fix admin's start "by its row or by its reference"),
 `product/qa-test-plan.html`, `integrations/pr-agents.html`, `integrations/agents.html`, `changelog.html`, `assets/toc.js`, `assets/toc/product.js`. Also `README.md`, `.claude/rules/qa-test-plan.md`,
 `deploy/check-workspace.sh`.
 
@@ -200,7 +199,7 @@ Records, in the same commit as the code they describe. Under `pustaka/docs/`: `p
 2. **One API call per comment.** A notification each, and a crash leaves half a review.
 3. **Raise the 48 KiB cap.** The policy part must not push a diff out of the packet.
 4. **Let the backtest call the gateway** (revision 1). `AIMClient` sends nothing without the stored switch (`dashboard/aimanager.go:150`); a way round it would break BR-77.
-5. **The backtest as its own release.** The first commit gives the same baseline without a second deploy.
+5. **The backtest as its own release.** A build of phase 1 gives the same baseline without a second deploy.
 6. **Review again after a new push** (revision 1). Taken out, see §10.
 
 ## 9. Risks and rollback

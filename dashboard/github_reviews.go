@@ -96,11 +96,32 @@ func (c *ghClient) postReviewAt(ctx context.Context, owner, repo string, number 
 	if commitID == "" {
 		return c.postReview(ctx, owner, repo, number, body, event)
 	}
+	return c.postReviewInline(ctx, owner, repo, number, body, event, commitID, nil)
+}
+
+// postReviewInline is postReviewAt with comments on lines of the new version of the files (D-148). It
+// is one request, so GitHub takes the whole review or none of it: a comment on a line it does not
+// accept is a 422, as a commit that is gone is.
+func (c *ghClient) postReviewInline(ctx context.Context, owner, repo string, number int, body, event, commitID string, comments []inlineComment) error {
+	if event != ghEventComment && event != ghEventRequestChanges {
+		return fmt.Errorf("refused review event %q", event)
+	}
+	type lineComment struct {
+		Path string `json:"path"`
+		Line int    `json:"line"`
+		Side string `json:"side"`
+		Body string `json:"body"`
+	}
+	var cs []lineComment
+	for _, cm := range comments {
+		cs = append(cs, lineComment{Path: cm.Path, Line: cm.Line, Side: "RIGHT", Body: cm.Body})
+	}
 	u := fmt.Sprintf("%s/repos/%s/%s/pulls/%d/reviews", c.base, url.PathEscape(owner), url.PathEscape(repo), number)
 	b, err := json.Marshal(struct {
 		ghReview
-		CommitID string `json:"commit_id"`
-	}{ghReview{Body: body, Event: event}, commitID})
+		CommitID string        `json:"commit_id"`
+		Comments []lineComment `json:"comments,omitempty"`
+	}{ghReview{Body: body, Event: event}, commitID, cs})
 	if err != nil {
 		return err
 	}

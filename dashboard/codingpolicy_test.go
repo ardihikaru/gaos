@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestCodingPolicyClientFetchesCachesAndFiltersBE(t *testing.T) {
@@ -565,6 +566,66 @@ func TestACatalogOfAnotherKindOrWithASecretIsContained(t *testing.T) {
 		for _, f := range []string{"title", "summary", "expected_fix"} {
 			if !strings.Contains(log, "its "+f+" looks like a secret") {
 				t.Errorf("the log does not name the field %s: %s", f, log)
+			}
+		}
+	}
+}
+
+// TC-1293
+func TestPolicyPartCarriesScopeAndCue(t *testing.T) {
+	const secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
+	cat := &codingPolicyCatalog{Stack: "be", Policies: []codingPolicyEntry{
+		{ID: "GO-1", Title: "One", Summary: strings.Repeat("é", 400), ExpectedFix: "fix", Scope: []string{"internal/service/**", "pkg/**"},
+			DetectionCue: "a driver\ntype in a service", Status: "active"},
+		{ID: "GO-2", Title: "Two", Summary: "s", Scope: []string{secret, "cmd/**"}, DetectionCue: secret, Status: "active"},
+	}}
+	cat = usablePolicyCatalog(cat, policyKindBE, func(string, ...any) {})
+	md := renderCodingPolicyPart(cat)
+	for _, want := range []string{"- Applies to: internal/service/**, pkg/**\n", "- Look for: a driver type in a service\n", "- Applies to: cmd/**\n", strings.Repeat("é", 350) + "...\n"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("the part lacks %.60q", want)
+		}
+	}
+	if strings.Contains(md, secret) || !utf8.ValidString(md) || strings.Count(md, "- Look for:") != 1 {
+		t.Error("a secret-looking field was kept, or a cut split a rune")
+	}
+}
+
+// TC-1294
+func TestPolicyPartNeverBelowCompact(t *testing.T) {
+	// Sized so that the common tier is NoExample, NoCue and Compact in turn.
+	for _, tc := range []struct{ n, rule, cues, scopes int }{{48, 425, 48, 48}, {62, 340, 1, 62}, {56, 700, 0, 1}} {
+		cat := &codingPolicyCatalog{Stack: "be"}
+		for i := 0; i < tc.n; i++ {
+			cat.Policies = append(cat.Policies, codingPolicyEntry{ID: fmt.Sprintf("GO-%03d", i), Title: "A rule of the catalog", Status: "active",
+				Summary: strings.Repeat("r", tc.rule), ExpectedFix: "fix " + strings.Repeat("f", 190), Scope: []string{strings.Repeat("s", 40)},
+				DetectionCue: strings.Repeat("c", 180), DocsURL: "https://docs.example.test/policy/x.html"})
+		}
+		md := renderCodingPolicyPart(cat)
+		count := func(s string) int { return strings.Count(md, s) }
+		if len(md) > codingPolicyMaxBytes || count("- Expected Fix: ") != tc.n || count(strings.Repeat("r", min(tc.rule, policyRuleCompactMax))) < tc.n {
+			t.Errorf("%d policies: %d bytes, %d fixes; every rule and fix must stay within %d", tc.n, len(md), count("- Expected Fix: "), codingPolicyMaxBytes)
+		}
+		if count("- Applies to: ") < tc.scopes || count("- Look for: ") < tc.cues || (tc.cues < tc.n && count("- Look for: ") == tc.n) {
+			t.Errorf("%d policies: %d scopes and %d cues; want at least %d and %d", tc.n, count("- Applies to: "), count("- Look for: "), tc.scopes, tc.cues)
+		}
+	}
+}
+
+// TC-1295
+func TestReviewContractAsksForScopeAndOneAnchor(t *testing.T) {
+	want := map[string][]string{
+		"en": {"A policy with no `Applies to` line applies to every changed file.", "Report only lines this pull request adds or changes.", "One finding per cause."},
+		"id": {"Kebijakan tanpa baris `Applies to` berlaku untuk semua file yang berubah.", "Laporkan hanya baris yang ditambah atau diubah pull request ini.", "Satu temuan per penyebab."},
+	}
+	for lang, rules := range want {
+		for _, kind := range []string{policyKindBE, policyKindFE, policyKindAuto} {
+			with := prReviewContractWith("t-1", "r-1", roleReviewerLegacy, prReviewOpts{Lang: lang, RequirePolicyEvidence: true, PolicyKind: kind})
+			without := prReviewContractWith("t-1", "r-1", roleReviewerLegacy, prReviewOpts{Lang: lang})
+			for _, r := range rules {
+				if !strings.Contains(with, r) || strings.Contains(without, r) {
+					t.Errorf("%s %s: %q must stand in the contract exactly when a policy part is attached", lang, kind, r)
+				}
 			}
 		}
 	}

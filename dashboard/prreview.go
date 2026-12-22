@@ -254,6 +254,9 @@ func prReviewContractWith(taskID, runID, role string, opts prReviewOpts) string 
 				"  - Cantumkan `Contoh Perbaikan:` berupa blok kode (```go ... ```) yang menunjukkan perbaikan minimal yang benar.\n" +
 				"  - Review dengan temuan `low`/`medium`/`high`/`critical` tanpa bukti kebijakan atau tanpa contoh kode akan DITOLAK oleh GAOS.\n" +
 				"  - Jika tidak ada pelanggaran (`severity: none`), tulis: `Tidak ditemukan pelanggaran kebijakan coding.`\n")
+			rules.WriteString("- Periksa setiap file yang berubah terhadap setiap kebijakan yang `Applies to`-nya mencakup file itu. Kebijakan tanpa baris `Applies to` berlaku untuk semua file yang berubah. Gunakan `Look for`, bila ada, untuk menemukan barisnya.\n" +
+				"- Laporkan hanya baris yang ditambah atau diubah pull request ini. Jangan meminta penulisan ulang kode yang tidak disentuhnya.\n" +
+				"- Satu temuan per penyebab. Awali dengan satu path dan satu baris dari versi BARU file, `1. path/to/file.go:88 [ID] — …`, pada baris pertama yang melanggar, dan sebutkan baris lainnya di dalam temuan itu.\n")
 		}
 	} else {
 		if opts.RequirePolicyEvidence {
@@ -277,6 +280,9 @@ func prReviewContractWith(taskID, runID, role string, opts prReviewOpts) string 
 				"  - Every finding MUST cite a Policy ID `[GO-XXX]` from `.gaos/packet/context/coding-policy.md` (or `[GENERAL]` only for a real bug outside the catalog — never invent IDs).\n" +
 				"  - Every finding MUST include its documentation Reference URL from the catalog and a fenced code block (``` ... ```) showing the expected fix.\n" +
 				"  - Reviews with findings missing policy evidence or a code example are rejected by GAOS.\n")
+			rules.WriteString("- Check every changed file against each policy whose `Applies to` covers it. A policy with no `Applies to` line applies to every changed file. Use `Look for`, where present, to find the lines.\n" +
+				"- Report only lines this pull request adds or changes. Never ask for a rewrite of code it does not touch.\n" +
+				"- One finding per cause. Start it with one path and one line of the NEW version of the file, `1. path/to/file.go:88 [ID] — …`, at the first line that breaks the policy, and name the other lines inside the finding.\n")
 		}
 	}
 
@@ -328,24 +334,20 @@ var reasonSplitRe = regexp.MustCompile(`(?i)\b(?:reason|alasan):`)
 // entry is the whole body, so the alert never arrives without text. Nothing here is screened,
 // sanitised or budgeted.
 func reviewAlertFindings(body string) []string {
-	var items [][]string
-	var all []string
-	for _, l := range strings.Split(stripMarkers(body), "\n") {
-		if alertItemStart.MatchString(l) {
-			items = append(items, nil)
+	body = stripMarkers(body)
+	_, items := reviewItems(body)
+	trimmed := func(lines []string) string {
+		var kept []string
+		for _, l := range lines {
+			if l = strings.TrimSpace(l); l != "" {
+				kept = append(kept, l)
+			}
 		}
-		l = strings.TrimSpace(l)
-		if l == "" {
-			continue
-		}
-		all = append(all, l)
-		if len(items) > 0 {
-			items[len(items)-1] = append(items[len(items)-1], l)
-		}
+		return strings.Join(kept, "\n")
 	}
 	var out []string
 	for _, it := range items {
-		text := strings.Join(it, "\n")
+		text := trimmed(it)
 		head := text
 		if loc := reasonSplitRe.FindStringIndex(head); loc != nil {
 			head = head[:loc[0]]
@@ -355,8 +357,8 @@ func reviewAlertFindings(body string) []string {
 			out = append(out, text)
 		}
 	}
-	if len(out) == 0 && len(all) > 0 {
-		out = []string{strings.Join(all, "\n")}
+	if all := trimmed(strings.Split(body, "\n")); len(out) == 0 && all != "" {
+		out = []string{all}
 	}
 	return out
 }
@@ -371,15 +373,7 @@ var (
 // matching docsBaseURL's host when configured (for non-[GENERAL] citations), and
 // (3) a matched fenced code block (opening and closing ```).
 func validatePolicyReview(body, docsBaseURL string) error {
-	var items [][]string
-	for _, raw := range strings.Split(stripMarkers(body), "\n") {
-		if alertItemStart.MatchString(raw) {
-			items = append(items, nil)
-		}
-		if len(items) > 0 {
-			items[len(items)-1] = append(items[len(items)-1], raw)
-		}
-	}
+	_, items := reviewItems(stripMarkers(body))
 	if len(items) == 0 {
 		return fmt.Errorf("no numbered findings in review body")
 	}
@@ -454,6 +448,8 @@ type prContext struct {
 	CodingPolicyMD string
 	PolicyDocsBase string
 	PolicyRequired bool
+	// Lines are the new-side lines the diff shows, by path: where an inline comment may go (D-148).
+	Lines map[string]map[int]bool
 }
 
 // prContextCache holds the fetched context until the card is dispatched. It is
@@ -616,6 +612,12 @@ type pinnedPoster interface {
 	postReviewAt(ctx context.Context, owner, repo string, number int, body, event, commitID string) error
 }
 
+// inlinePoster posts a review with comments on its lines (D-148). *ghClient implements it; a poster
+// without it posts one body.
+type inlinePoster interface {
+	postReviewInline(ctx context.Context, owner, repo string, number int, body, event, commitID string, comments []inlineComment) error
+}
+
 func (p *prReviewer) claim(id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -673,6 +675,33 @@ func (p *prReviewer) landed(ctx context.Context, owner, repo string, n int, card
 	return false, nil
 }
 
+// holdSecret keeps a review whose text matched a secret detector: nothing is posted and a person takes over.
+func (p *prReviewer) holdSecret(ctx context.Context, t TaskRecord) {
+	_, _ = p.st.HoldReview(ctx, t.DeskID, t.ID, RuleSecretHeld)
+	if p.notify != nil {
+		p.notify(ctx, t, KindReviewNeedsManual, "Review held: a person must take over") // D-101
+	}
+}
+
+// inlineSplit is the review as comments and a summary, or no comment when it stays one body: a forge or a
+// poster without inline comments, a review planned at merge, an agent's pull request (its revision loop
+// reads one body, and takes a reply on a thread for a request), or no finding on a line of the diff.
+// secret says a piece matched a detector the whole body did not: the split moves text to the start of a line.
+func (p *prReviewer) inlineSplit(owner, repo, body string, c prContext, oneBody bool) (summary string, comments []inlineComment, secret bool) {
+	if _, ok := p.gh.(inlinePoster); !ok || oneBody || c.HeadSHA == "" || len(c.Lines) == 0 || forgeOf(owner, repo) == forgeGitLab {
+		return body, nil, false
+	}
+	summary, comments = splitReview(body, c.Lines, prReviewLang())
+	if len(comments) == 0 {
+		return body, nil, false
+	}
+	secret = screenBody(summary)
+	for _, cm := range comments {
+		secret = secret || screenBody(cm.Body)
+	}
+	return summary, comments, secret
+}
+
 // afterRun reads the finished run's reply and posts the review.
 func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	if !isPRReviewerRole(t.Role) || t.DedupKey == "" || t.Status != StatusReview || !hasLabel(t.Labels, LabelPRReviewAuto) {
@@ -700,11 +729,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		p.logf("prreview: the severity label could not be set: %v", err)
 	}
 	if screenBody(rv.Body) {
-		// Nothing is posted. A person takes over.
-		_, _ = p.st.HoldReview(ctx, t.DeskID, t.ID, RuleSecretHeld)
-		if p.notify != nil {
-			p.notify(ctx, t, KindReviewNeedsManual, "Review held: a person must take over") // D-101
-		}
+		p.holdSecret(ctx, t)
 		return
 	}
 	if p.cache != nil && rv.Severity != "none" {
@@ -740,10 +765,10 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	agent := haveFresh && agentAuthored(ctx, p.st, t.DeskID, owner, repo, fresh)
 	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
 	// medium and worse, and only when both logins are known and differ.
-	event, body, reason := ghEventComment, stripMarkers(rv.Body), reasonReviewPosted
+	event, body, tail, reason := ghEventComment, stripMarkers(rv.Body), "", reasonReviewPosted
 	if configured && !agent && !mergedReview && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
 		if p.authorIsOther(ctx, fresh, haveFresh) {
-			event, body, reason = ghEventRequestChanges, body+prChangesLine, reasonChangesRequested
+			event, tail, reason = ghEventRequestChanges, prChangesLine, reasonChangesRequested
 		} else {
 			reason = reasonReviewPosted + " (comment only: own or unknown author)"
 		}
@@ -754,21 +779,37 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	if mergedReview {
 		reason = reasonReviewPosted + " (" + reasonMergedReview + ")"
 	}
-	body += reviewMarker(t.ID, rv.Severity)
+	tail += reviewMarker(t.ID, rv.Severity)
 	if haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID) {
 		reason += " (found on GitHub)"
 	} else {
 		var err error
-		pin := ""
+		var pc prContext
 		if p.cache != nil {
-			if c, ok := p.cache.get(t.DedupKey); ok {
-				pin = c.HeadSHA
+			pc, _ = p.cache.get(t.DedupKey)
+		}
+		pin := pc.HeadSHA
+		summary, comments, secret := p.inlineSplit(owner, repo, body, pc, agent || !haveFresh || mergedReview)
+		if secret {
+			p.holdSecret(ctx, t)
+			return
+		}
+		inlineRefused := false
+		if len(comments) > 0 {
+			err = p.gh.(inlinePoster).postReviewInline(ctx, owner, repo, n, summary+tail, event, pin, comments)
+			var ge *ghError
+			if inlineRefused = errors.As(err, &ge) && ge.Status == 422; inlineRefused {
+				// Either a line GitHub does not accept or a commit that is gone; GitHub took nothing. The
+				// one-body post below tells them apart.
+				p.logf("prreview: the comments of %s were refused; posting one body", t.ID)
 			}
 		}
-		if pp, ok := p.gh.(pinnedPoster); ok && pin != "" {
-			err = pp.postReviewAt(ctx, owner, repo, n, body, event, pin)
-		} else {
-			err = p.gh.postReview(ctx, owner, repo, n, body, event)
+		if len(comments) == 0 || inlineRefused {
+			if pp, ok := p.gh.(pinnedPoster); ok && pin != "" {
+				err = pp.postReviewAt(ctx, owner, repo, n, body+tail, event, pin)
+			} else {
+				err = p.gh.postReview(ctx, owner, repo, n, body+tail, event)
+			}
 		}
 		if err != nil {
 			var ge *ghError

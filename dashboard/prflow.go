@@ -914,6 +914,7 @@ func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr 
 	}
 	pc := prContext{
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
+		Lines: diffLines(files),
 	}
 	if f.policy != nil && f.st != nil {
 		// D-136, D-143: the catalog follows the repository, then the card's final role (policyKindFor).
