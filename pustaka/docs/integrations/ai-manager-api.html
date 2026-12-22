@@ -103,7 +103,8 @@ Default AI Profile (e.g. antigravity -&gt; claude)
       <tr><td>409</td><td><code>ErrTurnRunning</code></td><td>a run error; the task goes back to READY</td></tr>
       <tr><td>410</td><td><code>ErrSessionGone</code></td><td>the attempt ends as session-lost; the next attempt opens a new session</td></tr>
       <tr><td>403, 423</td><td><code>ErrWorkspaceInactive</code></td><td>a run error</td></tr>
-      <tr><td>500 and above, or no answer</td><td><code>ErrGatewayTransient</code></td><td>the attempt ends as gateway-failed</td></tr>
+      <tr><td>500 and above, with ai-manager&rsquo;s own <code>error</code></td><td><code>ErrGatewayTransient</code></td><td>the next step of the AI profile runs if it falls back on <code>unavailable</code>; otherwise the attempt ends as gateway-failed</td></tr>
+      <tr><td>no answer, a reply cut short, or a proxy&rsquo;s 502, 503, 504 or 52x without an <code>error</code></td><td><code>ErrGatewayUnreachable</code></td><td>the same call is sent again under the same request id every <code>GAOS_AIM_POLL_MS</code>, until <code>GAOS_AIM_TURN_DEADLINE</code>; then the attempt ends as gateway-failed, and no other provider is started</td></tr>
       <tr><td>anything else</td><td><code>ai-manager answered &lt;code&gt;: &lt;error&gt;</code></td><td>a run error</td></tr>
     </tbody>
   </table>
@@ -141,6 +142,7 @@ Default AI Profile (e.g. antigravity -&gt; claude)
     <tbody>
       <tr><td>202</td><td>still running: wait and poll again</td></tr>
       <tr><td>200</td><td>decode the reply below; unreadable JSON counts as transient</td></tr>
+      <tr><td>no answer</td><td>the poll was lost, not the turn: wait and poll again</td></tr>
       <tr><td>404</td><td><code>ErrRequestUnknown</code>: at boot the task is held as orphaned until its deadline, then requeued</td></tr>
       <tr><td>other</td><td><code>statusError</code>; past the deadline the attempt ends <em>the turn passed its deadline</em></td></tr>
     </tbody>
