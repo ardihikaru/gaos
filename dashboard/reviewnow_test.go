@@ -214,11 +214,6 @@ func TestReviewNowRefusesWithoutReadingTheForge(t *testing.T) {
 			e.st.masterPtr("p-1").Repos = nil
 			e.st.mu.Unlock()
 		}, 422, "no longer follows this repository"},
-		"a card exists": {func(t *testing.T, e *reviewEnv) {
-			if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", e.event()); err != nil {
-				t.Fatal(err)
-			}
-		}, 409, "already has a review card"},
 		"switch off":    {func(t *testing.T, e *reviewEnv) { switchAI(t, e.st, false) }, 409, "AI manager is off. Switch it on in Integrations first."},
 		"runner off":    {func(t *testing.T, e *reviewEnv) { t.Setenv("GAOS_RUNNER", "off") }, 409, "The runner is off"},
 		"no forge":      {func(t *testing.T, e *reviewEnv) { e.srv.flow.gh = nil }, 422, "is not configured"},
@@ -380,4 +375,236 @@ func TestReviewNowSaysWhyNothingStarted(t *testing.T) {
 			}
 		})
 	}
+}
+
+// plan gives the pull request a reviewer card for the job, in the given state.
+func (e *reviewEnv) plan(t *testing.T, job, status, reason string, labels ...string) string {
+	t.Helper()
+	if len(e.cards(t)) == 0 {
+		if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", e.event()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := e.cards(t)[0].ID
+	e.st.mu.Lock()
+	defer e.st.mu.Unlock()
+	if job != prJobReviewer {
+		c := e.st.taskByIDLocked(id).Clone()
+		id += "-" + job
+		c.ID, c.DedupKey = id, "loop/laundry-api#42:"+job
+		e.st.tasks = append(e.st.tasks, c)
+	}
+	c := e.st.taskByIDLocked(id)
+	c.Status, c.BlockReason = status, reason
+	if len(labels) > 0 {
+		c.Labels = labels
+	}
+	return id
+}
+
+func (e *reviewEnv) card(id string) TaskRecord {
+	e.st.mu.Lock()
+	defer e.st.mu.Unlock()
+	return e.st.taskByIDLocked(id).Clone()
+}
+
+const openReviewRow = "/ui/bo/prs?open=" + "pr%3Ap-1%2Floop%2Flaundry-api%2342"
+
+// TC-1286: Review now follows the state of the review, and the route agrees with the page.
+func TestReviewNowIsOfferedByCardState(t *testing.T) {
+	r2 := prJobReviewer + "-r2"
+	for name, c := range map[string]struct {
+		set    func(e *reviewEnv)
+		offer  bool
+		refuse string // the route's words when it is not offered
+	}{
+		"no card":    {func(e *reviewEnv) {}, true, ""},
+		"planned":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusPending, "") }, true, ""},
+		"ready":      {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "") }, true, ""},
+		"failed":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusFailed, "review-unreadable") }, true, ""},
+		"blocked":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusBlocked, BlockEgress) }, true, ""},
+		"dispatched": {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDispatched, "") }, false, "its card is DISPATCHED"},
+		"running":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusRunning, "") }, false, "its card is RUNNING"},
+		"question":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusAwaitingInput, "") }, false, "its card is AWAITING_INPUT"},
+		"in review":  {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReview, "") }, false, "its card is REVIEW"},
+		"deferred":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDeferred, "") }, false, "its card is DEFERRED"},
+		"done":       {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review-stale (head moved)") }, false, "its card is DONE"},
+		"canceled":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusCanceled, "") }, false, reviewCanceled},
+		"posted":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review posted") }, false, "already reviewed"},
+		"manual":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "", LabelPRReviewManual) }, false, "A person reviews"},
+		"an older one unfinished": {func(e *reviewEnv) {
+			e.plan(t, prJobReviewer, StatusRunning, "")
+			e.plan(t, r2, StatusFailed, "")
+		}, false, "Another review of this pull request is not finished."},
+		"the newest failed": {func(e *reviewEnv) {
+			e.plan(t, prJobReviewer, StatusFailed, "")
+			e.plan(t, r2, StatusFailed, "")
+		}, true, ""},
+		"posted, then failed": {func(e *reviewEnv) {
+			e.plan(t, prJobReviewer, StatusDone, "review posted")
+			e.plan(t, r2, StatusFailed, "")
+		}, false, "already reviewed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := newReviewEnv(t)
+			c.set(e)
+			b := e.page(t, openReviewRow)
+			// The list and the open drawer each offer it.
+			if n := strings.Count(b, reviewForm); (n == 2) != c.offer || (n != 0 && n != 2) {
+				t.Errorf("the page has %d form(s), offered must be %v", n, c.offer)
+			}
+			if gone := name == "canceled"; strings.Contains(b, reviewCanceled) != gone {
+				t.Errorf("the reason of a canceled card is shown: %v, want %v", !gone, gone)
+			}
+			if c.offer {
+				switchAI(t, e.st, false)
+				if b := e.page(t, openReviewRow); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewAIOff) {
+					t.Error("with the switch off the button must be disabled and say why")
+				}
+				switchAI(t, e.st, true)
+				autoFixAdminsFile(t, 0o600, "someone-else@example.test")
+				if b := e.page(t, openReviewRow); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewNotAdmin) {
+					t.Error("an account that is not an admin must see a disabled button and the reason")
+				}
+				return
+			}
+			cards, _ := e.st.PRCards(context.Background(), "p-1")
+			code, body, _ := e.post(t, "prs")
+			after, _ := e.st.PRCards(context.Background(), "p-1")
+			if code != 409 || !strings.Contains(plainText(body), c.refuse) || e.calls != 0 || len(after) != len(cards) {
+				t.Errorf("the route answered %d after %d read(s): want 409 with %q", code, e.calls, c.refuse)
+			}
+		})
+	}
+}
+
+// TC-1287: a review that did not post starts again on its own card, with the diff of today.
+func TestReviewNowRestartsTheSameCard(t *testing.T) {
+	for name, c := range map[string]struct{ job, status, reason, rule string }{
+		"failed":     {prJobReviewer, StatusFailed, "review-unreadable", MoveRetry},
+		"head moved": {prJobReviewer, StatusFailed, reasonReviewStale, MoveRetry},
+		"blocked":    {prJobReviewer, StatusBlocked, BlockEgress, MoveUnblock},
+		"re-review":  {prJobReviewer + "-r2", StatusFailed, "github-token", MoveRetry},
+		"not landed": {prJobReviewer, StatusFailed, "github-transport", MoveRetry},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, g := newReviewEnv(t)
+			if c.job != prJobReviewer {
+				e.plan(t, prJobReviewer, StatusFailed, "")
+			}
+			id := e.plan(t, c.job, c.status, c.reason)
+			before, _ := e.st.PRCards(context.Background(), "p-1")
+			key := e.card(id).DedupKey
+			e.srv.flow.ctx.put(key, prContext{Diff: "the old diff", HeadSHA: "old"})
+			e.srv.flow.landed = func(context.Context, string, string, int, string) (bool, error) { return false, nil }
+			g.pr.Head.SHA, g.add = rvHead2, "today"
+			codes := make([]int, 2)
+			var wg sync.WaitGroup
+			for i := range codes {
+				wg.Add(1)
+				go func() { defer wg.Done(); codes[i], _, _ = e.post(t, "prs") }()
+			}
+			wg.Wait()
+			if min(codes[0], codes[1]) != 200 || max(codes[0], codes[1]) != 409 {
+				t.Errorf("two clicks answered %v; want one 200 and one 409", codes)
+			}
+			got := e.card(id)
+			after, _ := e.st.PRCards(context.Background(), "p-1")
+			if (got.Status != StatusDispatched && got.Status != StatusRunning) || got.BlockReason != "" || len(after) != len(before) {
+				t.Errorf("the card is %s %q with %d card(s); want it started, no reason, %d", got.Status, got.BlockReason, len(after), len(before))
+			}
+			if pc, _ := e.srv.flow.ctx.get(key); pc.HeadSHA != rvHead2 || !strings.Contains(pc.Diff, "today") {
+				t.Errorf("the reviewer would read the diff of %s", pc.HeadSHA)
+			}
+			n := 0
+			e.st.mu.Lock()
+			for _, ev := range e.st.events {
+				if ev.Payload.Task == id && ev.Payload.Rule == c.rule && ev.Payload.Actor == actorAlias(testEmail) {
+					n++
+				}
+			}
+			e.st.mu.Unlock()
+			if n != 1 {
+				t.Errorf("%d event(s) name the admin and the rule %s, want 1", n, c.rule)
+			}
+		})
+	}
+	t.Run("a waiting card keeps its diff", func(t *testing.T) {
+		e, g := newReviewEnv(t)
+		id := e.plan(t, prJobReviewer, StatusReady, "")
+		e.srv.flow.ctx.put(e.card(id).DedupKey, prContext{Diff: "+x", HeadSHA: rvHead})
+		g.pr.Head.SHA = rvHead2
+		if code, _, _ := e.post(t, "prs"); code != 200 {
+			t.Fatalf("answered %d", code)
+		}
+		if pc, _ := e.srv.flow.ctx.get(e.card(id).DedupKey); pc.HeadSHA != rvHead {
+			t.Error("the diff changed under a card the scheduler may be starting")
+		}
+	})
+}
+
+// TC-1288: a click that cannot start the review changes nothing, spends nothing and says so.
+func TestReviewNowLeavesACardItCannotStart(t *testing.T) {
+	for name, c := range map[string]struct {
+		reason string
+		set    func(e *reviewEnv, g *reviewForge, id string)
+		code   int
+		want   string
+		status string
+		chip   string
+	}{
+		"a person took it during the click": {"review-unreadable", func(e *reviewEnv, g *reviewForge, id string) {
+			g.on = func() { _, _ = e.st.SetTaskLabel(context.Background(), "p-1", id, LabelPRReviewManual, testEmail) }
+		}, 200, "did not start: A person reviews this pull request.", StatusFailed, "a person reviews"},
+		"it finished during the click": {"review-unreadable", func(e *reviewEnv, g *reviewForge, id string) {
+			g.on = func() { e.plan(t, prJobReviewer, StatusDone, "review posted") }
+		}, 200, "did not start: The agent already reviewed", StatusDone, "reviewed"},
+		"the review had landed": {"github-transport", func(e *reviewEnv, g *reviewForge, id string) {
+			e.srv.flow.landed = func(_ context.Context, o, r string, n int, card string) (bool, error) {
+				return o+"/"+r == "loop/laundry-api" && n == 42 && card == id, nil
+			}
+		}, 200, "was already posted", StatusFailed, "reviewed"},
+		"the reviews cannot be read": {"github-error", func(e *reviewEnv, g *reviewForge, id string) {
+			e.srv.flow.landed = func(context.Context, string, string, int, string) (bool, error) { return false, errNoReviewList }
+		}, 424, "try again in a minute", StatusFailed, "review failed"},
+		"nothing can read them": {"github-error", func(e *reviewEnv, g *reviewForge, id string) {}, 424, "try again in a minute", StatusFailed, "review failed"},
+		"the diff cannot be read": {"review-unreadable", func(e *reviewEnv, g *reviewForge, id string) { e.srv.flow.gh = noDiff{g} },
+			424, "try again in a minute", StatusFailed, "review failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, g := newReviewEnv(t)
+			id := e.plan(t, prJobReviewer, StatusFailed, c.reason)
+			c.set(e, g, id)
+			code, body, _ := e.post(t, "prs")
+			if code != c.code || !strings.Contains(plainText(body), c.want) || strings.Contains(plainText(body), "#42 started.") {
+				t.Errorf("answered %d %.300q; want %d with %q", code, plainText(body), c.code, c.want)
+			}
+			if got := e.card(id); got.Status != c.status {
+				t.Errorf("the card is %s, want %s", got.Status, c.status)
+			}
+			cards, _ := e.st.PRCards(context.Background(), "p-1")
+			if text, _ := outcomesOf(cards)["loop/laundry-api#42"].chip(); text != c.chip {
+				t.Errorf("the page says %q, want %q", text, c.chip)
+			}
+		})
+	}
+	// DONE stays final, and only the newest card starts.
+	e, _ := newReviewEnv(t)
+	first := e.plan(t, prJobReviewer, StatusFailed, "")
+	e.plan(t, prJobReviewer+"-r2", StatusFailed, "")
+	if _, err := e.st.ReadyReviewCard(context.Background(), "p-1", first, testEmail); !errors.Is(err, ErrRejected) || e.card(first).Status != StatusFailed {
+		t.Errorf("an older card was made ready: %v", err)
+	}
+	e2, _ := newReviewEnv(t)
+	done := e2.plan(t, prJobReviewer, StatusDone, reasonReviewStale)
+	if _, err := e2.st.ReadyReviewCard(context.Background(), "p-1", done, testEmail); !errors.Is(err, ErrRejected) || e2.card(done).Status != StatusDone {
+		t.Errorf("a finished card was made ready: %v", err)
+	}
+}
+
+// noDiff answers the pull request and not its files.
+type noDiff struct{ *reviewForge }
+
+func (noDiff) pullFiles(context.Context, string, string, int) ([]ghFile, error) {
+	return nil, context.DeadlineExceeded
 }

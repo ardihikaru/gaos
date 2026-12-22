@@ -1874,9 +1874,14 @@
           <select name="product">{{range .ProdOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
         <label><span class="sr-only">Kind</span>
           <select name="kind">{{range .KindOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+        <label><span class="sr-only">Agent review</span>
+          <select name="review">{{range .RevOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
         <noscript><button class="btn" type="submit">Apply</button></noscript>
-        {{if or .Filter.Product .Filter.Kind (ne .Filter.State "open")}}<a class="af-reset" href="{{pagehref .ResetHref}}" hx-get="{{.ResetHref}}" hx-target="#sink" hx-swap="innerHTML">Clear filters</a>{{end}}
+        {{if or .Filter.Product .Filter.Kind .Filter.Review (ne .Filter.State "open")}}<a class="af-reset" href="{{pagehref .ResetHref}}" hx-get="{{.ResetHref}}" hx-target="#sink" hx-swap="innerHTML">Clear filters</a>{{end}}
       </form>
+    </div>
+    <div class="af-note prs-about" role="note"><b>About the review status</b>
+      <ul>{{range .RevNotes}}<li>{{.}}</li>{{end}}</ul>
     </div>
 
     {{range .Groups}}
@@ -1892,8 +1897,8 @@
         {{range .Rows}}
           <tr class="af-r{{if .Open}} is-open{{end}}">
             <td><span class="af-st af-st--{{.State}}">{{.StateLabel}}</span></td>
-            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{if .DrawerHref}}{{.DrawerHref}}{{else}}{{.Href}}{{end}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if or .NoTaskCode .Waiting (and .Review (not .Review.Off))}}
-              <div class="prs-tags">{{if .NoTaskCode}}<span class="chip st-warn">no task code</span>{{if .CanResync}}{{template "prs-resync-form" .}}{{end}}{{end}}{{if .Waiting}}<span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{with .Review}}{{if not .Off}}{{template "review-now" .}}{{end}}{{end}}</div>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
+            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{if .DrawerHref}}{{.DrawerHref}}{{else}}{{.Href}}{{end}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if or .ReviewText .NoTaskCode .Waiting (and .Review (not .Review.Off))}}
+              <div class="prs-tags">{{if .ReviewText}}<span class="chip{{with .ReviewClass}} {{.}}{{end}}">{{.ReviewText}}</span>{{end}}{{if .NoTaskCode}}<span class="chip st-warn">no task code</span>{{if .CanResync}}{{template "prs-resync-form" .}}{{end}}{{end}}{{if .Waiting}}<span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{with .Review}}{{if not .Off}}{{template "review-now" .}}{{end}}{{end}}</div>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
               {{if .URL}}<a class="af-pr mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens {{.Repo}}#{{.Number}})</span></a>{{end}}
               {{range .Relations}}<span class="prs-rel">{{.Label}} {{if .URL}}<a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Ref}}</a>{{else}}<span class="mono">{{.Ref}}</span>{{end}}</span>{{end}}
               {{if .Follow}}<span class="prs-follow">{{.Follow}}</span>{{end}}</td>
@@ -2094,7 +2099,7 @@
       {{if .Override}}<div><dt>Base override</dt><dd class="mono">{{.Override}}</dd></div>{{end}}
     </dl>
     {{if .CanResync}}<div class="prs-resync-box">{{template "prs-resync-form" .}}<p class="prs-hint">GAOS reads this pull request again now. Use it after the author added the task code.</p></div>{{end}}
-    {{with .Review}}<div class="prs-resync-box">{{template "review-now" .}}{{if not .Off}}<p class="prs-hint">This pull request has no review card. GAOS plans its review and starts it now.</p>{{end}}</div>{{end}}
+    {{with .Review}}<div class="prs-resync-box">{{template "review-now" .}}{{if not .Off}}<p class="prs-hint">GAOS starts the review of this pull request now.</p>{{end}}</div>{{end}}
     {{if .Follow}}<p class="tm-line">{{.Follow}}.</p>{{end}}
     <h4 class="af-h">Related tasks</h4>
     {{if .Tasks}}

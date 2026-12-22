@@ -635,20 +635,31 @@ func (p *prReviewer) release(id string) {
 	p.mu.Unlock()
 }
 
-// alreadyPosted reports whether a review by the token's own login already
-// carries this card's marker: a crash after the post must not post it twice.
+// alreadyPosted is landed for a run that ends: a list that cannot be read does not stop the post.
 func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n int, cardID string) bool {
+	found, _ := p.landed(ctx, owner, repo, n, cardID)
+	return found
+}
+
+var errNoReviewList = errors.New("the pull request's reviews cannot be listed")
+
+// landed reports whether a review by the token's own login already carries this
+// card's marker: a crash after the post must not post it twice.
+func (p *prReviewer) landed(ctx context.Context, owner, repo string, n int, cardID string) (bool, error) {
 	rl, ok := p.rd.(reviewLister)
 	if !ok || !forgeHas(p.rd, owner+"/"+repo) {
-		return false
+		return false, errNoReviewList
 	}
 	self, err := selfLoginOf(ctx, p.rd, owner+"/"+repo)
-	if err != nil || self == "" {
-		return false
+	if err != nil {
+		return false, err
+	}
+	if self == "" {
+		return false, errNoReviewList
 	}
 	revs, err := rl.pullReviews(ctx, owner, repo, n)
 	if err != nil {
-		return false
+		return false, err
 	}
 	want := markerHash(cardID)
 	for _, r := range revs {
@@ -656,10 +667,10 @@ func (p *prReviewer) alreadyPosted(ctx context.Context, owner, repo string, n in
 			continue
 		}
 		if h, _, ok := parseReviewMarker(r.Body); ok && h == want {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // afterRun reads the finished run's reply and posts the review.
@@ -690,7 +701,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	}
 	if screenBody(rv.Body) {
 		// Nothing is posted. A person takes over.
-		_, _ = p.st.HoldReview(ctx, t.DeskID, t.ID)
+		_, _ = p.st.HoldReview(ctx, t.DeskID, t.ID, RuleSecretHeld)
 		if p.notify != nil {
 			p.notify(ctx, t, KindReviewNeedsManual, "Review held: a person must take over") // D-101
 		}
@@ -729,19 +740,19 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	agent := haveFresh && agentAuthored(ctx, p.st, t.DeskID, owner, repo, fresh)
 	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
 	// medium and worse, and only when both logins are known and differ.
-	event, body, reason := ghEventComment, stripMarkers(rv.Body), "review posted"
+	event, body, reason := ghEventComment, stripMarkers(rv.Body), reasonReviewPosted
 	if configured && !agent && !mergedReview && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
 		if p.authorIsOther(ctx, fresh, haveFresh) {
-			event, body, reason = ghEventRequestChanges, body+prChangesLine, "changes requested"
+			event, body, reason = ghEventRequestChanges, body+prChangesLine, reasonChangesRequested
 		} else {
-			reason = "review posted (comment only: own or unknown author)"
+			reason = reasonReviewPosted + " (comment only: own or unknown author)"
 		}
 	}
 	if agent {
-		reason = "review posted (agent pull request)"
+		reason = reasonReviewPosted + " (agent pull request)"
 	}
 	if mergedReview {
-		reason = "review posted (" + reasonMergedReview + ")"
+		reason = reasonReviewPosted + " (" + reasonMergedReview + ")"
 	}
 	body += reviewMarker(t.ID, rv.Severity)
 	if haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID) {
@@ -762,8 +773,9 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		if err != nil {
 			var ge *ghError
 			if pin != "" && errors.As(err, &ge) && ge.Status == 422 {
-				// The commit the reviewer read is gone: the next round reviews the new head.
-				_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusDone, "review-stale (head moved)")
+				// The commit the reviewer read is gone and nothing was posted: FAILED, so a person can
+				// start it again on the new head (DONE is final). A next round reviews the new head too.
+				_, _ = p.st.ResolvePRCard(ctx, t.DeskID, t.ID, StatusFailed, reasonReviewStale)
 				return
 			}
 			class := ghErrorClass(err)
@@ -776,8 +788,8 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	case prSeverityRank(rv.Severity) >= prSeverityRank("high"):
 		// Posted, and a person must take over: the card stays in Review. Since D-130 the alert goes
 		// to the product's default recipient with the findings, never to the author; the label is
-		// set first, so the boot sweep never sends it twice.
-		_, _ = p.st.SetTaskLabel(ctx, t.DeskID, t.ID, LabelPRReviewNeedsManual, "gaos")
+		// set first, so the boot sweep never sends it twice. The reason records the post.
+		_, _ = p.st.HoldReview(ctx, t.DeskID, t.ID, reason)
 		if p.alert != nil {
 			p.alert(ctx, t, rv.Severity, rv.Body)
 		}

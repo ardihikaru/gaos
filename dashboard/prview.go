@@ -27,12 +27,32 @@ var prKindTabs = []struct{ Value, Label string }{
 	{"", "Every kind"}, {"fix", "Auto-fix"}, {PRKindReview, "Review"}, {PRKindQA, "QA tool"},
 }
 
+// prReviewTabs filter by what became of the agent's review (reviewoutcome.go).
+var prReviewTabs = []struct{ Value, Label string }{
+	{"", "Any review status"}, {"reviewed", "Reviewed by agent"}, {"none", "Not reviewed"}, {"person", "Needs a person"},
+}
+
+// prReviewNotes are what a reader must know to trust the review status; the page always shows them.
+var prReviewNotes = []string{
+	"A review also shows as failed when new commits replaced the ones the agent read before its review could be posted. " +
+		"The board shows that card under Failed, and API clients see “failed”. An auto-fix admin can start it again with Review now.",
+	"Before v0.107.0 such a review ended as done, and done is final. Those pull requests show “not reviewed” and have no button.",
+	"For high and critical reviews posted before v0.107.0, “reviewed” is worked out from the card’s labels, so editing those labels can change it.",
+}
+
 var prKindLabels = map[string]string{"fix": "Auto-fix", PRKindReview: "Review", PRKindQA: "QA tool"}
 
 // PRFilter is the page's narrowing, validated against what exists.
 type PRFilter struct {
-	Product, State, Kind, Open string
-	Page                       int // 0 = the first page (D-097)
+	Product, State, Kind, Review, Open string
+	Page                               int // 0 = the first page (D-097)
+}
+
+// with is the same filter on another row and page: every link of the page is built from it, so that none
+// drops a filter.
+func (f PRFilter) with(open string, page int) PRFilter {
+	f.Open, f.Page = open, page
+	return f
 }
 
 // PRRelation is a link to the pull request a retarget replaced or was replaced by.
@@ -72,11 +92,13 @@ type PRRow struct {
 	// D-120: the card cap refused its cards; GAOS plans it once there is room.
 	Waiting bool
 	// D-124: the drawer-only address, and the Re-sync form of an alerted row with no code.
-	DrawerHref string
-	RowKey     string // the bare PullRequest.Key the Re-sync form posts
-	ResyncURL  string
-	Review     *ReviewAction // D-143: an open pull request with no reviewer card
-	CanResync  bool          // an auto-fix admin, a template-listed product, a review row that still names no code
+	DrawerHref              string
+	RowKey                  string // the bare PullRequest.Key the Re-sync form posts
+	ResyncURL               string
+	Review                  *ReviewAction // Review now, on an open pull request the agent has not reviewed
+	ReviewText, ReviewClass string        // the agent review chip; "" prints none
+	reviewed, person        bool          // for the review filter
+	CanResync               bool          // an auto-fix admin, a template-listed product, a review row that still names no code
 }
 
 // PRTaskLink is a task in the drawer.
@@ -127,6 +149,8 @@ type PRPage struct {
 	Filter    PRFilter
 	StateTabs []AFTab
 	KindOpts  []AFOpt
+	RevOpts   []AFOpt
+	RevNotes  []string
 	ProdOpts  []AFOpt
 	Groups    []PRGroup
 	RowsTotal int
@@ -153,6 +177,9 @@ func prHref(f PRFilter, suffix ...string) string {
 	}
 	if f.Kind != "" {
 		v.Set("kind", f.Kind)
+	}
+	if f.Review != "" {
+		v.Set("review", f.Review)
 	}
 	if f.Open != "" {
 		v.Set("open", f.Open)
@@ -227,6 +254,11 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 			f.Kind = k.Value
 		}
 	}
+	for _, k := range prReviewTabs {
+		if k.Value != "" && q.Get("review") == k.Value {
+			f.Review = k.Value
+		}
+	}
 	f.Open = q.Get("open")
 	f.Page = pageParam(q.Get("page"))
 	p.GitHub = s.afGitHub(now)
@@ -262,6 +294,14 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		byFix := map[string]FixPR{}
 		for _, fx := range fixes {
 			byFix[fx.ID] = fx
+		}
+		outcomes := outcomesOf(cards)
+		review := func(row *PRRow) {
+			o := outcomes[prRefKey(row.Repo, row.Number)]
+			row.reviewed, row.person = o.Posted, o.Person
+			if o.Latest != nil || (row.Kind == PRKindReview && !row.Waiting) {
+				row.ReviewText, row.ReviewClass = o.chip()
+			}
 		}
 		link := func(row *PRRow, taskID string) {
 			if taskID == "" {
@@ -305,7 +345,8 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 					row.Relations = append(row.Relations, PRRelation{Label: rel.label, Ref: o.Repo + "#" + strconv.Itoa(o.Number), URL: prGitHubURL(o.Repo, o.Number)})
 				}
 			}
-			row.Href = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: row.Key})
+			review(&row)
+			row.Href = prHref(f.with(row.Key, 0))
 			row.Open = f.Open == row.Key
 			if row.Open {
 				drawer = prDrawerOf(row, pr.ID, fx.CreatedAt, 0, byDefect[fx.DefectKey], byCard, f, now)
@@ -340,7 +381,8 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 			case !prFinal(pq.State) && pq.CheckedAt > 0 && now.Unix()-pq.CheckedAt > prNoFollowDays*86400:
 				row.Follow = "not followed since " + afClock(pq.CheckedAt)
 			}
-			row.Href = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: row.Key})
+			review(&row)
+			row.Href = prHref(f.with(row.Key, 0))
 			row.Open = f.Open == row.Key
 			if row.Open {
 				drawer = prDrawerOf(row, pr.ID, pq.OpenedAt, pq.CheckedAt, Defect{}, byCard, f, now)
@@ -368,6 +410,21 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		if f.Kind != "" && row.Kind != f.Kind {
 			continue
 		}
+		switch f.Review {
+		case "reviewed":
+			if !row.reviewed {
+				continue
+			}
+		case "none":
+			// The reviewer does not cover the fixes GAOS opens or the QA tool's pull requests.
+			if row.reviewed || row.Kind != PRKindReview {
+				continue
+			}
+		case "person":
+			if !row.person {
+				continue
+			}
+		}
 		shown = append(shown, row)
 	}
 	sort.SliceStable(shown, func(i, j int) bool { return shown[i].At > shown[j].At })
@@ -388,8 +445,8 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 	p.PollURL = prHref(f, "/live")
 	shown = sliceFor(shown, p.Pager)
 	for i := range shown {
-		shown[i].Href = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: shown[i].Key, Page: f.Page})
-		shown[i].DrawerHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: shown[i].Key, Page: f.Page}, "/drawer")
+		shown[i].Href = prHref(f.with(shown[i].Key, f.Page))
+		shown[i].DrawerHref = prHref(f.with(shown[i].Key, f.Page), "/drawer")
 	}
 	p.RowsShown = len(shown)
 	byProd := map[string]*PRGroup{}
@@ -422,6 +479,10 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 	for _, k := range prKindTabs {
 		p.KindOpts = append(p.KindOpts, AFOpt{Value: k.Value, Label: k.Label, On: f.Kind == k.Value})
 	}
+	for _, k := range prReviewTabs {
+		p.RevOpts = append(p.RevOpts, AFOpt{Value: k.Value, Label: k.Label, On: f.Review == k.Value})
+	}
+	p.RevNotes = prReviewNotes
 	p.ProdOpts = append(p.ProdOpts, AFOpt{Value: "", Label: "Every product", On: f.Product == ""})
 	for _, pr := range products {
 		p.ProdOpts = append(p.ProdOpts, AFOpt{Value: pr.ID, Label: afLine(pr.Name, 40), On: f.Product == pr.ID})
@@ -430,9 +491,9 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		p.CapNote = prCapNote(prMaxOpen())
 	}
 	if drawer != nil {
-		drawer.CloseHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Page: f.Page})
-		drawer.CloseDrawerHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Page: f.Page}, "/drawer")
-		drawer.QuietHref = prHref(PRFilter{Product: f.Product, State: f.State, Kind: f.Kind, Open: drawer.Key, Page: f.Page}, "/drawer") + "&quiet=1"
+		drawer.CloseHref = prHref(f.with("", f.Page))
+		drawer.CloseDrawerHref = prHref(f.with("", f.Page), "/drawer")
+		drawer.QuietHref = prHref(f.with(drawer.Key, f.Page), "/drawer") + "&quiet=1"
 		p.Drawer = drawer
 	}
 	return p
@@ -508,6 +569,9 @@ func prDrawerOf(row PRRow, productID string, opened, checked int64, d Defect, by
 		dr.Override = d.BaseOverride
 	}
 	dr.Facts = append(dr.Facts, PRFact{"Kind", row.KindLabel})
+	if row.ReviewText != "" {
+		dr.Facts = append(dr.Facts, PRFact{"Agent review", row.ReviewText})
+	}
 	if row.Head != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Branch", row.Head})
 	}

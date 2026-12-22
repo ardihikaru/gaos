@@ -47,18 +47,18 @@ type ReviewAction struct {
 
 // reviewDesk answers which action a pull request offers, reading each product's rows and cards once.
 type reviewDesk struct {
-	s            *server
-	ctx          context.Context
-	masters      []Master
-	replay       bool
-	admin, aiOn  bool
-	rows         map[string][]PullRequest
-	reviewerCard map[string]map[string]string // product -> lower-cased dedup key -> card id
+	s           *server
+	ctx         context.Context
+	masters     []Master
+	replay      bool
+	admin, aiOn bool
+	rows        map[string][]PullRequest
+	outcomes    map[string]map[string]reviewOutcome // product -> prRefKey
 }
 
 func (s *server) newReviewDesk(r *http.Request, admin bool) *reviewDesk {
 	d := &reviewDesk{s: s, ctx: r.Context(), admin: admin,
-		rows: map[string][]PullRequest{}, reviewerCard: map[string]map[string]string{}}
+		rows: map[string][]PullRequest{}, outcomes: map[string]map[string]reviewOutcome{}}
 	_, d.replay = s.mut(r).(readOnly)
 	d.masters, _ = s.store.Masters(d.ctx)
 	if sw, err := s.store.AISwitch(d.ctx); err == nil {
@@ -81,17 +81,15 @@ func reviewerKey(owner, repo string, n int) string {
 	return PREvent{Org: owner, Repo: repo, PRNumber: n}.Key(prJobReviewer)
 }
 
-func (d *reviewDesk) card(productID, key string) string {
-	m, ok := d.reviewerCard[productID]
+// review is what became of repo#n's agent review.
+func (d *reviewDesk) review(productID, repo string, n int) reviewOutcome {
+	m, ok := d.outcomes[productID]
 	if !ok {
-		m = map[string]string{}
 		cards, _ := d.s.store.PRCards(d.ctx, productID)
-		for _, c := range cards {
-			m[strings.ToLower(c.DedupKey)] = c.ID
-		}
-		d.reviewerCard[productID] = m
+		m = outcomesOf(cards)
+		d.outcomes[productID] = m
 	}
-	return m[strings.ToLower(key)]
+	return m[prRefKey(repo, n)]
 }
 
 // row is a product's review row of owner/repo#n.
@@ -113,16 +111,18 @@ func reviewRow(rows []PullRequest, owner, repo string, n int) (PullRequest, bool
 	return PullRequest{}, false
 }
 
-// action is the first line of the design's §2.1 table that holds, or nil for no control.
+// action is the first line that holds of manual-pr-review.md §2.1 and, for a pull request that has a
+// reviewer card, of pr-review-filter.md §5.1; nil for no control. A notice links to the card instead.
 func (d *reviewDesk) action(productID string, row PullRequest, view, id string) *ReviewAction {
 	owner, repo, ok := ghOwnerRepo(row.Repo)
 	if !ok || row.Kind != PRKindReview || row.State != PRStateOpen || firstLister(d.masters, owner, repo) != productID {
 		return nil
 	}
-	if c := d.card(productID, reviewerKey(owner, repo, row.Number)); c != "" {
-		return &ReviewAction{CardHref: "c/" + url.PathEscape(c)}
+	o := d.review(productID, row.Repo, row.Number)
+	if o.Latest != nil && view == "notifications" {
+		return &ReviewAction{CardHref: "c/" + url.PathEscape(o.Latest.ID)}
 	}
-	if row.CapSkippedAt > 0 {
+	if o.Latest == nil && row.CapSkippedAt > 0 {
 		return &ReviewAction{Waiting: true}
 	}
 	if d.replay {
@@ -130,6 +130,14 @@ func (d *reviewDesk) action(productID string, row PullRequest, view, id string) 
 	}
 	a := &ReviewAction{Button: true, View: view, ID: id, Ref: aiPRRef(row.Repo, row.Number), Key: row.Key,
 		PostURL: "products/" + url.PathEscape(productID) + "/prs/review"}
+	switch no := o.startRefusal(); no {
+	case "":
+	case reviewCanceled:
+		a.Off = no
+		return a
+	default:
+		return nil
+	}
 	switch {
 	case !d.admin:
 		a.Off = reviewNotAdmin
@@ -221,7 +229,7 @@ func (s *server) reviewPrechecks(d *reviewDesk, id string, row PullRequest, foun
 		return &reviewRefusal{http.StatusNotFound, "No such pull request."}
 	}
 	owner, repo, _ := ghOwnerRepo(row.Repo)
-	owns := false
+	owns, busy := false, d.review(id, row.Repo, row.Number).startRefusal()
 	for _, m := range d.masters {
 		owns = owns || (m.ID == id && productOwns(m.Repos, owner, repo))
 	}
@@ -230,8 +238,8 @@ func (s *server) reviewPrechecks(d *reviewDesk, id string, row PullRequest, foun
 		return &reviewRefusal{http.StatusUnprocessableEntity, "GAOS no longer follows this repository for this product."}
 	case firstLister(d.masters, owner, repo) != id:
 		return &reviewRefusal{http.StatusConflict, "Another product receives this repository's events; start the review there."}
-	case d.card(id, reviewerKey(owner, repo, row.Number)) != "":
-		return &reviewRefusal{http.StatusConflict, "This pull request already has a review card."}
+	case busy != "":
+		return &reviewRefusal{http.StatusConflict, busy}
 	case !d.aiOn:
 		return &reviewRefusal{http.StatusConflict, "AI manager is off. Switch it on in Integrations first."}
 	case !runnerMaySpend():
@@ -304,12 +312,61 @@ func (f *prFlow) reviewNow(ctx context.Context, productID string, row PullReques
 		return reviewToast{}, &reviewRefusal{http.StatusUnprocessableEntity,
 			"GAOS does not review this pull request: " + reviewSkips[skip] + "."}
 	}
+	if card, ok := f.latestReviewCard(ctx, productID, row); ok {
+		return f.restartReview(ctx, productID, row, card, pr, actor)
+	}
 	out := f.handle(ctx, PREvent{Kind: "github", Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: row.Number, Title: pr.Title})
 	card, ok := f.reviewCard(ctx, productID, reviewerKey(owner, repo, row.Number))
 	if !ok {
 		return f.whyNoReview(ctx, productID, row, out)
 	}
 	return f.startReview(ctx, productID, card.ID, aiPRRef(row.Repo, row.Number), actor), nil
+}
+
+func (f *prFlow) latestReviewCard(ctx context.Context, productID string, row PullRequest) (TaskRecord, bool) {
+	cards, _ := f.st.PRCards(ctx, productID)
+	if o := outcomesOf(cards)[prRefKey(row.Repo, row.Number)]; o.Latest != nil {
+		return *o.Latest, true
+	}
+	return TaskRecord{}, false
+}
+
+// restartReview starts the review of a pull request that has a card already: one that failed, is blocked
+// or never started (docs/designs/pr-review-filter.md §5.2). pr was read from the forge just now.
+func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRequest, card TaskRecord, pr ghPR, actor string) (reviewToast, *reviewRefusal) {
+	owner, repo, _ := ghOwnerRepo(row.Repo)
+	ref := aiPRRef(row.Repo, row.Number)
+	unreadable := &reviewRefusal{http.StatusFailedDependency, forgeUnreadable}
+	// These two classes of a failed post may have reached the forge. Another turn would be paid for and
+	// its review dropped, so look first.
+	if card.Status == StatusFailed && (card.BlockReason == "github-transport" || card.BlockReason == "github-error") {
+		if f.landed == nil {
+			return reviewToast{}, unreadable
+		}
+		found, err := f.landed(ctx, owner, repo, row.Number, card.ID)
+		if err != nil {
+			return reviewToast{}, unreadable
+		}
+		if found {
+			if _, err := f.st.HoldReview(ctx, productID, card.ID, reasonReviewPosted+" (found on the forge)"); err != nil {
+				f.logf("prflow: review now: %s could not be recorded as posted: %T", card.ID, err)
+			}
+			return reviewToast{"The review of " + ref + " was already posted.", "already posted"}, nil
+		}
+	}
+	// A failed or blocked card gets the diff of today's head. One that is waiting keeps the diff it has: the
+	// scheduler may be starting it, and its review is pinned to the head in the cache.
+	_, cached := f.ctx.get(card.DedupKey)
+	if card.Status == StatusFailed || card.Status == StatusBlocked || !cached {
+		pc, ok := f.readContext(ctx, owner, repo, row.Number, pr, card.Role)
+		if !ok {
+			return reviewToast{}, unreadable
+		}
+		if now, ok := f.latestReviewCard(ctx, productID, row); ok && now.ID == card.ID && now.Status == card.Status {
+			f.ctx.put(card.DedupKey, pc)
+		}
+	}
+	return f.startReview(ctx, productID, card.ID, ref, actor), nil
 }
 
 func (f *prFlow) reviewCard(ctx context.Context, productID, key string) (TaskRecord, bool) {
@@ -362,6 +419,9 @@ func (f *prFlow) startReview(ctx context.Context, productID, taskID, ref, actor 
 		return ""
 	}
 	_, err := f.st.ReadyReviewCard(ctx, productID, taskID, actor)
+	if errors.Is(err, ErrRejected) {
+		return reviewToast{"Review of " + ref + " did not start: " + err.Error(), "refused"}
+	}
 	if err == nil && status() == StatusReady {
 		if _, err = f.st.MoveCard(ctx, productID, taskID, CardMove{Column: ColWorking, Actor: actor}); err == nil {
 			return reviewToast{"Review of " + ref + " started.", "started"}
@@ -387,9 +447,10 @@ func (f *prFlow) startReview(ctx context.Context, productID, taskID, ref, actor 
 	return reviewToast{"Review of " + ref + " started.", "started"}
 }
 
-// ReadyReviewCard readies a planned reviewer card of a pull request on a person's request (D-143): the
-// hop the board leaves to the scheduler, which may have made it already. A card in any other status is
-// left as it is.
+// ReadyReviewCard readies a pull request's latest reviewer card on a person's request (D-143): a planned
+// one, which is the hop the board leaves to the scheduler, or one that failed or is blocked. It asks
+// startRefusal again under the lock, because a label or another review may have come since the click. A
+// card that is ready or was started meanwhile is left as it is.
 func (s *MemStore) ReadyReviewCard(ctx context.Context, productID, taskID, actor string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -397,16 +458,35 @@ func (s *MemStore) ReadyReviewCard(ctx context.Context, productID, taskID, actor
 	if t == nil || t.DeskID != productID || !isPRReviewerRole(t.Role) {
 		return Result{}, ErrNotFound
 	}
-	if _, _, _, ok := prKeyParts(t.DedupKey); !ok {
+	ref := prCardRef(t)
+	if ref == "" {
 		return Result{}, ErrNotFound
 	}
-	if t.Status != StatusPending {
+	if t.Status == StatusDispatched || t.Status == StatusRunning {
 		return s.result(""), nil
 	}
-	e, ok := s.moveTaskWithLocked(taskID, StatusReady, MoveSchedule, EventPayload{Actor: actorAlias(actor)})
-	if !ok {
-		return Result{}, reject("the card could not be made ready")
+	var cards []*TaskRecord
+	for i := range s.tasks {
+		if o := &s.tasks[i]; o.DeskID == productID && isPRReviewerRole(o.Role) && prCardRef(o) == ref {
+			cards = append(cards, o)
+		}
 	}
+	o := reviewOutcomeOf(cards)
+	if no := o.startRefusal(); no != "" {
+		return Result{}, reject(no)
+	}
+	if o.Latest == nil || o.Latest.ID != taskID {
+		return Result{}, reject("A newer review of this pull request exists.")
+	}
+	rule := map[string]string{StatusPending: MoveSchedule, StatusFailed: MoveRetry, StatusBlocked: MoveUnblock}[t.Status]
+	if rule == "" {
+		return s.result(""), nil
+	}
+	e, ok := s.moveTaskWithLocked(taskID, StatusReady, rule, EventPayload{Actor: actorAlias(actor)})
+	if !ok {
+		return Result{}, reject("The card could not be made ready.")
+	}
+	t.BlockReason = "" // an old reason would read as this attempt's
 	return s.result("", e), nil
 }
 

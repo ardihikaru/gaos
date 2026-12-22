@@ -1,0 +1,177 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+)
+
+// What became of a pull request's agent review (docs/designs/pr-review-filter.md §3), read from the stored
+// reviewer cards alone. A card's status does not answer it: a card can be DONE with nothing posted, and a
+// posted high review waits in REVIEW. So afterRun writes why a card ended, and this file reads it.
+
+// The reasons afterRun and a merge leave on a reviewer card. The first two are prefixes: more may follow.
+const (
+	reasonReviewPosted     = "review posted"
+	reasonChangesRequested = "changes requested"
+	reasonReviewStale      = "review-stale (head moved)"
+	reasonPRMerged         = "pull request merged"
+)
+
+// reviewPosted reports whether a card's reason says its review reached the forge.
+func reviewPosted(reason string) bool {
+	return strings.HasPrefix(reason, reasonReviewPosted) || strings.HasPrefix(reason, reasonChangesRequested)
+}
+
+// cardPosted is reviewPosted, and for a card from before v0.107.0, whose high or critical review left no
+// reason, what its labels say.
+func cardPosted(t *TaskRecord) bool {
+	if reviewPosted(t.BlockReason) {
+		return true
+	}
+	return hasLabel(t.Labels, LabelPRReviewNeedsManual) && prSeverityRank(severityOf(t.Labels)) >= prSeverityRank("high") &&
+		(t.Status == StatusReview || t.Status == StatusDone) && (t.BlockReason == "" || t.BlockReason == reasonPRMerged)
+}
+
+// reviewRound orders a pull request's reviewer cards: the first is 1, a re-review its own number, the review
+// at merge last. ok is false for a card that is not a reviewer's.
+func reviewRound(t *TaskRecord) (round int, ok bool) {
+	if !isPRReviewerRole(t.Role) {
+		return 0, false
+	}
+	switch job := keyJob(t.DedupKey); {
+	case job == prJobReviewerMerged:
+		return 1 << 30, true
+	case job == prJobReviewer:
+		return 1, true
+	case isReviewerJob(job):
+		n, _ := strconv.Atoi(strings.TrimPrefix(job, prJobReviewer+"-r"))
+		return n, true
+	}
+	return 0, false
+}
+
+// prCardRef is the pull request a card is about, as a map key; "" when it is about none.
+func prCardRef(t *TaskRecord) string {
+	owner, repo, n, ok := prKeyParts(t.DedupKey)
+	if !ok {
+		return ""
+	}
+	return prRefKey(owner+"/"+repo, n)
+}
+
+func prRefKey(repo string, n int) string { return strings.ToLower(aiPRRef(repo, n)) }
+
+// reviewOutcome is one pull request's review.
+type reviewOutcome struct {
+	Posted     bool
+	Held       bool // a reply that held a secret waits for a person
+	Person     bool // a person must act
+	Severity   string
+	Latest     *TaskRecord // nil: no reviewer card
+	Unfinished bool        // a card other than Latest is not finished
+}
+
+// outcomesOf reads every pull request's review from a product's cards.
+func outcomesOf(cards []TaskRecord) map[string]reviewOutcome {
+	by := map[string][]*TaskRecord{}
+	for i := range cards {
+		if _, ok := reviewRound(&cards[i]); ok {
+			if ref := prCardRef(&cards[i]); ref != "" {
+				by[ref] = append(by[ref], &cards[i])
+			}
+		}
+	}
+	out := make(map[string]reviewOutcome, len(by))
+	for ref, cs := range by {
+		out[ref] = reviewOutcomeOf(cs)
+	}
+	return out
+}
+
+// reviewOutcomeOf reads one pull request's reviewer cards, in any order.
+func reviewOutcomeOf(cards []*TaskRecord) reviewOutcome {
+	var o reviewOutcome
+	latest, posted := -1, -1
+	for _, t := range cards {
+		round, ok := reviewRound(t)
+		if !ok {
+			continue
+		}
+		if round > latest {
+			latest, o.Latest = round, t
+		}
+		if cardPosted(t) {
+			o.Posted = true
+			if round > posted {
+				posted, o.Severity = round, severityOf(t.Labels)
+			}
+		}
+		o.Held = o.Held || (t.Status == StatusReview && t.BlockReason == RuleSecretHeld)
+		o.Person = o.Person || t.Status == StatusAwaitingInput ||
+			(t.Status == StatusReview && hasLabel(t.Labels, LabelPRReviewNeedsManual))
+	}
+	for _, t := range cards {
+		if t != o.Latest && t.Status != StatusDone && t.Status != StatusFailed && t.Status != StatusCanceled {
+			o.Unfinished = true
+		}
+	}
+	return o
+}
+
+// chip is the row's words and their class (design §3).
+func (o reviewOutcome) chip() (text, class string) {
+	switch {
+	case o.Held:
+		return "review held", "st-bad"
+	case o.Posted:
+		text, class = "reviewed", "st-ok"
+		if o.Severity != "" {
+			text += " · " + o.Severity
+		}
+		if o.Person {
+			class = "st-warn"
+		}
+		return text, class
+	case o.Latest == nil:
+		return "not reviewed", ""
+	case hasLabel(o.Latest.Labels, LabelPRReviewManual), hasLabel(o.Latest.Labels, LabelPRReviewNeedsManual):
+		return "a person reviews", ""
+	}
+	switch o.Latest.Status {
+	case StatusPending, StatusReady, StatusDeferred:
+		return "review not started", ""
+	case StatusAwaitingInput:
+		return "waiting for an answer", "st-warn"
+	case StatusDispatched, StatusRunning, StatusReview:
+		return "reviewing", ""
+	case StatusBlocked:
+		return "review blocked", "st-warn"
+	case StatusFailed:
+		return "review failed", "st-bad"
+	}
+	return "not reviewed", ""
+}
+
+const reviewCanceled = "Its review card was canceled, and a canceled card is final."
+
+// startRefusal says why Review now cannot start this review, "" when it can (design §5.1). The page, the
+// route and the store ask the same question here. A pull request with no card is startable.
+func (o reviewOutcome) startRefusal() string {
+	switch {
+	case o.Posted:
+		return "The agent already reviewed this pull request."
+	case o.Latest == nil:
+		return ""
+	case o.Unfinished:
+		return "Another review of this pull request is not finished."
+	case !labelsAllowDispatch(o.Latest.Labels):
+		return "A person reviews this pull request."
+	}
+	switch o.Latest.Status {
+	case StatusPending, StatusReady, StatusFailed, StatusBlocked:
+		return ""
+	case StatusCanceled:
+		return reviewCanceled
+	}
+	return "This review cannot be started now: its card is " + o.Latest.Status + "."
+}

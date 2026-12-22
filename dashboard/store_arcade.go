@@ -556,8 +556,8 @@ func (s *ArcadeStore) PlanAutomationPlanner(ctx context.Context, productID, sour
 	})
 	return t, created, r, err
 }
-func (s *ArcadeStore) HoldReview(ctx context.Context, productID, taskID string) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.HoldReview(ctx, productID, taskID) })
+func (s *ArcadeStore) HoldReview(ctx context.Context, productID, taskID, reason string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.HoldReview(ctx, productID, taskID, reason) })
 }
 func (s *ArcadeStore) FinishMergedReviews(ctx context.Context) (Result, error) {
 	return s.mutate(ctx, func() (Result, error) { return s.proj.FinishMergedReviews(ctx) })

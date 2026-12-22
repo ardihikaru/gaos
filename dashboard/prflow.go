@@ -531,6 +531,8 @@ type prFlow struct {
 	reviewMu     sync.Mutex
 	reviewBusy   map[string]bool
 	reviewStarts []time.Time
+	// landed asks the forge whether a card's review is already on the pull request. Nil: it cannot be asked.
+	landed func(ctx context.Context, owner, repo string, n int, cardID string) (bool, error)
 }
 
 // prAssociationOK reports whether the author's association may open cards.
@@ -896,10 +898,19 @@ func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR, role str
 
 // fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-112).
 func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR, role string) bool {
+	pc, ok := f.readContext(ctx, owner, repo, n, pr, role)
+	if ok {
+		f.ctx.put(key, pc)
+	}
+	return ok
+}
+
+// readContext reads what a reviewer is given, and caches nothing.
+func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr ghPR, role string) (prContext, bool) {
 	files, err := f.gh.pullFiles(ctx, owner, repo, n)
 	if err != nil {
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
-		return false
+		return prContext{}, false
 	}
 	pc := prContext{
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
@@ -917,8 +928,7 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 			}
 		}
 	}
-	f.ctx.put(key, pc)
-	return true
+	return pc, true
 }
 
 // repoKind returns the configured RepoKind for owner/repo on the owning product, or "", and whether that
@@ -1029,7 +1039,11 @@ func (s *MemStore) finishMergedReviewLocked(t *TaskRecord) []Event {
 	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.BlockReason == RuleSecretHeld {
 		return nil
 	}
-	evs, err := s.resolveCardLocked(t, StatusDone, "pull request merged", RulePRMerged)
+	reason := reasonPRMerged
+	if reviewPosted(t.BlockReason) {
+		reason = t.BlockReason + "; " + reasonPRMerged // the post stays on record
+	}
+	evs, err := s.resolveCardLocked(t, StatusDone, reason, RulePRMerged)
 	if err != nil {
 		return nil
 	}
@@ -1065,9 +1079,10 @@ func (s *MemStore) FinishMergedReviews(ctx context.Context) (Result, error) {
 	return Result{NewEvents: evs, Floor: s.floor()}, nil
 }
 
-// HoldReview sets pr-review:needs-manual and the secret-held reason on one card,
-// in one TaskLabeled event: a held review must never be finished by a merge.
-func (s *MemStore) HoldReview(ctx context.Context, productID, taskID string) (Result, error) {
+// HoldReview sets pr-review:needs-manual and why on one card, in one TaskLabeled
+// event. The reason is RuleSecretHeld, which a merge never finishes, or that the
+// review was posted.
+func (s *MemStore) HoldReview(ctx context.Context, productID, taskID, reason string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	res, err := s.setTaskLabelLocked(productID, taskID, LabelPRReviewNeedsManual, "gaos")
@@ -1078,7 +1093,7 @@ func (s *MemStore) HoldReview(ctx context.Context, productID, taskID string) (Re
 	if t == nil || t.DeskID != productID {
 		return Result{}, ErrNotFound
 	}
-	t.BlockReason = RuleSecretHeld
+	t.BlockReason = reason
 	if res.Master == nil {
 		if m := s.masterPtr(productID); m != nil {
 			c := m.Clone()

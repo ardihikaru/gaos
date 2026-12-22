@@ -59,7 +59,7 @@ func TestMergedPRFinishesItsReviewCard(t *testing.T) {
 	walkTo(t, st, inReview, StatusReview)
 	walkTo(t, st, running, StatusRunning)
 	walkTo(t, st, held, StatusReview)
-	if _, err := st.HoldReview(ctx, "p-1", held); err != nil {
+	if _, err := st.HoldReview(ctx, "p-1", held, RuleSecretHeld); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []int{1, 2, 3} {
@@ -149,7 +149,7 @@ func TestFinishMergedReviewsSweep(t *testing.T) {
 	}
 	held := reviewerOf(t, st, 9)
 	walkTo(t, st, held, StatusReview)
-	if _, err := st.HoldReview(ctx, "p-1", held); err != nil {
+	if _, err := st.HoldReview(ctx, "p-1", held, RuleSecretHeld); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.AdvancePullRequest(ctx, "p-1", pullRequestKey("p-1", "loop/laundry-api", 9), PRFields{State: PRStateMerged, CheckedAt: time.Now().Unix()}); err != nil {

@@ -489,3 +489,87 @@ func TestTheResyncButtonOnlyForAdminsOnRowsWithNoTaskCode(t *testing.T) {
 		t.Fatal("an account off the auto-fix admin list sees Re-sync")
 	}
 }
+
+// TC-1285: the review filter, the chip and its facts, and the note that explains them. No link drops the filter.
+func TestThePRReviewFilterAndChip(t *testing.T) {
+	f := prFixtureWithRows(t)
+	ctx := context.Background()
+	add := func(n int, title string, cards ...TaskRecord) {
+		if _, err := f.s.UpsertPullRequest(ctx, PullRequest{ProductID: f.pid, Repo: "loop/laundry-api", Number: n, Kind: PRKindReview,
+			Title: title, OpenedAt: time.Now().Unix() - int64(n)}); err != nil {
+			t.Fatal(err)
+		}
+		f.s.mu.Lock()
+		defer f.s.mu.Unlock()
+		for _, c := range cards {
+			c.DeskID = f.pid
+			f.s.tasks = append(f.s.tasks, c)
+		}
+	}
+	add(41, "row posted", rvCard("41", prJobReviewer, StatusDone, "review posted", LabelSeverityMedium))
+	add(42, "row high", rvCard("42", prJobReviewer, StatusReview, "changes requested", LabelPRReviewNeedsManual, LabelSeverityHigh))
+	add(43, "row held", rvCard("43", prJobReviewer, StatusReview, RuleSecretHeld, LabelPRReviewNeedsManual))
+	add(44, "row failed", rvCard("44", prJobReviewer, StatusFailed, "", LabelPRReviewAuto))
+	// "tidy the cart" (review, no card), "automate CART-12" (QA) and the fixture's fixes have no reviewer card.
+	all := []string{"row posted", "row high", "row held", "row failed", "tidy the cart", "automate CART-12"}
+	for q, want := range map[string]string{
+		"":                 "row posted|row high|row held|row failed|tidy the cart|automate CART-12",
+		"&review=bogus":    "row posted|row high|row held|row failed|tidy the cart|automate CART-12",
+		"&review=reviewed": "row posted|row high",
+		"&review=none":     "row held|row failed|tidy the cart",
+		"&review=person":   "row high|row held",
+	} {
+		b := prSection(prGet(t, f, "/ui/bo/prs?state=all"+q))
+		for _, title := range all {
+			in := false
+			for _, w := range strings.Split(want, "|") {
+				in = in || w == title
+			}
+			if strings.Contains(b, ">"+title+"<") != in {
+				t.Errorf("review filter %q: %q listed is %v, want %v", q, title, !in, in)
+			}
+		}
+	}
+
+	b := prSection(prGet(t, f, "/ui/bo/prs"))
+	for _, w := range []string{`<span class="chip st-ok">reviewed · medium</span>`, `<span class="chip st-warn">reviewed · high</span>`,
+		`<span class="chip st-bad">review held</span>`, `<span class="chip st-bad">review failed</span>`} {
+		if strings.Count(b, w) != 1 {
+			t.Errorf("the list has %d of %s, want 1", strings.Count(b, w), w)
+		}
+	}
+	if n := strings.Count(b, `<span class="chip">not reviewed</span>`); n != 1 {
+		t.Errorf("%d row(s) say not reviewed, want only the review row with no card", n)
+	}
+	if strings.Contains(b, "Clear filters") {
+		t.Error("Clear filters shows with no filter set")
+	}
+	// The note is on the page and on its 30 s refresh.
+	for _, path := range []string{"/ui/bo/prs", "/ui/bo/prs/live"} {
+		b := html.UnescapeString(prGet(t, f, path))
+		for _, n := range prReviewNotes {
+			if !strings.Contains(b, "<li>"+n+"</li>") {
+				t.Errorf("%s does not show the note %q", path, n)
+			}
+		}
+	}
+
+	// Every address of the page that keeps a filter keeps this one.
+	open := "&open=" + url.QueryEscape("pr:"+pullRequestKey(f.pid, "loop/laundry-api", 41))
+	b = prGet(t, f, "/ui/bo/prs?state=all&kind=review&review=reviewed"+open)
+	if !strings.Contains(b, `<option value="reviewed" selected>Reviewed by agent</option>`) || !strings.Contains(b, "Clear filters") {
+		t.Error("the filter form does not show the filter it applied")
+	}
+	if !strings.Contains(b, `<dt>Agent review</dt><dd class="mono">reviewed · medium</dd>`) {
+		t.Error("the drawer does not say what became of the review")
+	}
+	links := regexp.MustCompile(`(?:href|hx-get)="([^"]*prs[^"]*kind=review[^"]*)"`).FindAllStringSubmatch(b, -1)
+	for _, l := range links {
+		if !strings.Contains(l[1], "review=reviewed") {
+			t.Errorf("a link drops the review filter: %s", l[1])
+		}
+	}
+	if len(links) < 10 {
+		t.Errorf("only %d links keep the kind filter; the test looks at the wrong markup", len(links))
+	}
+}
