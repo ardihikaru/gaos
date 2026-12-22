@@ -97,7 +97,7 @@ func TestAIProfileTierPairFallbackChain(t *testing.T) {
 		SessionID  string
 	}
 	var seen []seenReq
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(knowsWhatItAccepted(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/chat":
 			var body ChatRequest
@@ -541,7 +541,7 @@ func TestStatusErrorTypesAModelNotOfferedBadRequest(t *testing.T) {
 func TestAProfileStepWithARetiredModelFallsThroughToTheNextStep(t *testing.T) {
 	run := func(stepModels ...string) (int, string, error) {
 		var posts int
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := httptest.NewServer(knowsWhatItAccepted(func(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case r.Method == http.MethodPost && r.URL.Path == "/v1/chat":
 				var body ChatRequest
@@ -663,7 +663,7 @@ func TestAIProfileSaveAndTestKnowWhichModelsTheGatewayOffers(t *testing.T) {
 // model takes its provider's default; it is not sent a model another provider hosts.
 func TestALaterChainStepWithNoModelDoesNotInheritTheFirstStepsModel(t *testing.T) {
 	var models []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(knowsWhatItAccepted(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/chat":
 			var body ChatRequest

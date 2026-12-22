@@ -107,7 +107,7 @@ window.DOCS.nav.push({
       id: "open-questions",
       file: "product/open-questions.html",
       title: "Open questions",
-      desc: "Forty-seven decisions the BRD refuses to invent — twenty-five now answered, including the whole commercial block, the Apache-2.0 licence, the budget guard, the submodule boundary, what success means, and which provider CLI ships first — each with the options available, the trade-off each carries, and what it blocks.",
+      desc: "Forty-seven decisions the BRD refuses to invent — twenty-six now answered, including the whole commercial block, the Apache-2.0 licence, the budget guard, the submodule boundary, what success means, and which provider CLI ships first — each with the options available, the trade-off each carries, and what it blocks.",
       tags: ["open-questions", "decisions", "commercial", "pricing", "tenancy", "authentication", "licensing", "sla", "roadmap"],
       sections: [
         { anchor: "index", title: "The register",
@@ -117,7 +117,7 @@ window.DOCS.nav.push({
         { anchor: "oq-product", title: "Product & scope",
           text: "OQ-08 answered — success is conformance to the QA register, with numeric targets deferred; OQ-15 answered — Mission Control is both, one role-gated surface, which makes authentication a blocking dependency; and OQ-12, band-driven autonomy versus gates on by default, still open." },
         { anchor: "oq-technical", title: "Technical policy",
-          text: "OQ-09 answered as multi-provider with a CLI-first MVP, OQ-10 as all three tenancy strategies behind one repository interface, OQ-17 as ArcadeDB 26.7.2 validated before build-order step 1, OQ-23 as Claude Code measured against the five-point contract and pinned — and still open: OQ-11 authentication, now a blocking dependency, and OQ-22, narrowed to who maintains the price table now that the first adapter reports its own cost — and six raised by the move to ai-manager: OQ-25 vendoring the sisflow board, OQ-26 cancelling an in-flight turn, OQ-27 where product code lives, OQ-28 how a knowledge source reaches the model, OQ-29 a scoped token, OQ-30 request records lost on restart." },
+          text: "OQ-09 answered as multi-provider with a CLI-first MVP, OQ-10 as all three tenancy strategies behind one repository interface, OQ-17 as ArcadeDB 26.7.2 validated before build-order step 1, OQ-23 as Claude Code measured against the five-point contract and pinned — and still open: OQ-11 authentication, now a blocking dependency, and OQ-22, narrowed to who maintains the price table now that the first adapter reports its own cost — and six raised by the move to ai-manager: OQ-25 vendoring the sisflow board, OQ-26 cancelling an in-flight turn, OQ-27 where product code lives, OQ-28 how a knowledge source reaches the model, OQ-29 a scoped token, OQ-30 request records lost on restart, answered as D-150." },
         { anchor: "oq-operations", title: "Operations",
           text: "OQ-13 who runs the three acceptance tests and how often, OQ-16 high availability now that GAOS hosts nothing, and OQ-18 answered — the budget cap becomes three zones with pacing and deferral." }
       ]
@@ -126,7 +126,7 @@ window.DOCS.nav.push({
       id: "decision-log",
       file: "product/decision-log.html",
       title: "Decision log",
-      desc: "One hundred and forty-eight decisions GAOS has actually made, each traceable to an artifact section, a committed file, a product-owner ruling, a measurement, or git history — and the destination for every open question that gets answered.",
+      desc: "One hundred and forty-nine decisions GAOS has actually made, each traceable to an artifact section, a committed file, a product-owner ruling, a measurement, or git history — and the destination for every open question that gets answered.",
       tags: ["decisions", "adr", "rationale", "governance", "architecture", "deployment", "qa", "commercial", "open-core", "data-protection"],
       sections: [
         { anchor: "how-this-works", title: "How this log works",
@@ -159,13 +159,13 @@ window.DOCS.nav.push({
       id: "qa-test-plan",
       file: "product/qa-test-plan.html",
       title: "QA test plan",
-      desc: "Answers OQ-13 — who runs the acceptance tests and how often — and enumerates one thousand three hundred and nine positive and negative test cases across the deploy tooling and the two Go test packages that run today — including the gateway adapter, the Blueprint, the board and its task fold — with every gateway forward specification now running, plus the two business acceptance tests nothing has yet executed.",
+      desc: "Answers OQ-13 — who runs the acceptance tests and how often — and enumerates one thousand three hundred and eighteen positive and negative test cases across the deploy tooling and the two Go test packages that run today — including the gateway adapter, the Blueprint, the board and its task fold — with every gateway forward specification now running, plus the two business acceptance tests nothing has yet executed.",
       tags: ["qa", "testing", "test-plan", "acceptance-tests", "deploy", "automation", "oq-13"],
       sections: [
         { anchor: "cadence", title: "Who runs these tests, and how often",
           text: "Resolves OQ-13: no CI exists, so the product owner is the runner for every automation, via rebuild-restart.sh or the gaos-deploy subagent. Table of automation, runner, cadence, and what happens on failure, logged as D-025." },
         { anchor: "register", title: "The register",
-          text: "All one thousand three hundred and nine TC-nnn cases in one filterable table: automation, kind (positive/negative), scenario, and whether the automation is implemented today. Filter by go test for the one thousand one hundred and forty-two unit tests, or check-stacks for the deploy pre-flight." },
+          text: "All one thousand three hundred and eighteen TC-nnn cases in one filterable table: automation, kind (positive/negative), scenario, and whether the automation is implemented today. Filter by go test for the one thousand one hundred and fifty-one unit tests, or check-stacks for the deploy pre-flight." },
         { anchor: "implemented", title: "Test scenarios — implemented automations",
           text: "check-stacks.sh's nine invariant categories and rebuild-restart.sh's full action surface — status, argument validation, pre-flight gates, dirty-tree handling, test gates, build/restart, and post-deploy verification — each with the exact ok/FAIL message it produces; then the five hundred and ninety-two dashboard and twenty-four pustaka unit tests — including the ArcadeDB query path and the one conformance suite both stores run against — grouped by theme, each with the exact assertion message it fails with." },
         { anchor: "not-implemented", title: "Test scenarios — not yet implemented",

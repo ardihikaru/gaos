@@ -80,24 +80,22 @@
   <div class="codeblock">
     <div class="bar"><span class="lang">pseudocode</span><button class="copy">copy</button></div>
     <pre>for run in runs where status in (STARTED, RUNNING) and run.requestId != "":
-    reply = gateway.poll(run.requestId)
-    if reply in (completed, failed):
+    reply = gateway.follow(run.requestId)   <span class="c"># asks until ai-manager answers and the turn ends</span>
+    if reply is a result or a stored failure:
         adopt(run)                     <span class="c"># TaskResumed(rule=adopted); finished like a supervised run</span>
-    else:                              <span class="c"># ai-manager no longer knows the request</span>
+    else:                              <span class="c"># ai-manager does not know the request</span>
         emit TaskOrphaned(rule=request-lost)
-        hold(run.product) until run.startedAt + turn_deadline
         requeue(run.task)              <span class="c"># TaskResumed(rule=requeued), on a new session</span>
 
 for task in tasks where status in (DISPATCHED, RUNNING) and no turn was recorded:
     requeue(task)                      <span class="c"># READY; TaskResumed(rule=requeued)</span></pre>
   </div>
 
-  <p>A turn that cannot be proved finished is not assumed finished, and a lost one is not assumed
-  dead. ai-manager keeps request records in memory, so a request it no longer knows may still be
-  running in the workspace; the product stays held &mdash; the per-product graph lease of
-  <code>BR-38</code> allows one live turn in the main workspace, and one per product by default &mdash; until the turn deadline has passed,
-  and only then is the task requeued (<a href="../product/decision-log.html#d-060">D-060</a>). The
-  turn is made dead by waiting, because nothing can signal it. A task that claims to be running
+  <p>A turn that cannot be proved finished is not assumed finished: while ai-manager cannot be reached
+  or says the turn runs, the task stays RUNNING and holds its place. ai-manager stores a request before
+  it accepts it and keeps an unfinished one, so a request it does not know runs nowhere, and the task
+  is requeued at once (<a href="../product/decision-log.html#d-150">D-150</a>, which replaces the wait
+  of <a href="../product/decision-log.html#d-060">D-060</a>). A task that claims to be running
   with no turn behind it never reached the gateway, so nothing anywhere can still be doing its work,
   and it goes straight back to READY. <a href="gateway.html#recovery">The gateway &sect;recovery</a>
   has the request-level detail.</p>

@@ -187,6 +187,11 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 	}
 
 	if err != nil {
+		if errors.Is(err, errNothingSent) {
+			s.mu.Lock()
+			s.gatewayDownAt = autoFixNow()
+			s.mu.Unlock()
+		}
 		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) {
 			s.restWorker(deskID, w, err) // before the run ends, so its place is not given away first
 		}
@@ -534,7 +539,10 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 		return decision
 	}
 	decision := Schedule(s.schedulerInput(now))
-	if ad == nil || mode != RunnerOn || !s.aiEnabled() {
+	s.mu.RLock()
+	paused := s.gatewayPausedLocked()
+	s.mu.RUnlock()
+	if ad == nil || mode != RunnerOn || !s.aiEnabled() || paused {
 		// The decision still stands and is still worth having -- T-109 renders
 		// the blocked half whether or not anything may run. What does not happen
 		// is the spending.
@@ -815,8 +823,8 @@ func (s *MemStore) Reconcile(ctx context.Context) (Result, error) {
 	s.mu.RUnlock()
 	var ev []Event
 	taken := map[string]bool{}
-	if ta, ok := ad.(TurnAdapter); ok {
-		taken, ev = s.recoverTurns(ctx, ad, ta)
+	if _, ok := ad.(TurnAdapter); ok {
+		taken, ev = s.recoverTurns(ctx, ad)
 	}
 	s.mu.Lock()
 	for i := range s.tasks {

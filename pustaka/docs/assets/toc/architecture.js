@@ -18,7 +18,7 @@ window.DOCS.nav.push({
         { anchor: "three-layers", title: "Three layers outside the six",
           text: "Since D-055 the model runs in ai-claude-cli behind ai-manager; GAOS shapes each turn with the product, the task and the Blueprint." },
         { anchor: "boot-recovery", title: "What happens when the orchestrator restarts",
-          text: "Every turn is recorded with its request id before it is sent; at boot each open turn is polled by that id and adopted if it finished, or orphaned as request-lost, held until its deadline and requeued. The lease-and-heartbeat reconciler it replaced was deleted in v0.29.0." },
+          text: "Every turn is recorded with its request id before it is sent; at boot each open turn is polled by that id and adopted if it finished, followed while it runs, or orphaned as request-lost and requeued at once when ai-manager does not know it. The lease-and-heartbeat reconciler it replaced was deleted in v0.29.0." },
         { anchor: "setup-to-autonomy", title: "From an empty record to autonomous work",
           text: "Seven stages from product setup to lesson extraction. Autonomy begins when the scheduler can find a READY task without a human naming it." },
         { anchor: "task-split", title: "Splitting work, and choosing who does it",

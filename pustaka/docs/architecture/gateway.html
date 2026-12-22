@@ -206,26 +206,43 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
   <div class="codeblock">
     <div class="bar"><span class="lang">pseudocode</span><button class="copy">copy</button></div>
     <pre>for run in taskRuns where status in (STARTED, RUNNING) and requestId != "":
-    r = GET /v1/requests/{run.requestId}
+    r = GET /v1/requests/{newest step of run.requestId}/result
 
-    if r.status in (completed, failed):
-        finish(run, result(r))          <span class="c"># adopt: the same Attempt a supervised run gets</span>
-    elif r.status in (pending, processing):
-        keep_polling(run)               <span class="c"># lease held, heartbeats continue</span>
-    else:  <span class="c"># 404 -- ai-manager restarted, or the record aged out</span>
+    if r is running:
+        keep_polling(run)               <span class="c"># until it ends, at most GAOS_AIM_TURN_DEADLINE</span>
+    elif r is a result or a stored failure:
+        finish(run, r)                  <span class="c"># the same end a supervised run gets</span>
+    elif r is 404 for 30 seconds:       <span class="c"># ai-manager's own 404, not a proxy's</span>
         emit TaskOrphaned(rule=request-lost)
-        hold lease until run.submittedAt + GAOS_AIM_TURN_DEADLINE
-        requeue(run.task, new_session=true)</pre>
+        requeue(run.task, new_session=true)
+    else:                               <span class="c"># ai-manager cannot be reached</span>
+        ask_again(run)</pre>
   </div>
 
-  <p>The last branch is the important one. ai-manager keeps request records in memory, so a
-  <code>404</code> may mean the turn is <em>still running</em> in the worker with nobody listening.
-  Nothing in ai-manager can cancel it (<a href="../product/open-questions.html#oq-26">OQ-26</a>), so
-  GAOS keeps the workspace leased until the turn <em>must</em> have ended —
-  <code>GAOS_AIM_TURN_DEADLINE</code>, default 660 seconds, longer than ai-manager's own 600-second
-  provider timeout — and only then hands the workspace to another turn. This is
-  <a href="../product/decision-log.html#d-054">D-054</a>'s rule kept and its mechanism replaced: a
-  turn that cannot be proved dead is made dead, by waiting rather than by a signal.</p>
+  <p>ai-manager writes a request to its disk before it accepts it, keeps an unfinished one until it
+  ends, and takes its jobs up again after its own restart. So its status decides, and a <code>404</code>
+  means that nothing of the turn runs: the task is requeued at once
+  (<a href="../product/decision-log.html#d-150">D-150</a>). GAOS believes the <code>404</code> only
+  after 30 seconds, because a request of the process before the restart may still arrive. Only the
+  first request id of a turn is recorded, so recovery also asks for the ids of the fallback steps,
+  the last one first. It never sends anything.</p>
+
+  <div class="adm warn">
+    <p class="adm-title">What this needs from ai-manager</p>
+    <p><code>REQUEST_REPLY_DIR</code> must be on storage that survives a redeploy of ai-manager.
+    Without it a <code>404</code> proves nothing, and GAOS could start a second turn beside a running
+    one. Check it once per ai-manager: send a turn under a known id, redeploy, and the
+    <code>GET</code> must still answer <code>200</code> or <code>202</code>.</p>
+  </div>
+
+  <h3 id="following">The same rule while a turn is supervised</h3>
+  <p>GAOS asks for the result before it sends the turn, and sends only on a <code>404</code>. So when
+  ai-manager is down, nothing was sent: after about 30 seconds the card is READY again, and cards that
+  start by themselves wait two minutes. When the reply to a send is lost, the next question finds the
+  turn, or a <code>404</code> lets GAOS send it again under the same id. Once ai-manager has the turn,
+  GAOS asks until it ends, also through an outage. <code>GAOS_AIM_TURN_DEADLINE</code> is only a
+  ceiling, one hour by default: a turn that reaches it ends FAILED and no other provider is started,
+  because it may still run.</p>
 
   <h2 id="configuration">Configuration</h2>
   <p>These replace the <code>GAOS_CLI_*</code> settings. Secrets are read from files, never from the
@@ -239,7 +256,7 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
       <tr><td><code>GAOS_AIM_CHAT_AUTH_FILE</code></td><td>—</td><td>File holding the Basic login for <code>/v1/*</code></td></tr>
       <tr><td><code>GAOS_AIM_ADMIN_KEY_FILE</code></td><td>—</td><td>File holding the admin bearer for provisioning and file sync</td></tr>
       <tr><td><code>GAOS_AIM_POLL_MS</code></td><td><code>2000</code></td><td>Interval between status polls</td></tr>
-      <tr><td><code>GAOS_AIM_TURN_DEADLINE</code></td><td><code>660s</code></td><td>When an unreachable turn is treated as ended</td></tr>
+      <tr><td><code>GAOS_AIM_TURN_DEADLINE</code></td><td><code>3600s</code></td><td>How long GAOS watches one turn at most; ai-manager&rsquo;s own answer normally ends it long before</td></tr>
       <tr><td><code>GAOS_AIM_SESSION_MAX_AGE</code></td><td><code>25d</code></td><td>Age at which a task's session is rotated</td></tr>
       <tr><td><code>GAOS_MODEL</code></td><td>—</td><td>Passed as <code>model</code>; ai-manager's documented defaults disagree, so always set it</td></tr>
       <tr><td><code>GAOS_RUNNER</code></td><td>off</td><td>The permission to spend money. <code>off</code>: nothing is sent. <code>manual</code>: the scheduler readies work and only a board move ready &rarr; working sends a turn (<a href="../product/decision-log.html#d-080">D-080</a>). <code>on</code>: the scheduler dispatches everything ready. Anything else is off</td></tr>
@@ -321,7 +338,7 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
       <tr><td>Worker concurrency</td><td>2 processes</td><td>Parallelism across products is bounded upstream</td></tr>
       <tr><td>Turns per session</td><td>1 at a time (<code>409</code>)</td><td>One session per task</td></tr>
       <tr><td>Session retention</td><td>30 days after the last turn</td><td>GAOS stores the record itself</td></tr>
-      <tr><td>Async records</td><td>In memory, 24 h</td><td>Recovery must tolerate <code>404</code> (<a href="../product/open-questions.html#oq-30">OQ-30</a>)</td></tr>
+      <tr><td>Async records</td><td>On disk; a finished one 24 h, an unfinished one until it ends</td><td>A <code>404</code> means nothing runs (<a href="../product/decision-log.html#d-150">D-150</a>)</td></tr>
       <tr><td>Streaming, cancel</td><td>None through ai-manager</td><td>Poll, and wait out a turn that cannot be stopped</td></tr>
       <tr><td>File upload</td><td>None</td><td>Only the provisioning API below can place files</td></tr>
     </tbody>
@@ -335,7 +352,7 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
   one or to the AI profile. GAOS tells a worker that is off from a gateway that is off by whether it
   got a connection: without one, no worker is blamed. A submit that got a <code>5xx</code> or no answer
   may have been accepted, so it is polled by its request id and never sent again under another; a poll
-  without an answer is repeated until the deadline.</p>
+  without an answer is repeated until the turn ends.</p>
 
   <h2 id="upstream">The upstream change: provisioning a workspace</h2>
   <p>Measured on 2026-11-02, ai-claude-cli has no API to create a workspace and reads
@@ -410,10 +427,9 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
     </tbody>
   </table>
 
-  <p>Two smaller requests ride along. The workspace note the model receives on the first turn is not
-  refreshed on resume, which makes drift harder to see; and a durable request store would retire most
-  of <a href="#recovery">the deadline branch</a>
-  (<a href="../product/open-questions.html#oq-30">OQ-30</a>).</p>
+  <p>One smaller request rides along: the workspace note the model receives on the first turn is not
+  refreshed on resume, which makes drift harder to see. The durable request store this page also asked
+  for exists now (<a href="../product/open-questions.html#oq-30">OQ-30</a>).</p>
 
 </main>
 </div>

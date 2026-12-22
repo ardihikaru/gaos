@@ -1048,7 +1048,7 @@ const (
 	RunStatusRunning  = "RUNNING"  // the turn was submitted
 	RunStatusExited   = "EXITED"   // it ended, well or badly -- the outcome is not read from here
 	RunStatusTimeout  = "TIMEOUT"  // the deadline fired before the turn ended
-	RunStatusOrphaned = "ORPHANED" // a restart found its request unknown to the gateway, past its deadline
+	RunStatusOrphaned = "ORPHANED" // a restart found its request unknown to the gateway
 	RunStatusKilled   = "KILLED"   // kept for old records; nothing writes it since M14.7 (OQ-26: no cancel)
 )
 

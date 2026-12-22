@@ -67,6 +67,7 @@ func TestRecoveryAdoptsACompletedRequest(t *testing.T) {
 	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: "t-1", DeskID: desk, Attempt: 1, Status: RunStatusRunning,
 		Invocation: ad.Mode(), RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix()})
 	s.mu.Unlock()
+	f.seed(ad.RequestIDFor(run))
 	if _, err := s.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -79,31 +80,87 @@ func TestRecoveryAdoptsACompletedRequest(t *testing.T) {
 	}
 }
 
-func TestALostRequestIsOrphanedHeldUntilTheDeadlineThenRequeued(t *testing.T) {
-	s, f, ad, desk := turnStore(t)
-	ad.Deadline = 200 * time.Millisecond
-	f.status, f.reply = http.StatusNotFound, `{"error":"unknown request"}`
-	run := runIDFor("t-lost", 1)
+// recover puts a task and its open run in the store, as a restart finds them, and reconciles.
+func recoverRun(t *testing.T, s *MemStore, ad *AIMAdapter, desk, task string) string {
+	t.Helper()
+	run := runIDFor(task, 1)
 	s.mu.Lock()
-	s.tasks = append(s.tasks, TaskRecord{ID: "t-lost", DeskID: desk, Status: StatusRunning})
-	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: "t-lost", DeskID: desk, Attempt: 1, Status: RunStatusRunning,
-		RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix() + 1})
+	s.tasks = append(s.tasks, TaskRecord{ID: task, DeskID: desk, Status: StatusRunning})
+	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: task, DeskID: desk, Attempt: 1, Status: RunStatusRunning,
+		RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix()})
 	s.mu.Unlock()
-	s.Reconcile(context.Background())
-	deadline := time.Now().Add(3 * time.Second)
-	for len(storeEvents(s, TaskOrphaned)) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	if _, err := s.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func TestALostRequestIsRequeuedAtOnce(t *testing.T) {
+	s, f, ad, desk := turnStore(t)
+	ad.Deadline, ad.SettleFor = time.Hour, 100*time.Millisecond
+	began := time.Now()
+	run := recoverRun(t, s, ad, desk, "t-lost")
+	r := waitForRun(t, s, run, RunStatusOrphaned)
+	if took := time.Since(began); took < ad.SettleFor {
+		t.Fatalf("the turn was given up after %s; a request of the old process may arrive for %s", took, ad.SettleFor)
 	}
 	orphaned := storeEvents(s, TaskOrphaned)
-	if len(orphaned) != 1 || orphaned[0].Payload.Rule != SigRequestLost || taskStatusOf(s, "t-lost") != StatusRunning {
-		t.Fatalf("a lost request gave %v with the task %s; want TaskOrphaned rule %s and the product still held (D-060)", orphaned, taskStatusOf(s, "t-lost"), SigRequestLost)
-	}
-	r := waitForRun(t, s, run, RunStatusOrphaned)
 	s.mu.RLock()
 	_, reason := s.sessionForLocked("t-lost", ad, VendorClaude, "", time.Now().Unix())
 	s.mu.RUnlock()
+	if len(orphaned) != 1 || orphaned[0].Payload.Rule != SigRequestLost || len(f.bodies) != 0 {
+		t.Fatalf("an unknown request gave %v and %d new turn(s); want TaskOrphaned rule %s and none", orphaned, len(f.bodies), SigRequestLost)
+	}
 	if taskStatusOf(s, "t-lost") != StatusReady || r.FailureSignature != SigRequestLost || reason != SessionLostReason {
-		t.Fatalf("after the deadline the task is %s, the run %+v, next session reason %q; want READY, request-lost, and a new session", taskStatusOf(s, "t-lost"), r, reason)
+		t.Fatalf("the task is %s, the run %+v, next session reason %q; want READY, request-lost, and a new session", taskStatusOf(s, "t-lost"), r, reason)
+	}
+}
+
+// TC-1325
+func TestRecoveryAdoptsTheFallbackStep(t *testing.T) {
+	s, f, ad, desk := turnStore(t)
+	ad.SettleFor = 2 * time.Second
+	run := runIDFor("t-step", 1)
+	first, second := ad.RequestIDFor(run), stepRequestID(ad.RequestIDFor(run), 1)
+	f.seed(first)
+	f.failed = map[string]int{first: http.StatusBadGateway}
+	f.reply = chatReply(handoffBlock("t-step", run), "0.3", "")
+	recoverRun(t, s, ad, desk, "t-step")
+	time.Sleep(30 * time.Millisecond) // the second step's request was still on its way
+	if r := waitForRun(t, s, run, RunStatusRunning); r.FailureSignature != "" {
+		t.Fatalf("the first step's failure was believed at once: %+v", r)
+	}
+	f.seed(second)
+	if r := waitForRun(t, s, run, RunStatusExited); r.FailureSignature != "" || r.RequestID != second || len(f.bodies) != 0 {
+		t.Fatalf("recovery closed the run as %+v after %d new turn(s); want the result of %s", r, len(f.bodies), second)
+	}
+}
+
+// TC-1326
+func TestRecoveryWaitsForTheGateway(t *testing.T) {
+	s, f, ad, desk := turnStore(t)
+	ad.SettleFor, ad.SendWithin = time.Millisecond, time.Millisecond
+	run := runIDFor("t-wait", 1)
+	f.seed(ad.RequestIDFor(run))
+	f.lostAsks, f.unauthorized = 40, 20
+	f.reply = chatReply(handoffBlock("t-wait", run), "0.3", "")
+	recoverRun(t, s, ad, desk, "t-wait")
+	if r := waitForRun(t, s, run, RunStatusExited); r.FailureSignature != "" || len(storeEvents(s, TaskOrphaned)) != 0 {
+		t.Fatalf("a gateway that was away at boot closed the run as %+v; want its result once it is back", r)
+	}
+	// A quota failure that ai-manager stored ends as it does when supervised: READY, no turn lost.
+	s, f, ad, desk = turnStore(t)
+	ad.SettleFor = time.Millisecond
+	run = runIDFor("t-quota", 1)
+	f.seed(ad.RequestIDFor(run))
+	f.status, f.reply = http.StatusTooManyRequests, `{"error":"weekly limit"}`
+	recoverRun(t, s, ad, desk, "t-quota")
+	waitForRun(t, s, run, RunStatusExited)
+	for end := time.Now().Add(3 * time.Second); taskStatusOf(s, "t-quota") != StatusReady && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	if got := taskStatusOf(s, "t-quota"); got != StatusReady || len(storeEvents(s, TaskOrphaned)) != 0 {
+		t.Fatalf("a stored quota failure left the task %s with %d orphan event(s); want READY and none", got, len(storeEvents(s, TaskOrphaned)))
 	}
 }
 

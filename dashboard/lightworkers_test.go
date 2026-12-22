@@ -93,10 +93,19 @@ func (g *workerGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"error":"the worker is unreachable"}`)
 	case status != 0:
 		if r.URL.Path == "/v1/chat" {
+			g.f.mu.Lock()
+			had := g.f.known[id]
+			g.f.mu.Unlock()
 			g.f.ServeHTTP(httptest.NewRecorder(), r) // recorded as sent
+			g.f.mu.Lock()
+			g.f.known[id] = had || status >= 500 // a 4xx is a refusal, a 5xx may hide a turn
+			g.f.mu.Unlock()
 		}
 		if why == "" && status >= 500 {
 			why = "the worker is unreachable" // the gateway's own 5xx has a sentence, a proxy's has none
+		}
+		if why == "" && status == http.StatusNotFound {
+			why = "unknown or expired request id"
 		}
 		w.WriteHeader(status)
 		if why != proxyPage {
@@ -136,7 +145,7 @@ type endedPool struct {
 
 func (p *endedPool) RoundTrip(r *http.Request) (*http.Response, error) {
 	if p.ended.Load() {
-		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+		return unknownRequest(r), nil
 	}
 	return p.tr.RoundTrip(r)
 }
@@ -483,7 +492,7 @@ func TestALightWorkerRestsAfterALostTurn(t *testing.T) {
 		}
 		e.mu.Lock()
 		r := e.lastRunLocked(well)
-		r.StartedAt++ // the newer of the two
+		r.EndedAt++   // the newer of the two
 		e.rests = nil // a restart forgets what is in memory
 		e.mu.Unlock()
 		next := e.light()
@@ -496,32 +505,25 @@ func TestALightWorkerRestsAfterALostTurn(t *testing.T) {
 		e.wantOn(next, "w1")
 	}
 
-	// A turn recovered after a restart that cannot be read, for any reason.
-	old := lostTurnTime
-	lostTurnTime = 2 * time.Second
-	t.Cleanup(func() { lostTurnTime = old })
+	// A turn recovered after a restart: nothing of it runs, so its card is READY at once and starts
+	// elsewhere, while the worker rests.
 	for _, status := range []int{http.StatusNotFound, http.StatusTooManyRequests} {
 		e := newPool(t, "w1=2", "6")
-		id, req := e.light(), ""
+		id := e.light()
+		req := e.ad.RequestIDFor(runIDFor(id, 1))
 		e.g.set(e.g.poll, "w1", status)
 		e.mu.Lock()
-		req = e.ad.RequestIDFor(runIDFor(id, 1))
-		started := time.Now().Unix()
 		e.runs = append(e.runs, TaskRunRecord{ID: runIDFor(id, 1), TaskID: id, DeskID: e.desk, Attempt: 1, Status: RunStatusRunning,
-			Provider: "w1", StartedAt: started, RequestID: req, Workspace: e.ad.RunWorkspaceFor(e.desk, "before")})
+			Provider: "w1", StartedAt: time.Now().Unix(), RequestID: req, Workspace: e.ad.RunWorkspaceFor(e.desk, "before")})
 		e.taskPtr(id).Status = StatusRunning
 		e.mu.Unlock()
 		e.g.mu.Lock()
 		e.g.owner[req] = "w1"
 		e.g.mu.Unlock()
-		e.recoverTurns(context.Background(), e.ad, e.ad)
-		e.until("the worker to rest", func() bool { return e.resting("w1") })
-		if st := taskStatusOf(e.MemStore, id); st != StatusRunning {
-			t.Fatalf("a recovered turn answered %d left the card %s at once; want it held until the turn must have ended", status, st)
-		}
+		e.recoverTurns(context.Background(), e.ad)
 		e.status(id, StatusReady)
-		if now := time.Now(); now.Before(time.Unix(started, 0).Add(lostTurnTime)) {
-			t.Fatalf("the card was READY %s after its start; want %s", now.Sub(time.Unix(started, 0)), lostTurnTime)
+		if !e.resting("w1") {
+			t.Fatalf("a recovered turn answered %d left its worker taking cards; want it to rest", status)
 		}
 	}
 }
@@ -887,9 +889,9 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 	}
 	quiet(e, "polls without a gateway")
 
-	// The submit reached somebody and no answer, or a 502, came back: a lost reply is asked for
-	// again under the same id, and the turn is polled. No second turn starts.
-	for how, posts := range map[int]int{drop: 2, http.StatusBadGateway: 1} {
+	// The submit reached somebody and no answer, or a 502, came back: GAOS asks about the turn, and
+	// it is there. Nothing is sent a second time.
+	for how, posts := range map[int]int{drop: 1, http.StatusBadGateway: 1} {
 		e := newPool(t, "w1=1", "3")
 		e.g.set(e.g.chat, "w1", how)
 		id := e.light()
@@ -1105,4 +1107,35 @@ func (m *mergeSource) pullFiles(context.Context, string, string, int) ([]ghFile,
 func hasJob(st *MemStore, job string) bool {
 	cards, _ := st.PRCards(context.Background(), "p-1")
 	return slices.ContainsFunc(cards, func(c TaskRecord) bool { return keyJob(c.DedupKey) == job })
+}
+
+// TC-1327
+func TestAnOutagePausesUnattendedStarts(t *testing.T) {
+	e := newPool(t, "w1=1", "3")
+	id := e.light()
+	unattended := func() error {
+		_, err := e.dispatch(context.Background(), e.desk, id, MoveAPI, func(*TaskRecord, bool) error { return nil })
+		return err
+	}
+	c, _, err := e.clearFor(context.Background(), Dispatch{TaskID: id, DeskID: e.desk}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.net.Store(netRefused)
+	if _, err := e.superviseRun(context.Background(), e.ad, e.desk, c, 1); !errors.Is(err, errNothingSent) {
+		t.Fatalf("a gateway that is down gave %v; want nothing sent", err)
+	}
+	e.moveTaskByID(id, StatusReady, MoveNotStarted)
+	e.net.Store(netOK)
+	e.pass(gatewayPause - time.Second)
+	if err := unattended(); err == nil || !strings.Contains(err.Error(), "automatic starts wait") {
+		t.Fatalf("an unattended start within the pause gave %v; want it refused", err)
+	}
+	e.mustStart(id) // an operator's own start is not held back
+	e.complete(id)
+	id = e.light()
+	e.pass(2 * time.Second)
+	if err := unattended(); err != nil {
+		t.Fatalf("an unattended start after the pause gave %v; want it started", err)
+	}
 }

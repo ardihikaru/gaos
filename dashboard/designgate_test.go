@@ -23,7 +23,6 @@ type fakeTurnAdapter struct{}
 
 func (fakeTurnAdapter) RequestIDFor(runID string) string { return "req-" + runID }
 func (fakeTurnAdapter) ConfiguredModel() string          { return "claude-sonnet-5" }
-func (fakeTurnAdapter) TurnDeadline() time.Duration      { return time.Minute }
 func (fakeTurnAdapter) SessionMaxAge() time.Duration     { return 25 * 24 * time.Hour }
 
 // ---------------------------------------------------------------- the fixture

@@ -37,7 +37,9 @@ type AIMAdapter struct {
 	Tenant string
 
 	PollEvery     time.Duration // between result polls; default 2s
-	Deadline      time.Duration // whole-turn ceiling; default 660s (> ai-manager's 600s)
+	Deadline      time.Duration // how long one turn is watched at most; default 1 hour (D-150)
+	SendWithin    time.Duration // how long an unreachable gateway is asked before a turn is not sent; default 30s
+	SettleFor     time.Duration // how long a request of the process before this one may still arrive; default 30s
 	MaxSessionAge time.Duration // a task's session older than this is rotated; default 25 days
 
 	vendors vendorCache // the gateway's provider list, for the vendors pane (M16)
@@ -45,7 +47,16 @@ type AIMAdapter struct {
 
 const (
 	defaultAIMPoll     = 2 * time.Second
-	defaultAIMDeadline = 660 * time.Second
+	defaultAIMDeadline = time.Hour
+	defaultAIMSend     = 30 * time.Second
+	defaultAIMSettle   = 30 * time.Second // the client's own limit for one call
+)
+
+// Two ways to stop asking, and neither starts another provider (D-150). errNothingSent: ai-manager
+// could not be reached and no request left GAOS. errTurnCeiling: the turn may still be running.
+var (
+	errNothingSent = fmt.Errorf("%w, nothing was sent", ErrGatewayUnreachable)
+	errTurnCeiling = fmt.Errorf("%w that ends the turn before its deadline", ErrGatewayUnreachable)
 )
 
 // ErrCannotStop: ai-manager exposes no cancel (OQ-26). A turn ends on its own.
@@ -258,13 +269,7 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 		var lastAtt Attempt
 		hasLastAtt := false
 		for k, step := range prof.Chain {
-			stepReqID := baseReqID
-			if k > 0 {
-				stepReqID = baseReqID + ".s" + strconv.Itoa(k)
-				if len(stepReqID) > 128 {
-					stepReqID = stepReqID[:128]
-				}
-			}
+			stepReqID := stepRequestID(baseReqID, k)
 			model := step.ModelForTier(prof.DefaultTier)
 			if model == "" {
 				// p.Model is the first step's model (vendorForLocked); it belongs to that provider
@@ -293,38 +298,28 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 				req.NewSession = true
 				req.WorkspaceID = wsID
 			}
-			err := a.submitWith(ctx, cl, stepReqID, req, p.Answer)
-			if err != nil {
-				kind := classifyAIMError(err)
-				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
-					logStepSkipped(prof, k, step, err)
-					lastErr = err
-					continue
-				}
-				if att, ok := a.answered(c, err); ok {
-					att.Prompt, att.RequestID, att.Provider = prompt, stepReqID, step.Provider
-					return att, nil
-				}
-				return Attempt{}, err
+			reply, err := a.follow(ctx, cl, stepReqID, a.poster(cl, stepReqID, req, p.Answer))
+			if errors.Is(err, errNothingSent) && hasLastAtt {
+				break // this step was not sent, the one before it was
 			}
-			att, pollErr, rawErr := a.pollWith(ctx, cl, c, stepReqID)
-			if rawErr != nil {
-				kind := classifyAIMError(rawErr)
-				if k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
-					logStepSkipped(prof, k, step, rawErr)
-					lastErr = rawErr
-					lastAtt, hasLastAtt = att, pollErr == nil
-					continue
+			att, endErr := a.ended(c, stepReqID, reply, err)
+			if endErr == nil {
+				att.Prompt = prompt
+				if att.Provider == "" {
+					att.Provider = step.Provider
 				}
 			}
-			att.Prompt = prompt
-			if att.Provider == "" {
-				att.Provider = step.Provider
+			if kind := classifyAIMError(err); k < len(prof.Chain)-1 && kind != "" && step.ShouldFallback(kind) {
+				logStepSkipped(prof, k, step, err)
+				lastErr = err
+				if endErr == nil {
+					lastAtt, hasLastAtt = att, true
+				}
+				continue
 			}
-			return att, pollErr
+			return att, endErr
 		}
 		if hasLastAtt {
-			lastAtt.Prompt = prompt
 			return lastAtt, nil
 		}
 		return Attempt{}, lastErr
@@ -342,19 +337,13 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 		req.NewSession = true
 		req.WorkspaceID = wsID
 	}
-	if err := a.submitWith(ctx, cl, baseReqID, req, p.Answer); err != nil {
-		if att, ok := a.answered(c, err); ok {
-			att.Prompt, att.RequestID = prompt, baseReqID
-			return att, nil
-		}
-		return Attempt{}, err
-	}
-	att, pollErr, _ := a.pollWith(ctx, cl, c, baseReqID)
+	reply, err := a.follow(ctx, cl, baseReqID, a.poster(cl, baseReqID, req, p.Answer))
+	att, err := a.ended(c, baseReqID, reply, err)
 	att.Prompt = prompt
 	if p.Vendor != "" {
 		att.Provider = p.Vendor
 	}
-	return att, pollErr
+	return att, err
 }
 
 // logStepSkipped makes a step that was passed over for a stale model visible in the log.
@@ -381,64 +370,192 @@ func classifyAIMError(err error) string {
 	return ""
 }
 
-func (a *AIMAdapter) submitWith(ctx context.Context, cl *AIMClient, reqID string, req ChatRequest, ans *PacketAnswer) error {
-	if ans != nil && ans.QuestionID != "" && req.SessionID != "" {
-		err := a.untilAnswered(ctx, func(ctx context.Context) error {
-			return cl.SubmitAnswer(ctx, ans.QuestionID, reqID,
+// poster sends one turn once: as the answer to a question when it is one, and as a plain turn when
+// the answer route refuses. The request id makes repeating it harmless.
+func (a *AIMAdapter) poster(cl *AIMClient, reqID string, req ChatRequest, ans *PacketAnswer) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if ans != nil && ans.QuestionID != "" && req.SessionID != "" {
+			err := cl.SubmitAnswer(ctx, ans.QuestionID, reqID,
 				AnswerRequest{Choice: ans.Choice, Text: ans.Text, Prompt: req.Prompt})
-		})
-		if err == nil || ctx.Err() != nil || errors.Is(err, ErrGatewayUnreachable) {
-			return err
+			if err == nil || ctx.Err() != nil || errors.Is(err, ErrGatewayUnreachable) {
+				return err
+			}
 		}
+		return cl.Submit(ctx, reqID, req)
 	}
-	return a.untilAnswered(ctx, func(ctx context.Context) error { return cl.Submit(ctx, reqID, req) })
 }
 
-// untilAnswered repeats a POST until ai-manager itself answers it. The request id makes the
-// repeat harmless. It gives up at the turn deadline: a turn that a lost reply had started has
-// ended by then, so the next attempt cannot meet it in the workspace.
-func (a *AIMAdapter) untilAnswered(ctx context.Context, post func(context.Context) error) error {
-	every, deadline := a.pacing()
-	dc, cancel := context.WithTimeout(ctx, deadline)
+// follow takes one turn to its end by asking ai-manager about it (D-150). It asks before it sends:
+// ai-manager stores a request before it accepts it and never drops an unfinished one, so its 404
+// means nothing of the turn runs, and an ask that fails means nothing was sent. A nil post only
+// watches a turn that was sent before. The error is ai-manager's own, errNothingSent or errTurnCeiling.
+func (a *AIMAdapter) follow(ctx context.Context, cl *AIMClient, reqID string, post func(context.Context) error) (ChatReply, error) {
+	_, ceiling := a.pacing()
+	dc, cancel := context.WithTimeout(context.WithoutCancel(ctx), ceiling)
 	defer cancel()
+	return a.watch(ctx, dc, cl, reqID, post)
+}
+
+// watch is follow until dc ends. ctx is the caller's, which matters only while nothing was sent.
+func (a *AIMAdapter) watch(ctx, dc context.Context, cl *AIMClient, reqID string, post func(context.Context) error) (ChatReply, error) {
+	if post != nil && !cl.switchedOn() {
+		return ChatReply{}, errAIMOff
+	}
+	every, _ := a.pacing()
+	within := orElse(a.SendWithin, defaultAIMSend)
+
+	open := post == nil // a request of this id may have arrived
+	accepted := open    // ai-manager has, or had, the turn
+	var refusal error   // what ai-manager said to a post that it may have accepted all the same
+	heard := time.Now() // its last answer
 	for {
-		err := post(dc)
-		if !errors.Is(err, ErrGatewayUnreachable) {
-			return err
+		ac, stop := dc, context.CancelFunc(func() {})
+		if !open {
+			if ctx.Err() != nil {
+				return ChatReply{}, ctx.Err()
+			}
+			ac, stop = context.WithDeadline(dc, heard.Add(within))
+		}
+		reply, done, err := cl.Result(ac, reqID)
+		stop()
+
+		wait := every
+		switch {
+		case errors.Is(err, ErrGatewayUnreachable), open && errors.Is(err, errCredentialsRefused):
+			silent := time.Since(heard)
+			if !open && (silent >= within || dc.Err() != nil) {
+				return ChatReply{}, fmt.Errorf("%w: %w", errNothingSent, err)
+			}
+			if open && silent >= within {
+				wait = 5 * every
+			}
+		case errors.Is(err, ErrRequestUnknown) && !accepted:
+			heard = time.Now()
+			if refusal != nil {
+				return ChatReply{}, refusal
+			}
+			err := post(dc)
+			switch {
+			case err == nil:
+				open, accepted = true, true
+			case errors.Is(err, errGatewayNotReached):
+				// Nothing left GAOS, this time either.
+			case errors.Is(err, ErrGatewayUnreachable):
+				open = true
+			case errors.Is(err, ErrGatewayTransient), errors.Is(err, ErrTurnRunning):
+				open, refusal, wait = true, err, 0
+			default:
+				return ChatReply{}, err
+			}
+		case err != nil || done:
+			return reply, err
+		default:
+			open, accepted, heard = true, true, time.Now()
 		}
 		select {
 		case <-dc.Done():
-			return err
-		case <-time.After(every):
+			if !open {
+				return ChatReply{}, errNothingSent
+			}
+			return ChatReply{}, errTurnCeiling
+		case <-time.After(wait):
 		}
 	}
 }
 
-// pacing is the wait between two calls and the whole-turn ceiling.
-func (a *AIMAdapter) pacing() (every, deadline time.Duration) {
-	every, deadline = a.PollEvery, a.Deadline
-	if every <= 0 {
-		every = defaultAIMPoll
+// ended is what the end of a turn makes of its attempt. An error stays one when no turn ran.
+func (a *AIMAdapter) ended(c Cleared, reqID string, reply ChatReply, err error) (Attempt, error) {
+	att, ok := Attempt{}, true
+	if err == nil {
+		att = a.attemptFrom(c, reply)
+	} else {
+		att, ok = a.answered(c, err)
 	}
-	if deadline <= 0 {
-		deadline = defaultAIMDeadline
+	if !ok {
+		return Attempt{}, err
 	}
-	return every, deadline
+	att.RequestID = reqID
+	return att, nil
 }
 
-// Resume polls a turn this process did not start, by the request id the run
+func orElse(d, def time.Duration) time.Duration {
+	if d <= 0 {
+		return def
+	}
+	return d
+}
+
+// pacing is the wait between two calls and how long one turn is watched at most.
+func (a *AIMAdapter) pacing() (every, deadline time.Duration) {
+	return orElse(a.PollEvery, defaultAIMPoll), orElse(a.Deadline, defaultAIMDeadline)
+}
+
+// Resume follows a turn this process did not start, by the request id the run
 // record carries. Same evidence, same Attempt, as a supervised run (BR-33).
+// It never sends: a request ai-manager does not have ends as SigRequestLost.
 func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attempt, error) {
 	reqID := r.Detail["requestId"]
 	if reqID == "" {
 		return Attempt{}, fmt.Errorf("resume: the run record names no gateway request")
 	}
-	cl, _, err := a.activeClient(ctx, false)
-	if err != nil {
-		return Attempt{}, err
+	every, ceiling := a.pacing()
+	settled := time.Now().Add(orElse(a.SettleFor, defaultAIMSettle))
+	dc, cancel := context.WithTimeout(context.WithoutCancel(ctx), ceiling)
+	defer cancel()
+	for {
+		cl, _, err := a.activeClient(dc, false)
+		if err == nil {
+			var id string
+			var reply ChatReply
+			var done bool
+			id, reply, done, err = newestStep(dc, cl, reqID)
+			switch {
+			case err == nil && done:
+				return a.ended(c, id, reply, nil)
+			case err == nil:
+				reply, err = a.watch(dc, dc, cl, id, nil)
+				return a.ended(c, id, reply, err)
+			case !cannotTell(err) && !time.Now().Before(settled):
+				return a.ended(c, id, reply, err)
+			}
+		}
+		// It cannot tell yet, or a request of the process before this one may still arrive.
+		select {
+		case <-dc.Done():
+			return a.ended(c, reqID, ChatReply{}, errTurnCeiling)
+		case <-time.After(every):
+		}
 	}
-	att, pollErr, _ := a.pollWith(ctx, cl, c, reqID)
-	return att, pollErr
+}
+
+// cannotTell: the answer says nothing about the turn. A 401 is the gateway's as likely as not.
+func cannotTell(err error) bool {
+	return errors.Is(err, ErrGatewayUnreachable) || errors.Is(err, errCredentialsRefused)
+}
+
+// newestStep finds the last step of the profile's chain that ai-manager has, because the run record
+// names only the first. It asks from the last one down: a refused step leaves no record, so there
+// may be gaps.
+func newestStep(ctx context.Context, cl *AIMClient, reqID string) (id string, reply ChatReply, done bool, err error) {
+	for k := maxAIChainSteps - 1; k >= 0; k-- {
+		id = stepRequestID(reqID, k)
+		if reply, done, err = cl.Result(ctx, id); !errors.Is(err, ErrRequestUnknown) {
+			return id, reply, done, err
+		}
+	}
+	return id, reply, done, err
+}
+
+// stepRequestID names step k of a chain; the first step has the run's own id.
+func stepRequestID(reqID string, k int) string {
+	if k == 0 {
+		return reqID
+	}
+	id := reqID + ".s" + strconv.Itoa(k)
+	if len(id) > 128 {
+		id = id[:128]
+	}
+	return id
 }
 
 // Stop cannot make a gateway turn dead. The reconciler already degrades a
@@ -446,51 +563,17 @@ func (a *AIMAdapter) Resume(ctx context.Context, c Cleared, r RunRecord) (Attemp
 // only thing standing between a workspace and a second writer.
 func (a *AIMAdapter) Stop(RunRecord) error { return ErrCannotStop }
 
-func (a *AIMAdapter) pollWith(ctx context.Context, cl *AIMClient, c Cleared, reqID string) (Attempt, error, error) {
-	every, deadline := a.pacing()
-	dc, cancel := context.WithTimeout(context.WithoutCancel(ctx), deadline)
-	defer cancel()
-	late := ErrGatewayTransient // why the deadline passed: a slow turn, or a gateway that went away
-	for {
-		reply, done, err := cl.Result(dc, reqID)
-		switch {
-		case errors.Is(err, ErrGatewayUnreachable):
-			// The poll was lost, not the turn: ask again. A poll the deadline itself cut says nothing.
-			if dc.Err() == nil {
-				late = ErrGatewayUnreachable
-			}
-			done, err = false, nil
-		case err == nil:
-			late = ErrGatewayTransient
-		}
-		if err != nil {
-			if att, ok := a.answered(c, err); ok {
-				return att, nil, err
-			}
-			return Attempt{}, err, err
-		}
-		if done {
-			att := a.attemptFrom(c, reply)
-			att.RequestID = reqID
-			return att, nil, nil
-		}
-		select {
-		case <-dc.Done():
-			return a.failed(c, ExitCrashed, SigGatewayFailed, "the turn passed its deadline"), nil, late
-		case <-time.After(every):
-		}
-	}
-}
-
 // answered turns a gateway answer that IS an outcome into an Attempt. A 409 is
 // not one: it is busy, returned as ErrTurnRunning for the caller to retry.
 func (a *AIMAdapter) answered(c Cleared, err error) (Attempt, bool) {
 	switch {
+	case errors.Is(err, errNothingSent):
+		return Attempt{}, false
 	case errors.Is(err, ErrSessionGone):
 		return a.failed(c, ExitRan, SigSessionLost, err.Error()), true
 	case errors.Is(err, ErrRequestUnknown):
-		// Not a crash of the work: the gateway lost track of it, and the turn
-		// may still be running. Recovery holds the product (D-060).
+		// Not a crash of the work: the gateway has no such turn, so nothing of
+		// it runs. Recovery starts the task again (D-150).
 		return a.failed(c, ExitCrashed, SigRequestLost, err.Error()), true
 	case errors.Is(err, ErrGatewayTransient):
 		return a.failed(c, ExitCrashed, SigGatewayFailed, err.Error()), true

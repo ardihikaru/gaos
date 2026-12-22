@@ -103,7 +103,7 @@ func ModelConfigFromEnv() ModelConfig {
 			Tenant:        envOr("GAOS_AIM_TENANT", envOr("GAOS_ARCADE_TENANT", "local")),
 			TenantSet:     strings.TrimSpace(os.Getenv("GAOS_AIM_TENANT")) != "",
 			PollEvery:     time.Duration(envInt("GAOS_AIM_POLL_MS", 2000)) * time.Millisecond,
-			TurnDeadline:  time.Duration(envInt("GAOS_AIM_TURN_DEADLINE", 660)) * time.Second,
+			TurnDeadline:  time.Duration(envInt("GAOS_AIM_TURN_DEADLINE", 3600)) * time.Second,
 			SessionMaxAge: time.Duration(envInt("GAOS_AIM_SESSION_MAX_AGE", 25)) * 24 * time.Hour,
 		},
 	}

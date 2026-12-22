@@ -115,11 +115,12 @@ type MemStore struct {
 
 	// D-146 (parallel.go), all in memory: the cards being started, the card each product keeps a
 	// place for, and the run workspaces this process has asked a provider for.
-	starting map[string]start
-	startSeq uint64
-	reserved map[string]reservation
-	runAsked map[string]bool
-	rests    map[string]int64 // D-149 (lightworkers.go): until when a light worker, or the profile (""), gets no light card
+	starting      map[string]start
+	startSeq      uint64
+	reserved      map[string]reservation
+	runAsked      map[string]bool
+	gatewayDownAt int64            // D-150 (turns.go): when a turn last could not be sent because ai-manager was unreachable
+	rests         map[string]int64 // D-149 (lightworkers.go): until when a light worker, or the profile (""), gets no light card
 
 	// artifacts are the handoff documents attempts produced. T-064.
 	//

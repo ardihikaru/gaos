@@ -263,6 +263,13 @@ func (c *AIMClient) Result(ctx context.Context, requestID string) (ChatReply, bo
 		}
 		return r, true, nil
 	case http.StatusNotFound:
+		// D-150: "nothing of it runs" is ai-manager's to say. A proxy with no backend answers 404 too.
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &e) != nil || e.Error == "" {
+			return ChatReply{}, false, fmt.Errorf("%w %d", errProxyAnswered, status)
+		}
 		return ChatReply{}, true, ErrRequestUnknown
 	}
 	return ChatReply{}, true, statusError(status, body)

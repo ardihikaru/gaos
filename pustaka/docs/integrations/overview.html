@@ -133,7 +133,7 @@ operator presses "Pull results" on the QA tab
     <div class="bar"><span class="lang">text</span><button class="copy">copy</button></div>
     <pre>GAOS ── POST /v1/chat  X-Request-ID: gaos.&lt;tenant&gt;.&lt;run&gt;  {prompt, workspace_id | session_id, …} ──▶ ai-manager
      ◀── 202 ──
-GAOS ── GET /v1/requests/&lt;id&gt;/result  every 2 s, up to 660 s ──▶
+GAOS ── GET /v1/requests/&lt;id&gt;/result  every 2 s, until it ends ──▶
      ◀── 202 (running) … 200 {text, session_id, cost_usd, question?} ──
 GAOS: the reply's handoff block is extracted; the card moves; a question goes to "Needs you"</pre>
   </div>

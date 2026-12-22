@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,15 +25,13 @@ import (
 type TurnAdapter interface {
 	RequestIDFor(runID string) string
 	ConfiguredModel() string
-	TurnDeadline() time.Duration
 	SessionMaxAge() time.Duration
 }
 
-// SigRequestLost: the gateway no longer knows a request this orchestrator
-// submitted (404) -- ai-manager restarted before its records were durable, or
-// the record aged out. The turn may still be running, so it is never
-// requeued on a hope (D-060): the product stays held until the turn must have
-// ended.
+// SigRequestLost: the gateway does not know a request this orchestrator
+// recorded (404). It stores a request before it accepts it and keeps an
+// unfinished one, so nothing of the turn runs, and after a restart the task
+// is started again at once (D-150, which replaces D-060's wait).
 const SigRequestLost = "request-lost"
 
 // Why a new session was opened (SessionOpened.Rule).
@@ -62,13 +61,6 @@ const (
 )
 
 func (a *AIMAdapter) ConfiguredModel() string { return a.Model }
-
-func (a *AIMAdapter) TurnDeadline() time.Duration {
-	if a.Deadline > 0 {
-		return a.Deadline
-	}
-	return defaultAIMDeadline
-}
 
 func (a *AIMAdapter) SessionMaxAge() time.Duration {
 	if a.MaxSessionAge > 0 {
@@ -177,11 +169,11 @@ func short(id string) string {
 // recoverTurns is boot recovery for gateway runs (D-060). Every run still
 // STARTED or RUNNING with a request id is polled rather than reconciled
 // against a lease: a completed or failed request is adopted into the same
-// attempt a supervised run gets; a lost one is orphaned, holds its product
-// until the turn must have ended, and only then is requeued -- on a new
-// session, because its run carries SigRequestLost. It returns the tasks it
-// took, which the lease-based reconciler must leave alone.
-func (s *MemStore) recoverTurns(ctx context.Context, ad Adapter, ta TurnAdapter) (map[string]bool, []Event) {
+// attempt a supervised run gets; one the gateway does not know is orphaned and
+// its task requeued -- on a new session, because its run carries
+// SigRequestLost (D-150). It returns the tasks it took, which the lease-based
+// reconciler must leave alone.
+func (s *MemStore) recoverTurns(ctx context.Context, ad Adapter) (map[string]bool, []Event) {
 	type turn struct {
 		run  TaskRunRecord
 		desk Desk
@@ -213,49 +205,41 @@ func (s *MemStore) recoverTurns(ctx context.Context, ad Adapter, ta TurnAdapter)
 		s.mu.Lock()
 		ev = append(ev, s.emit(TaskResumed, r.DeskID, "adopted the turn "+r.RequestID+" on "+r.TaskID, KindInfo, EventPayload{Rule: RuleAdopted}))
 		s.mu.Unlock()
-		go s.collectTurn(ctx, ad, ta, c, r)
+		go s.collectTurn(ctx, ad, c, r)
 	}
 	return taken, ev
 }
 
-// collectTurn polls one recovered turn to its end and finishes it.
-func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, ta TurnAdapter, c Cleared, r TaskRunRecord) {
-	s.mu.RLock()
-	light := s.onLightWorkerLocked(&r)
-	s.mu.RUnlock()
-	held := ta.TurnDeadline()
-	if light {
-		held = lostTurnTime
-	}
+// collectTurn follows one recovered turn to its end and finishes it.
+func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, c Cleared, r TaskRunRecord) {
 	att, err := ad.Resume(context.WithoutCancel(ctx), c, RunRecord{
 		RunID: r.ID, TaskID: r.TaskID, Attempt: r.Attempt, Detail: map[string]string{"requestId": r.RequestID},
 	})
-	if err != nil || att.Failure == SigRequestLost {
-		if light {
-			// The turn may still run there: the whole worker rests until it must have ended, and the
-			// card waits as long, so no second review runs beside the first (D-149).
-			s.restUntil(r.Provider, r.StartedAt+int64(lostTurnTime/time.Second), "a turn recovered after a restart cannot be read")
+	if err != nil { // a failure ai-manager stored: it ends as it does under superviseRun and its callers
+		s.mu.RLock()
+		light := s.onLightWorkerLocked(&r)
+		s.mu.RUnlock()
+		if light && !errors.Is(err, ErrTurnRunning) {
+			s.restWorker(r.DeskID, r.Provider, err)
 		}
+		s.finishRun(r.DeskID, r.TaskID, r.ID, Attempt{Digest: c.Digest()}, err)
+		s.moveTaskByID(r.TaskID, StatusReady, MoveNotStarted)
+		return
+	}
+	if att.Failure == SigRequestLost {
 		s.mu.Lock()
-		e := s.emit(TaskOrphaned, r.DeskID, fmt.Sprintf("turn %s on %s is unknown to the gateway; the product stays held until it must have ended", r.RequestID, r.TaskID),
-			KindFail, EventPayload{Rule: SigRequestLost})
+		out := []Event{s.emit(TaskOrphaned, r.DeskID, fmt.Sprintf("turn %s on %s is unknown to the gateway, so nothing of it runs", r.RequestID, r.TaskID),
+			KindFail, EventPayload{Rule: SigRequestLost})}
 		s.deskStateLocked(r.DeskID, StateBlocked) // what the fold does with TaskOrphaned
-		s.mu.Unlock()
-		s.publish(e)
-		if wait := time.Until(time.Unix(r.StartedAt, 0).Add(held)); wait > 0 {
-			time.Sleep(wait)
-		}
-		s.mu.Lock()
 		for i := range s.runs {
 			if s.runs[i].ID == r.ID {
 				s.runs[i].Status, s.runs[i].FailureSignature, s.runs[i].EndedAt = RunStatusOrphaned, SigRequestLost, time.Now().Unix()
 			}
 		}
-		var out []Event
 		if m, ok := s.moveTaskLocked(r.TaskID, StatusReady, RuleRequeued); ok {
 			out = append(out, m)
 		}
-		out = append(out, s.emit(TaskResumed, r.DeskID, r.TaskID+" requeued: its lost turn has passed its deadline", KindWarn, EventPayload{Rule: RuleRequeued}))
+		out = append(out, s.emit(TaskResumed, r.DeskID, r.TaskID+" requeued: its turn is unknown to the gateway", KindWarn, EventPayload{Rule: RuleRequeued}))
 		s.deskStateLocked(r.DeskID, StateIdle) // what the fold does with requeued
 		s.mu.Unlock()
 		s.publish(out...)
@@ -263,6 +247,16 @@ func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, ta TurnAdapter, 
 	}
 	s.finishRun(r.DeskID, r.TaskID, r.ID, att, nil)
 	s.checkAfterTurn(context.WithoutCancel(ctx), r.DeskID, r.ID, att)
+}
+
+// gatewayPause is how long no card starts by itself after a turn could not be sent: the card is READY
+// again, and an outage must not start it over and over (D-150).
+const gatewayPause = 2 * time.Minute
+
+// gatewayPausedLocked reports whether unattended starts wait. An operator's start never asks.
+// Caller holds s.mu.
+func (s *MemStore) gatewayPausedLocked() bool {
+	return s.gatewayDownAt != 0 && autoFixNow() < s.gatewayDownAt+int64(gatewayPause/time.Second)
 }
 
 // deskStateLocked moves a desk the way the fold will when it replays the event

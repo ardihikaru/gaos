@@ -36,6 +36,18 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-110-0">v0.110.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>A turn ends when ai-manager says so, not after 11 minutes.</strong> A turn that waits in the queue or works for long is followed until it ends, and no second provider is started beside it. <code>GAOS_AIM_TURN_DEADLINE</code> is now a ceiling, one hour by default (<a href="product/decision-log.html#d-150">D-150</a>).</li>
+        <li><span class="chg change">Changed</span> When ai-manager is down before a turn is sent, the card is READY again after about 30 seconds instead of FAILED after 11 minutes. Cards that start by themselves wait two minutes before the next try.</li>
+        <li><span class="chg change">Changed</span> When ai-manager goes down during a turn, the card stays Running and the result is collected when it is back.</li>
+        <li><span class="chg change">Changed</span> After a restart of GAOS, a turn that ai-manager does not know is started again after about 30 seconds instead of up to 11 minutes, or 35 on a light worker.</li>
+        <li><span class="chg fix">Fixed</span> After a restart GAOS finds a turn that had already moved to a fallback provider. Before, it read the first provider&rsquo;s failure while the second one was still working.</li>
+        <li><span class="chg change">Changed</span> Before you deploy: <code>REQUEST_REPLY_DIR</code> of ai-manager must survive a redeploy of ai-manager (<a href="architecture/gateway.html#recovery">how to check</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-109-0">v0.109.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Test planners and pull-request reviews can run on other machines.</strong> Name the workers and their number of places with <code>GAOS_LIGHT_WORKERS</code>. A card goes to the worker with the most free places, and to the AI profile when none is free. A worker that is off or out of quota is passed over. Coding tasks stay where they are (<a href="product/decision-log.html#d-149">D-149</a>).</li>
