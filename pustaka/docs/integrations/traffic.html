@@ -88,7 +88,7 @@
     <li>Anything older than 48 hours, or pushed out by its kind&rsquo;s cap: each kind shows how far back it reaches
     (&ldquo;kept since&rdquo;, marked <em>cap</em> when full).</li>
     <li>Anything recorded before a restart of the traffic store or of the whole stack: nothing is written to disk, so
-    a restart empties every stream. A dashboard redeploy alone keeps them, and empties only the summary.</li>
+    a restart empties every stream. A deploy keeps them and empties only the summary, unless it changes the store itself.</li>
   </ul>
   <div class="adm warn">
     <p class="adm-title">Detection, not prevention</p>
