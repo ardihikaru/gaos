@@ -355,7 +355,11 @@ func (s *MemStore) archiveViewLocked() ArchiveView {
 
 // ---------- prune ----------
 
-type sessionRef struct{ Vendor, ID string }
+type sessionRef struct {
+	Vendor, ID string
+	// OwnRun: the run had a workspace of its own, so its provider is one GAOS sent it to (closeRun).
+	OwnRun bool
+}
 
 type pruneTarget struct {
 	Card     CardRef
@@ -407,7 +411,7 @@ func (s *MemStore) pruneSelectLocked(cards []CardRef) []pruneTarget {
 				tg.Shared++
 				continue
 			}
-			tg.Sessions = append(tg.Sessions, sessionRef{Vendor: runVendor(r), ID: r.SessionID})
+			tg.Sessions = append(tg.Sessions, sessionRef{Vendor: runVendor(r), ID: r.SessionID, OwnRun: isRunWorkspace(r.Workspace)})
 		}
 	}
 	return out
@@ -504,7 +508,7 @@ func (s *MemStore) deleteSessions(ctx context.Context, targets []pruneTarget) ma
 		rec := &PruneRecord{Stage: "sessions", SessionsNamed: tg.Named, SessionsShared: tg.Shared}
 		for _, ref := range tg.Sessions {
 			if jan == nil || time.Now().After(deadline) || !sessionUUID.MatchString(ref.ID) ||
-				!allowed[ref.Vendor] {
+				!(allowed[ref.Vendor] || ref.OwnRun) { // D-149: a light worker is in no profile
 				rec.SessionsFailed++
 				continue
 			}

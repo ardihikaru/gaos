@@ -120,8 +120,28 @@ file on this host). Setting a client up is the operator's job:
    | `GAOS_API_AUTORUN_PRODUCTS` | empty (off) | products whose API and bundle cards start without an operator under `GAOS_RUNNER=manual` |
    | `GAOS_API_AUTORUN_DAILY` | 20 | unattended starts per product per UTC day |
    | `GAOS_PARALLEL_TURNS` | empty (one each) | how many turns a product may run at once, `product=limit` with a limit from 1 to 6 (D-146). Only under `GAOS_RUNNER=manual`; ignored while `GAOS_PR_ALLOW_FORKS=1`. Keep it at or below the primary worker's `WORKERS`. Each start of a test planner or a PR review then leaves a workspace whose id contains `-run-` on every worker of the AI profile: first install a daily job there that deletes those not used for **35 days** (a question can be answered for 30) and empties the worker's `.trash` |
+   | `GAOS_LIGHT_WORKERS` | empty (none) | workers that run test planners and PR reviews only, `provider=places` with 1 to 6 places, at most five (D-149). `profile=N` is how many of these cards still run on the AI profile (0 to 6; 1 when absent). It needs a limit above 1 in `GAOS_PARALLEL_TURNS`; not used while the default AI profile is `Local`. See **Light workers** below |
 
 5. Restart and read the boot line: `clients=` counts the client.
+
+**Light workers (D-149).** Before you add a worker to `GAOS_LIGHT_WORKERS`, check that:
+
+- it answered a real job through ai-manager, under the provider name you will list;
+- its token is refused by every other worker, and theirs by it;
+- its agent configuration folder is its own, without hooks or connected tools;
+- its default model is the one the other workers use;
+- the daily cleanup of `-run-` workspaces is installed on it;
+- the link from ai-manager to it is encrypted (TLS or a tunnel), and no other host can reach its port;
+- the places you give it are not more than its `WORKERS`, and no other GAOS instance lists it.
+
+A worker may be switched off at any time: a card that is about to start goes elsewhere, and the
+worker is asked again after ten minutes. A card that was running there fails; start it again. The
+names belong to one ai-manager: check the list again before a profile on another one becomes the
+default. While a worker is listed, a pull request opens no card when the forge does not say who its
+author is or which repository it comes from.
+
+**A lost or stolen machine:** remove it from `GAOS_LIGHT_WORKERS` and from ai-manager, restart both,
+and revoke the token of the account it used.
 
 **Revoking a client:** remove its line (and its token file), restart, and confirm
 the old token now answers `401`. Tokens are digests computed at boot, so the

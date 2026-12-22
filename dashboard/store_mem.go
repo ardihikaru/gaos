@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"math/rand/v2"
 	"net/http"
 	"sort"
@@ -118,6 +119,7 @@ type MemStore struct {
 	startSeq uint64
 	reserved map[string]reservation
 	runAsked map[string]bool
+	rests    map[string]int64 // D-149 (lightworkers.go): until when a light worker, or the profile (""), gets no light card
 
 	// artifacts are the handoff documents attempts produced. T-064.
 	//
@@ -1292,8 +1294,16 @@ func (s *MemStore) closeRun(runID string, att Attempt, runErr error) {
 		if att.Model != "" {
 			r.Model = att.Model
 		}
-		if att.Provider != "" {
-			r.Provider = att.Provider
+		if att.Provider != "" && att.Provider != r.Provider {
+			// D-149: a light worker is one machine, so its run keeps the name it was sent to, and a
+			// run in a run workspace takes no name the product does not use: pruning asks every
+			// provider such a run names to delete its session.
+			own := s.workspaceVendorsLocked(s.masterPtr(r.DeskID))
+			if isRunWorkspace(r.Workspace) && (s.onLightWorkerLocked(r) || !hasProvider(own, att.Provider)) {
+				log.Printf("run %s was sent to %s and its reply names another provider; the record keeps the first", r.ID, vendorLabel(r.Provider))
+			} else {
+				r.Provider = att.Provider
+			}
 		}
 		if att.Invocation != "" {
 			r.Invocation = att.Invocation

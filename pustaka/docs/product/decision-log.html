@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-seven entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-eight entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,12 +2261,20 @@
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
       </tr>
+      <tr id="d-149">
+        <td>D-149</td><td>2026-12-22</td>
+        <td><strong>Test planners and pull-request reviews may run on workers of their own, which the operator names.</strong>
+        Context: <a href="#d-146">D-146</a> lets a product run several turns, but all on the providers of its AI profile, so on one host with little memory; and a machine added to the profile is a fallback, not a second place, and stops every light card when it is off. Decision: (1) <code>GAOS_LIGHT_WORKERS</code> names up to five gateway providers with their number of places, counted over all products; the freest one takes a light card, and the profile when none is free. Coding cards and design reviews do not change. (2) A worker that does not do what it was asked rests, for 10 or 60 minutes, and the card goes elsewhere: machines that are switched off every day are normal. A gateway that cannot be reached is not a worker&rsquo;s fault. (3) A turn lost while it ran fails and is started again by the operator, because it may still be running and a review must not post twice; its worker rests until 35 minutes after the start. (4) An answered question resumes on the worker that asked it, or starts again elsewhere with the answer. (5) It is off for a local AI profile, and the packet is screened as leaving the host. (6) While a worker is named, a pull request whose author or source repository the forge does not tell counts as a stranger&rsquo;s, at open and at merge. (7) The operator chose to run the worker on a personal machine as the plain user, not in a container; the agent can then reach that user&rsquo;s keys and projects, and <a href="open-questions.html#oq-47">OQ-47</a> stays open for it. Rejected: balancing in the gateway, which does not know which machine holds a session; a second AI profile, which is an ordered chain. Amends D-146, BR-38 and BR-45.
+        Evidence: <code>docs/designs/light-worker-pool.md</code>, its review reports and their triage.</td>
+        <td><a href="qa-test-plan.html#go-light-workers">TC-1306 to TC-1318</a>; <a href="../architecture/gateway.html#light-workers">Light workers</a></td>
+      </tr>
       <tr id="d-148">
         <td>D-148</td><td>2026-12-22</td>
         <td><strong>A review puts its findings on the lines they are about, the reviewer reads each policy whole with its scope, and a pull request GAOS never heard of can be reviewed from its link.</strong>
         Context: a pull request broke a coding policy and no review told its developer. The reviewer read every rule cut at 420 bytes, without its scope or detection cue; GAOS posted one body, so the developer looked up each line; and a pull request whose event was missed had no <em>Review now</em>. Decision: (1) the policy part carries up to 700 bytes of a rule, its scope and its cue, within the same 48 KiB, and no catalog gets less than before; the contract asks for a check by scope, only on changed lines, one anchored finding per cause. (2) On GitHub a finding whose line the diff shows becomes a comment there, at most 30 in one review, with a summary that keeps every other finding whole. A refused comment falls back once to one body. Every piece is screened for secrets again, and a <code>suggestion</code> block loses its tag. An agent&rsquo;s pull request, a review at merge and GitLab keep one body. (3) An auto-fix admin starts a review from a link or <code>owner/repo#n</code>; the link is read and never fetched. (4) <code>dashboard review-backtest</code> writes production prompts for saved pull requests and scores saved replies. It opens no connection, so BR-77 stands. Rejected: a second review of a pull request GAOS already reviewed, which needs its own decision; an off switch for the comments. Amends <a href="#d-102">D-102</a>, <a href="#d-136">D-136</a> and <a href="#d-143">D-143</a>.
         Evidence: <code>docs/designs/pr-review-inline.md</code>, its five review reports and their triage.</td>
         <td><a href="qa-test-plan.html#go-pr-review-inline">TC-1289 to TC-1301</a>; <a href="../integrations/pr-agents.html#on-the-line">On the line</a></td>
+      </tr>
       <tr id="d-147">
         <td>D-147</td><td>2026-12-22</td>
         <td><strong>The Pull requests page shows what the agent reviewed, and Review now restarts a review that did not post.</strong>

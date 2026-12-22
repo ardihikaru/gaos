@@ -64,10 +64,14 @@ func (a *AIMAdapter) Target() Target {
 // a.Client only for legacy/unit-test fixtures).
 func (a *AIMAdapter) activeClient(ctx context.Context, probe bool) (*AIMClient, AIProfile, error) {
 	if a.Router != nil {
-		return a.Router.ClientFor(ctx, "", probe)
+		cl, prof, err := a.Router.ClientFor(ctx, "", probe)
+		if err != nil {
+			err = fmt.Errorf("%w: %w", errNoGatewayClient, err)
+		}
+		return cl, prof, err
 	}
 	if a.Client == nil {
-		return nil, AIProfile{}, ErrGatewayTransient
+		return nil, AIProfile{}, fmt.Errorf("%w: %w", errNoGatewayClient, ErrGatewayTransient)
 	}
 	if probe {
 		cp := *a.Client
@@ -241,6 +245,10 @@ func (a *AIMAdapter) turn(ctx context.Context, c Cleared, sessionID string) (Att
 	wsID := p.WorkspaceID
 	if wsID == "" {
 		wsID = a.WorkspaceFor(p.DeskID)
+	}
+
+	if p.Worker != "" { // D-149: a light worker is outside the profile and its chain
+		return a.lightTurn(ctx, cl, c, sessionID, prompt, wsID)
 	}
 
 	// If an AIProfile with a fallback chain is active, walk its steps with per-step X-Request-ID

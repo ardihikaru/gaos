@@ -179,6 +179,10 @@ func (s *MemStore) usesMainLocked(t *TaskRecord) bool {
 type start struct {
 	token uint64
 	main  bool // it uses the product's main workspace
+	// D-149: the light worker it was given ("" is the profile), and whether it goes on in the
+	// session its last attempt asked its question in.
+	worker string
+	resume bool
 }
 
 // reservation keeps every other card out of a product until the card it names has run.
@@ -320,10 +324,14 @@ func (s *MemStore) endStart(taskID string, token uint64) {
 
 // prepareWait is a start that must wait because a provider did not prepare the workspace. The
 // card stays READY and the desk is untouched: nothing about the card is wrong.
-type prepareWait struct{ reason string }
+type prepareWait struct {
+	reason string
+	cause  error
+}
 
 func (e *prepareWait) Error() string        { return e.reason }
 func (e *prepareWait) Is(target error) bool { return target == ErrRejected }
+func (e *prepareWait) Unwrap() error        { return e.cause }
 
 // errRunWorkspaceGone: the workspace an answer should resume in is no longer on the worker.
 var errRunWorkspaceGone = errors.New("the run workspace is gone")
@@ -344,6 +352,10 @@ func (s *MemStore) prepareRunWorkspace(ctx context.Context, wsID string, files [
 		fresh, held := false, false
 		if home != "" {
 			_, err := gw.WorkspaceDigest(ctx, v, wsID)
+			if err != nil && ctx.Err() != nil {
+				// No time is left, so this answer is the one that says who did not answer.
+				return &prepareWait{fmt.Sprintf("its workspace could not be read on %s; the card stays ready: %v", vendorLabel(v), err), err}
+			}
 			held = !errors.Is(err, ErrNotProvisioned)
 			if !held && v == home {
 				return errRunWorkspaceGone
@@ -367,7 +379,7 @@ func (s *MemStore) prepareRunWorkspace(ctx context.Context, wsID string, files [
 			delete(s.runAsked, key)
 			s.mu.Unlock()
 		}
-		return &prepareWait{fmt.Sprintf("its workspace could not be prepared on %s; the card stays ready: %v", vendorLabel(v), err)}
+		return &prepareWait{fmt.Sprintf("its workspace could not be prepared on %s; the card stays ready: %v", vendorLabel(v), err), err}
 	}
 	return nil
 }

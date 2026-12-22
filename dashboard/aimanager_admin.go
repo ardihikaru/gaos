@@ -50,7 +50,7 @@ func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (i
 		return 0, nil, errAIMOff
 	}
 	if c.Creds.AdminKey == "" {
-		return 0, nil, fmt.Errorf("ai-manager %s %s: no admin key (GAOS_AIM_ADMIN_KEY_FILE)", method, path)
+		return 0, nil, fmt.Errorf("%w (GAOS_AIM_ADMIN_KEY_FILE): %s %s", ErrNoAdminKey, method, path)
 	}
 	var rd io.Reader
 	if body != nil {
@@ -66,9 +66,13 @@ func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (i
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.Creds.AdminKey)
+	if ctx.Err() != nil { // the time went to an earlier call: nothing is learned about the gateway
+		return 0, nil, noAnswer(true, method, path)
+	}
+	req, reached := traceConn(req)
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %s %s unreachable", ErrGatewayTransient, method, path)
+		return 0, nil, noAnswer(reached(), method, path)
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

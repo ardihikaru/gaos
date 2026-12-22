@@ -436,6 +436,7 @@ func (s *MemStore) decorateCardsLocked(cards []BoardCard, byID map[string]*TaskR
 			cards[i].Vendor = prov
 		}
 	}
+	s.decorateCardsWorkerLocked(cards)
 	tmp := Board{Cards: cards}
 	s.decorateBoardQa(&tmp, m)
 	// A card's events are read once and used twice, by the timing and by the

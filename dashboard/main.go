@@ -330,6 +330,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 			}
 		case RunnerManual:
 			log.Printf("runner manual (GAOS_RUNNER): the scheduler readies work; only a board move ready -> working spawns %s and spends against it", adapter.Name())
+			if line := lightWorkersLine(); line != "" {
+				log.Print(line)
+			}
 		default:
 			log.Printf("runner off (GAOS_RUNNER): a dispatch screens and records, and stops there")
 		}

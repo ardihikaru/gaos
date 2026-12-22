@@ -167,8 +167,12 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 	s.markRun(runID, RunStatusRunning)
 	s.mu.Unlock()
 
+	on := ""
+	if w := c.Packet().Worker; w != "" {
+		on = " on " + w
+	}
 	s.emitLocked(RunStarted, deskID,
-		fmt.Sprintf("run %s started, attempt %d · turn %s", runID, attempt, requestID),
+		fmt.Sprintf("run %s started, attempt %d · turn %s%s", runID, attempt, requestID, on),
 		KindInfo, EventPayload{Digest: c.Digest(), Bytes: c.Bytes()})
 
 	// The beat. It writes the field every heartbeatInterval and an event
@@ -183,6 +187,9 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 	}
 
 	if err != nil {
+		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) {
+			s.restWorker(deskID, w, err) // before the run ends, so its place is not given away first
+		}
 		s.finishRun(deskID, taskID, runID, Attempt{Digest: c.Digest()}, err)
 		return Attempt{}, err
 	}
@@ -689,7 +696,18 @@ func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSes
 	if noSession {
 		pkt.SessionID, pkt.SessionReason = "", SessionLostReason
 	}
-	runWS, resumed := s.placeLocked(&pkt, s.taskByIDLocked(d.TaskID))
+	var runWS string
+	var resumed bool
+	worker := s.starting[d.TaskID].worker // D-149: chosen by dispatch, read here and not decided again
+	if worker != "" {
+		if !s.lightWorkerListedLocked(d.DeskID, worker) {
+			s.mu.RUnlock()
+			return Cleared{}, EgressVerdict{}, noWorkerFree(d.TaskID)
+		}
+		runWS, resumed = s.toWorkerLocked(&pkt, s.taskByIDLocked(d.TaskID), s.starting[d.TaskID], noSession)
+	} else {
+		runWS, resumed = s.placeLocked(&pkt, s.taskByIDLocked(d.TaskID))
+	}
 	var runFiles []BlueprintFile
 	var runVendors []string
 	if runWS != "" {
@@ -700,6 +718,9 @@ func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSes
 			}
 			runVendors = s.workspaceVendorsLocked(m)
 		}
+		if worker != "" {
+			runVendors = []string{worker}
+		}
 		pkt.Pinned = &n
 	}
 	home := "" // the provider that holds the session a resumed workspace belongs to
@@ -709,6 +730,9 @@ func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSes
 		}
 	}
 	pol, tgt := s.egress, s.egressTargetLocked()
+	if worker != "" {
+		tgt = Target{Provider: worker} // another host than the profile's, so never local
+	}
 	s.mu.RUnlock()
 
 	c, v, err := Screen(pol, tgt, pkt)
@@ -727,7 +751,7 @@ func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSes
 		}
 	}
 	if runWS != "" {
-		if verdict := s.screenBlueprintFiles(d.DeskID, runFiles); verdict != nil {
+		if verdict := screenFilesFor(pol, tgt, d.DeskID, runFiles); verdict != nil {
 			return Cleared{}, *verdict, reject(verdict.Reason)
 		}
 		if err := s.prepareRunWorkspace(ctx, runWS, runFiles, runVendors, home); err != nil {

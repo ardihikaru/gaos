@@ -294,10 +294,20 @@ func buildBundleContext(ctx context.Context, st Store, gh bundleSource, productI
 	}
 	b.WriteString("\n## The pull requests\n\n")
 	for _, r := range members {
-		fmt.Fprintf(&b, "### %s (%s)\n%s\n%s\n%s\n", prSelfRef(r), r.State, open, r.Title, shut)
 		o, rp, _ := ghOwnerRepo(r.Repo)
+		var pr ghPR
+		err := errGitHubOff
 		if forgeHas(gh, r.Repo) {
-			if pr, err := gh.pullRequest(ctx, o, rp, r.Number); err == nil {
+			pr, err = gh.pullRequest(ctx, o, rp, r.Number)
+		}
+		if lightWorkersNamed() && (err != nil || prSourceRefused(pr) != "") {
+			// D-149: also a row from before the setting. Its text stays out of the packet.
+			fmt.Fprintf(&b, "### %s (%s)\nNot read: GAOS could not confirm its author or its source repository.\n\n", prSelfRef(r), r.State)
+			continue
+		}
+		fmt.Fprintf(&b, "### %s (%s)\n%s\n%s\n%s\n", prSelfRef(r), r.State, open, r.Title, shut)
+		if forgeHas(gh, r.Repo) {
+			if err == nil {
 				if n := parsePRTemplate(pr.Body).TestNotes; n != "" {
 					notes = append(notes, prSelfRef(r)+":\n"+n)
 				}
@@ -394,8 +404,7 @@ func (p *fixPRPoller) bundlePass(ctx context.Context, now time.Time) {
 					continue
 				}
 				pr, err := src.pullRequest(ctx, o, rp, n)
-				if err != nil || !prAssociationOK(pr.AuthorAssociation) ||
-					(!prAllowForks() && pr.Head.Repo.FullName != "" && !strings.EqualFold(pr.Head.Repo.FullName, pr.Base.Repo.FullName)) {
+				if err != nil || prSourceRefused(pr) != "" {
 					unfollowed[r.BundleKey] = append(unfollowed[r.BundleKey], l)
 					continue
 				}
