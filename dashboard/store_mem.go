@@ -112,6 +112,13 @@ type MemStore struct {
 	runs   []TaskRunRecord
 	slices map[string]SliceRecord
 
+	// D-146 (parallel.go), all in memory: the cards being started, the card each product keeps a
+	// place for, and the run workspaces this process has asked a provider for.
+	starting map[string]start
+	startSeq uint64
+	reserved map[string]reservation
+	runAsked map[string]bool
+
 	// artifacts are the handoff documents attempts produced. T-064.
 	//
 	// Keyed by id and not by task, because the id IS runID-handoff and the

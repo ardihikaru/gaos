@@ -136,7 +136,10 @@ type LeaseState struct {
 // and that is the point of the type: a scheduler taking a *MemStore could reach
 // anything, and "pure" would be a comment rather than a property.
 type SchedulerInput struct {
-	Tasks      []TaskNode
+	Tasks []TaskNode
+	// Parallel names the products that may run more than one turn (D-146). Set
+	// only where READY starts nothing: the dispatch applies BR-38 itself.
+	Parallel   map[string]bool
 	Agents     []AgentSlot
 	Leases     []LeaseState
 	Readiness  map[string]int    // deskID (productID) -> readiness score
@@ -330,10 +333,10 @@ func Schedule(in SchedulerInput) ScheduleDecision {
 		// workspace corrupt each other silently".
 		ws := in.Workspaces[t.ID]
 		switch {
-		case liveIn[t.DeskID] != "" && liveIn[t.DeskID] != t.ID:
+		case !in.Parallel[t.DeskID] && liveIn[t.DeskID] != "" && liveIn[t.DeskID] != t.ID:
 			reasons[BlockedByLease] = fmt.Sprintf("product %s has a live turn (%s); one at a time per workspace (BR-38)",
 				t.DeskID, liveIn[t.DeskID])
-		case claimed["desk:"+t.DeskID]:
+		case !in.Parallel[t.DeskID] && claimed["desk:"+t.DeskID]:
 			reasons[BlockedByLease] = "product " + t.DeskID + " was taken by an earlier task in this same pass (BR-38)"
 		case ws == "":
 			// No workspace root configured, so there is nothing to be exclusive

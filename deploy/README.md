@@ -119,6 +119,7 @@ file on this host). Setting a client up is the operator's job:
    | `GAOS_API_DAILY` | 20 | cards a client may create per UTC day |
    | `GAOS_API_AUTORUN_PRODUCTS` | empty (off) | products whose API and bundle cards start without an operator under `GAOS_RUNNER=manual` |
    | `GAOS_API_AUTORUN_DAILY` | 20 | unattended starts per product per UTC day |
+   | `GAOS_PARALLEL_TURNS` | empty (one each) | how many turns a product may run at once, `product=limit` with a limit from 1 to 6 (D-146). Only under `GAOS_RUNNER=manual`; ignored while `GAOS_PR_ALLOW_FORKS=1`. Keep it at or below the primary worker's `WORKERS`. Each start of a test planner or a PR review then leaves a workspace whose id contains `-run-` on every worker of the AI profile: first install a daily job there that deletes those not used for **35 days** (a question can be answered for 30) and empties the worker's `.trash` |
 
 5. Restart and read the boot line: `clients=` counts the client.
 

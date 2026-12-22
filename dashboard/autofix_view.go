@@ -602,12 +602,22 @@ func (s *server) autoFixPage(ctx context.Context, q url.Values, now time.Time, a
 		p.Products = append(p.Products, ap)
 		p.AnyOff = p.AnyOff || ap.State != "on"
 
-		live := ""
+		// What a fix waits for: another card that delivers code, or a full product (D-146).
+		live, light, lights := "", "", 0
 		for _, t := range sc.cards {
-			if t.Status == StatusDispatched || t.Status == StatusRunning {
-				live = t.ID
-				break
+			if t.Status != StatusDispatched && t.Status != StatusRunning {
+				continue
 			}
+			if isLightRole(t.Role) {
+				light = t.ID
+				lights++
+				continue
+			}
+			live = t.ID
+			break
+		}
+		if live == "" && lights >= parallelLimit(sc.pr.ID) {
+			live = light
 		}
 		for _, t := range sc.cards {
 			key, _, job, ok := parseDefectCardKey(t.DedupKey)

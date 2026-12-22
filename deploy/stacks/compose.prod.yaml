@@ -162,6 +162,8 @@ services:
       GAOS_API_DAILY: "${GAOS_API_DAILY:-}"
       GAOS_API_AUTORUN_PRODUCTS: "${GAOS_API_AUTORUN_PRODUCTS:-}"
       GAOS_API_AUTORUN_DAILY: "${GAOS_API_AUTORUN_DAILY:-}"
+      # How many turns a product may run at once, product=limit (D-146); empty = one each.
+      GAOS_PARALLEL_TURNS: "${GAOS_PARALLEL_TURNS:-}"
       # The QA tools' base URL for the two sync buttons; empty = buttons off.
       GAOS_QA_URL: "${GAOS_QA_URL:-}"
       # The QA tool's public host name, recorded on every answer it sends (D-083).

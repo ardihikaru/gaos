@@ -311,9 +311,29 @@ func cardTiming(t TaskRecord, events []Event, runs []TaskRunRecord, now int64, m
 	return ct
 }
 
-// workflowTiming rolls one workflow's cards up. Σ AI is a union, not an
-// overcount: a product has at most one live turn (BR-38) and a workflow is
-// one product's.
+// aiUnion is how long at least one of the cards had an agent at work. A second
+// in which two worked counts once (D-146), or idle time would come out short.
+func aiUnion(cards []CardTiming) int64 {
+	var at [][2]int64
+	for _, c := range cards {
+		for _, g := range c.Segments {
+			if g.Bucket == BucketAI && g.Seconds > 0 {
+				at = append(at, [2]int64{g.EnteredAt, g.EnteredAt + g.Seconds})
+			}
+		}
+	}
+	sort.Slice(at, func(i, j int) bool { return at[i][0] < at[j][0] })
+	var total, end int64
+	for _, g := range at {
+		if g[1] > end {
+			total += g[1] - max(g[0], end)
+			end = g[1]
+		}
+	}
+	return total
+}
+
+// workflowTiming rolls one workflow's cards up.
 func workflowTiming(id string, cards []CardTiming, now int64) WorkflowTiming {
 	w := WorkflowTiming{ID: id, Known: true, Finished: len(cards) > 0}
 	for _, c := range cards {
@@ -333,7 +353,6 @@ func workflowTiming(id string, cards []CardTiming, now int64) WorkflowTiming {
 		} else if c.FinishedAt > w.FinishedAt {
 			w.FinishedAt = c.FinishedAt
 		}
-		w.AISeconds += c.AISeconds
 	}
 	if !w.Known {
 		return WorkflowTiming{ID: id, Cards: w.Cards, Done: w.Done}
@@ -344,6 +363,7 @@ func workflowTiming(id string, cards []CardTiming, now int64) WorkflowTiming {
 	} else {
 		w.FinishedAt = 0
 	}
+	w.AISeconds = aiUnion(cards)
 	w.LeadSeconds = max(0, end-w.StartedAt)
 	w.IdleSeconds = max(0, w.LeadSeconds-w.AISeconds)
 	return w

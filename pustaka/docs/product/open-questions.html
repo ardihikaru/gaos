@@ -14,7 +14,7 @@
 
   <p class="eyebrow">Product</p>
   <h1>Open questions</h1>
-  <p class="lede">Forty-six decisions the <a href="brd.html">BRD</a> refuses to invent, each with
+  <p class="lede">Forty-seven decisions the <a href="brd.html">BRD</a> refuses to invent, each with
   the options actually available, the trade-off each one carries, and what it blocks. Twenty-five are
   answered — the entire commercial block, the licence, the budget guard, the submodule boundary,
   and now what success means, what Mission Control is, the provider strategy, tenancy, the
@@ -73,7 +73,7 @@
   </div>
 
   <h2 id="index">The register</h2>
-  <p>All forty-six in one place. Filter by any word in a question, or by theme.</p>
+  <p>All forty-seven in one place. Filter by any word in a question, or by theme.</p>
   <div class="filterbox">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
          stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -130,6 +130,7 @@
       <tr data-tags="technical third-party platform second kind binding tracker new"><td><a href="#oq-44">OQ-44</a></td><td>Technical</td><td>Should a second third-party platform kind share the product binding the task tracker uses?</td><td>D-104, D-118</td><td>Open &mdash; raised 2026-11-27 (today: the binding has four fields; only <code>task-tracker</code> exists)</td></tr>
       <tr data-tags="operations reviewer deny-list secrets prod files harness new"><td><a href="#oq-45">OQ-45</a></td><td>Operations</td><td>Should the design reviewers&rsquo; deny-list name every <code>deploy/stacks/prod.*</code> secret, and be enforced by the harness rather than by instruction?</td><td>D-104&rsquo;s security review</td><td>Open &mdash; raised 2026-11-27 (since D-118 the permission deny-list covers <code>deploy/stacks/prod.*</code>; a shell tool is still not bound by it)</td></tr>
       <tr data-tags="operations history rewrite private name residue d-096 d-118 d-119 answered"><td><a href="#oq-46">OQ-46</a></td><td>Operations</td><td>Should git history be rewritten again to remove the private tracker&rsquo;s name, and what is done about the residue outside the repository?</td><td>D-118</td><td>Answered &rarr; <a href="decision-log.html#d-119">D-119</a></td></tr>
+      <tr data-tags="technical security isolation turn workspace host cancel parallel d-146 br-38 new"><td><a href="#oq-47">OQ-47</a></td><td>Technical</td><td>How is one turn kept from another on the same worker, and when has a turn GAOS stopped watching really ended?</td><td>D-146, BR-38, R-14</td><td>Open — raised 2026-12-22</td></tr>
     </tbody>
   </table>
   <div class="empty-state" id="oq-empty">No question matches — try a broader word.</div>
@@ -732,6 +733,9 @@
   tasks and <strong>not</strong> by a review: the reviewer's folder holds the standing files and
   nothing else, and it is reset before every review turn. The first question — where the code lives
   — is still open, and mounting it is now the operator's choice rather than the gate's.</p>
+  <p><strong>Narrowed again by <a href="decision-log.html#d-146">D-146</a>, 2026-12-22:</strong> a product
+  may run several turns, and still only one of them in its main workspace. Two coding turns at once
+  wait for the first question.</p>
   <p><strong>Blocks:</strong> any task whose deliverable is a code change rather than a reply; the
   reopening of <a href="#oq-24">OQ-24</a>.</p>
 
@@ -983,6 +987,11 @@
   <p><strong>The options:</strong> rewrite history once more by <a href="decision-log.html#d-096">D-096</a>&rsquo;s procedure (every SHA changes; every checkout and worktree moves); or accept the history and keep the tree clean.</p>
   <p><strong>What it blocks:</strong> nothing; the tree is clean and the operator&rsquo;s forbidden-strings list guards it.</p>
   <p><strong>Answered</strong> (2026-12-04, the operator) &rarr; <a href="decision-log.html#d-119">D-119</a>: rewrite. History was rewritten the same day by D-096&rsquo;s procedure; the residue outside the repository is recorded there.</p>
+
+  <h3 id="oq-47">OQ-47 · How is one turn kept from another on the same worker?</h3>
+  <p><strong>Why it is open:</strong> a workspace is a folder, not a wall. The worker runs every agent with full permissions, so a turn that reads untrusted text &mdash; a pull request&rsquo;s title, notes or diff &mdash; could reach another turn&rsquo;s folder on the same host. That was already true between products; since <a href="decision-log.html#d-146">D-146</a> it is also true inside one. Two related gaps exist today: a turn GAOS stopped watching can still be running in the main or the reviewer workspace, because the gateway gives up without cancelling the job (<a href="#oq-26">OQ-26</a>); and the newest handoff of a product goes into the next card&rsquo;s packet, whichever card wrote it.</p>
+  <p><strong>The options:</strong> run each turn in its own container or under its own user on the worker; run reviews on another host than coding turns; or accept the risk and refuse forks and strangers, as now. For the handoff: give a card only the handoffs of its own workflow.</p>
+  <p><strong>What it blocks:</strong> letting pull requests from forks be reviewed while a product&rsquo;s limit is above 1.</p>
 
   <div class="adm warn">
     <p class="adm-title">Nothing here is rhetorical</p>

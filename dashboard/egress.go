@@ -103,6 +103,9 @@ type Packet struct {
 	RepositorySource repositorySource
 	Parts            []PacketPart
 	Cites            []Citation
+	// Pinned is the Blueprint version a run workspace was prepared with (D-146),
+	// nil when the attempt reads it at its start. Not part of the digest.
+	Pinned *int
 	// Kind is the task's kind (M17): implement, design or review. It is what
 	// the reply contract is chosen by, and the adapter has no other way to
 	// know -- it sees the packet and nothing else. Not part of the digest:
@@ -119,6 +122,10 @@ type PacketAnswer struct {
 
 func (p Packet) Clone() Packet {
 	c := p
+	if p.Pinned != nil {
+		n := *p.Pinned
+		c.Pinned = &n
+	}
 	if p.Answer != nil {
 		a := *p.Answer
 		c.Answer = &a

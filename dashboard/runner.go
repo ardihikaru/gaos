@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -108,8 +109,8 @@ func runIDFor(taskID string, attempt int) string {
 func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, c Cleared, attempt int) (Attempt, error) {
 	// Every attempt is a turn (D-060, M14.7). There is no folder on this host
 	// to lease, no run record to write and no packet to put on disk: the
-	// workspace that matters is the product's, on the worker, one live turn per
-	// product is the graph lease the scheduler reads (BR-38), and what survives
+	// workspace that matters is on the worker, how many turns a product may
+	// have is settled at dispatch (BR-38, parallel.go), and what survives
 	// a restart is the request id recorded below.
 	ta, isTurn := ad.(TurnAdapter)
 	if !isTurn {
@@ -137,6 +138,9 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 	s.mu.Lock()
 	slice := s.recordSlice(c, taskID, deskID, attempt)
 	pinned, _ := s.blueprintGate(deskID) // BR-39: the version this attempt runs under
+	if p := c.Packet().Pinned; p != nil {
+		pinned = *p // the version its own workspace was prepared with (D-146)
+	}
 	s.startRun(TaskRunRecord{
 		ID: runID, TaskID: taskID, DeskID: deskID, Attempt: attempt,
 		Status: RunStatusStarted, Model: ad.Name(), Invocation: ad.Mode(), Provider: runProvider(ad, c.Packet()),
@@ -147,6 +151,9 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 		// a measured number with a guessed one, and a default here would seed
 		// every abandoned attempt with a guess.
 	})
+	// The run now says where the card is, so its start is over (D-146).
+	delete(s.starting, taskID)
+	s.forgetRunWorkspaceLocked(c.Packet().WorkspaceID)
 	s.mu.Unlock()
 
 	// DISPATCHED -> RUNNING. The distinction exists for exactly one reader: boot
@@ -509,6 +516,12 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 		// role, in backlog for as long as the operator left it there.
 		in := s.schedulerInput(now)
 		in.Tasks = withoutReady(in.Tasks)
+		in.Parallel = map[string]bool{}
+		for _, t := range in.Tasks {
+			if !in.Parallel[t.DeskID] && parallelLimit(t.DeskID) > 1 {
+				in.Parallel[t.DeskID] = true // D-146: READY spends nothing; dispatch is the gate
+			}
+		}
 		decision := Schedule(in)
 		s.readyPending(decision)
 		return decision
@@ -630,7 +643,19 @@ func (s *MemStore) readyPending(d ScheduleDecision) {
 // the boolean, because the two failures are different facts: a desk that has
 // gone away is nothing to report, and a packet the egress pass refused is a
 // state change L-5 requires on the timeline.
+//
+// A light card whose product runs several turns gets a workspace of its own, prepared here
+// (D-146). When the one an answer should resume in is gone, the card starts again once, in a new
+// workspace and a new session, with the answer in its packet.
 func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Cleared, EgressVerdict, error) {
+	c, v, err := s.clearOnce(ctx, d, attempt, false)
+	if errors.Is(err, errRunWorkspaceGone) {
+		return s.clearOnce(ctx, d, attempt, true)
+	}
+	return c, v, err
+}
+
+func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSession bool) (Cleared, EgressVerdict, error) {
 	s.mu.RLock()
 	idx := s.deskIdxByID(d.DeskID)
 	if idx < 0 {
@@ -661,6 +686,28 @@ func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Clear
 	if ta, ok := s.adapter.(TurnAdapter); ok && repositoryAdapter == nil {
 		pkt.SessionID, pkt.SessionReason = s.sessionForLocked(d.TaskID, ta, pkt.Vendor, pkt.Model, time.Now().Unix())
 	}
+	if noSession {
+		pkt.SessionID, pkt.SessionReason = "", SessionLostReason
+	}
+	runWS, resumed := s.placeLocked(&pkt, s.taskByIDLocked(d.TaskID))
+	var runFiles []BlueprintFile
+	var runVendors []string
+	if runWS != "" {
+		n := 0
+		if m := s.masterPtr(d.DeskID); m != nil {
+			if bv, ok := m.Blueprint.Latest(); ok {
+				n, runFiles = bv.N, bv.Files
+			}
+			runVendors = s.workspaceVendorsLocked(m)
+		}
+		pkt.Pinned = &n
+	}
+	home := "" // the provider that holds the session a resumed workspace belongs to
+	if resumed {
+		if home = pkt.Vendor; home == "" {
+			home = VendorClaude
+		}
+	}
 	pol, tgt := s.egress, s.egressTargetLocked()
 	s.mu.RUnlock()
 
@@ -677,6 +724,14 @@ func (s *MemStore) clearFor(ctx context.Context, d Dispatch, attempt int) (Clear
 		}
 		if err := repositoryAdapter.prepareRepositoryCheckout(ctx, pkt, repositoryBlueprint); err != nil {
 			return Cleared{}, EgressVerdict{Reason: "The worker did not verify the repository checkout: " + err.Error()}, err
+		}
+	}
+	if runWS != "" {
+		if verdict := s.screenBlueprintFiles(d.DeskID, runFiles); verdict != nil {
+			return Cleared{}, *verdict, reject(verdict.Reason)
+		}
+		if err := s.prepareRunWorkspace(ctx, runWS, runFiles, runVendors, home); err != nil {
+			return Cleared{}, EgressVerdict{Reason: err.Error()}, err
 		}
 	}
 	// A review runs in the product's reviewer workspace, and the folder is

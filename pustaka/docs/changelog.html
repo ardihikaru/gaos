@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-106-0">v0.106.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A product can run several tasks at once.</strong> Set a limit from 1 to 6 per product with <code>GAOS_PARALLEL_TURNS</code>. Test planners and pull-request reviews then run beside each other and beside one coding task, each in a new workspace that no other card uses. Coding tasks still run one at a time, and a design review runs alone. The default is unchanged: one task at a time.</li>
+        <li><span class="chg add">Added</span> A coding task or design review you start while the product is full goes next: no other task starts before it for up to an hour. Start it again when a task ends.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-105-0">v0.105.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> A change made while the database cannot be reached is no longer lost. It is kept and saved, once and in order, when the database answers, and the board stays usable meanwhile. The page shows <em>Saving is delayed</em> until then (<a href="product/decision-log.html#d-145">D-145</a>).</li>

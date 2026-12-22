@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-three entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-five entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-146">
+        <td>D-146</td><td>2026-12-22</td>
+        <td><strong>A product may run several turns at once, up to a limit the operator sets; only one of them may use its main workspace.</strong>
+        Context: <a href="brd.html#rules-gateway">BR-38</a> let one card of a product run at a time, so two test planners waited for each other and a pull-request review waited for both, although neither writes to the product&rsquo;s folder (the operator, 2026-12-22: &ldquo;it should be able to take more tasks&rdquo;). Decision: (1) <code>GAOS_PARALLEL_TURNS</code> gives a product a limit from 1 to 6; the default stays 1, and it is 1 while forks are let in or the scheduler starts cards itself. (2) Above 1, a test planner or a pull-request review gets a new workspace and a new session for every start, and no other card uses that workspace: reuse was rejected after three review rounds, because contamination, turns that outlive their polling and state across restarts all came from it. (3) One coding card at a time, in the main workspace; a design review runs alone. (4) A coding card or design review the operator starts and that must wait goes next, for up to an hour. (5) The operator accepted that pull-request text is read by an agent on the same host as a coding turn; <a href="open-questions.html#oq-47">OQ-47</a> records what would remove the risk. This amends BR-38, <a href="#d-060">D-060</a> as applied to the product, and clause 6 of <a href="#d-071">D-071</a> except for design reviews.
+        Evidence: <code>docs/designs/parallel-turns.md</code> and its eleven review reports.</td>
+        <td><a href="qa-test-plan.html#go-parallel-turns">TC-1271 to TC-1282</a></td>
       </tr>
       <tr id="d-145">
         <td>D-145</td><td>2026-12-22</td>
