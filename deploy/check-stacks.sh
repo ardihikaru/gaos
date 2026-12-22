@@ -518,6 +518,39 @@ else
                      || bad "rebuild-restart.sh names 'ssh ... clino' in $named commands, want exactly 1 (inside probe()): a probe that skips probe() fails on an instance's own VM"
 fi
 
+# ---------------------------------------------------------------- TC-1253
+# A prod deploy without the instance settings is refused before the stack is touched. The block
+# is cut out of the script and run, so the behaviour is asserted and not the wording.
+echo
+echo "== a prod deploy needs the instance settings =="
+LABEL_BLOCK=$(awk '/^# THE INSTANCE SETTINGS MUST BE LOADED/{f=1} f{print} f&&/^fi$/{exit}' deploy/rebuild-restart.sh)
+label_run() { # label_run VAR=value ...: "went on" when the block lets the deploy through
+  env -i "$@" bash -c "ok() { :; }; bad() { echo \"\$1\"; }; $LABEL_BLOCK
+echo went on" 2>&1
+}
+label_case() { # label_case <what> <want> VAR=value ...
+  local what="$1" want="$2" got; shift 2
+  got=$(label_run "$@")
+  case "$got" in
+    *"$want"*) ok "$what" ;;
+    *) bad "$what: got '$got', want '$want'" ;;
+  esac
+}
+if [ -z "$LABEL_BLOCK" ]; then
+  bad "rebuild-restart.sh has no instance-settings check (# THE INSTANCE SETTINGS MUST BE LOADED)"
+else
+  no="GAOS_BO_LABEL is empty: the instance settings are not loaded -- refusing to deploy"
+  label_case "a prod deploy without GAOS_BO_LABEL is refused" "$no" ENVIRON=prod ACTION=deploy
+  label_case "a prod deploy of the dashboard alone is refused too" "$no" ENVIRON=prod ACTION=deploy SERVICE=dashboard
+  label_case "a prod deploy with GAOS_BO_LABEL goes on" "went on" ENVIRON=prod ACTION=deploy GAOS_BO_LABEL=x
+  label_case "a restart goes on" "went on" ENVIRON=prod ACTION=restart
+  label_case "a deploy of docs alone goes on" "went on" ENVIRON=prod ACTION=deploy SERVICE=docs
+  label_line=$(grep -n '^# THE INSTANCE SETTINGS MUST BE LOADED' deploy/rebuild-restart.sh | cut -d: -f1)
+  tests_line=$(grep -n 'echo "== tests =="' deploy/rebuild-restart.sh | cut -d: -f1)
+  [ "$label_line" -lt "$tests_line" ] && ok "the refusal comes before the tests, the build and the stack" \
+                                      || bad "the instance-settings check runs after the test gate"
+fi
+
 # ---------------------------------------------------------------- TC-1250, TC-1251, TC-1252
 # The deploy keeps its Go build caches and still runs every test (D-144). The sharded
 # runner is run for real against a stub `go`, so this needs no Go on the host.

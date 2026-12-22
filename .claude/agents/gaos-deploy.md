@@ -51,6 +51,11 @@ deploy/rebuild-restart.sh prod <deploy|restart|status> [service] [--tag <ref> | 
   `--from-tree` -- which ref goes to production is the single most consequential
   choice in this workflow and it belongs to whoever invoked you. If no tag
   exists at all, say so; the answer is to cut one, not to bypass the check.
+- **Instance settings not loaded.** The script refuses a prod `deploy` whose
+  `GAOS_BO_LABEL` is empty. Load the instance's file in the same shell, without
+  printing it: `set -a; . deploy/local/instances/<label>.env; set +a`. If there is
+  no such file, or more than one, stop and ask which. The file also carries
+  `GAOS_RUNNER`, the permission to spend; report the value the script prints.
 - **Dirty prod tree.** On the `--from-tree` path only, the script blocks when
   `git status` isn't clean. Stop and report the dirty files verbatim. Do **not**
   re-run with `--allow-dirty` yourself -- same reasoning as above. The `--tag`

@@ -92,7 +92,7 @@ if [ "$ENVIRON" = dev ]; then
 else
   COMPOSE=deploy/stacks/compose.prod.yaml
   PORT=18301
-  # A second prod instance on another VM (D-085) overrides ten variables. Pass ALL of them or
+  # A second prod instance on another VM (D-085) overrides eleven variables. Pass ALL of them or
   # the stack comes up broken (a missing one is a failed port bind or an ArcadeDB crash loop):
   #   GAOS_TUNNEL_IP     its WireGuard bind address
   #   GAOS_HOST          the host the route check expects
@@ -101,6 +101,7 @@ else
   #   GAOS_UID GAOS_GID  the owner of the secret files
   #   GAOS_QA_URL GAOS_API_QA_PRODUCTS   the QA tool's address and scope
   #   GAOS_QA_ORIGIN     the QA tool's host name, recorded on its answers (D-083)
+  #   GAOS_BO_LABEL      the back office's label; empty = nobody signs in, so a deploy refuses it
   #   GAOS_RUNNER        the permission to spend: unset=off, manual=one board-chosen turn (D-080)
   # Optional per instance (empty = off): GAOS_GITLAB_HOST, the one GitLab host (D-114).
   # The values live in deploy/local/instances/<label>.env (git-ignored). Run:
@@ -383,6 +384,25 @@ if [ "$ENVIRON" = prod ] && [ "$ACTION" = deploy ]; then
     exit 1
   fi
   ok "GAOS_AIM_TENANT is set ($AIM_TENANT_VAL)"
+fi
+
+# THE INSTANCE SETTINGS MUST BE LOADED. The per-instance values reach compose from the deploy
+# shell, and compose turns a missing one into an empty string: v0.103.0 was deployed without them
+# and came up healthy with nobody able to sign in and every integration off. Every instance
+# has a GAOS_BO_LABEL (D-079), so an empty one means the file was not loaded. Refused here, before
+# the running stack is touched. A deploy of another service alone leaves the dashboard as it is.
+if [ "$ENVIRON" = prod ] && [ "$ACTION" = deploy ]; then
+  case "${SERVICE:-dashboard}" in
+    dashboard)
+      if [ -z "${GAOS_BO_LABEL:-}" ]; then
+        bad "GAOS_BO_LABEL is empty: the instance settings are not loaded -- refusing to $ACTION"
+        echo "  Without them nobody can sign in and the integrations are off. In the checkout, run:"
+        echo "    set -a; . deploy/local/instances/<label>.env; set +a"
+        echo "  and then this command again, in the same shell."
+        exit 1
+      fi
+      ok "the instance settings are loaded (GAOS_BO_LABEL is set)" ;;
+  esac
 fi
 
 # Only on the working-tree path. A detached worktree at a ref is clean by
