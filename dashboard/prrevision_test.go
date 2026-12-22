@@ -112,12 +112,12 @@ func TestReviewerMarksAndPinsItsReview(t *testing.T) {
 	if h, sev, ok := parseReviewMarker(pp.posted[0]); !ok || sev != "none" || h != markerHash(card.ID) {
 		t.Errorf("the body carries no marker: %q", pp.posted[0])
 	}
-	// The commit the reviewer read is gone: GitHub answers 422, the card ends DONE stale.
+	// The commit the reviewer read is gone: GitHub answers 422, the card ends FAILED stale.
 	st2, card2 := prReviewFixture(t)
 	cache.put(card2.DedupKey, prContext{HeadSHA: rvHead})
 	rv2 := &prReviewer{st: st2, gh: &pinPoster{status: 422}, cache: cache, logf: func(string, ...any) {}}
 	rv2.afterRun(ctx, card2, sevReply("low"))
-	if c := cardByKey(st2, card2.DedupKey); c.Status != StatusDone || !strings.HasPrefix(c.BlockReason, "review-stale") {
+	if c := cardByKey(st2, card2.DedupKey); c.Status != StatusFailed || !strings.HasPrefix(c.BlockReason, "review-stale") {
 		t.Errorf("a stale pin left %s %q", c.Status, c.BlockReason)
 	}
 }

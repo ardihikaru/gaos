@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-five entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-six entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-147">
+        <td>D-147</td><td>2026-12-22</td>
+        <td><strong>The Pull requests page shows what the agent reviewed, and Review now restarts a review that did not post.</strong>
+        Context: the operator could not list the pull requests the agent had reviewed, because a card can be Done with nothing posted and a posted high review waits in Review; and a failed review had to be found on the board (the operator, 2026-12-22). Decision: (1) the page reads why each reviewer card ended and filters by reviewed, not reviewed and needs a person. (2) A posted high or critical review records that it was posted, so a label edit no longer hides it. (3) A review whose commit is gone ends Failed, not Done: nothing was posted, and Done stays final. (4) <em>Review now</em> restarts the newest review card when it failed, is blocked or never started, with the diff of the current commit; never while another review of the pull request is unfinished or after one was posted. When an earlier post may have reached the forge, GAOS looks there first and starts nothing if it cannot. (5) It writes no label on the forge. Amends <a href="#d-143">D-143</a> (a pull request with no card) and <a href="#d-112">D-112</a> (a stale review ended Done). Accepted limits: &ldquo;reviewed&rdquo; may mean an earlier commit; a high review posted before this release is still read from its labels; a review that ended Done for a moved commit before it stays final.
+        Evidence: <code>docs/designs/pr-review-filter.md</code> and its two review reports.</td>
+        <td><a href="qa-test-plan.html#go-pr-review-filter">TC-1283 to TC-1288</a>; TC-933, TC-1244 amended; <a href="../integrations/pr-agents.html#review-status">Review status</a></td>
       </tr>
       <tr id="d-146">
         <td>D-146</td><td>2026-12-22</td>

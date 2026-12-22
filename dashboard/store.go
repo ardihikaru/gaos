@@ -163,10 +163,10 @@ type Store interface {
 	MoveCard(ctx context.Context, productID, taskID string, m CardMove) (Result, error)
 	// SetTaskLabel changes a card's label and emits TaskLabeled (D-088).
 	SetTaskLabel(ctx context.Context, productID, taskID, label, actor string) (Result, error)
-	// HoldReview sets pr-review:needs-manual and the secret-held reason in one
+	// HoldReview sets pr-review:needs-manual and why (a secret, or a posted review) in one
 	// event; FinishMergedReviews finishes REVIEW review cards whose pull request
 	// merged (docs/designs/gaos-external-tasks-and-pr-bundles.md §3.1).
-	HoldReview(ctx context.Context, productID, taskID string) (Result, error)
+	HoldReview(ctx context.Context, productID, taskID, reason string) (Result, error)
 	FinishMergedReviews(ctx context.Context) (Result, error)
 	// The card cap (D-120, prcap.go): the count, the mark of a refused pull request, and the
 	// poller's cancel of a merged pull request's blocked e2e card.
@@ -524,7 +524,7 @@ func (readOnly) PruneConversations(context.Context, string, []CardRef) (Result, 
 func (readOnly) SetTaskLabel(context.Context, string, string, string, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
-func (readOnly) HoldReview(context.Context, string, string) (Result, error) {
+func (readOnly) HoldReview(context.Context, string, string, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
 func (readOnly) FinishMergedReviews(context.Context) (Result, error) { return Result{}, nil }

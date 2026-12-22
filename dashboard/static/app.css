@@ -2200,6 +2200,10 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .chip.third-party{color:var(--ink-2);border-style:dashed}
 td .chip{margin-right:6px}
 .prs-tags .chip{margin-right:0}
+/* What the review status means: always shown, since the 30 s refresh would close a <details>. */
+.prs-about ul{margin:4px 0 0;padding-left:18px}
+.prs-about li{max-width:90ch}
+.prs-about li+li{margin-top:3px}
 .info-btn{
   width:22px;height:22px;border-radius:50%;border:1px solid var(--line);
   background:var(--panel-2);color:var(--ink-2);font-family:var(--font-mono);font-size:12px;

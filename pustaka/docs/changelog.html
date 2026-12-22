@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-107-0">v0.107.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>The Pull requests page shows what the agent reviewed.</strong> A new filter lists the pull requests that are reviewed by the agent, not reviewed, or waiting for a person, and each row says so: <code>reviewed &middot; medium</code>, <code>review failed</code>, <code>not reviewed</code>. A note on the page explains the status.</li>
+        <li><span class="chg add">Added</span> <strong>Review now</strong> also starts a review that failed, is blocked or never started. It is not offered while a review of the pull request is unfinished, or after one was posted.</li>
+        <li><span class="chg chg">Changed</span> A review whose commit was replaced before it could be posted now ends as Failed instead of Done, so it can be started again. API clients see <code>failed</code> for such a card.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-106-0">v0.106.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A product can run several tasks at once.</strong> Set a limit from 1 to 6 per product with <code>GAOS_PARALLEL_TURNS</code>. Test planners and pull-request reviews then run beside each other and beside one coding task, each in a new workspace that no other card uses. Coding tasks still run one at a time, and a design review runs alone. The default is unchanged: one task at a time.</li>
