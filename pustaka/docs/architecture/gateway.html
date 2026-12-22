@@ -327,6 +327,16 @@ if digest != pinned digest or metadata.context.workspace != pinned version:
     </tbody>
   </table>
 
+  <h3 id="light-workers">Light workers</h3>
+  <p>Since v0.109.0 the operator may name providers that run test planners and pull-request reviews
+  only (<code>GAOS_LIGHT_WORKERS</code>, <a href="../product/decision-log.html#d-149">D-149</a>). Such a
+  turn names its provider, no model and <code>no_fallback</code>, and its workspace is prepared on that
+  worker alone. When a worker does not prepare the workspace, it rests and the card goes to another
+  one or to the AI profile. GAOS tells a worker that is off from a gateway that is off by whether it
+  got a connection: without one, no worker is blamed. A submit that got a <code>5xx</code> or no answer
+  may have been accepted, so it is polled by its request id and never sent again under another; a poll
+  without an answer is repeated until the deadline.</p>
+
   <h2 id="upstream">The upstream change: provisioning a workspace</h2>
   <p>Measured on 2026-11-02, ai-claude-cli has no API to create a workspace and reads
   <code>configs/workspaces.json</code> once at startup; ai-manager can only switch an existing one on

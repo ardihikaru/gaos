@@ -47,8 +47,8 @@ every check identical are exempt.
    <tr data-tags="short keywords for the filter, incl. positive|negative"><td>TC-0nn</td><td>the script or package</td><td>Positive|Negative</td><td>one sentence, what is being asserted</td><td>Implemented|Not implemented|Retired</td></tr>
    ```
 
-   IDs are sequential and never reused. **The highest in use is `TC-1301`;
-   next free number is `TC-1302`.** `TC-995`…`TC-1003` are still reserved by
+   IDs are sequential and never reused. **The highest in use is `TC-1314`;
+   next free number is `TC-1315`.** `TC-995`…`TC-1003` are still reserved by
    `docs/designs/gitlab-forge.md`; `check-workspace.sh` counts them as reserved. If a case is retired, strike the row, set its
    Status to `Retired` and say why on the row, naming the case that replaces it
    — do not delete it and do not renumber anything after it. `TC-076` is the
@@ -71,7 +71,7 @@ every check identical are exempt.
      `t.Fatalf` / `t.Errorf` message — same rule, read it from the file.
 
 3. **The counts, which must agree.** Changing the number of cases means
-   changing all four or none. They are currently all "one thousand two hundred and ninety-two", so
+   changing all four or none. They are currently all "one thousand three hundred and five", so
    `grep -rn "six hundred and" pustaka/docs/product/qa-test-plan.html pustaka/docs/assets/toc/product.js`
    finds every one. Retired rows still count: the register is every ID ever
    issued, and `TC-076` is one of the eight hundred and twenty-nine. Older
@@ -80,12 +80,12 @@ every check identical are exempt.
    - the lede in `pustaka/docs/product/qa-test-plan.html`
    - the register intro on the same page ("All one thousand one hundred and thirty cases…")
    - the `qa-test-plan` `desc` in `pustaka/docs/assets/toc/product.js`
-   - the same two numbers, hard-coded, in `deploy/check-workspace.sh` (the `Go test count` message and its numeric `1126`, and the two `prose_check "QA case count…"` lines) and, as figures, in `README.md` (version, Go tests, registered cases)
+   - the same two numbers, hard-coded, in `deploy/check-workspace.sh` (the `Go test count` message and its numeric `1138`, and the two `prose_check "QA case count…"` lines) and, as figures, in `README.md` (version, Go tests, registered cases)
    - that entry's `register` section `text` in the same file — which also carries
-     the Go unit-test count, currently "one thousand one hundred and twenty-six"
+     the Go unit-test count, currently "one thousand one hundred and thirty-eight"
 
    The same pages carry four more counts that move together with the registers:
-   "Seventy-nine rules" in `pustaka/docs/product/brd.html`, "One hundred and forty-seven entries"
+   "Seventy-nine rules" in `pustaka/docs/product/brd.html`, "One hundred and forty-eight entries"
    in `pustaka/docs/product/decision-log.html`, and "Forty-seven decisions" and
    "All forty-seven in one place" in `pustaka/docs/product/open-questions.html`.
    The published ToC mirrors all of them in `pustaka/docs/assets/toc/product.js`.
@@ -113,7 +113,7 @@ grep -oE '<td>TC-0[0-9][0-9]</td><td>[^<]*' pustaka/docs/product/qa-test-plan.ht
 
 | Automation | Status | Cases |
 |---|---|---|
-| `check-stacks.sh` | Implemented | TC-001…TC-016, TC-127, TC-128, TC-150, TC-151, TC-310, TC-435, TC-436, TC-451, TC-452, TC-499, TC-523, TC-599, TC-616, TC-622, TC-623, TC-687, TC-883, TC-902, TC-1020, TC-1021, TC-1110, TC-1223, TC-1224, TC-1229, TC-1250…TC-1255, TC-1282 |
+| `check-stacks.sh` | Implemented | TC-001…TC-016, TC-127, TC-128, TC-150, TC-151, TC-310, TC-435, TC-436, TC-451, TC-452, TC-499, TC-523, TC-599, TC-616, TC-622, TC-623, TC-687, TC-883, TC-902, TC-1020, TC-1021, TC-1110, TC-1223, TC-1224, TC-1229, TC-1250…TC-1255, TC-1282, TC-1310 |
 | `rebuild-restart.sh` | Implemented | TC-017…TC-047, TC-147, TC-148, TC-152…TC-155, TC-438, TC-600, TC-688, TC-733, TC-903, TC-1025, TC-1039 |
 | `scratch.sh` | Implemented | TC-129, TC-130 |
 | `live-aim-run.sh` | Implemented | TC-300…TC-303 |
@@ -126,7 +126,7 @@ grep -oE '<td>TC-0[0-9][0-9]</td><td>[^<]*' pustaka/docs/product/qa-test-plan.ht
 | repository kind, browser (manual) | Implemented | TC-1213 |
 | board card menu, browser (manual) | Implemented | TC-1218, TC-1219 |
 | `seed.sh` | Implemented | TC-411 |
-| `dashboard (go test)` | Implemented | TC-050, TC-051, TC-054…TC-075, TC-077…TC-086, TC-109…TC-126, TC-131…TC-146, TC-149, TC-156…TC-179, TC-185, TC-191, TC-193…TC-219, TC-227…TC-230, TC-247…TC-261, TC-266, TC-267, TC-274…TC-299, TC-304…TC-309, TC-311…TC-356, TC-359…TC-379, TC-382…TC-410, TC-412…TC-434, TC-439…TC-450, TC-453…TC-498, TC-500…TC-509, TC-511, TC-512, TC-513…TC-522, TC-524…TC-598, TC-601…TC-615, TC-617…TC-621, TC-624…TC-686, TC-689…TC-720, TC-722…TC-732, TC-734…TC-750, TC-753…TC-783, TC-785…TC-838, TC-839…TC-848, TC-850…TC-882, TC-884…TC-901, TC-904…TC-988, TC-1004…TC-1012, TC-1014…TC-1019, TC-1034…TC-1038, TC-1040…TC-1109, TC-1111…TC-1198, TC-1202…TC-1205, TC-1207…TC-1212, TC-1214…TC-1217, TC-1220…TC-1222, TC-1225…TC-1226, TC-1230…TC-1249, TC-1256…TC-1281, TC-1283…TC-1288, TC-1289…TC-1301 |
+| `dashboard (go test)` | Implemented | TC-050, TC-051, TC-054…TC-075, TC-077…TC-086, TC-109…TC-126, TC-131…TC-146, TC-149, TC-156…TC-179, TC-185, TC-191, TC-193…TC-219, TC-227…TC-230, TC-247…TC-261, TC-266, TC-267, TC-274…TC-299, TC-304…TC-309, TC-311…TC-356, TC-359…TC-379, TC-382…TC-410, TC-412…TC-434, TC-439…TC-450, TC-453…TC-498, TC-500…TC-509, TC-511, TC-512, TC-513…TC-522, TC-524…TC-598, TC-601…TC-615, TC-617…TC-621, TC-624…TC-686, TC-689…TC-720, TC-722…TC-732, TC-734…TC-750, TC-753…TC-783, TC-785…TC-838, TC-839…TC-848, TC-850…TC-882, TC-884…TC-901, TC-904…TC-988, TC-1004…TC-1012, TC-1014…TC-1019, TC-1034…TC-1038, TC-1040…TC-1109, TC-1111…TC-1198, TC-1202…TC-1205, TC-1207…TC-1212, TC-1214…TC-1217, TC-1220…TC-1222, TC-1225…TC-1226, TC-1230…TC-1249, TC-1256…TC-1281, TC-1283…TC-1288, TC-1289…TC-1309, TC-1311…TC-1314 |
 | `pustaka (go test)` | Implemented | TC-087…TC-108, TC-721, TC-752, TC-784 |
 | `dashboard (go test)` | Retired | TC-076, TC-180…TC-184, TC-186…TC-190, TC-192, TC-220…TC-226, TC-231…TC-242, TC-262…TC-265 |
 | `check-stacks.sh` | Retired | TC-849 |
@@ -135,7 +135,7 @@ grep -oE '<td>TC-0[0-9][0-9]</td><td>[^<]*' pustaka/docs/product/qa-test-plan.ht
 | Unsatisfiable task | Not implemented | TC-048, TC-049 |
 | Second run | Not implemented | TC-052, TC-053 |
 
-**1292 rows in total. 1101 Go tests in `dashboard/` and 25 in `pustaka/`** — 1126 Go tests,
+**1305 rows in total. 1113 Go tests in `dashboard/` and 25 in `pustaka/`** — 1138 Go tests,
 and **one register row per `func Test…`**, because that is the unit `go test
 -run` can select. A new top-level `func Test…` always gets its own row. The
 store conformance suite is the exception: it is one `func Test…` per

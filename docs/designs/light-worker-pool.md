@@ -85,7 +85,7 @@ One rule: **when a light worker does not do what it was asked, it rests, and the
 
 | Error | Rest | Remark |
 |---|---|---|
-| `errAIMOff`; `errNoGatewayClient` and `errNoAdminKey` (new, for `adapter_aimanager.go:70` and `aimanager_admin.go:53`); `errGatewayUnreachable`; `ErrTurnRunning` | none | says nothing about the worker. In preparation the whole start ends with `startWait`, and `apiAutoPass` leaves the product's light cards out for 10 minutes, as it does for `prepareWait` today (`apidispatch.go:147`) |
+| `errAIMOff`; `errNoGatewayClient` (new, for `adapter_aimanager.go:70`) and `ErrNoAdminKey` (`conversation.go:121`); `errGatewayUnreachable`; `ErrTurnRunning` | none | says nothing about the worker. In preparation the whole start ends with `startWait`, and `apiAutoPass` leaves the product's light cards out for 10 minutes, as it does for `prepareWait` today (`apidispatch.go:147`) |
 | `errForeignWorkspace`; `errDigestMismatch` (new, for `workspace.go:230`); observed drift after a turn (`checkAfterTurn`) | 60 minutes, and one `WorkspaceProvisioned` event of kind warning naming the worker | the machine holds or loads something it was not given |
 | `ErrQuotaExhausted` | 60 minutes | |
 | anything else, an expired deadline included | 10 minutes | the default, in preparation and in a turn |
@@ -283,3 +283,12 @@ Report: `docs/designs/reviews/light-worker-pool-critic-4.md`. No Blocker; the se
 | A 5xx on submit does not prove that nothing runs | Major | PROPOSE FIX | it is polled, §4, TC-1312 |
 | A failed lookup at merge drops the review | Major | PROPOSE FIX | §5, TC-1314 |
 | TC-1312 asserts a pause the text does not provide | Nit | PROPOSE FIX | §8 |
+
+### While building
+
+Small differences from the text above, none of which changes a decision:
+
+- `ErrTurnRunning` rests nobody when a *turn* returns it. In preparation there is no turn, so a worker that answers 409 to a write rests 10 minutes like any other; otherwise one worker could stop every light card.
+- The session reason of a card's first attempt stays `first`, not `workspace`.
+- A run in a run workspace also never takes a provider name from a reply that its product does not use (§5, pruning).
+- An opened pull request in a repository for which GAOS has no forge client counts as a stranger's while workers are named: nobody can say who its author is (§5).

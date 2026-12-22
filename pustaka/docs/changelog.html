@@ -36,12 +36,25 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-109-0">v0.109.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Test planners and pull-request reviews can run on other machines.</strong> Name the workers and their number of places with <code>GAOS_LIGHT_WORKERS</code>. A card goes to the worker with the most free places, and to the AI profile when none is free. A worker that is off or out of quota is passed over. Coding tasks stay where they are (<a href="product/decision-log.html#d-149">D-149</a>).</li>
+        <li><span class="chg add">Added</span> The task card and the start line of a run name the worker it ran on.</li>
+        <li><span class="chg change">Changed</span> While such a worker is named, a pull request opens no card when the forge does not say who its author is or which repository it comes from.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-108-0">v0.108.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>On GitHub, a review&rsquo;s findings are comments on the lines they are about</strong>, with a short summary. Findings on lines the diff does not show stay in the summary, in full. GitLab and pull requests opened by an agent keep one text (<a href="product/decision-log.html#d-148">D-148</a>).</li>
         <li><span class="chg change">Changed</span> The reviewer reads each coding policy with its scope and what to look for, and longer rules are no longer cut. It is asked to report only lines the pull request changes.</li>
         <li><span class="chg add">Added</span> <em>Review a pull request</em> on the Pull requests page: an auto-fix admin pastes a link to review a pull request GAOS has no row for.</li>
         <li><span class="chg add">Added</span> <code>dashboard review-backtest</code> tests the reviewer on saved pull requests, without posting anything.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-107-0">v0.107.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The Pull requests page shows what the agent reviewed.</strong> A new filter lists the pull requests that are reviewed by the agent, not reviewed, or waiting for a person, and each row says so: <code>reviewed &middot; medium</code>, <code>review failed</code>, <code>not reviewed</code>. A note on the page explains the status.</li>

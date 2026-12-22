@@ -285,6 +285,8 @@ has $PROD 'GAOS_API_CLIENTS_FILE: "/run/secrets/api-clients/clients"' "prod read
 has $PROD 'GAOS_API_AUTORUN_PRODUCTS: "${GAOS_API_AUTORUN_PRODUCTS:-}"' "prod passes the unattended-start list from the deploy shell, empty (off) by default"
 # ---------------------------------------------------------------- TC-1282
 has $PROD 'GAOS_PARALLEL_TURNS: "${GAOS_PARALLEL_TURNS:-}"' "prod passes the parallel-turn limits from the deploy shell, empty (one turn per product) by default"
+# ---------------------------------------------------------------- TC-1310
+has $PROD 'GAOS_LIGHT_WORKERS: "${GAOS_LIGHT_WORKERS:-}"' "prod passes the light workers from the deploy shell, empty (none) by default"
 has $PROD 'GAOS_PR_TEMPLATE_PRODUCTS: "${GAOS_PR_TEMPLATE_PRODUCTS:-}"' "prod passes the PR-template product list from the deploy shell, empty (off) by default"
 has $PROD 'prod.bt-token:/run/secrets/bt-token:ro' "prod mounts the Brain Town token file read-only"
 has $PROD 'BRAIN_TOWN_ENABLED: "${BRAIN_TOWN_ENABLED:-}"' "prod passes the Brain Town switch from the deploy shell, empty (off) by default"
