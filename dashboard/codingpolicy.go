@@ -56,6 +56,11 @@ type codingPolicyEntry struct {
 	Status            string   `json:"status"`
 }
 
+// active reports whether the policy may be cited.
+func (p codingPolicyEntry) active() bool {
+	return p.Status == "" || strings.EqualFold(p.Status, "active")
+}
+
 // codingPolicyCatalog is the JSON response from the coding policy catalog API.
 type codingPolicyCatalog struct {
 	OK          bool                `json:"ok"`
@@ -201,8 +206,14 @@ func prReviewLang() string {
 // GAOS_CODING_POLICY_KINDS lists them), or the catalog is TBD/empty. A fe or auto catalog
 // with no valid docs base URL is nil: the evidence check needs a host to hold links to.
 func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string) *codingPolicyCatalog {
+	cat, _ := c.Catalog(ctx, kind, owner, repo)
+	return cat
+}
+
+// Catalog is Fetch that tells "no catalog applies" (nil, nil) from "it could not be read and none is cached".
+func (c *codingPolicyClient) Catalog(ctx context.Context, kind, owner, repo string) (*codingPolicyCatalog, error) {
 	if c == nil || c.disabled || c.baseURL == "" || !c.kindEnabled(kind) {
-		return nil
+		return nil, nil
 	}
 	fullRepo := strings.TrimSpace(repo)
 	if strings.TrimSpace(owner) != "" && fullRepo != "" {
@@ -215,20 +226,20 @@ func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string
 	cached, hasCached := c.cache[cacheKey]
 	c.mu.Unlock()
 	if hasCached && now.Sub(cached.fetchedAt) < codingPolicyCacheTTL {
-		return cached.cat
+		return cached.cat, nil
 	}
 
 	cat, err := c.fetchHTTP(ctx, kind, fullRepo)
 	if err != nil {
 		c.logf("codingpolicy: fetch failed (%v)", err)
 		if hasCached {
-			return cached.cat
+			return cached.cat, nil
 		}
-		return nil
+		return nil, err
 	}
 	cat = usablePolicyCatalog(cat, kind, c.logf)
 	c.putCache(cacheKey, cat, now)
-	return cat
+	return cat, nil
 }
 
 // usablePolicyCatalog prepares an answer of the catalog endpoint for the packet, or answers nil when it
@@ -476,7 +487,7 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 	}
 	var active []codingPolicyEntry
 	for _, p := range cat.Policies {
-		if p.Status == "" || strings.EqualFold(p.Status, "active") {
+		if p.active() {
 			active = append(active, p)
 		}
 	}

@@ -832,6 +832,11 @@ func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
 			return err
 		}
 	}
+	for _, pp := range r.PolicyProposals {
+		if err := s.writePolicyProposal(ctx, tx, pp); err != nil {
+			return err
+		}
+	}
 	if r.DeleteAIProfile != "" {
 		if err := s.deleteAIProfileRow(ctx, tx, r.DeleteAIProfile); err != nil {
 			return err
@@ -2376,6 +2381,11 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 	if len(aps) > 0 {
 		m.restoreAIProfiles(aps)
 	}
+	pps, err := s.loadPolicyProposals(ctx)
+	if err != nil {
+		return false, err
+	}
+	m.restorePolicyProposals(pps)
 	s.proj = m
 	return true, nil
 }

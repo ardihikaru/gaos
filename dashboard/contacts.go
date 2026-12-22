@@ -140,6 +140,9 @@ func quietNotice(kind string) bool { return quietKinds[kind] }
 // page offers no box for it; a contact that opted into one before D-129 keeps it, inert.
 var bellOnlyKinds = map[string]bool{KindBundlePlanned: true, noticeAIDropped: true, noticeAISwitch: true, noticeAIProfile: true}
 
+// A policy proposal (kindPolicyProposal, D-152) is not offered on the Contacts page either: TellDefault sends it
+// to the default recipient whatever its Notify-on says, like a high or critical review.
+
 // retiredNotifyKind reports a Notify-on value that is no longer offered but still validates, inert:
 // a bell-only kind (D-129), and review:high, which no person receives since D-130 (a high or critical
 // review goes to the default recipient whatever its opt-in).

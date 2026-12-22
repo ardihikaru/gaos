@@ -100,6 +100,7 @@ type BOCounts struct {
 	Products, Stories, Diagrams, Knowledge, Agents int
 	Archived                                       int // D-082: archived conversations
 	Contacts                                       int // D-110: the contact registry
+	Proposals                                      int // D-152: open policy proposals
 }
 
 type ProductCard struct {
@@ -272,6 +273,9 @@ type BOView struct {
 
 	// The Pull requests page (D-092, design §5): read-only, no GitHub call.
 	PRs *PRPage
+
+	// The Policy proposals page (D-152): every text is plain text.
+	Proposals *ProposalsPage
 
 	// The Traffic page (D-107): read-only, public addresses masked in the model.
 	Traffic *TrafficPage

@@ -56,6 +56,13 @@ type Store interface {
 	SaveAIProfile(ctx context.Context, p AIProfile, expectRev int, isUpdate bool, actor string) (Result, error)
 	SetDefaultAIProfile(ctx context.Context, id string, actor string) (Result, error)
 	DeleteAIProfile(ctx context.Context, id string, actor string) (Result, error)
+
+	// Policy proposals (D-152, policyproposals.go): what the coding policies miss.
+	PolicyProposals(ctx context.Context) ([]PolicyProposal, error)
+	RecordPolicyGaps(ctx context.Context, productID, kind string, src policyGapSource, gaps []policyGap) ([]ProposalSeen, Result, error)
+	AddPolicyProposal(ctx context.Context, p PolicyProposal, actor string) (Result, error)
+	DecidePolicyProposal(ctx context.Context, id, action, value string, rev int, actor string) (Result, error)
+	RedactPolicyProposal(ctx context.Context, id string, rev int, actor string) (Result, error)
 	AIFlag() *atomic.Bool
 	// Off for a failed boot check, and on again (D-142). In memory only.
 	bootSwitchOff() bool
@@ -379,6 +386,8 @@ type Result struct {
 	// AIProfiles are the AI profile rows saved by this mutation (docs/designs/ai-profiles.md).
 	AIProfiles      []AIProfile
 	DeleteAIProfile string
+	// PolicyProposals are the policy proposal rows this mutation changed (D-152).
+	PolicyProposals []PolicyProposal
 
 	// Contacts are registry changes ArcadeStore writes in the same transaction
 	// (D-088). They never ride an event.

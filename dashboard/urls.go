@@ -32,6 +32,7 @@ var pageViews = []struct{ ID, Label string }{
 	{"inbox", "Inbox"}, {"stories", "Stories"}, {"diagrams", "Diagrams"},
 	{"knowledge", "Knowledge"}, {"agents", "Agents"}, {"archive", "Archive"},
 	{"integrations", "Integrations"}, {"traffic", "Traffic"}, {"autofix", "Auto-fix"}, {"prs", "Pull requests"},
+	{"proposals", "Policy proposals"},
 	{"contacts", "Contacts"}, {"notifications", "Notifications"},
 }
 
@@ -252,6 +253,8 @@ func (s *server) address(bo *BOView, products []Product, productID string) {
 		f := bo.PRs.Filter
 		f.Open = boundValue(f.Open)
 		bo.Href = prPageHref(f)
+	case bo.View == "proposals" && bo.Proposals != nil:
+		bo.Href = pageHref(proposalsHref(bo.Proposals.Filter))
 	case bo.View == "traffic" && bo.Traffic != nil:
 		bo.Href = pageHref(trafficHref(bo.Traffic.Filter))
 	case bo.View == "agents":

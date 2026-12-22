@@ -69,7 +69,8 @@ func diffLines(files []ghFile) map[string]map[int]bool {
 }
 
 // reviewItems splits a review body into its preamble and its numbered findings, each as its lines. A
-// number inside a code fence starts no finding; when the body's fences do not pair up they are ignored,
+// number inside a code fence starts no finding; when the body's fences do not pair up, or one would hold a
+// line that is plainly a finding (a number with a citation or a severity), they are ignored,
 // so an unclosed one cannot swallow the findings after it.
 func reviewItems(body string) (preamble []string, items [][]string) {
 	lines := strings.Split(body, "\n")
@@ -79,9 +80,17 @@ func reviewItems(body string) (preamble []string, items [][]string) {
 			fences++
 		}
 	}
-	inFence := false
+	paired, inFence := fences%2 == 0, false
 	for _, l := range lines {
-		if fences%2 == 0 && fenceLineRe.MatchString(l) {
+		if fenceLineRe.MatchString(l) {
+			inFence = !inFence
+		} else if inFence && alertItemStart.MatchString(l) && (policyCitationRe.MatchString(l) || alertTag.MatchString(l)) {
+			paired = false // two findings that each forgot to close a fence: this one is a finding, not code
+		}
+	}
+	inFence = false
+	for _, l := range lines {
+		if paired && fenceLineRe.MatchString(l) {
 			inFence = !inFence
 		} else if !inFence && alertItemStart.MatchString(l) {
 			items = append(items, nil)

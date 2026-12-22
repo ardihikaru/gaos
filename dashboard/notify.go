@@ -648,3 +648,28 @@ func (n *notifier) RaiseMerged(ctx context.Context, productID, owner, repo strin
 	bellSuffix, ref, _ := n.prRefSuffix(owner, repo, num, cardID)
 	n.raise(ctx, productID, KindPRMerged, bellText, bellSuffix, ref, cardID)
 }
+
+// TellDefault sends one fixed line about a card to the product's default recipient, else the group, whatever
+// its Notify-on says (D-152). It never looks for the pull request's author: whoFor and the task tracker would
+// find the person whose finding is being kept from them. A policy proposal's bell notice is the store's own.
+func (n *notifier) TellDefault(ctx context.Context, t TaskRecord, kind, text string) {
+	suffix := ""
+	if t.ID != "" {
+		suffix = " · card " + t.ID
+	}
+	if kind != kindPolicyProposal {
+		n.raise(ctx, t.DeskID, kind, text, suffix, noticeRefOf(t), t.ID)
+	}
+	if n == nil || n.wa == nil || !n.wa.covers(t.DeskID) {
+		return
+	}
+	dest, alias := "", "group"
+	if c, ok := defaultRecipientOf(n.contactBook(ctx), t.DeskID); ok && c.Destination != "" {
+		dest, alias = c.Destination, c.Alias()
+	}
+	lines := ""
+	if t.ID != "" {
+		lines = n.cardLines(t)
+	}
+	n.sendCard(ctx, t.DeskID, kind, text+suffix+lines, dest, alias, waMaxText)
+}

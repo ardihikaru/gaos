@@ -482,7 +482,7 @@ func TestAFrontendRepositoryKeepsItsReviewerAndPolicy(t *testing.T) {
 	if _, stop := f.classifyReviewerRole(ctx, masterOf(t, st, "p-1"), &ev); stop || ev.ReviewerRole != roleReviewerFE {
 		t.Errorf("the flow classified %q; want %q", ev.ReviewerRole, roleReviewerFE)
 	}
-	kind, auto := f.repoKind(ctx, "acme", "route-web")
+	_, kind, auto := f.repoKind(ctx, "acme", "route-web")
 	if got := policyKindFor(kind, auto, roleReviewerLegacy); got != policyKindFE {
 		t.Errorf("a re-roled card's catalog is %q; want fe", got)
 	}

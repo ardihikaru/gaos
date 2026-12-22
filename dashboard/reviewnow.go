@@ -403,6 +403,8 @@ func (f *prFlow) releaseReview(key string) {
 
 // ---------------------------------------------------------------- the plan and the start
 
+const catalogUnreadable = "The coding policy catalog could not be read; the review waits for it. Try again in a minute."
+
 const forgeUnreadable = "The forge could not be read; try again in a minute."
 
 // reviewSkips says why GAOS does not review a pull request, by the gate of prepare that refused it.
@@ -478,6 +480,9 @@ func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRe
 	_, cached := f.ctx.get(card.DedupKey)
 	if card.Status == StatusFailed || card.Status == StatusBlocked || !cached {
 		pc, ok := f.readContext(ctx, owner, repo, row.Number, pr, card.Role)
+		if !ok && f.waitsForPolicy(ctx, owner, repo, policyDownFor) {
+			return reviewToast{}, &reviewRefusal{http.StatusFailedDependency, catalogUnreadable}
+		}
 		if !ok {
 			return reviewToast{}, unreadable
 		}

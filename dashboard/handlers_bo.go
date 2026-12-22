@@ -242,6 +242,8 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 	if cs, err := s.store.ListContacts(r.Context()); err == nil {
 		bo.Counts.Contacts = len(cs)
 	}
+	proposals := s.allProposals(r.Context())
+	bo.Counts.Proposals = openProposals(proposals)
 
 	switch view {
 	case "archive":
@@ -267,6 +269,10 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 
 	case "prs":
 		s.buildPRs(r, bo)
+		return bo
+
+	case "proposals":
+		s.buildProposals(r, bo, products, proposals)
 		return bo
 
 	case "traffic":
