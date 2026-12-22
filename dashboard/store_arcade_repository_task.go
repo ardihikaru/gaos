@@ -36,6 +36,7 @@ func (s *ArcadeStore) repositoryBatch(id string) (repositoryTaskBatch, bool) {
 func (s *ArcadeStore) insertRepositoryBatch(ctx context.Context, proposed repositoryTaskBatch, allowed map[string]bool) (repositoryTaskBatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.drainLocked(ctx) // an issue already created on the forge must not go unrecorded for a queue
 	m := s.proj
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -108,6 +109,7 @@ func (s *ArcadeStore) insertRepositoryBatch(ctx context.Context, proposed reposi
 func (s *ArcadeStore) changeRepositoryEntry(ctx context.Context, id string, index int, from, attempt string, update repositoryTaskEntry, allowed map[string]bool) (repositoryTaskBatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.drainLocked(ctx) // an issue already created on the forge must not go unrecorded for a queue
 	m := s.proj
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -138,6 +140,9 @@ func (s *ArcadeStore) changeRepositoryEntry(ctx context.Context, id string, inde
 var errRepositoryClaim = errors.New("the repository issue changed before this operation")
 
 func (s *ArcadeStore) persistRepositoryBatch(ctx context.Context, batch repositoryTaskBatch, event Event, tasks []TaskRecord) error {
+	if len(s.waiting) > 0 {
+		return errWaiting // never ahead of the queue
+	}
 	tx, err := s.arc.Begin(ctx)
 	if err != nil {
 		return err
@@ -174,6 +179,9 @@ func (s *ArcadeStore) persistRepositoryBatch(ctx context.Context, batch reposito
 		}
 		if qerr := s.arc.Query(check, "SELECT receipt FROM RepositoryTaskBatch WHERE tenantId = :t AND id = :id",
 			map[string]any{"t": s.tenant, "id": batch.ID}, &rows); qerr != nil || len(rows) != 1 || rows[0].Receipt != string(receipt) {
+			if classifyWrite(err) == writeOutage && qerr != nil {
+				s.proj.seq = event.Seq // it may be stored: never use its number again
+			}
 			return err
 		}
 	}

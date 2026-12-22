@@ -73,6 +73,8 @@ services:
       context: ../../dashboard
       dockerfile: ../deploy/Dockerfile.dashboard
     restart: unless-stopped
+    # The last requests get 5 s and the waiting writes 8 s (D-145); Docker's default is 10.
+    stop_grace_period: 20s
     env_file: [./prod.dashboard.env]
     environment:
       GAOS_ADDR: ":8080"

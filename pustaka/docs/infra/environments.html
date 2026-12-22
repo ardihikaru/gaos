@@ -251,6 +251,7 @@ ssh clino "curl -sS -H 'Host: gaos.mfardiansyah.id'     http://10.10.0.2:18301/a
     <tbody>
       <tr><td><code>502</code></td><td>The <code>dashboard</code> container is not running at all.</td></tr>
       <tr><td><code>503</code> · <code>"database":"unreachable"</code></td><td>The ArcadeDB leg is wrong — network name, container alias or credentials.</td></tr>
+      <tr><td><code>503</code> · <code>"waitingWrites"</code> above 0</td><td>The database has not taken a write for more than two minutes. The changes are kept in memory: bring the database back and do not kill the container, which would lose them. <code>rejectedChanges</code> counts writes the database refused; the log names them.</td></tr>
       <tr><td><code>"database":"unconfigured"</code>, <code>ok:true</code></td><td>No <code>GAOS_ARCADE_URL</code> is set. Correct for the local stack, wrong for a deployed tier.</td></tr>
     </tbody>
   </table>

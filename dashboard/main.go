@@ -752,12 +752,18 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		sc, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = hs.Shutdown(sc)
 	}()
+	graph, _ := store.(*ArcadeStore)
+	if graph != nil {
+		go graph.retryWaiting(ctx)
+	}
 
 	mode := "dev"
 	if !dev {
@@ -768,6 +774,13 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 
 	if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return err
+	}
+	// ListenAndServe returns when Shutdown starts; the last requests end when it does.
+	<-stopped
+	if graph != nil {
+		cc, cancel := context.WithTimeout(context.Background(), closeBudget)
+		defer cancel()
+		graph.Close(cc)
 	}
 	return nil
 }
@@ -953,6 +966,14 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"uptime": time.Since(started).Round(time.Second).String(),
 	}
 
+	// Writes an outage stopped (D-145). The alert outside this host reads both keys.
+	late := false
+	if g, ok := s.store.(waitingReader); ok {
+		n, since, rejected := g.Waiting()
+		body["waitingWrites"], body["rejectedChanges"] = n, rejected
+		late = n > 0 && time.Since(since) > waitingLate
+	}
+
 	db, err := s.arc.Probe(ctx)
 	body["database"] = db
 	if err != nil {
@@ -962,7 +983,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// meant to catch a wrong network name or a wrong password, and those are
 	// exactly the failures that otherwise look healthy. An UNCONFIGURED
 	// database is a 200 -- that is the local stack, and it is a valid state.
-	if err != nil && s.arc.Configured() {
+	if (err != nil && s.arc.Configured()) || late {
 		body["ok"] = false
 		jsonStatus(w, http.StatusServiceUnavailable, body)
 		return
@@ -985,6 +1006,9 @@ func (s *server) newView(r *http.Request) (*View, Floor) {
 		Needs:    s.needsCount(r),
 		Unread:   s.unreadCount(r),
 	}
+	if g, ok := s.store.(waitingReader); ok && v.SignedIn {
+		v.Waiting, _, _ = g.Waiting()
+	}
 	return v, f
 }
 
@@ -992,6 +1016,9 @@ func (s *server) newView(r *http.Request) (*View, Floor) {
 func (s *server) applyResult(r *http.Request, res Result) *View {
 	v, _ := s.newView(r)
 	v.Toast = res.Toast
+	if v.Waiting > 0 && v.Toast != "" {
+		v.Toast += " (not saved yet)"
+	}
 	return v
 }
 

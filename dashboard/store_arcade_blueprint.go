@@ -138,6 +138,9 @@ func (s *ArcadeStore) PruneConversations(ctx context.Context, actor string, card
 			return s.mu.Unlock
 		},
 		commit: func(evs []Event, emptied []string) error {
+			if len(s.waiting) > 0 {
+				return errWaiting // never ahead of the queue
+			}
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pruneBudget)
 			defer cancel()
 			tx, err := s.arc.Begin(cctx)
@@ -156,13 +159,16 @@ func (s *ArcadeStore) PruneConversations(ctx context.Context, actor string, card
 					return err
 				}
 			}
-			return tx.Commit(cctx)
+			if err := tx.Commit(cctx); err != nil {
+				return s.commitOutcomeLocked(ctx, evs, err)
+			}
+			return nil
 		},
 		record: func(actor string, recs map[CardRef]*PruneRecord) (Result, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			r := s.proj.recordSessions(actor, recs)
-			return r, s.persist(ctx, r)
+			return r, unlessWaiting(s.persist(ctx, r))
 		},
 	})
 }
@@ -203,7 +209,7 @@ func (s *ArcadeStore) AskExternal(ctx context.Context, id string, in ExternalAsk
 		item    ExternalItem
 		created bool
 	)
-	r, err := s.mutate(ctx, func() (Result, error) {
+	r, err := s.mutateDurable(ctx, func() (Result, error) {
 		x, c, r, err := s.proj.AskExternal(ctx, id, in)
 		item, created = x, c
 		return r, err
@@ -217,6 +223,9 @@ func (s *ArcadeStore) AnswerExternal(ctx context.Context, id, externalID string,
 	return s.mutate(ctx, func() (Result, error) { return s.proj.AnswerExternal(ctx, id, externalID, in) })
 }
 func (s *ArcadeStore) ExternalPending(ctx context.Context) ([]ExternalItem, error) {
+	if n, _, _ := s.Waiting(); n > 0 {
+		return nil, nil // an answer leaves GAOS only once the graph holds it
+	}
 	return s.proj.ExternalPending(ctx)
 }
 func (s *ArcadeStore) RecordExternalDelivery(ctx context.Context, id, externalID string, attempt int, outcome, reason string, at int64) (Result, error) {

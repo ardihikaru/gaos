@@ -85,6 +85,7 @@
         title="{{num .Needs}} agent{{pluralS .Needs}} waiting on you — open the inbox">
   <i aria-hidden="true"></i><b>{{num .Needs}}</b><span class="nc-words"> {{if eq .Needs 1}}needs{{else}}need{{end}} you</span>
 </button>
+{{if .Waiting}}<span class="wait-chip" role="status" hx-get="ui/needs" hx-trigger="load delay:10s" hx-swap="none" title="The database is not answering. Changes are kept in memory and saved when it answers.">Saving is delayed</span>{{end}}
 {{end}}
 
 {{define "needs-oob-chip"}}{{if .SignedIn}}<div hx-swap-oob="innerHTML:#needsSlot">{{template "needs-chip" .}}</div>{{end}}{{end}}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -135,15 +136,16 @@ func TestAPersistWritesOnlyTheRecordsThatChanged(t *testing.T) {
 	g.mu.Lock()
 	g.failCommit = true
 	g.mu.Unlock()
-	if err := persistOnce(t, s, ms, desk, 9004); err == nil {
-		t.Fatal("a persist whose commit failed reported success")
+	if err := persistOnce(t, s, ms, desk, 9004); !errors.Is(err, errWaiting) {
+		t.Fatalf("a persist whose commit failed: %v; want errWaiting", err)
 	}
 	g.take()
 	g.mu.Lock()
 	g.failCommit = false
 	g.mu.Unlock()
-	if err := persistOnce(t, s, ms, desk, 9005); err != nil {
-		t.Fatalf("persist after the failed commit: %v", err)
+	s.tryHead(context.Background())
+	if n := waitingN(s); n != 0 {
+		t.Fatalf("%d write(s) still wait after the retry", n)
 	}
 	if n := countPrefix(g.take(), "UPDATE Task "); n != 1 {
 		t.Fatalf("after a failed commit the next persist upserted %d Task(s); want 1 -- "+
@@ -180,8 +182,8 @@ func TestABackgroundWriteReleasesTheStoreLockWhenTheGraphStalls(t *testing.T) {
 	err := s.persistBackground(context.Background(), Result{Floor: f,
 		NewEvents: []Event{{Seq: 9101, Type: TaskMoved, DeskID: desk}}})
 	elapsed := time.Since(start)
-	if err == nil {
-		t.Fatal("a background write against a stalled database reported success")
+	if err != nil || waitingN(s) != 1 {
+		t.Fatalf("a background write against a stalled database: err %v, waiting %d; want it kept", err, waitingN(s))
 	}
 	if elapsed > 2*time.Second {
 		t.Fatalf("the background write held the store lock for %s against a stalled database; "+

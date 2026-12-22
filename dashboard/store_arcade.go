@@ -24,9 +24,10 @@ import (
 // Be precise about this, because the invariant it serves is BR-01 and the
 // honest reading matters more than the flattering one.
 //
-// The graph is authoritative. Every mutation writes to ArcadeDB before it is
-// visible as committed, and every mutation writes an Event -- BR-02, an event
-// that was never written is a state change that never happened. On boot the
+// The graph is authoritative. Every mutation is written to ArcadeDB, and every
+// mutation writes an Event -- BR-02, an event that was never written is a state
+// change that never happened. The one exception is an outage: the write then
+// waits in memory and is tried again (D-145, store_arcade_retry.go). On boot the
 // whole floor is REBUILT from the graph; nothing survives in this process that
 // the database could not reproduce.
 //
@@ -83,6 +84,16 @@ type ArcadeStore struct {
 
 	// tap is the commit feed's callback (SetCommitTap); guarded by mu.
 	tap func(Event)
+
+	// waiting are the writes an outage stopped, oldest first; guarded by mu
+	// (store_arcade_retry.go).
+	waiting []waitingWrite
+
+	// What Waiting reports. waitMu is never held during I/O.
+	waitMu       sync.Mutex
+	waitN        int
+	waitSince    time.Time
+	waitRejected int
 }
 
 // SchemaCounts is what the last apply did: statements the server accepted, and
@@ -271,26 +282,25 @@ func (s *ArcadeStore) SetAdapter(a Adapter) { s.proj.SetAdapter(a) }
 // write to the same tables and a runner finishing mid-request would otherwise
 // interleave with the handler that request is serving.
 //
-// A failure is logged rather than returned, and that is a real limitation
-// stated rather than hidden: the caller is a goroutine nobody is waiting on, so
-// there is nothing to return an error TO. BR-02 says an event that was never
-// written is a state change that never happened, and a background write that
-// failed is exactly that -- which is why boot reconciliation exists, and why
-// the log line is worded so a human reading it knows the graph is behind.
+// An outage is not a failure here: the write waits and is tried again
+// (store_arcade_retry.go). A write the database refuses is counted for /healthz
+// and logged, because the caller is a goroutine nobody is waiting on.
 //
 // The write is bounded by backgroundPersistBudget, counted from the moment the
 // lock is held. Each statement already has the HTTP client's thirty seconds,
 // but a transaction is many statements, and a database that answers each one
 // slowly would otherwise hold mu -- and every handler waiting on it -- for as
-// long as the sum. A write that runs out of budget is a failed write under the
-// contract above: its events are lost and logged, and the records it carried
-// stay unstaged (see written), so the next persist writes them again.
+// long as the sum. A write that runs out of budget waits like any other outage.
 func (s *ArcadeStore) persistBackground(ctx context.Context, r Result) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, backgroundPersistBudget)
 	defer cancel()
-	return s.persist(ctx, r)
+	err := unlessWaiting(s.persist(ctx, r))
+	if err != nil {
+		s.setAside(r, err)
+	}
+	return err
 }
 
 // backgroundPersistBudget is how long one background write may hold the store
@@ -431,7 +441,7 @@ func (s *ArcadeStore) APICardGet(ctx context.Context, productID, taskID, externa
 }
 func (s *ArcadeStore) AdoptAPICard(ctx context.Context, productID, taskID string, in APICardIn) (TaskRecord, Result, error) {
 	var t TaskRecord
-	r, err := s.mutate(ctx, func() (Result, error) {
+	r, err := s.mutateDurable(ctx, func() (Result, error) {
 		var res Result
 		var e error
 		t, res, e = s.proj.AdoptAPICard(ctx, productID, taskID, in)
@@ -442,7 +452,7 @@ func (s *ArcadeStore) AdoptAPICard(ctx context.Context, productID, taskID string
 func (s *ArcadeStore) PlanAPICard(ctx context.Context, productID string, in APICardIn, now int64) (TaskRecord, bool, Result, error) {
 	var t TaskRecord
 	var created bool
-	r, err := s.mutate(ctx, func() (Result, error) {
+	r, err := s.mutateDurable(ctx, func() (Result, error) {
 		var res Result
 		var e error
 		t, created, res, e = s.proj.PlanAPICard(ctx, productID, in, now)
@@ -453,7 +463,7 @@ func (s *ArcadeStore) PlanAPICard(ctx context.Context, productID string, in APIC
 func (s *ArcadeStore) PlanPolicyCard(ctx context.Context, productID string, in PolicyEventIn, now int64) (TaskRecord, bool, Result, error) {
 	var t TaskRecord
 	var created bool
-	r, err := s.mutate(ctx, func() (Result, error) {
+	r, err := s.mutateDurable(ctx, func() (Result, error) {
 		var res Result
 		var e error
 		t, created, res, e = s.proj.PlanPolicyCard(ctx, productID, in, now)
@@ -464,7 +474,7 @@ func (s *ArcadeStore) PlanPolicyCard(ctx context.Context, productID string, in P
 func (s *ArcadeStore) PolicySyncClaim(ctx context.Context) (TaskRecord, Result, bool, error) {
 	var t TaskRecord
 	var ok bool
-	r, err := s.mutate(ctx, func() (Result, error) {
+	r, err := s.mutateDurable(ctx, func() (Result, error) {
 		var res Result
 		var e error
 		t, res, ok, e = s.proj.PolicySyncClaim(ctx)
@@ -494,7 +504,7 @@ func (s *ArcadeStore) ApplyBundleLinks(ctx context.Context, productID, key strin
 	if err != nil || len(r.PullRequests) == 0 {
 		return row, r, err
 	}
-	if err := s.persist(ctx, r); err != nil {
+	if err := unlessWaiting(s.persist(ctx, r)); err != nil {
 		return PullRequest{}, Result{}, err
 	}
 	return row, r, nil
@@ -502,11 +512,21 @@ func (s *ArcadeStore) ApplyBundleLinks(ctx context.Context, productID, key strin
 func (s *ArcadeStore) SetPRAlerted(ctx context.Context, productID, key, alert string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.waiting) > 0 {
+		return Result{}, errWaiting // the alert goes out only once it is recorded
+	}
+	before := s.proj.alertedOf(key)
 	r, err := s.proj.SetPRAlerted(ctx, productID, key, alert)
 	if err != nil || len(r.PullRequests) == 0 {
 		return r, err
 	}
 	if err := s.persist(ctx, r); err != nil {
+		if errors.Is(err, errWaiting) {
+			// Nothing is sent now, so take the mark back: a later poll sends it.
+			if undo, uerr := s.proj.SetPRAlerted(ctx, productID, key, before); uerr == nil {
+				_ = s.persist(ctx, undo)
+			}
+		}
 		return Result{}, err
 	}
 	return r, nil
@@ -574,7 +594,7 @@ func (s *ArcadeStore) NoticesAfter(ctx context.Context, seq int) (int, int, stri
 func (s *ArcadeStore) ReportDefects(ctx context.Context, productID string, in DefectReportIn) (DefectReportOut, Result, error) {
 	var out DefectReportOut
 	var res Result
-	_, err := s.mutate(ctx, func() (Result, error) {
+	_, err := s.mutateDurable(ctx, func() (Result, error) {
 		var e error
 		out, res, e = s.proj.ReportDefects(ctx, productID, in)
 		return res, e
@@ -600,7 +620,11 @@ func (s *ArcadeStore) FixPRs(ctx context.Context, productID string) ([]FixPR, er
 	return s.proj.FixPRs(ctx, productID)
 }
 func (s *ArcadeStore) UpsertFixPR(ctx context.Context, f FixPR) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.UpsertFixPR(ctx, f) })
+	run := s.mutate
+	if ctx.Value(durableKey{}) != nil {
+		run = s.mutateDurable
+	}
+	return run(ctx, func() (Result, error) { return s.proj.UpsertFixPR(ctx, f) })
 }
 func (s *ArcadeStore) AutoFixOf(ctx context.Context, productID string) (AutoFix, error) {
 	return s.proj.AutoFixOf(ctx, productID)
@@ -702,45 +726,53 @@ func (s *ArcadeStore) Inject(ctx context.Context, id string) (Result, error) {
 		if err != nil {
 			return r, err
 		}
-		m, err := s.proj.Master(ctx, id)
-		if err != nil {
-			return r, err
-		}
-		if err := s.injectSubgraph(ctx, m); err != nil {
-			return Result{}, err
-		}
+		r.inject = true // writeResult writes the subgraph from r.Master
 		return r, nil
 	})
 }
 
-// mutate runs a transition and persists whatever it produced.
+// mutate runs a transition and persists whatever it produced. A write that has
+// to wait for the database is a success; a caller that then acts outside GAOS
+// uses mutateDurable instead.
 func (s *ArcadeStore) mutate(ctx context.Context, apply func() (Result, error)) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if len(s.waiting) >= waitingMax {
+		return Result{}, errWaiting
+	}
 	r, err := apply()
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.persist(ctx, r); err != nil {
+	if err := unlessWaiting(s.persist(ctx, r)); err != nil {
 		return Result{}, err
 	}
 	return r, nil
 }
 
-// persist writes one mutation's consequences: the events it emitted, the
+// isZeroResult: a mutation that changed nothing opens no transaction. The sweeps
+// run every tick and almost always find nothing; an empty begin and commit bought
+// nothing and turned each short network outage into a held lock and a logged failure.
+func isZeroResult(r Result) bool { return reflect.ValueOf(r).IsZero() }
+
+// writeResult writes one mutation's consequences: the events it emitted, the
 // snapshot that lets a replay find its way back, and the records it changed.
 //
 // One transaction, because a sequence number allocated without the event that
 // claims it would leave a hole in a stream BR-04 says is append-only, and an
-// event written without the state change it describes is worse.
-//
-// A mutation that changed nothing opens no transaction. The sweeps run every
-// tick and almost always find nothing; an empty begin and commit bought nothing
-// and turned each short network outage into a held lock and a logged failure.
-func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
-	if reflect.ValueOf(r).IsZero() {
-		return nil
+// event written without the state change it describes is worse. An injection's
+// subgraph goes first, in its own transaction: every statement of it can be
+// repeated.
+func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
+	if r.inject && r.Master != nil {
+		if err := s.injectSubgraph(ctx, *r.Master); err != nil {
+			return err
+		}
+	}
+	var desks []Desk
+	if r.Floor.Desks != nil {
+		desks = s.proj.liveDesks() // never a replayed past, and never older than the last write
 	}
 	tx, err := s.arc.Begin(ctx)
 	if err != nil {
@@ -759,7 +791,7 @@ func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
 			return err
 		}
 	}
-	for _, d := range r.Floor.Desks {
+	for _, d := range desks {
 		if err := s.writeDesk(ctx, tx, d); err != nil {
 			return err
 		}
@@ -856,16 +888,17 @@ func (s *ArcadeStore) persist(ctx context.Context, r Result) error {
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
+		// It may have landed, so what the graph holds under these keys is not
+		// known any more: the next write of each record must not be skipped.
+		for k := range s.staged {
+			delete(s.written, k)
+		}
 		return err
 	}
 	s.commitStage()
 	// The commit feed (braintown.go): only an event the graph now holds reaches it. Runs
 	// under mu, so the callback must not block.
-	if s.tap != nil {
-		for _, e := range r.NewEvents {
-			s.tap(e)
-		}
-	}
+	s.tapEvents(r.NewEvents)
 	return nil
 }
 

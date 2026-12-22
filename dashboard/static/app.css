@@ -1159,6 +1159,10 @@ a.mcard{display:block;color:inherit;text-decoration:none;cursor:pointer}
 /* narrow: the count alone; the accessible name still says it in full */
 @media (max-width:520px){ .needs-chip .nc-words{display:none} .needs-chip{padding:0 9px} }
 @media (hover:hover) and (pointer:fine){ .needs-chip:hover{background:var(--panel-3)} }
+.wait-chip{
+  display:inline-flex;align-items:center;height:32px;padding:0 11px;flex:0 0 auto;
+  border:1px solid var(--ask);border-radius:999px;font-size:12.5px;color:var(--ink);white-space:nowrap;
+}
 
 /* the stream is down: a hollow dot, shown only after a few quiet seconds */
 .live-off{display:inline-grid;place-items:center;width:14px;height:32px;flex:0 0 14px}

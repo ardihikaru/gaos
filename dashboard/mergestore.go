@@ -191,7 +191,11 @@ func (s *MemStore) SetMergeState(ctx context.Context, productID, key string, p M
 }
 
 func (s *ArcadeStore) SetMergeState(ctx context.Context, productID, key string, p MergePatch) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.SetMergeState(ctx, productID, key, p) })
+	run := s.mutate
+	if p.Note == MergeMinting {
+		run = s.mutateDurable // the confirmation link is sent on success
+	}
+	return run(ctx, func() (Result, error) { return s.proj.SetMergeState(ctx, productID, key, p) })
 }
 
 func (readOnly) SetMergeState(context.Context, string, string, MergePatch) (Result, error) {
@@ -253,7 +257,7 @@ func (s *ArcadeStore) UseMergeConfirm(ctx context.Context, hash, action string, 
 		row PullRequest
 		st  ConfirmState
 	)
-	res, err := s.mutate(ctx, func() (Result, error) {
+	res, err := s.mutateDurable(ctx, func() (Result, error) {
 		var res Result
 		var err error
 		row, st, res, err = s.proj.UseMergeConfirm(ctx, hash, action, now)

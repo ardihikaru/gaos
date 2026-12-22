@@ -72,6 +72,9 @@ type View struct {
 	// Unread is the bell's number (D-128): notices after this browser's read
 	// mark. Zero when signed out; the store is not read for it then.
 	Unread int
+	// Waiting is how many writes an outage of the database holds back (D-145).
+	// Zero when signed out.
+	Waiting int
 	// Answer is the answer sheet, when one is open (M15).
 	Answer *AnswerView
 	// Timing is the open timing sheet (D-081, timing.go), or nil.

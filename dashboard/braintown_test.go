@@ -449,9 +449,7 @@ func TestBrainTownTapFiresOnlyAfterCommit(t *testing.T) {
 		t.Fatalf("tap saw %v after a failed commit; want nothing", got)
 	}
 	commit = 204
-	if err := as.persist(context.Background(), r); err != nil {
-		t.Fatalf("persist: %v", err)
-	}
+	as.tryHead(context.Background()) // the failed write waits; this is the retry
 	if len(got) != 2 || got[0] != 1 || got[1] != 2 {
 		t.Fatalf("tap saw %v after a commit; want [1 2]", got)
 	}

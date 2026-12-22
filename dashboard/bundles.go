@@ -162,6 +162,12 @@ func (s *MemStore) SetPRAlerted(ctx context.Context, productID, key, alert strin
 	return Result{PullRequests: []PullRequest{row}}, nil
 }
 
+func (s *MemStore) alertedOf(key string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.pullRequests[key].Alerted
+}
+
 // PlanBundleCard plans a bundle's one test-planner card (§7.5). It answers created=false when the
 // card exists or the product already holds bundleMaxPlanners open planners (the bundle waits).
 func (s *MemStore) PlanBundleCard(ctx context.Context, productID, bundleKey string, members int) (TaskRecord, bool, Result, error) {

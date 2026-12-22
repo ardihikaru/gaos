@@ -860,7 +860,7 @@ func (p *defectFixer) runRevision(ctx context.Context, t TaskRecord, d Defect, a
 		}
 		// 6. Store, then write.
 		rec = p.revisionRecord(d, t, fr, pr, rec)
-		if _, err := p.st.UpsertFixPR(ctx, rec); err != nil {
+		if _, err := p.st.UpsertFixPR(durably(ctx), rec); err != nil {
 			p.logf("revise: the record could not be stored: %v", err)
 			return
 		}
