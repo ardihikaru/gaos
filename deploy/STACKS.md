@@ -210,8 +210,13 @@ a ref you can name a month later, rather than whatever happened to be saved.
 
 ```bash
 git tag -a v0.13.0 -m "…"                                  # tag first
+set -a; . deploy/local/instances/<label>.env; set +a   # this instance's settings
 ./deploy/rebuild-restart.sh prod deploy --tag v0.13.0
 ```
+
+The instance settings come from the deploy shell. A `deploy` with `GAOS_BO_LABEL`
+empty is refused: without them the stack comes up healthy with sign-in and every
+integration off.
 
 Without `--tag`, a prod `deploy` or `restart` refuses and lists the tags it
 could use. `--from-tree` is the deliberate escape hatch and keeps the old
