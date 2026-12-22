@@ -12,16 +12,18 @@ import (
 //
 // A product repository may be "be" (backend only: a run of every case runs API
 // and GraphQL cases; a create writes an API spec) or "fullstack" (a run runs
-// every case; a create writes a browser spec). No entry means no kind, which is
-// today's behaviour: no label, nothing sent.
+// every case; a create writes a browser spec), or "fe" (frontend only, D-143: its
+// pull requests always go to the frontend reviewer; the QA tool sees "fullstack").
+// No entry means no kind: no label, nothing sent.
 
 const (
 	RepoKindBE        = "be"
+	RepoKindFE        = "fe"
 	RepoKindFullstack = "fullstack"
 )
 
 // repoKindOK is a value a kind may take ("" deletes it).
-func repoKindOK(v string) bool { return v == RepoKindBE || v == RepoKindFullstack }
+func repoKindOK(v string) bool { return v == RepoKindBE || v == RepoKindFE || v == RepoKindFullstack }
 
 // repoKindFor is the kind of owner/repo on a product, or "".
 func repoKindFor(m Master, owner, repo string) string {
@@ -38,6 +40,9 @@ func withRepoKind(m Master, ev PREvent, specs []prCardSpec) []prCardSpec {
 	if k == "" {
 		return specs
 	}
+	if k == RepoKindFE {
+		k = RepoKindFullstack // D-143: the label vocabulary, and the QA tool's contract, stay closed
+	}
 	out := make([]prCardSpec, len(specs))
 	for i, s := range specs {
 		s.Labels = append(append([]string(nil), s.Labels...), labelFamilyE2EKind+":"+k)
@@ -47,7 +52,7 @@ func withRepoKind(m Master, ev PREvent, specs []prCardSpec) []prCardSpec {
 }
 
 // SetRepoKinds replaces a product's kinds and sets its two Release B switches.
-// A key must be one of the product's repositories and a value be|fullstack.
+// A key must be one of the product's repositories and a value be|fe|fullstack.
 // Assignment is untouched.
 func (s *MemStore) SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error) {
 	s.mu.Lock()
@@ -69,7 +74,7 @@ func (s *MemStore) SetRepoKinds(ctx context.Context, productID string, kinds map
 		case !owned[k]:
 			return Result{}, reject("not a repository of this product: " + k)
 		case !repoKindOK(v):
-			return Result{}, reject("a repository kind is be or fullstack")
+			return Result{}, reject("a repository kind is be, fe or fullstack")
 		}
 		next[k] = v
 	}
@@ -123,6 +128,8 @@ func kindWord(kind string) string {
 	switch kind {
 	case RepoKindBE:
 		return "Backend only"
+	case RepoKindFE:
+		return "Frontend only"
 	case RepoKindFullstack:
 		return "Frontend and backend"
 	}
@@ -144,7 +151,7 @@ func kindSlug(entry string) string {
 
 // SetRepoKind sets or clears the kind of ONE repository of a product (D-140), leaving every other kind
 // and both Release B switches as they are. An entry the product does not list is a 404 refusal and a
-// kind that is not be, fullstack or "" a 422 refusal, as SetRepoCheck refuses an unlinked entry
+// kind that is not be, fe, fullstack or "" a 422 refusal, as SetRepoCheck refuses an unlinked entry
 // (ErrNotFound alone would read "No such product."). A kind equal to the stored one writes nothing and
 // emits nothing: the result carries the master and no event.
 func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, actor string) (Result, error) {
@@ -159,7 +166,7 @@ func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, acto
 		return Result{}, repoRefusal{http.StatusNotFound, "Not linked: " + cleanEntry(entry) + "."}
 	}
 	if kind != "" && !repoKindOK(kind) {
-		return Result{}, repoRefusal{http.StatusUnprocessableEntity, "A repository kind is be or fullstack."}
+		return Result{}, repoRefusal{http.StatusUnprocessableEntity, "A repository kind is be, fe or fullstack."}
 	}
 	stored := strings.TrimSpace(m.Repos[i])
 	key := strings.ToLower(stored)
@@ -225,6 +232,14 @@ func kindToast(repo, prev, kind string, g KindGuide, firstBE, shared bool) strin
 		if firstBE {
 			t += " Frontend-and-backend repositories of this product stop creating API specs."
 		}
+	case RepoKindFE:
+		t = repo + ": Frontend only. Its pull requests go to the frontend reviewer"
+		if g.Frontend {
+			t += " with the frontend coding policy."
+		} else {
+			t += "; this instance has no frontend coding policy to attach."
+		}
+		t += " Its staging runs cover every case and may write browser specs."
 	case RepoKindFullstack:
 		t = repo + ": Frontend and backend. Its reviewer is chosen from the changed files. Its staging runs cover every case and may write browser specs."
 	default:
@@ -232,6 +247,9 @@ func kindToast(repo, prev, kind string, g KindGuide, firstBE, shared bool) strin
 	}
 	if prev == RepoKindBE {
 		t += " It no longer gets the backend reviewer or the backend coding policy."
+	}
+	if prev == RepoKindFE {
+		t += " It no longer always gets the frontend reviewer."
 	}
 	if shared {
 		t += " Only the first product that lists it gets its events."

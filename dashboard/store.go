@@ -189,6 +189,8 @@ type Store interface {
 	PolicySyncFinish(ctx context.Context, taskID string, out psOutcome) (Result, error)
 	APICardCancel(ctx context.Context, productID, taskID, client string) (Result, error)
 	APIAutoDispatch(ctx context.Context, productID, taskID string) (Result, error)
+	// ReadyReviewCard readies a planned reviewer card on a person's request (D-143).
+	ReadyReviewCard(ctx context.Context, productID, taskID, actor string) (Result, error)
 	// PR bundles (D-100, bundles.go): the template's facts and key rules on a row, the alert's
 	// record, and a bundle's one test-planner card.
 	ApplyBundleLinks(ctx context.Context, productID, key string, tmpl prTemplate, now int64) (PullRequest, Result, error)

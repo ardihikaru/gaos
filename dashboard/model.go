@@ -428,7 +428,7 @@ type Master struct {
 	// enabled product per kind.
 	ThirdParty []ThirdPartyLink
 	// Release B (D-103): the kind of each repository (lower-cased owner/repo →
-	// be|fullstack; absent = no kind), whether a staging deploy may plan creates,
+	// be|fe|fullstack; absent = no kind), whether a staging deploy may plan creates,
 	// and whether the QA tool may auto-merge the product's approved specs.
 	RepoKinds      map[string]string
 	StagingCreates bool

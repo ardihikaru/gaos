@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -526,6 +527,10 @@ type prFlow struct {
 	notifyPR func(ctx context.Context, productID string, pr int, kind, text string)
 	// Optional external coding policy catalog client (docs/designs/pr-coding-policy.md).
 	policy *codingPolicyClient
+	// Review now (D-143): the pull requests being started and the starts of the last minute.
+	reviewMu     sync.Mutex
+	reviewBusy   map[string]bool
+	reviewStarts []time.Time
 }
 
 // prAssociationOK reports whether the author's association may open cards.
@@ -900,8 +905,9 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
 	}
 	if f.policy != nil && f.st != nil {
-		// D-136: the catalog follows the repository kind, then the card's final role (policyKindFor).
-		if kind := policyKindFor(f.repoKind(ctx, owner, repo), role); kind != "" {
+		// D-136, D-143: the catalog follows the repository, then the card's final role (policyKindFor).
+		repoKind, autoOnly := f.repoKind(ctx, owner, repo)
+		if kind := policyKindFor(repoKind, autoOnly, role); kind != "" {
 			if cat := f.policy.Fetch(ctx, kind, owner, repo); cat != nil {
 				if md := renderCodingPolicyPart(cat); md != "" {
 					pc.CodingPolicyMD = md
@@ -915,18 +921,19 @@ func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n
 	return true
 }
 
-// repoKind returns the configured RepoKind for owner/repo on the owning product, or "".
-func (f *prFlow) repoKind(ctx context.Context, owner, repo string) string {
+// repoKind returns the configured RepoKind for owner/repo on the owning product, or "", and whether that
+// product lists it as an automation-only repository.
+func (f *prFlow) repoKind(ctx context.Context, owner, repo string) (string, bool) {
 	ms, err := f.st.Masters(ctx)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	for _, m := range ms {
 		if productOwns(m.Repos, owner, repo) {
-			return repoKindFor(m, owner, repo)
+			return repoKindFor(m, owner, repo), automationOnly(m.AutoFix, owner+"/"+repo)
 		}
 	}
-	return ""
+	return "", false
 }
 
 // prWarmMax bounds the GitHub reads of one warm pass.

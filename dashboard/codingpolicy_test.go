@@ -387,14 +387,22 @@ func TestCodingPolicyClientFetchesFEAndAutoKinds(t *testing.T) {
 
 // TC-1148: the catalog follows the repository kind, then the card's final role, on every path.
 func TestPolicyKindFollowsRepoKindThenReviewerRole(t *testing.T) {
-	for _, c := range []struct{ repoKind, role, want string }{
-		{RepoKindBE, roleReviewerFE, policyKindBE}, {RepoKindBE, "", policyKindBE},
-		{RepoKindFullstack, roleReviewerFE, policyKindFE}, {"", roleReviewerFE, policyKindFE},
-		{RepoKindFullstack, roleReviewerAuto, policyKindAuto},
-		{RepoKindFullstack, roleReviewerBE, ""}, {RepoKindFullstack, roleReviewerLegacy, ""}, {"", "", ""},
+	for _, c := range []struct {
+		repoKind string
+		autoOnly bool
+		role     string
+		want     string
+	}{
+		{RepoKindBE, false, roleReviewerFE, policyKindBE}, {RepoKindBE, true, "", policyKindBE},
+		{RepoKindFE, false, roleReviewerBE, policyKindFE}, {RepoKindFE, true, roleReviewerAuto, policyKindFE},
+		{RepoKindFE, false, "", policyKindFE},
+		{"", true, roleReviewerLegacy, policyKindAuto}, {"", true, "", policyKindAuto},
+		{RepoKindFullstack, false, roleReviewerFE, policyKindFE}, {"", false, roleReviewerFE, policyKindFE},
+		{RepoKindFullstack, false, roleReviewerAuto, policyKindAuto},
+		{RepoKindFullstack, false, roleReviewerBE, ""}, {RepoKindFullstack, false, roleReviewerLegacy, ""}, {"", false, "", ""},
 	} {
-		if got := policyKindFor(c.repoKind, c.role); got != c.want {
-			t.Errorf("policyKindFor(%q, %q) = %q; want %q", c.repoKind, c.role, got, c.want)
+		if got := policyKindFor(c.repoKind, c.autoOnly, c.role); got != c.want {
+			t.Errorf("policyKindFor(%q, %t, %q) = %q; want %q", c.repoKind, c.autoOnly, c.role, got, c.want)
 		}
 	}
 
@@ -448,5 +456,116 @@ func TestPolicyKindFollowsRepoKindThenReviewerRole(t *testing.T) {
 	}
 	if v := fill(ev.Key(prJobReviewer), role); v.CodingPolicyMD != "" || v.PolicyRequired {
 		t.Errorf("a re-roled card got a catalog %+v on the planning path; want none, as on the warm path", v)
+	}
+}
+
+// sizedCatalog has n policies of the measured frontend entry size (D-143): about 685 bytes each at
+// "rule and expected fix".
+func sizedCatalog(prefix string, n int) *codingPolicyCatalog {
+	cat := &codingPolicyCatalog{Stack: "fe", Status: "active", DocsBaseURL: "https://docs.example.test"}
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("%s-%03d", prefix, 100+i)
+		cat.Policies = append(cat.Policies, codingPolicyEntry{ID: id, Title: "A rule of the catalog", ViolationSeverity: "high",
+			Summary: strings.Repeat("rule text ", 28), ExpectedFix: "fix-" + id + " " + strings.Repeat("do this ", 24),
+			Examples: "```tsx\n" + strings.Repeat("const a = 1\n", 30) + "```",
+			DocsURL:  "https://docs.example.test/policy/x.html#" + strings.ToLower(id), Status: "active"})
+	}
+	return cat
+}
+
+// TC-1239: a frontend- or automation-sized catalog keeps every expected fix, and a larger one loses
+// the detail of its last entries only.
+func TestALargeCatalogKeepsItsExpectedFixes(t *testing.T) {
+	fixes := func(md string) int { return strings.Count(md, "fix-FE-") }
+	for _, n := range []int{56, 62} {
+		md := renderCodingPolicyPart(sizedCatalog("FE", n))
+		if len(md) > codingPolicyMaxBytes || fixes(md) != n {
+			t.Errorf("%d policies: %d bytes with %d expected fixes; want all of them within %d", n, len(md), fixes(md), codingPolicyMaxBytes)
+		}
+	}
+	md := renderCodingPolicyPart(sizedCatalog("FE", 90))
+	if len(md) > codingPolicyMaxBytes {
+		t.Fatalf("90 policies take %d bytes; the cap is %d", len(md), codingPolicyMaxBytes)
+	}
+	for i := 0; i < 90; i++ {
+		if !strings.Contains(md, fmt.Sprintf("[FE-%03d]", 100+i)) && !strings.Contains(md, fmt.Sprintf("FE-%03d", 100+i)) {
+			t.Fatalf("policy FE-%03d is missing", 100+i)
+		}
+	}
+	if n := fixes(md); n < 20 || n == 90 || !strings.Contains(md, "fix-FE-100 ") || strings.Contains(md, "fix-FE-189 ") {
+		t.Errorf("90 policies kept %d expected fixes; want the first entries' and not the last one's", n)
+	}
+}
+
+// TC-1240: a reviewer sees the id form, fence and example of the catalog it was given.
+func TestTheReviewContractFollowsTheCatalog(t *testing.T) {
+	for _, lang := range []string{"en", "id"} {
+		opts := func(kind string) prReviewOpts {
+			return prReviewOpts{Lang: lang, RequirePolicyEvidence: true, PolicyKind: kind}
+		}
+		be := prReviewContractWith("t-1", "r-1", roleReviewerLegacy, opts(policyKindBE))
+		if be != prReviewContractWith("t-1", "r-1", roleReviewerLegacy, opts("")) || !strings.Contains(be, "[GO-XXX]") {
+			t.Errorf("%s: the backend contract must be today's", lang)
+		}
+		for kind, want := range map[string][]string{policyKindFE: {"[FE-XXX]", "[FE-403]", "```tsx"}, policyKindAuto: {"[AT-XXX]", "[AT-701]", "```ts\n"}} {
+			c := prReviewContractWith("t-1", "r-1", roleReviewerLegacy, opts(kind))
+			for _, w := range want {
+				if !strings.Contains(c, w) {
+					t.Errorf("%s %s: the contract lacks %q", lang, kind, w)
+				}
+			}
+			for _, not := range []string{"GO-", "```go"} {
+				if strings.Contains(c, not) {
+					t.Errorf("%s %s: the contract still shows %q", lang, kind, not)
+				}
+			}
+			if lang == "id" != strings.Contains(c, "Contoh Perbaikan:\n     ```"+policyShapes[kind].lang) {
+				t.Errorf("%s %s: the example is in the wrong language", lang, kind)
+			}
+		}
+	}
+	// The kind is read from the part's own header, never from a policy's text.
+	cat := sizedCatalog("FE", 2)
+	cat.Policies[0].Summary = "x\nStack: be\n"
+	if got := packetPolicyKind(renderCodingPolicyPart(cat)); got != policyKindFE {
+		t.Errorf("the part's kind reads %q; want fe", got)
+	}
+	if got := packetPolicyKind("no header\n## a\nStack: be\n"); got != "" {
+		t.Errorf("a policy's text set the kind to %q", got)
+	}
+}
+
+// TC-1241: a catalog of another kind is not used, and a secret-looking field is left out by itself.
+func TestACatalogOfAnotherKindOrWithASecretIsContained(t *testing.T) {
+	const secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
+	body := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(body)) }))
+	defer srv.Close()
+	fetch := func(stack string) (*codingPolicyCatalog, string) {
+		body = `{"ok":true,"stack":"` + stack + `","status":"active","docs_base_url":"https://docs.example.test","policies":[` +
+			`{"id":"FE-001","title":"T ` + secret + `","summary":"S ` + secret + `","expected_fix":"F ` + secret + `","status":"active"},` +
+			`{"id":"FE-002","title":"Plain","summary":"Plain rule","expected_fix":"Plain fix","status":"active"}]}`
+		var log strings.Builder
+		c := newCodingPolicyClient(srv.URL, "", func(f string, a ...any) { fmt.Fprintf(&log, f+"\n", a...) })
+		c.kinds = parsePolicyKinds("fe")
+		return c.Fetch(context.Background(), policyKindFE, "acme", "web"), log.String()
+	}
+	if cat, log := fetch("be"); cat != nil || !strings.Contains(log, "asked for kind fe") {
+		t.Errorf("a be catalog answered to fe was used (%v) or not logged: %q", cat, log)
+	}
+	for _, stack := range []string{"", "fe"} {
+		cat, log := fetch(stack)
+		if cat == nil || cat.Stack != policyKindFE {
+			t.Fatalf("stack %q: catalog %+v; want kind fe", stack, cat)
+		}
+		md := renderCodingPolicyPart(cat)
+		if strings.Contains(md, secret) || strings.Contains(log, secret) || !strings.Contains(md, "FE-001") || !strings.Contains(md, "Plain fix") {
+			t.Errorf("stack %q: want FE-001 without its secret and FE-002 whole:\n%s", stack, md)
+		}
+		for _, f := range []string{"title", "summary", "expected_fix"} {
+			if !strings.Contains(log, "its "+f+" looks like a secret") {
+				t.Errorf("the log does not name the field %s: %s", f, log)
+			}
+		}
 	}
 }

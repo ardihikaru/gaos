@@ -160,6 +160,8 @@ raises no drop notice. This is the only way a message received while OFF produce
 
 ### 5.4 What cannot be brought back
 
+*(Amended by D-143, `manual-pr-review.md`: an auto-fix admin can start a dropped review by hand.)*
+
 A dropped review or unit-test card has **no recovery control**: the forge reader's cursor has moved on, and
 Resync (`handlers_prs.go:260`) only re-reads rows that name no task code. A dropped API request can be sent
 again by its client. A dropped revision is included when a later review arrives on the same pull request,

@@ -26,8 +26,8 @@ const (
 	codingPolicyPacketPath = ".gaos/packet/context/coding-policy.md"
 	codingPolicyCacheTTL   = 5 * time.Minute
 	codingPolicyCacheMax   = 64
-	codingPolicyMaxHTTP    = 1 << 20 // 1 MiB
-	codingPolicyMaxBytes   = 36 << 10
+	codingPolicyMaxHTTP    = 1 << 20  // 1 MiB
+	codingPolicyMaxBytes   = 48 << 10 // D-143: every catalog keeps its expected fixes
 	codingPolicyTimeout    = 5 * time.Second
 )
 
@@ -226,6 +226,13 @@ func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string
 		}
 		return nil
 	}
+	// D-143: the reviewer is told the kind GAOS asked for, never one the portal names instead.
+	if got := strings.ToLower(strings.TrimSpace(cat.Stack)); got != "" && got != kind {
+		c.logf("codingpolicy: asked for kind %s and got another; no policy is attached", kind)
+		cat.Policies = nil
+	}
+	cat.Stack = kind
+	screenPolicies(cat.Policies, c.logf)
 	if strings.EqualFold(cat.Status, "tbd") || len(cat.Policies) == 0 || (kind != policyKindBE && safePolicyURL(cat.DocsBaseURL) == "") {
 		cat = nil
 	}
@@ -318,6 +325,25 @@ func exampleSafeForEgress(ex string) bool {
 	return len(reportFindings(EgressPolicy{}, []PacketPart{{Path: codingPolicyPacketPath, Body: ex}})) == 0
 }
 
+// screenPolicies empties every catalog field an egress detector matches (D-143): one such field in the
+// packet would refuse every review that attaches the catalog. A matched title becomes the policy's id.
+// The log names the policy and the field, never the text.
+func screenPolicies(ps []codingPolicyEntry, logf func(string, ...any)) {
+	for i := range ps {
+		p := &ps[i]
+		for _, f := range []struct {
+			name string
+			text *string
+			with string
+		}{{"title", &p.Title, p.ID}, {"summary", &p.Summary, ""}, {"expected_fix", &p.ExpectedFix, ""}} {
+			if strings.TrimSpace(*f.text) != "" && !exampleSafeForEgress(*f.text) {
+				*f.text = f.with
+				logf("codingpolicy: %.40q: its %s looks like a secret and is left out", p.ID, f.name)
+			}
+		}
+	}
+}
+
 // Detail tiers for renderCodingPolicyPart, richest first. The renderer picks the richest
 // tier at which EVERY active policy still fits the byte cap: dropping a policy's examples
 // costs the reviewer less than never hearing about the policy at all (a catalog that grew
@@ -378,9 +404,11 @@ func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
 }
 
 // renderCodingPolicyPart formats a fetched coding policy catalog into a compact
-// Markdown document capped at codingPolicyMaxBytes (36 KiB). Every active policy is
+// Markdown document capped at codingPolicyMaxBytes (48 KiB). Every active policy is
 // kept by lowering the per-policy detail tier; only when even the id-only tier cannot
-// hold them all are the tail policies cut, and their IDs are then listed explicitly.
+// hold them all are the tail policies cut, and their IDs are then listed explicitly. When the
+// common tier is below rule plus expected fix, entries are raised to it one by one, in catalog
+// order, while they fit (D-143): a growing catalog loses the detail of its last entries only.
 func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 	if cat == nil || len(cat.Policies) == 0 {
 		return ""
@@ -408,6 +436,7 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 	for tier := policyTierFull; tier <= policyTierLast; tier++ {
 		var b strings.Builder
 		b.WriteString(head.String())
+		var entries []string
 		fit := 0
 		limit := codingPolicyMaxBytes
 		if tier == policyTierLast {
@@ -419,11 +448,22 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 				break
 			}
 			b.WriteString(entry)
+			entries = append(entries, entry)
 			fit++
 		}
 		out = b.String()
 		if fit == len(active) {
-			return out
+			if tier <= policyTierNoExample {
+				return out
+			}
+			size := len(out)
+			for i, p := range active {
+				richer := renderCodingPolicyEntry(p, policyTierNoExample)
+				if next := size - len(entries[i]) + len(richer); next <= codingPolicyMaxBytes {
+					entries[i], size = richer, next
+				}
+			}
+			return head.String() + strings.Join(entries, "")
 		}
 		if tier == policyTierLast {
 			if fit == 0 {

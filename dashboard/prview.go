@@ -75,7 +75,8 @@ type PRRow struct {
 	DrawerHref string
 	RowKey     string // the bare PullRequest.Key the Re-sync form posts
 	ResyncURL  string
-	CanResync  bool // an auto-fix admin, a template-listed product, a review row that still names no code
+	Review     *ReviewAction // D-143: an open pull request with no reviewer card
+	CanResync  bool          // an auto-fix admin, a template-listed product, a review row that still names no code
 }
 
 // PRTaskLink is a task in the drawer.
@@ -201,10 +202,11 @@ func prBucket(state string) string {
 func (s *server) buildPRs(r *http.Request, bo *BOView) {
 	bo.Title = "Pull requests"
 	bo.Sub = "Every open pull request that relates to a task in GAOS, per product: the draft fixes GAOS opens, the pull requests it reviews, and the ones the QA tool opens. GAOS never merges or marks one ready."
-	bo.PRs = s.prPage(r.Context(), r.URL.Query(), time.Now(), prViewerIsAdmin(r))
+	bo.PRs = s.prPage(r, r.URL.Query(), time.Now(), prViewerIsAdmin(r))
 }
 
-func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin bool) *PRPage {
+func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool) *PRPage {
+	ctx, desk := r.Context(), s.newReviewDesk(r, admin)
 	p := &PRPage{}
 	products, _ := s.store.Products(ctx)
 	known := map[string]string{}
@@ -321,6 +323,9 @@ func (s *server) prPage(ctx context.Context, q url.Values, now time.Time, admin 
 				Waiting:    pq.CapSkippedAt > 0 && pq.State == PRStateOpen,
 				RowKey:     pq.Key, ResyncURL: "products/" + url.PathEscape(pr.ID) + "/prs/resync"}
 			row.CanResync = admin && row.NoTaskCode && pq.Kind == PRKindReview && templateProducts()[pr.ID]
+			if a := desk.action(pr.ID, pq, "prs", "prv-"+strconv.Itoa(len(all))); a != nil && a.Button {
+				row.Review = a // the Task column and the "waiting for room" chip say the rest
+			}
 			if strings.HasPrefix(pq.QALink, "https://") {
 				row.QALink = pq.QALink
 			}
@@ -531,7 +536,7 @@ func (s *server) handlePRsLive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	q.Del("open")
-	page := s.prPage(r.Context(), q, time.Now(), prViewerIsAdmin(r))
+	page := s.prPage(r, q, time.Now(), prViewerIsAdmin(r))
 	page.OOB = true
 	s.rend.Render(w, http.StatusOK, "prs-live", page)
 }
@@ -547,7 +552,7 @@ func (s *server) handlePRDrawer(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
-	page := s.prPage(r.Context(), q, time.Now(), prViewerIsAdmin(r))
+	page := s.prPage(r, q, time.Now(), prViewerIsAdmin(r))
 	page.OOB = true
 	quiet := q.Get("quiet") == "1"
 	if quiet && page.Drawer != nil {

@@ -147,7 +147,7 @@ func TestReviewContractNamesTheBaselineAndRoleLens(t *testing.T) {
 	const baseline = "Always check authorisation, injection and secrets."
 	lens := map[string]string{
 		roleReviewerBE:   "Also check transactions and error handling.",
-		roleReviewerFE:   "Also check accessibility, escaping and state.",
+		roleReviewerFE:   "Also check accessibility, escaping and state, and in CI files workflow triggers",
 		roleReviewerAuto: "Also check determinism, idempotence, and in CI files workflow triggers",
 	}
 	for _, lang := range []string{"en", "id"} {

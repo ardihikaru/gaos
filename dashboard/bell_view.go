@@ -142,7 +142,8 @@ type NoticeRow struct {
 	CardHref string
 	PRHref   string
 	PRLabel  string
-	Unread   bool // newer than this browser's read mark: drawn with a dot
+	Review   *ReviewAction // D-143: only on the newest notice of a dropped review
+	Unread   bool          // newer than this browser's read mark: drawn with a dot
 }
 
 // noticeTone is how loud a notice kind is drawn.
@@ -212,6 +213,7 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 		}
 	}
 	now := time.Now()
+	desk, offered := s.newReviewDesk(r, prViewerIsAdmin(r)), map[string]bool{}
 	for _, n := range ns {
 		row := NoticeRow{Seq: n.Seq, Product: name(n.ProductID), Kind: n.Kind, Tone: noticeTone(n.Kind), Text: n.Text, Ago: noticeAgo(n.At, now)}
 		if n.At > 0 {
@@ -221,6 +223,16 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 			row.CardHref = "c/" + url.PathEscape(n.Card)
 		}
 		row.PRHref, row.PRLabel = noticePR(n.Ref)
+		if k := n.ProductID + " " + strings.ToLower(n.Ref); !offered[k] {
+			if a := desk.notice(n); a != nil {
+				offered[k] = true
+				if a.CardHref != "" { // the row's own Card link
+					row.CardHref = a.CardHref
+				} else {
+					row.Review = a
+				}
+			}
+		}
 		if n.Seq > v.Highest {
 			v.Highest = n.Seq
 		}

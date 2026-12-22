@@ -88,13 +88,16 @@ func reviewerFileClass(p, autoDir string) string {
 }
 
 // classifyReviewer picks the reviewer role of a pull request from its changed files. A repository of
-// kind be, or an automation-only repository, decides it outright. Otherwise: be if any file is
+// kind be or fe, or an automation-only repository, decides it outright. Otherwise: be if any file is
 // backend code (a padded diff cannot move backend code away from the policy-bearing lens); else
 // auto if any file is a CI or build file; else the larger of fe and auto, ties going to fe; a pull
 // request with nothing classified is be.
 func classifyReviewer(files []ghFile, repoKind, autoDir string, automationRepo bool) string {
 	if repoKind == RepoKindBE {
 		return roleReviewerBE
+	}
+	if repoKind == RepoKindFE { // D-143: whatever files changed
+		return roleReviewerFE
 	}
 	if automationRepo {
 		return roleReviewerAuto
@@ -129,13 +132,19 @@ func classifyReviewer(files []ghFile, repoKind, autoDir string, automationRepo b
 	return roleReviewerFE
 }
 
-// policyKindFor is the coding policy catalog a reviewer card is given (D-136): a repository of kind be
-// gets the be catalog; otherwise the card's final role decides, fe for the frontend reviewer and auto
-// for the automation reviewer. Every other case is "" and gets no policy, as before: the backend or the
+// policyKindFor is the coding policy catalog a reviewer card is given (D-136, D-143): the repository
+// decides first, be or fe by its kind and auto when it is automation-only, so a card the assignment gate
+// re-roled keeps its repository's policy. Otherwise the card's final role decides, fe for the frontend
+// reviewer and auto for the automation reviewer. Every other case is "" and gets no policy, as before: the backend or the
 // legacy reviewer on a repository that is not of kind be, and a card with no role.
-func policyKindFor(repoKind, role string) string {
-	if repoKind == RepoKindBE {
+func policyKindFor(repoKind string, automationOnly bool, role string) string {
+	switch {
+	case repoKind == RepoKindBE:
 		return policyKindBE
+	case repoKind == RepoKindFE:
+		return policyKindFE
+	case automationOnly:
+		return policyKindAuto
 	}
 	switch role {
 	case roleReviewerFE:
@@ -172,7 +181,7 @@ func (f *prFlow) classifyReviewerRole(ctx context.Context, m Master, ev *PREvent
 	}
 	kind := repoKindFor(m, ev.Org, ev.Repo)
 	autoOnly := automationOnly(m.AutoFix, entry)
-	if kind == RepoKindBE || autoOnly {
+	if kind == RepoKindBE || kind == RepoKindFE || autoOnly {
 		ev.ReviewerRole = classifyReviewer(nil, kind, "", autoOnly)
 		return flowDone, false
 	}

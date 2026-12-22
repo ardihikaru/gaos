@@ -294,6 +294,7 @@
             <select id="kind-{{kindID $r}}" name="kind" aria-label="Kind of {{$r}}"{{if eq $k "be"}} data-kind-guard="be"{{end}}>
               <option value=""{{if eq $k ""}} selected{{end}}>No kind</option>
               <option value="be"{{if eq $k "be"}} selected{{end}}>Backend only</option>
+              <option value="fe"{{if eq $k "fe"}} selected{{end}}>Frontend only</option>
               <option value="fullstack"{{if eq $k "fullstack"}} selected{{end}}>Frontend and backend</option>
             </select>
           </form>{{else}}<div class="kind-control"><span class="kind-chip">{{kindLabel $k}}</span></div>{{end}}
@@ -1005,6 +1006,7 @@
       <select name="kind.{{.Repo}}" aria-label="Kind of {{.Repo}}">
         <option value=""{{if eq .Kind ""}} selected{{end}}>No kind</option>
         <option value="be"{{if eq .Kind "be"}} selected{{end}}>Backend only</option>
+        <option value="fe"{{if eq .Kind "fe"}} selected{{end}}>Frontend only</option>
         <option value="fullstack"{{if eq .Kind "fullstack"}} selected{{end}}>Frontend and backend</option>
       </select>
     </label>
@@ -1047,6 +1049,10 @@
           <td>The backend reviewer, or the first assigned reviewer when the backend reviewer is not assigned, whatever files changed. It is given the backend coding policy when the instance has it, and then a review that cites no policy evidence is not posted.</td>
           <td>Labelled <span class="mono">e2e-kind:be</span>. The QA tool then runs the API and GraphQL cases, when it supports kinds.</td>
           <td>A staging deploy with &ldquo;create missing automation&rdquo; on may create API specs.</td></tr>
+        <tr><th scope="row">Frontend only</th>
+          <td>The frontend reviewer, or the first assigned reviewer when it is not assigned, whatever files changed. It is given the frontend coding policy when the instance has it, and then a review that cites no policy evidence is not posted.</td>
+          <td>Labelled <span class="mono">e2e-kind:fullstack</span>. Every case runs.</td>
+          <td>May create browser specs.</td></tr>
         <tr><th scope="row">Frontend and backend</th>
           <td>Chosen from the changed files, as for No kind.</td>
           <td>Labelled <span class="mono">e2e-kind:fullstack</span>. Every case runs.</td>
@@ -1061,7 +1067,7 @@
   <p class="kind-guide-h"><b>Which should I pick?</b></p>
   <ul>
     <li><b>A Go service</b> (backend, consumers, integrations): <b>Backend only</b>. Every finding of its reviews must then cite a policy; a review without that evidence is not posted.</li>
-    <li><b>A web app</b> (React, TypeScript): <b>No kind</b>. The frontend reviewer is chosen from the changed files, and running every case on staging needs no kind. Choose <b>Frontend and backend</b> only if its staging deploys should write missing browser specs (with &ldquo;create missing automation&rdquo; on).</li>
+    <li><b>A web app</b> (React, TypeScript): <b>Frontend only</b>. When this instance has the frontend coding policy, every finding of its reviews must then cite a policy; a review without that evidence is not posted. Its staging deploys may write missing browser specs (with &ldquo;create missing automation&rdquo; on).</li>
     <li><b>An automation suite</b>: <b>No kind</b>. Backend only would replace the automation reviewer.</li>
     <li><b>PHP, SQL migrations, documents, agent workspaces</b>: <b>No kind</b>.</li>
     <li><b>Not sure</b>: leave <b>No kind</b>; you can change it at any time. Unlinking a repository forgets its kind, so set it again after linking.</li>
@@ -1886,7 +1892,7 @@
         {{range .Rows}}
           <tr class="af-r{{if .Open}} is-open{{end}}">
             <td><span class="af-st af-st--{{.State}}">{{.StateLabel}}</span></td>
-            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{if .DrawerHref}}{{.DrawerHref}}{{else}}{{.Href}}{{end}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{if .CanResync}}{{template "prs-resync-form" .}}{{end}}{{end}}{{if .Waiting}} <span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
+            <td class="af-defect"><a data-af-row="{{.Key}}" href="{{pagehref .Href}}" hx-get="{{if .DrawerHref}}{{.DrawerHref}}{{else}}{{.Href}}{{end}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"{{if .Open}} aria-current="true"{{end}}><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.Repo}}#{{.Number}}</span></a>{{if .NoTaskCode}} <span class="chip st-warn">no task code</span>{{if .CanResync}}{{template "prs-resync-form" .}}{{end}}{{end}}{{with .Review}}{{if not .Off}}{{template "review-now" .}}{{end}}{{end}}{{if .Waiting}} <span class="chip st-warn" title="The card cap refused its cards; GAOS plans it once there is room.">waiting for room</span>{{end}}{{if .Bundle}}<span class="af-ref mono">bundle {{.Bundle}}</span>{{end}}
               {{if .URL}}<a class="af-pr mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens {{.Repo}}#{{.Number}})</span></a>{{end}}
               {{range .Relations}}<span class="prs-rel">{{.Label}} {{if .URL}}<a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Ref}}</a>{{else}}<span class="mono">{{.Ref}}</span>{{end}}</span>{{end}}
               {{if .Follow}}<span class="prs-follow">{{.Follow}}</span>{{end}}</td>
@@ -2087,6 +2093,7 @@
       {{if .Override}}<div><dt>Base override</dt><dd class="mono">{{.Override}}</dd></div>{{end}}
     </dl>
     {{if .CanResync}}<div class="prs-resync-box">{{template "prs-resync-form" .}}<p class="prs-hint">GAOS reads this pull request again now. Use it after the author added the task code.</p></div>{{end}}
+    {{with .Review}}<div class="prs-resync-box">{{template "review-now" .}}{{if not .Off}}<p class="prs-hint">This pull request has no review card. GAOS plans its review and starts it now.</p>{{end}}</div>{{end}}
     {{if .Follow}}<p class="tm-line">{{.Follow}}.</p>{{end}}
     <h4 class="af-h">Related tasks</h4>
     {{if .Tasks}}
