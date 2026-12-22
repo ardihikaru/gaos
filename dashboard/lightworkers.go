@@ -396,7 +396,7 @@ func (a *AIMAdapter) lightTurn(ctx context.Context, cl *AIMClient, c Cleared, se
 	} else {
 		err = cl.Submit(ctx, reqID, req)
 	}
-	if err != nil && !mayRun(err) && !(sent && errors.Is(err, errGatewayUnreachable)) {
+	if err != nil && !mayRun(err) && !sent {
 		if errors.Is(err, ErrSessionGone) {
 			att, _ := a.answered(c, err)
 			att.Prompt, att.RequestID = prompt, reqID

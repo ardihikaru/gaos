@@ -352,6 +352,10 @@ func (s *MemStore) prepareRunWorkspace(ctx context.Context, wsID string, files [
 		fresh, held := false, false
 		if home != "" {
 			_, err := gw.WorkspaceDigest(ctx, v, wsID)
+			if err != nil && ctx.Err() != nil {
+				// No time is left, so this answer is the one that says who did not answer.
+				return &prepareWait{fmt.Sprintf("its workspace could not be read on %s; the card stays ready: %v", vendorLabel(v), err), err}
+			}
 			held = !errors.Is(err, ErrNotProvisioned)
 			if !held && v == home {
 				return errRunWorkspaceGone

@@ -1019,6 +1019,12 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 				n++
 				continue
 			}
+			if lightWorkersNamed() && prSourceRefused(pr) != "" {
+				// D-149: a card from before the setting. Without its context it does not start.
+				logOnce(fmt.Sprintf("prflow: %s is not started: with light workers named, its pull request counts as a %s's", c.ID, prSourceRefused(pr)))
+				n++
+				continue
+			}
 			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr, c.Role) {
 				n++
 			}

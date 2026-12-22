@@ -292,3 +292,4 @@ Small differences from the text above, none of which changes a decision:
 - The session reason of a card's first attempt stays `first`, not `workspace`.
 - A run in a run workspace also never takes a provider name from a reply that its product does not use (§5, pruning).
 - An opened pull request in a repository for which GAOS has no forge client counts as a stranger's while workers are named: nobody can say who its author is (§5).
+- A review of the code found three defects, now fixed and tested: a resumed card whose worker was silent blamed the gateway (TC-1307); an uncertain answer followed by a 4xx started a second turn (TC-1312); a card or row planned before the setting still brought an unknown author's text to a worker (TC-1314). Such a card now waits without its context until the operator cancels it or empties the setting.

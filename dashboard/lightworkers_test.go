@@ -33,6 +33,7 @@ type workerGateway struct {
 	admin   map[string]int           // by worker: a status, or hangUp
 	chat    map[string]int           // by worker: a status, hangUp or drop
 	poll    map[string]int           // by worker: the status of a result
+	answer  int                      // the status an answer gets after it was taken
 	body    map[string]string        // by worker: the refusal's sentence
 	done    map[string]string        // by request id: the finished reply
 	on      func(worker, req string) // runs before a provisioning call is served
@@ -67,7 +68,7 @@ func (g *workerGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		worker = b.Provider
 		g.owner[id], status = worker, g.chat[worker]
 	}
-	why, on := g.body[worker], g.on
+	why, on, answer := g.body[worker], g.on, g.answer
 	g.mu.Unlock()
 	if admin && on != nil {
 		on(worker, r.Method)
@@ -83,6 +84,9 @@ func (g *workerGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
 			c.Close()
 		}
+	case answer != 0 && strings.HasSuffix(r.URL.Path, "/answer"):
+		g.f.ServeHTTP(httptest.NewRecorder(), r)
+		w.WriteHeader(answer)
 	case status != 0:
 		if r.URL.Path == "/v1/chat" {
 			g.f.ServeHTTP(httptest.NewRecorder(), r) // recorded as sent
@@ -539,6 +543,18 @@ func TestAnAnswerResumesOnItsLightWorker(t *testing.T) {
 		}
 	}
 
+	// The worker that asked is off and silent: it rests, the gateway is not blamed, the card moves on.
+	prep := workerPrepareTime
+	workerPrepareTime = 100 * time.Millisecond
+	t.Cleanup(func() { workerPrepareTime = prep })
+	e, id, ws = asked("w1=1,w2=1")
+	e.g.set(e.g.admin, "w1", hangUp)
+	e.mustStart(id)
+	if got := e.sent(id); e.on(id) != "w2" || !e.resting("w1") || !got.NewSession || got.WorkspaceID == ws {
+		t.Fatalf("with its worker silent the answered card ran on %s, w1 resting %v; want w2 in a new session, and w1 at rest", e.on(id), e.resting("w1"))
+	}
+	workerPrepareTime = prep
+
 	// Asked on the profile, which may take no card any more.
 	e = newPool(t, "w1=1", "6")
 	e.restFor("w1", restDefault, "test")
@@ -852,6 +868,24 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 		}
 	}
 
+	// An answer that was taken and reported as failed: the turn may run, so whatever the submit
+	// says then, it is polled and no second one starts.
+	e = newPool(t, "w1=1", "3")
+	id = e.light()
+	e.mustStart(id)
+	e.ask(id)
+	e.g.mu.Lock()
+	e.g.answer = http.StatusBadGateway
+	e.g.mu.Unlock()
+	e.g.set(e.g.chat, "w1", http.StatusConflict)
+	e.mustStart(id)
+	time.Sleep(50 * time.Millisecond)
+	if r := e.lastRun(id); r.Attempt != 2 || r.Status != RunStatusRunning {
+		t.Fatalf("after an uncertain answer and a 409 attempt %d is %s; want attempt 2 polled", r.Attempt, r.Status)
+	}
+	e.complete(id)
+	e.status(id, StatusReview)
+
 	// The gateway connects and is silent because the worker is: that is the worker's.
 	workerPrepareTime, workerChooseTime = 100*time.Millisecond, 150*time.Millisecond
 	e = newPool(t, "w1=1,w2=1,w3=1", "6")
@@ -956,6 +990,33 @@ func TestAnUnknownAuthorIsAStrangerForTheLightWorkers(t *testing.T) {
 	(&prFlow{st: st, logf: quiet}).handle(ctx, prEvent(prTypeOpened, "laundry-api", 3))
 	if n := len(prCards(t, st, "p-1")); n != 0 {
 		t.Errorf("without a forge %d card(s) were opened; want none", n)
+	}
+
+	// A card and a row from before the setting: their text stays out.
+	for _, c := range []struct {
+		workers string
+		pr      ghPR
+		read    bool
+	}{{"", noAuthor, true}, {"w1=1", openPR(), true}, {"w1=1", noAuthor, false}, {"w1=1", noSource, false}} {
+		t.Setenv("GAOS_LIGHT_WORKERS", "")
+		st := NewMemStore(1)
+		flow := &prFlow{st: st, gh: fakePRSource{pr: c.pr}, logf: quiet, ctx: &prContextCache{}}
+		ev := prEvent(prTypeOpened, "laundry-api", 3)
+		if _, _, _, err := st.PlanPullRequestCards(ctx, "p-1", ev); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GAOS_LIGHT_WORKERS", c.workers)
+		flow.warmContexts(ctx)
+		if _, warm := flow.ctx.get(ev.Key(prJobReviewer)); warm != c.read {
+			t.Errorf("workers %q, author %q, source %q: an earlier card got its context: %v; want %v", c.workers, c.pr.AuthorAssociation, c.pr.Head.Repo.FullName, warm, c.read)
+		}
+		var asked []string
+		c.pr.Body = "## Test notes\nX"
+		body := buildBundleContext(ctx, st, bundleGH{prs: map[string]ghPR{"loop/laundry-api#1": c.pr}, asked: &asked}, "p-1", "task:S-1",
+			[]PullRequest{{Repo: "loop/laundry-api", Number: 1, Title: "TITLE-MARKER"}}, nil).Body
+		if strings.Contains(body, "TITLE-MARKER") != c.read || !strings.Contains(body, "loop/laundry-api#1") {
+			t.Errorf("workers %q, author %q, source %q: an earlier row's title is in the planner's context: %v; want %v, and always its reference", c.workers, c.pr.AuthorAssociation, c.pr.Head.Repo.FullName, !c.read, c.read)
+		}
 	}
 
 	// The review at merge.

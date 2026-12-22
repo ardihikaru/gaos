@@ -66,6 +66,9 @@ func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (i
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.Creds.AdminKey)
+	if ctx.Err() != nil { // the time went to an earlier call: nothing is learned about the gateway
+		return 0, nil, noAnswer(true, method, path)
+	}
 	req, reached := traceConn(req)
 	resp, err := c.client().Do(req)
 	if err != nil {
