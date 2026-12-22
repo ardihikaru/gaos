@@ -271,7 +271,7 @@ func TestAutoFixViewOffState(t *testing.T) {
 	sec := afSection(afGet(t, f, "/ui/bo/autofix?section=products")) + afSection(afGet(t, f, "/ui/bo/autofix?section=waiting"))
 	for _, want := range []string{
 		`af-sw af-sw--off">Off`, "Auto-fix is off for this product.", "Auto-fix needs at least one allowed path.",
-		"GAOS_AUTOFIX_ADMINS", "POST /products/{id}/autofix",
+		"GAOS_AUTOFIX_ADMINS", "Agents by product", "POST /products/" + f.pid + "/autofix",
 		"Auto-fix is off for this product — Auto-fix needs at least one allowed path.", // the waiting card's reason
 	} {
 		if !strings.Contains(sec, want) {

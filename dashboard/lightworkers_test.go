@@ -1063,6 +1063,7 @@ func TestAnUnknownAuthorIsAStrangerForTheLightWorkers(t *testing.T) {
 		if _, err := st.SetAutoFix(ctx, "p-1", af, "op@example.com", forgeTokens{}); err != nil {
 			t.Fatal(err)
 		}
+		unitAgentOn(t, st, "p-1")
 		flow := &prFlow{st: st, gh: src, logf: quiet}
 		out := flow.handle(ctx, prEvent(prTypeMerged, "laundry-api", 50))
 		return out, hasJob(st, prJobReviewerMerged), flow, st

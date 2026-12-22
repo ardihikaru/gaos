@@ -36,6 +36,17 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-111-0">v0.111.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Auto-fix and the unit-test creator each have a switch per product</strong>, on the Auto-fix page under <em>Agents by product</em>, for auto-fix admins (<a href="integrations/autofix.html#switches">The switches</a>, <a href="product/decision-log.html#d-151">D-151</a>). Pull-request review and e2e work do not change.</li>
+        <li><span class="chg change">Changed</span> <strong>Both are off by default.</strong> The first start of this version switches auto-fix off on every product, once, and keeps its other settings. Turn it on again where you want it.</li>
+        <li><span class="chg change">Changed</span> A merged pull request gets a unit-test card only with the creator on. Unit-test cards that wait are canceled at the first start, and each time the creator is switched off.</li>
+        <li><span class="chg change">Changed</span> The external-tasks API answers <code>409 agent-off</code> for a <code>unit-test</code> card while the creator is off.</li>
+        <li><span class="chg fix">Fixed</span> A fix whose auto-fix was switched off meanwhile no longer becomes a pull request at a later restart; its card ends as <code>autofix-off</code>.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-110-0">v0.110.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A turn ends when ai-manager says so, not after 11 minutes.</strong> A turn that waits in the queue or works for long is followed until it ends, and no second provider is started beside it. <code>GAOS_AIM_TURN_DEADLINE</code> is now a ceiling, one hour by default (<a href="product/decision-log.html#d-150">D-150</a>).</li>

@@ -129,6 +129,7 @@ window.DOCS.nav.push({
         { anchor: "steps", title: "What auto-fix does", text: "The nine steps from a reported defect to a draft pull request." },
         { anchor: "easy", title: "What easy means", text: "Validation, formatting and minimum-value fixes; medium and complex; the re-check." },
         { anchor: "settings", title: "The settings", text: "The admin list, the write token, the classic switch and the per-product configuration." },
+        { anchor: "switches", title: "The switches", text: "Auto-fix and the unit-test creator, on or off per product; both off by default." },
         { anchor: "route", title: "The QA tool's route", text: "POST qa/defects: fields, limits and what a report does." },
         { anchor: "caps", title: "The caps", text: "Three files, 40 and 120 changed lines, daily dispatches, draft only." },
         { anchor: "view", title: "The Auto-fix view", text: "Tiles, table, filters and the detail drawer." },

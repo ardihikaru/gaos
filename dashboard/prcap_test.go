@@ -79,6 +79,7 @@ func TestPRCapNeverRefusesAMerge(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "2")
 	ctx := context.Background()
 	s := NewMemStore(1)
+	unitAgentOn(t, s, "p-1")
 	capOpen(t, s, 1)
 	capOpen(t, s, 2) // waits
 	ev := prEvent(prTypeMerged, "laundry-api", 2)

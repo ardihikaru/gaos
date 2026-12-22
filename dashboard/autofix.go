@@ -244,6 +244,9 @@ func (s *MemStore) autoClaimLocked(productID string, t *TaskRecord, stamp bool) 
 			d.AutomationType != "be" || (d.Regression && d.Kind != DefectKindUnit) {
 			return reject("the record of " + t.ID + " is not an easy backend defect; a person moves it")
 		}
+		if defectFinal(d.State) { // D-151: its reply could never be published
+			return reject("the defect of " + t.ID + " is closed")
+		}
 	default:
 		return reject("only defect:triage and defect:easy cards are dispatched automatically")
 	}

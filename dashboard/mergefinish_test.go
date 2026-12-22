@@ -90,6 +90,7 @@ func TestMergeMovesSurviveTheCap(t *testing.T) {
 	t.Setenv("GAOS_PR_MAX_OPEN", "10")
 	ctx := context.Background()
 	st := NewMemStore(1)
+	unitAgentOn(t, st, "p-1")
 	for _, n := range []int{4, 5} {
 		if _, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", n)); err != nil {
 			t.Fatal(err)

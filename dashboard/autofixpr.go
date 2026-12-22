@@ -98,7 +98,7 @@ func fixEligible(d Defect, taskID string, gen int, af AutoFix, tokens forgeToken
 	case unit && (d.UnitBase == "" || (d.UnitBase != effectiveBase && !unitIsExtraBase(uc, d.UnitBase))):
 		return "the unit-test base is no longer allowed"
 	case !af.Enabled:
-		return "auto-fix is off"
+		return whyAutoFixOff
 	case autoFixPreconditions(af, tokens) != nil:
 		return "the auto-fix preconditions do not hold"
 	}
@@ -202,6 +202,10 @@ func (p *defectFixer) afterRun(ctx context.Context, t TaskRecord, reply string) 
 	}
 	uc, eff := p.unitBases(ctx, d, af)
 	if why := fixEligible(d, t.ID, gen, af, p.tokens, uc, eff); why != "" || !forgeHasWrite(p.writer(), d.Repo) {
+		if why == whyAutoFixOff { // D-151: final, or the next boot would offer the reply again
+			p.endOff(ctx, t, FixPR{}, d)
+			return
+		}
 		p.logf("autofix: %s ends in review without a pull request", t.ID)
 		return
 	}
@@ -397,6 +401,10 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		for _, f := range plan.Files {
 			files = append(files, FileChange{Path: f.Path, Content: f.New, Mode: f.Mode})
 		}
+		if p.switchedOff(ctx, d.ProductID) {
+			p.endOff(ctx, t, rec, d)
+			return
+		}
 		var commit string
 		commit, created, err = w.commitFiles(ctx, owner, repo, FileWrite{Kind: writeKindFix, Branch: branch,
 			ParentSHA: head, Message: fixCommitMessage(subject, d.Key), Trailer: d.Key, Files: files,
@@ -407,6 +415,15 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		}
 		rec.CommitSHA = commit
 		num, url, found, err := w.findPR(ctx, owner, repo, branch)
+		if err == nil && !found && p.switchedOff(ctx, d.ProductID) {
+			if created {
+				if derr := w.deleteRef(ctx, owner, repo, branch); derr != nil {
+					p.logf("autofix: the branch of %s could not be deleted", t.ID)
+				}
+			}
+			p.endOff(ctx, t, rec, d)
+			return
+		}
 		if err == nil && !found {
 			num, url, err = w.createPR(ctx, owner, repo, subject, branch, base, renderPRBody(af.PRTemplate, in))
 		}
@@ -575,6 +592,10 @@ func (p *defectFixer) resumeOne(ctx context.Context, pid string, r FixPR) {
 	_, gen, _, _ := parseDefectCardKey(card.DedupKey)
 	uc, eff := p.unitBases(ctx, d, af)
 	if why := fixEligible(d, card.ID, gen, af, p.tokens, uc, eff); why != "" {
+		if why == whyAutoFixOff {
+			p.endOff(ctx, *card, r, d)
+			return
+		}
 		p.logf("autofix: a stored fix of %s is no longer eligible", card.ID)
 		p.closeRecord(ctx, r)
 		return

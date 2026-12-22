@@ -57,6 +57,7 @@ var afBlockWords = map[string]string{
 	"autofix-unreadable":        "the agent's reply could not be read",
 	"autofix-pr-closed":         "the pull request was closed unmerged; a person decides what next",
 	"autofix-search-failed":     "GitHub code search failed; retry the card",
+	BlockAutoFixOff:             "auto-fix was switched off before the fix was published",
 	"autofix-draft-unsupported": "GitHub refused a draft pull request on this plan",
 }
 
@@ -110,6 +111,10 @@ type AutoFixPage struct {
 	// UnitSaved names the product whose section was just saved (it opens with "Saved").
 	Units     []AFUnit
 	UnitSaved string
+	// Agents are the two switches of each product in scope (D-151), outside the poll too;
+	// AdminList says the deployment has a usable admin list.
+	Agents    []AFAgents
+	AdminList bool
 }
 
 // AFUnit is one product's unit-check setting and its repositories' last watches.
@@ -816,12 +821,14 @@ func (s *server) autoFixPage(ctx context.Context, q url.Values, now time.Time, a
 	p.Token = afToken(s.writeTokenKind)
 	p.GitHub = s.afGitHub(now)
 
-	// ---- the unit checks (D-105 §4.1) ----
+	// ---- the switches (D-151) and the unit checks (D-105 §4.1) ----
+	_, p.AdminList = autoFixAdminList()
 	for _, sc := range in {
 		m, err := s.store.Master(ctx, sc.pr.ID)
 		if err != nil {
 			continue
 		}
+		p.Agents = append(p.Agents, afAgents(sc.pr, m, s.writeTokens(), f, p.Admin))
 		ws, _ := s.store.UnitWatches(ctx, sc.pr.ID)
 		p.Units = append(p.Units, afUnit(sc.pr, m, ws, s.unitResults.has(sc.pr.ID), s.jenkinsOrigin))
 	}

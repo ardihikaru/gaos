@@ -889,6 +889,10 @@ func (p *defectFixer) runRevision(ctx context.Context, t TaskRecord, d Defect, a
 			p.failRevision(ctx, t, rec, d, err)
 			return
 		}
+		if p.switchedOff(ctx, d.ProductID) { // D-151
+			p.endOff(ctx, t, rec, d)
+			return
+		}
 		own := strings.HasPrefix(branch, fixRefPrefix)
 		if err := p.gh.updateRef(ctx, owner, repo, branch, commit, own); err != nil {
 			if errors.Is(err, errNotFastForward) {

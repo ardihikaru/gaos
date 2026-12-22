@@ -1510,7 +1510,7 @@
 {{end}}
 
 {{/* The Auto-fix page (D-091, docs/designs/gaos-defect-autofix.md 9.2). The
-     product owner's window onto autonomous work. Read-only. Every string here
+     product owner's window onto autonomous work, and its switches (D-151). Every string here
      was made plain text by autofix_view.go and is escaped by html/template; no
      token, no failure excerpt and no HTML from a defect's text can reach it.
      The sheet answers the whole page; the 30 s poll answers only #afLive, as
@@ -1529,10 +1529,50 @@
   {{template "af-live" .}}
   {{with .Drawer}}{{template "af-drawer" .}}{{end}}
 </div>
+{{template "af-agents" .}}
 {{range .Units}}{{template "af-unit" .}}{{end}}
 {{end}}
 </section>
 {{end}}
+
+{{/* D-151: the agents' switches, one button each as on the Integrations page. A
+     button keeps no state in the browser, so a refusal has nothing to put back. */}}
+{{define "af-agents"}}
+{{if .Agents}}
+<div class="block" id="afAgents">
+  <h4>Agents by product</h4>
+  <p class="tm-line">These switches govern automatic work. Pull-request review and e2e work do not depend on them.</p>
+  {{$admin := .Admin}}
+  {{range .Agents}}
+  <h5>{{.Name}}</h5>
+  <div class="kinds-list">
+    <div class="kind-row">
+      <div><b>Auto-fix</b> &middot; {{if .AutoFix.On}}on{{else}}off{{end}}
+        <p class="tm-line">{{.AutoFix.Why}}{{if and (not .AutoFix.On) (not .Ready)}} The settings are set with <code>POST /products/{{.ProductID}}/autofix</code>.{{end}}</p></div>
+      {{if .AutoFix.On}}{{template "af-switch" .AutoFix}}
+      {{else if not .Ready}}<div><button class="btn" type="button" disabled aria-label="Switch Auto-fix on for {{.Name}}">Switch on</button></div>{{end}}
+    </div>
+    {{if and (not .AutoFix.On) .Ready}}
+    <form class="kind-row" hx-post="{{.PostURL}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+      <div><input type="hidden" name="agent" value="autofix"><input type="hidden" name="on" value="1">
+      <p class="tm-line">Repositories: {{range $i, $r := .Repos}}{{if $i}}, {{end}}<code>{{$r}}</code>{{else}}none named{{end}} &middot; paths: {{range $i, $g := .Globs}}{{if $i}}, {{end}}<code>{{$g}}</code>{{end}} &middot; base: {{if .Base}}<code>{{.Base}}</code>{{else}}the default branch{{end}} &middot; CI statement:{{if .CIGitHub}} the CI runs no secrets on <code>gaos/fix-*</code> branches.{{end}}{{with .CIGitLab}} {{.}}{{end}}</p>
+      <div class="kind-switch"><input type="checkbox" id="ag-ok-{{.ProductID}}" name="confirm" value="1" required{{if not $admin}} disabled{{end}}><label for="ag-ok-{{.ProductID}}">These are still right</label></div></div>
+      <div><button class="btn" type="submit" aria-label="Switch Auto-fix on for {{.Name}}"{{if not $admin}} disabled{{end}}>Switch on</button></div>
+    </form>
+    {{end}}
+    <div class="kind-row">
+      <div><b>Unit-test creator</b> &middot; {{if .UnitTest.On}}on{{else}}off{{end}}
+        <p class="tm-line">{{.UnitTest.Why}}</p></div>
+      {{template "af-switch" .UnitTest}}
+    </div>
+  </div>
+  {{end}}
+  {{if not .Admin}}<p class="tm-line">{{if .AdminList}}Only an auto-fix admin can change these, and this account is not on the list (<code>GAOS_AUTOFIX_ADMINS</code>).{{else}}This deployment has no usable admin list: <code>GAOS_AUTOFIX_ADMINS</code> must name a mode-600 file.{{end}}</p>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "af-switch"}}<form hx-post="{{.PostURL}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"><input type="hidden" name="agent" value="{{.Agent}}"><input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}"><button class="btn" type="submit" aria-label="Switch {{.Label}} {{if .On}}off{{else}}on{{end}} for {{.Product}}"{{if not .Admin}} disabled{{end}}>{{if .On}}Switch off{{else}}Switch on{{end}}</button></form>{{end}}
 
 {{/* D-105 §4.1: the unit checks of one product, outside the 30 s poll so a form
      being filled is never replaced. The kinds panel's pattern: one plain line per
@@ -1664,7 +1704,7 @@
       </li>
       {{end}}
     </ul>
-    {{if .AnyOff}}<p class="tm-line af-where">Turn auto-fix on in the product&rsquo;s auto-fix settings: <code>POST /products/{id}/autofix</code>, for the accounts listed in <code>GAOS_AUTOFIX_ADMINS</code>. It needs an allowed-path list, a test-glob list, the CI confirmation and the write token above.</p>{{end}}
+    {{if .AnyOff}}<p class="tm-line af-where">Switch auto-fix on under <b>Agents by product</b>, for the accounts listed in <code>GAOS_AUTOFIX_ADMINS</code>. It needs an allowed-path list, a test-glob list, the CI confirmation and the write token above.</p>{{end}}
     {{if .ProductsMore}}<p class="tm-line">and {{num .ProductsMore}} more products. Filter by product to see them.</p>{{end}}
     {{else}}<p class="tm-line">No product exists yet. Create one under Products; auto-fix is configured per product.</p>{{end}}
   </div>

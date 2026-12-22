@@ -45,6 +45,8 @@ type fakeGHW struct {
 	// PATCH with a status; issueComments are the pull request's conversation.
 	patchFail     int
 	issueComments []map[string]any
+	// onCall runs before each call is answered (D-151: a switch flipped mid-run).
+	onCall func(key string)
 }
 
 func newFakeGHW() *fakeGHW {
@@ -124,6 +126,9 @@ func (f *fakeGHW) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	key := r.Method + " " + r.URL.Path
 	f.calls = append(f.calls, key)
+	if f.onCall != nil {
+		f.onCall(key)
+	}
 	f.bodies[key] = raw
 	const base = "/repos/acme-org/sample-service"
 	p := r.URL.Path

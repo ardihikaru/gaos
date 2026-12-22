@@ -48,6 +48,8 @@ func (s *MemStore) apiClaimLocked(productID string, t *TaskRecord, stamp bool) e
 		return reject(t.ID + " was not asked to start unattended")
 	case !labelsAllowDispatch(t.Labels):
 		return reject(t.ID + " carries a label a person owns")
+	case s.unitCreatorHoldsLocked(t):
+		return reject("the unit-test creator is off for " + productID)
 	case t.WorkflowID != prWorkflowID(productID):
 		return reject(t.ID + " is not on the pull-request lane")
 	case t.BlockReason == BlockEgress:

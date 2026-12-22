@@ -145,6 +145,7 @@ func TestUnassignedRoleGetsNoCard(t *testing.T) {
 func TestMergeStillCancelsWhenUnitTestIsUnassigned(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
+	unitAgentOn(t, st, "p-1")
 	open, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeOpened, "laundry-api", 11))
 	if err != nil || len(open) != 2 {
 		t.Fatal(open, err)

@@ -449,14 +449,14 @@ func TestAutoFixHandMovedMediumEndsInReviewWithoutPR(t *testing.T) {
 	if recs, _ := env.s.FixPRs(context.Background(), env.pid); len(recs) != 0 || len(env.notes) != 0 {
 		t.Errorf("%d pull-request record(s) and %d notification(s) for a medium card", len(recs), len(env.notes))
 	}
-	// An easy card of a product whose switch is off ends the same way.
+	// An easy card of a product whose switch is off ends blocked (D-151): the reply is final.
 	easy := newFixEnv(t)
 	if _, err := easy.s.SetAutoFix(context.Background(), easy.pid, AutoFix{}, "ops", forgeTokens{GitHub: tokenKindFine}); err != nil {
 		t.Fatal(err)
 	}
 	easy.run(fixReplyText(goodFix()))
-	if c := easy.now(); c.Status != StatusReview || len(easy.gh.calls) != 0 {
-		t.Errorf("with the switch off the card is %s with %d GitHub request(s), want REVIEW and none", c.Status, len(easy.gh.calls))
+	if c := easy.now(); c.Status != StatusBlocked || c.BlockReason != BlockAutoFixOff || len(easy.gh.calls) != 0 {
+		t.Errorf("with the switch off the card is %s with %d GitHub request(s), want BLOCKED autofix-off and none", c.Status, len(easy.gh.calls))
 	}
 }
 

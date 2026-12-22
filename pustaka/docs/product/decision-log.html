@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-nine entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-151">
+        <td>D-151</td><td>2026-12-22</td>
+        <td><strong>Auto-fix and the unit-test creator each have a switch per product, and both are off until an admin turns them on.</strong> <em>Amends <a href="#d-091">D-091</a>, <a href="#d-099">D-099</a>, <a href="#d-102">D-102</a> and <a href="#d-121">D-121</a>.</em>
+        Context: the operator wants GAOS to do pull-request review only for now (the operator, 2026-12-22). Auto-fix could be switched only by sending its whole settings record, and every merge planned a unit-test card with no way to stop it but the agent assignment. Decision: (1) The Auto-fix page has two switches per product, for auto-fix admins; E2E work keeps its own rules. (2) Both are off by default. A product saved before v0.111.0 has its auto-fix switched off <strong>once</strong>, at the first boot, with an <code>AutoFixConfigured</code> event by <code>gaos</code>; its other settings are kept. (3) While the creator is off, a merge plans no unit-test card and the external-tasks API answers <code>409 agent-off</code>. Switching it off cancels its cards that wait, because they would hold the card cap that reviews need; switching it on again plans later merges only. (4) While auto-fix is off nothing of it is published: the switch is read again before each commit, pull request and push, and a fixer&rsquo;s late reply ends its card as <code>autofix-off</code> for good. (5) Off works while the database is down; on does not, because it permits acts outside GAOS. (6) A person may still start a waiting defect card on the board. Rejected: an environment setting, which needs a deploy to change and holds for all products; using the agent assignment, which would also change who may work a card. No event type is added.
+        Evidence: <code>docs/designs/agent-switches.md</code>, its six review reports and their triage.</td>
+        <td><a href="qa-test-plan.html#go-agent-switches">TC-1328 to TC-1337</a>; TC-541, TC-662, TC-856, TC-1033 amended; <a href="../integrations/autofix.html#switches">The switches</a></td>
       </tr>
       <tr id="d-150">
         <td>D-150</td><td>2026-12-22</td>

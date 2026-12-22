@@ -510,6 +510,7 @@ func TestReviewFixLifecycle(t *testing.T) {
 
 	// A D-091 fix pull request's merge still plans its unit-test card (TC-807).
 	s4, _ := qaFixtureRepo(t)
+	unitAgentOn(t, s4, pid)
 	report(t, s4, pid, defItem(DefectKindXfail, "DEF-101", defCase1))
 	if _, err := s4.UpsertFixPR(ctx, FixPR{ID: "fx-x", ProductID: pid, DefectKey: pid + "/DEF-101", Repo: defRepo, Number: 130,
 		State: FixPRDraft}); err != nil {

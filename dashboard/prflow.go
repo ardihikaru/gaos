@@ -270,10 +270,12 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// unit-test card, which no agent would run and which only filled the card cap (D-121). A
 	// monorepo with an automation directory keeps it.
 	automationMerge := ev.Type == prTypeMerged && automationOnly(m.AutoFix, ev.Org+"/"+ev.Repo)
+	// The unit-test creator is off unless an admin switched it on (D-151).
+	creatorOff := ev.Type == prTypeMerged && !m.UnitTestAgent && !unitDropped && !automationMerge
 	// Which of the cards already exist.
 	var fresh []prCardSpec
 	for _, spec := range specs {
-		if (unitDropped || automationMerge) && spec.Job == prJobUnitTest {
+		if (unitDropped || automationMerge || creatorOff) && spec.Job == prJobUnitTest {
 			continue
 		}
 		if t := s.taskByDedupKeyLocked(ev.Key(spec.Job)); t != nil {
@@ -353,6 +355,9 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	}
 	if automationMerge {
 		skipped = joinSkipped(skipped, skippedAutomationRepo)
+	}
+	if creatorOff {
+		skipped = joinSkipped(skipped, skippedUnitCreator)
 	}
 	if len(fresh) == 0 && len(events) == 0 {
 		return nil, existing, Result{PullRequests: rows, Skipped: skipped}, nil

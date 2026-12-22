@@ -180,6 +180,25 @@
   <code>prod.pr-autofix-admins</code>. They are gitignored and must exist before <code>up</code>; an empty one
   leaves auto-fix off.</p>
 
+  <h3 id="switches">The switches</h3>
+  <p>The Auto-fix page has a block <em>Agents by product</em> with two switches for each product. Both are off by
+  default, and only an auto-fix admin (<code>GAOS_AUTOFIX_ADMINS</code>) can change them
+  (<a href="../product/decision-log.html#d-151">D-151</a>). Pull-request review and e2e work do not depend on them.</p>
+  <table class="tbl">
+    <thead><tr><th>Switch</th><th>Off</th><th>On</th></tr></thead>
+    <tbody>
+      <tr><td>Auto-fix</td><td>Defects are recorded and wait. Nothing is triaged, fixed or revised automatically, and nothing is published. A person can still start a card on the board.</td><td>Everything on this page. Switching it on needs the settings below and a confirmation that they are still right.</td></tr>
+      <tr><td>Unit-test creator</td><td>A merged pull request gets no unit-test card, and the external-tasks API refuses one.</td><td>A merged pull request gets a unit-test card, except in an automation repository or one watched by <a href="agents.html#release-b-unit">Unit tests (CI)</a>.</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>A turn that is running is not stopped. A fix that arrives after auto-fix was switched off is not published: its card ends as <code>autofix-off</code>.</li>
+    <li>Switching the unit-test creator off cancels its cards that have not started. Switching it on again plans cards for later merges only.</li>
+    <li>While the database is down you can switch off, but not on.</li>
+    <li>If the admin list is lost, nobody can use the switches. Restore the file, or set <code>GAOS_RUNNER=off</code> to stop all agents.</li>
+    <li>The first start of v0.111.0 switches auto-fix off on every product, once.</li>
+  </ul>
+
   <h3 id="config">The per-product configuration</h3>
   <p><code>POST /products/{id}/autofix</code>, back office, restricted to the admin list. Every change is an
   <code>AutoFixConfigured</code> event with the actor's alias, the new values (never the template text) and the kind of
@@ -271,6 +290,7 @@ Authorization: Bearer &lt;QA token&gt;
       <tr><td>Fix pull requests</td><td>The state links (all, preparing, draft, ready, merged, closed), the <a href="#duplicates">Duplicates</a> panel, and a table ten rows a page: state (and <em>replaced</em>), the defect and what triggered it, difficulty, product, the pull request, <strong>branch &rarr; base</strong>, card, age and whether WhatsApp was told.</td></tr>
       <tr><td>Cards waiting</td><td>The defect cards that are not moving and why (a person is next, a switch is off, a cap is spent, a live turn), five a page (<code>wpage</code>).</td></tr>
       <tr><td>Auto-fix by product</td><td>Each product&rsquo;s switch, today&rsquo;s dispatches against its caps, and why it is off or not ready.</td></tr>
+      <tr><td>Agents by product</td><td>The two <a href="#switches">switches</a> of each product and the reason for their state, below the sections.</td></tr>
       <tr><td>The drawer</td><td>One pull request: what triggered it (linked to the earlier pull request when one caused it), branch and base, class, the before and after, the changed files with their line counts, the caps and the timeline (<code>open</code>).</td></tr>
     </tbody>
   </table>
@@ -337,6 +357,7 @@ Authorization: Bearer &lt;QA token&gt;
       <tr><td>Medium, complex or regression</td><td>The fix card is born blocked <code>autofix-not-easy</code>.</td></tr>
       <tr><td>The fixer's reply is unreadable</td><td>Blocked <code>autofix-unreadable</code>.</td></tr>
       <tr><td>A cap is exceeded</td><td>Blocked <code>autofix-limits</code>; nothing is written to GitHub.</td></tr>
+      <tr><td>Auto-fix is switched off before the fix is published</td><td>Blocked <code>autofix-off</code>; the fix is dropped, and a branch this run created is deleted.</td></tr>
       <tr><td>A file changed since the packet</td><td>Blocked <code>autofix-base-moved</code>.</td></tr>
       <tr><td>The private source trips the detectors</td><td>Blocked <code>autofix-egress</code>.</td></tr>
       <tr><td>CI runs secrets on the branch</td><td>Blocked <code>autofix-ci-secrets</code>. A workflow with a <code>paths</code> or <code>paths-ignore</code> filter counts only when a changed file matches it (see the operating notes).</td></tr>
