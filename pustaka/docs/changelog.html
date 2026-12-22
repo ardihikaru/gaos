@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-102-6">v0.102.6 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> When ai-manager does not answer at boot, the AI manager switch no longer stays off until the next restart: GAOS asks again every minute and switches on when it answers. A switch an admin turned off stays off.</li>
+        <li><span class="chg fix">Fixed</span> On Integrations, an account that may not use the AI manager switch now sees it disabled with the reason, instead of no button.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-102-5">v0.102.5 <time datetime="2026-12-21">2026-12-21</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> The ai-manager provider <code>claude-lucky</code> can now run repository tasks (<code>GAOS_REPOSITORY_TASK_PROVIDER</code>), next to <code>claude</code>, <code>claude-ardi</code> and <code>claude-personal</code>. It is added to the end of each deployed AI profile&rsquo;s fallback chain from the Integrations page, not by code.</li>

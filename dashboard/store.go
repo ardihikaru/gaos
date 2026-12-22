@@ -57,6 +57,9 @@ type Store interface {
 	SetDefaultAIProfile(ctx context.Context, id string, actor string) (Result, error)
 	DeleteAIProfile(ctx context.Context, id string, actor string) (Result, error)
 	AIFlag() *atomic.Bool
+	// Off for a failed boot check, and on again (D-142). In memory only.
+	bootSwitchOff() bool
+	bootSwitchOn() bool
 
 	// Ready backs /healthz. MemStore always succeeds; ArcadeStore will issue
 	// GET /api/v1/ready against the database and this handler stays untouched.

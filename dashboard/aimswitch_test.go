@@ -365,7 +365,7 @@ func TestTheEnvOverrideKeepsANewStoreOff(t *testing.T) {
 func TestAFailedBootSmokeOnADefaultOnSwitchDowngradesToOff(t *testing.T) {
 	ctx := context.Background()
 	s := NewMemStore(1)
-	if !downgradeUnsetSwitch(ctx, s) {
+	if !downgradeUnsetSwitch(s) {
 		t.Fatal("a never-changed switch was not downgraded")
 	}
 	if sw, _ := s.AISwitch(ctx); sw.On || sw.Rev != 0 {
@@ -374,7 +374,75 @@ func TestAFailedBootSmokeOnADefaultOnSwitchDowngradesToOff(t *testing.T) {
 	admin := NewMemStore(1)
 	switchAI(t, admin, false)
 	switchAI(t, admin, true)
-	if downgradeUnsetSwitch(ctx, admin) || !admin.AIFlag().Load() {
+	if downgradeUnsetSwitch(admin) || !admin.AIFlag().Load() {
 		t.Fatal("a switch an admin turned on was downgraded; the boot must fail instead")
 	}
+}
+
+// TC-1237 (D-142): a switch that is off only because the boot check failed comes back when the
+// gateway answers. An off an admin or GAOS_AI_DEFAULT chose is left alone.
+func TestABootDowngradeRecoversWhenTheGatewayAnswers(t *testing.T) {
+	ctx := context.Background()
+	f, ad := newFakeAIM(t)
+	s := NewMemStore(1)
+	ad.Client.Switch = s.AIFlag()
+	downgradeUnsetSwitch(s)
+
+	f.down = true
+	if done, on := recoverBootSwitch(ctx, s, ad); done || on || s.AIFlag().Load() {
+		t.Fatalf("with the gateway down the retry says done=%t on=%t; want to stay off and try again", done, on)
+	}
+	f.down = false
+	if done, on := recoverBootSwitch(ctx, s, ad); !done || !on {
+		t.Fatalf("with the gateway back the retry says done=%t on=%t; want on", done, on)
+	}
+	if sw, _ := s.AISwitch(ctx); !sw.On || sw.Rev != 0 || sw.BootOff {
+		t.Fatalf("after the recovery the switch reads %+v; want on, rev 0 (no row written)", sw)
+	}
+
+	admin := NewMemStore(1)
+	downgradeUnsetSwitch(admin)
+	switchAI(t, admin, false)
+	if done, on := recoverBootSwitch(ctx, admin, ad); !done || on || admin.bootSwitchOn() || admin.AIFlag().Load() {
+		t.Fatal("the retry turned on a switch an admin turned off")
+	}
+
+	aiDefaultOn = false
+	defer func() { aiDefaultOn = true }()
+	forced := NewMemStore(1)
+	if done, on := recoverBootSwitch(ctx, forced, ad); !done || on || forced.AIFlag().Load() {
+		t.Fatal("the retry turned on a store GAOS_AI_DEFAULT=off started off")
+	}
+}
+
+// TC-1238: the switch is always shown; an account that may not use it is told why.
+func TestTheSwitchSaysWhyItIsDisabled(t *testing.T) {
+	srv, s := newTestServer(t)
+	downgradeUnsetSwitch(s)
+	const form, off = `hx-post="integrations/aimanager"`, `disabled aria-describedby="aimWhy">Switch on</button>`
+	const unlisted, noList = "this account is not on the list", "This deployment has no usable admin list"
+	page := func() string { return do(t, srv, "GET", "/ui/bo/integrations", nil, boCookies()...).Body.String() }
+	check := func(who string, want, not []string) {
+		t.Helper()
+		b := page()
+		for _, w := range want {
+			if !strings.Contains(b, w) {
+				t.Errorf("%s: the page does not say %q", who, w)
+			}
+		}
+		for _, n := range not {
+			if strings.Contains(b, n) {
+				t.Errorf("%s: the page must not say %q", who, n)
+			}
+		}
+	}
+
+	autoFixAdminsFile(t, 0o600, testEmail)
+	check("an admin", []string{form, "GAOS tries again every minute"}, []string{off, unlisted, noList})
+	autoFixAdminsFile(t, 0o600, "someone@else.test")
+	check("an unlisted account", []string{off, unlisted}, []string{form, noList})
+	autoFixAdminsFile(t, 0o644, testEmail)
+	check("a loose list", []string{off, noList}, []string{form, unlisted})
+	t.Setenv("GAOS_AUTOFIX_ADMINS", "")
+	check("no list", []string{off, noList}, []string{form, unlisted})
 }

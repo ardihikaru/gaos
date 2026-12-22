@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-one entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-142">
+        <td>D-142</td><td>2026-12-22</td>
+        <td><strong>A switch that is off only because the boot check failed comes back on when the gateway answers.</strong>
+        Context: <a href="#d-134">D-134</a> turned a never-changed switch off for the whole boot when the provider check failed. On the live product the gateway was slower to start than GAOS on five boots, so agents stayed off until somebody restarted the dashboard, and an account that is not an auto-fix admin saw no switch and no reason (the operator, 2026-12-22). Decision: GAOS repeats the check every minute and turns that switch on when it passes, in memory, with no saved row and no notice; a switch an admin turned off, and a store <code>GAOS_AI_DEFAULT=off</code> started off, are never touched. Only an auto-fix admin may still switch; every other account sees the button disabled with the reason. Amends D-134.</td>
+        <td><a href="qa-test-plan.html#go-ai-switch-default">TC-1237, TC-1238</a>; <a href="../integrations/ai-manager-api.html#switch">The switch</a></td>
       </tr>
       <tr id="d-141">
         <td>D-141</td><td>2026-12-18</td>
