@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 )
@@ -23,28 +24,31 @@ import (
 var schemaFS embed.FS
 
 // ApplySchema creates the database if it is missing and applies every numbered
-// file in filename order.
+// file in filename order, one request per file.
 //
-// IDEMPOTENT, and that property is the point rather than a bonus. Every
-// statement carries IF NOT EXISTS, so a second run is a no-op; ArcadeDB still
-// reports some re-declarations as errors, which is why AlreadyExists is a skip
-// and not a failure. A migration you are afraid to re-run is a migration nobody
-// runs -- and this one runs on every boot of every dashboard in both tiers.
+// ONE SCRIPT PER FILE, NOT ONE REQUEST PER STATEMENT (D-144). The dashboard
+// listens only after this returns, and the production database is a tunnel away:
+// 574 requests were 58 seconds of downtime on every boot. ArcadeDB runs a file
+// sent as `sqlscript` in the same order and answers once.
 //
-// It returns two counts, and what they MEAN is narrower than their names
-// suggest -- measured on 26.7.2, and worth stating because the first reader of
-// this comment believed the flattering version.
+// IDEMPOTENT, and that property is the point rather than a bonus. Every CREATE
+// carries IF NOT EXISTS (TestEverySchemaDeclarationIsIdempotent holds the files
+// to it) and every ALTER sets a value that may be set twice, so a second run is a
+// no-op. A migration you are afraid to re-run is a migration nobody runs -- and
+// this one runs on every boot of every dashboard.
 //
-//	present  statements the server rejected with AlreadyExists
-//	applied  every other statement that succeeded
+// A script the server refuses is sent again statement by statement: that is how
+// the failing statement gets named, and it tolerates AlreadyExists. A script is
+// not a transaction; what ran before the refusal stays, and running it again is
+// the no-op above.
 //
-// `applied` is NOT "newly created". Most of the DDL is written IF NOT EXISTS,
-// and the server honours that silently rather than raising AlreadyExists -- so a
-// re-run against a fully populated database still reports 128 applied and 196
-// present, not 0 and 324. The pair tells an operator how large the embedded DDL
-// is and that none of it failed; it does not tell them whether anything changed.
-// Nothing in this repository can answer that from the counts alone, and a log
-// line implying otherwise would be worse than no log line.
+// The two counts say how large the embedded DDL is and that none of it failed:
+//
+//	applied  statements the server accepted
+//	present  statements it rejected with AlreadyExists, on the one-by-one path only
+//
+// `applied` is NOT "newly created": the server honours IF NOT EXISTS silently, so
+// the counts cannot say whether anything CHANGED.
 func (a *Arcade) ApplySchema(ctx context.Context) (applied, present int, err error) {
 	if !a.Configured() {
 		return 0, 0, ErrUnconfigured
@@ -62,7 +66,17 @@ func (a *Arcade) ApplySchema(ctx context.Context) (applied, present int, err err
 		if err != nil {
 			return applied, present, fmt.Errorf("read embedded %s: %w", name, err)
 		}
-		for _, stmt := range splitStatements(string(raw)) {
+		stmts := splitStatements(string(raw))
+		err = a.Script(ctx, stmts)
+		if err == nil {
+			applied += len(stmts)
+			continue
+		}
+		if ctx.Err() != nil {
+			return applied, present, fmt.Errorf("%s: %w", name, err)
+		}
+		log.Printf("schema: %s was refused as one script, sending its %d statements one by one: %v", name, len(stmts), err)
+		for _, stmt := range stmts {
 			if err := a.Command(ctx, stmt, nil, nil); err != nil {
 				if ae, ok := err.(*ArcadeError); ok && ae.AlreadyExists() {
 					present++

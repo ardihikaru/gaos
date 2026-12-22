@@ -9,110 +9,110 @@
 -- IF NOT EXISTS, so applying twice is a no-op rather than an error.
 
 CREATE VERTEX TYPE Workflow IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Workflow.title      STRING (mandatory true, notnull true);
-CREATE PROPERTY Workflow.goal       STRING (mandatory true, notnull true, min 10);
-CREATE PROPERTY Workflow.status     STRING (mandatory true, notnull true, default 'DRAFT',
+CREATE PROPERTY Workflow.title IF NOT EXISTS      STRING (mandatory true, notnull true);
+CREATE PROPERTY Workflow.goal IF NOT EXISTS       STRING (mandatory true, notnull true, min 10);
+CREATE PROPERTY Workflow.status IF NOT EXISTS     STRING (mandatory true, notnull true, default 'DRAFT',
                  regexp 'DRAFT|PLANNED|RUNNING|BLOCKED|COMPLETED|FAILED|CANCELED');
-CREATE PROPERTY Workflow.priority   STRING (default 'medium', regexp 'low|medium|high|urgent');
-CREATE PROPERTY Workflow.gatePolicy STRING (default 'on_risk',
+CREATE PROPERTY Workflow.priority IF NOT EXISTS   STRING (default 'medium', regexp 'low|medium|high|urgent');
+CREATE PROPERTY Workflow.gatePolicy IF NOT EXISTS STRING (default 'on_risk',
                  regexp 'always|on_risk|never');
-CREATE PROPERTY Workflow.budgetUsd  FLOAT (min 0);
-CREATE PROPERTY Workflow.spentUsd   FLOAT (default 0.0, min 0);
+CREATE PROPERTY Workflow.budgetUsd IF NOT EXISTS  FLOAT (min 0);
+CREATE PROPERTY Workflow.spentUsd IF NOT EXISTS   FLOAT (default 0.0, min 0);
 
 -- Task carries the scheduling decision; TaskRun carries what happened.
 -- retryCount and escalationCount live here because the guards in
 -- architecture §06 are per task, across all of its attempts.
 CREATE VERTEX TYPE Task IF NOT EXISTS EXTENDS GaosVertex BUCKETS 8;
-CREATE PROPERTY Task.title            STRING  (mandatory true, notnull true);
-CREATE PROPERTY Task.status           STRING  (mandatory true, notnull true, default 'PENDING',
+CREATE PROPERTY Task.title IF NOT EXISTS            STRING  (mandatory true, notnull true);
+CREATE PROPERTY Task.status IF NOT EXISTS           STRING  (mandatory true, notnull true, default 'PENDING',
                  regexp 'PENDING|READY|DISPATCHED|RUNNING|REVIEW|BLOCKED|DEFERRED|DONE|FAILED|CANCELED|AWAITING_INPUT');
-CREATE PROPERTY Task.role             STRING  (mandatory true, notnull true,
+CREATE PROPERTY Task.role IF NOT EXISTS             STRING  (mandatory true, notnull true,
                  regexp 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner');
 -- The labels of a task (D-088). One JSON array, because a property per label
 -- would make "does this card carry this label" a graph query rather than a
 -- read. The vocabulary is closed and lives in dashboard/labels.go.
-CREATE PROPERTY Task.labels           STRING;
+CREATE PROPERTY Task.labels IF NOT EXISTS           STRING;
 -- The de-duplication key of a pull-request card (D-088): owner/repo#n:role, or
 -- owner/repo@sha:e2e-run. Indexed, so a replay finds the card that exists
 -- instead of planning a second one (NOTUNIQUE: a null on every other task).
-CREATE PROPERTY Task.dedupKey         STRING;
+CREATE PROPERTY Task.dedupKey IF NOT EXISTS         STRING;
 CREATE INDEX IF NOT EXISTS ON Task (dedupKey) NOTUNIQUE;
 -- D-091: the Unix second of an automatic defect dispatch; the daily caps count it.
-CREATE PROPERTY Task.autoAt           INTEGER;
+CREATE PROPERTY Task.autoAt IF NOT EXISTS           INTEGER;
 -- D-099: the external-tasks API. apiOwner is the creating client (immutable),
 -- apiRefs the clients' "<client>:<externalId>" read grants (a JSON array, at most 8),
 -- apiAt the Unix second of the API creation; autoDispatch lets the unattended pass
 -- start the card on a product listed in GAOS_API_AUTORUN_PRODUCTS.
-CREATE PROPERTY Task.apiOwner         STRING;
-CREATE PROPERTY Task.apiRefs          STRING;
-CREATE PROPERTY Task.apiAt            INTEGER;
-CREATE PROPERTY Task.autoDispatch     BOOLEAN;
-CREATE PROPERTY Task.riskClass        STRING  (default 'normal',
+CREATE PROPERTY Task.apiOwner IF NOT EXISTS         STRING;
+CREATE PROPERTY Task.apiRefs IF NOT EXISTS          STRING;
+CREATE PROPERTY Task.apiAt IF NOT EXISTS            INTEGER;
+CREATE PROPERTY Task.autoDispatch IF NOT EXISTS     BOOLEAN;
+CREATE PROPERTY Task.riskClass IF NOT EXISTS        STRING  (default 'normal',
                  regexp 'low|normal|high|critical');
-CREATE PROPERTY Task.modelHint        STRING;
-CREATE PROPERTY Task.priority         INTEGER (default 50, min 0, max 100);
-CREATE PROPERTY Task.retryCount       INTEGER (default 0, min 0, max 10);
-CREATE PROPERTY Task.escalationCount  INTEGER (default 0, min 0, max 5);
-CREATE PROPERTY Task.approvalRequired BOOLEAN (default false);
-CREATE PROPERTY Task.score            INTEGER (min 0, max 100);
-CREATE PROPERTY Task.blockReason      STRING;
-CREATE PROPERTY Task.leaseUntil       DATETIME;
-CREATE PROPERTY Task.lastHeartbeatAt  DATETIME;
+CREATE PROPERTY Task.modelHint IF NOT EXISTS        STRING;
+CREATE PROPERTY Task.priority IF NOT EXISTS         INTEGER (default 50, min 0, max 100);
+CREATE PROPERTY Task.retryCount IF NOT EXISTS       INTEGER (default 0, min 0, max 10);
+CREATE PROPERTY Task.escalationCount IF NOT EXISTS  INTEGER (default 0, min 0, max 5);
+CREATE PROPERTY Task.approvalRequired IF NOT EXISTS BOOLEAN (default false);
+CREATE PROPERTY Task.score IF NOT EXISTS            INTEGER (min 0, max 100);
+CREATE PROPERTY Task.blockReason IF NOT EXISTS      STRING;
+CREATE PROPERTY Task.leaseUntil IF NOT EXISTS       DATETIME;
+CREATE PROPERTY Task.lastHeartbeatAt IF NOT EXISTS  DATETIME;
 
 -- One row per attempt. failureSignature is the normalised error hash that
 -- drives the "signature changed?" branch of the retry loop.
 CREATE VERTEX TYPE TaskRun IF NOT EXISTS EXTENDS GaosVertex BUCKETS 8;
-CREATE PROPERTY TaskRun.attempt          INTEGER (mandatory true, notnull true, min 1);
-CREATE PROPERTY TaskRun.status           STRING  (mandatory true, notnull true,
+CREATE PROPERTY TaskRun.attempt IF NOT EXISTS          INTEGER (mandatory true, notnull true, min 1);
+CREATE PROPERTY TaskRun.status IF NOT EXISTS           STRING  (mandatory true, notnull true,
                  regexp 'STARTED|RUNNING|EXITED|TIMEOUT|ORPHANED|KILLED');
-CREATE PROPERTY TaskRun.model            STRING  (notnull true);
-CREATE PROPERTY TaskRun.pid              INTEGER;
-CREATE PROPERTY TaskRun.startedAt        DATETIME (mandatory true);
-CREATE PROPERTY TaskRun.endedAt          DATETIME;
-CREATE PROPERTY TaskRun.exitCode         INTEGER;
-CREATE PROPERTY TaskRun.tokensIn         LONG  (min 0);
-CREATE PROPERTY TaskRun.tokensOut        LONG  (min 0);
-CREATE PROPERTY TaskRun.costUsd          FLOAT (min 0);
-CREATE PROPERTY TaskRun.failureSignature STRING;
-CREATE PROPERTY TaskRun.logRef           STRING;   -- object storage key
-CREATE PROPERTY TaskRun.invocation       STRING (notnull true, default 'cli',
+CREATE PROPERTY TaskRun.model IF NOT EXISTS            STRING  (notnull true);
+CREATE PROPERTY TaskRun.pid IF NOT EXISTS              INTEGER;
+CREATE PROPERTY TaskRun.startedAt IF NOT EXISTS        DATETIME (mandatory true);
+CREATE PROPERTY TaskRun.endedAt IF NOT EXISTS          DATETIME;
+CREATE PROPERTY TaskRun.exitCode IF NOT EXISTS         INTEGER;
+CREATE PROPERTY TaskRun.tokensIn IF NOT EXISTS         LONG  (min 0);
+CREATE PROPERTY TaskRun.tokensOut IF NOT EXISTS        LONG  (min 0);
+CREATE PROPERTY TaskRun.costUsd IF NOT EXISTS          FLOAT (min 0);
+CREATE PROPERTY TaskRun.failureSignature IF NOT EXISTS STRING;
+CREATE PROPERTY TaskRun.logRef IF NOT EXISTS           STRING;   -- object storage key
+CREATE PROPERTY TaskRun.invocation IF NOT EXISTS       STRING (notnull true, default 'cli',
                  regexp 'cli|api');                -- D-13/D-036: recorded, never branched on
-CREATE PROPERTY TaskRun.costBasis        STRING (notnull true, default 'estimated',
+CREATE PROPERTY TaskRun.costBasis IF NOT EXISTS        STRING (notnull true, default 'estimated',
                  regexp 'measured|estimated|unavailable');  -- BR-31/BR-37
 
 CREATE VERTEX TYPE Prompt IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Prompt.name     STRING  (mandatory true, notnull true);
-CREATE PROPERTY Prompt.version  INTEGER (mandatory true, notnull true, min 1);
-CREATE PROPERTY Prompt.hash     STRING  (mandatory true, notnull true);
-CREATE PROPERTY Prompt.scope    STRING;
-CREATE PROPERTY Prompt.template STRING;
+CREATE PROPERTY Prompt.name IF NOT EXISTS     STRING  (mandatory true, notnull true);
+CREATE PROPERTY Prompt.version IF NOT EXISTS  INTEGER (mandatory true, notnull true, min 1);
+CREATE PROPERTY Prompt.hash IF NOT EXISTS     STRING  (mandatory true, notnull true);
+CREATE PROPERTY Prompt.scope IF NOT EXISTS    STRING;
+CREATE PROPERTY Prompt.template IF NOT EXISTS STRING;
 
 -- The frozen slice. digest lets you prove two runs saw the same context
 -- without re-reading every edge.
 CREATE VERTEX TYPE ContextSlice IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY ContextSlice.assembledAt DATETIME (mandatory true);
-CREATE PROPERTY ContextSlice.tokenCount  INTEGER (min 0);
-CREATE PROPERTY ContextSlice.nodeCount   INTEGER (min 0);
-CREATE PROPERTY ContextSlice.digest      STRING;
-CREATE PROPERTY ContextSlice.rendered    STRING;   -- see EXTERNAL note in §13
+CREATE PROPERTY ContextSlice.assembledAt IF NOT EXISTS DATETIME (mandatory true);
+CREATE PROPERTY ContextSlice.tokenCount IF NOT EXISTS  INTEGER (min 0);
+CREATE PROPERTY ContextSlice.nodeCount IF NOT EXISTS   INTEGER (min 0);
+CREATE PROPERTY ContextSlice.digest IF NOT EXISTS      STRING;
+CREATE PROPERTY ContextSlice.rendered IF NOT EXISTS    STRING;   -- see EXTERNAL note in §13
 
 CREATE VERTEX TYPE Workspace IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Workspace.path       STRING (mandatory true, notnull true);
-CREATE PROPERTY Workspace.branch     STRING (notnull true);
-CREATE PROPERTY Workspace.state      STRING (mandatory true, notnull true, default 'ALLOCATED',
+CREATE PROPERTY Workspace.path IF NOT EXISTS       STRING (mandatory true, notnull true);
+CREATE PROPERTY Workspace.branch IF NOT EXISTS     STRING (notnull true);
+CREATE PROPERTY Workspace.state IF NOT EXISTS      STRING (mandatory true, notnull true, default 'ALLOCATED',
                  regexp 'ALLOCATED|PREPARED|ACTIVE|SNAPSHOTTED|RELEASED');
-CREATE PROPERTY Workspace.leaseUntil DATETIME;
-CREATE PROPERTY Workspace.leasedBy   STRING;
+CREATE PROPERTY Workspace.leaseUntil IF NOT EXISTS DATETIME;
+CREATE PROPERTY Workspace.leasedBy IF NOT EXISTS   STRING;
 
 -- The contact registry (D-088, docs/designs/gaos-pr-agent-flows.md section 8.4).
 -- A GitHub account mapped to a notification destination. Deliberately NOT on
 -- Master and in no event: a phone number is personal data and the event bus
 -- feeds a public town.
 CREATE VERTEX TYPE Contact IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Contact.productId     STRING;
-CREATE PROPERTY Contact.githubLogin   STRING  (mandatory true, notnull true);
-CREATE PROPERTY Contact.displayName   STRING  (mandatory true, notnull true);
-CREATE PROPERTY Contact.channel       STRING  (mandatory true, notnull true, default 'whatsapp', regexp 'whatsapp');
-CREATE PROPERTY Contact.destination   STRING  (mandatory true, notnull true);
-CREATE PROPERTY Contact.notifyOn      STRING;
+CREATE PROPERTY Contact.productId IF NOT EXISTS     STRING;
+CREATE PROPERTY Contact.githubLogin IF NOT EXISTS   STRING  (mandatory true, notnull true);
+CREATE PROPERTY Contact.displayName IF NOT EXISTS   STRING  (mandatory true, notnull true);
+CREATE PROPERTY Contact.channel IF NOT EXISTS       STRING  (mandatory true, notnull true, default 'whatsapp', regexp 'whatsapp');
+CREATE PROPERTY Contact.destination IF NOT EXISTS   STRING  (mandatory true, notnull true);
+CREATE PROPERTY Contact.notifyOn IF NOT EXISTS      STRING;
 CREATE INDEX IF NOT EXISTS ON Contact (tenantId, id) UNIQUE;

@@ -407,7 +407,7 @@ if [ "$ENVIRON" = prod ] && [ -z "$INSIDE" ]; then
   fi
 fi
 
-# run_go runs a go command in a module directory, with or without a local Go.
+# run_mod runs a command in a module directory, with or without a local Go.
 #
 # The VM these stacks live on has Docker and no Go toolchain, anywhere -- not on
 # PATH, not under a login shell, not in /usr/local/go. That made the test gate
@@ -418,9 +418,12 @@ fi
 # broken is a gap in the tooling.
 #
 # So: native go when there is one, the pinned golang image when there is not.
-# GOCACHE is inside the container because /src is a bind mount of the repo and a
-# build cache does not belong in it. GOFLAGS carries through so a caller can pass
-# -count=1 without knowing which arm ran.
+# GOCACHE is a named volume (D-144): /src is a bind mount of the repo and a build
+# cache does not belong in it, and a cache inside the container is thrown away
+# with it, which made every deploy compile the standard library again. Go keys
+# the cache by content and trims it by itself; `docker volume rm gaos-go-cache`
+# costs one slow deploy. GOFLAGS and GAOS_TEST_SHARDS carry through, so a caller
+# can pass them without knowing which arm ran.
 #
 # If neither exists this fails loudly and the deploy stops. A gate that skips
 # itself when it cannot run is worse than one that cannot run, because the output
@@ -429,20 +432,25 @@ GO_IMAGE="${GAOS_GO_IMAGE:-golang:1.24-alpine}"
 
 if command -v go >/dev/null 2>&1; then
   GO_MODE="local $(go env GOVERSION 2>/dev/null || echo go)"
-  run_go() { ( cd "$1" && shift && go "$@" ); }
+  run_mod() { ( cd "$1" && shift && "$@" ); }
 elif command -v docker >/dev/null 2>&1; then
   GO_MODE="docker $GO_IMAGE"
-  run_go() {
+  run_mod() {
     local mod="$1"; shift
     docker run --rm \
       -v "$PWD":/src -w "/src/$mod" \
-      -e GOCACHE=/tmp/gocache -e GOFLAGS="${GOFLAGS:-}" \
-      "$GO_IMAGE" go "$@"
+      -v gaos-go-cache:/go-cache -e GOCACHE=/go-cache \
+      -e GOFLAGS="${GOFLAGS:-}" -e GAOS_TEST_SHARDS="${GAOS_TEST_SHARDS:-}" \
+      "$GO_IMAGE" "$@"
   }
 else
   GO_MODE=""
-  run_go() { return 127; }
+  run_mod() { return 127; }
 fi
+
+# took <stage>: the seconds since the last call, so a slow stage is visible in the output.
+STAGE_FROM=$SECONDS
+took() { info "took $((SECONDS - STAGE_FROM))s: $1"; STAGE_FROM=$SECONDS; }
 
 if [ "$ACTION" = deploy ]; then
   echo
@@ -453,12 +461,14 @@ if [ "$ACTION" = deploy ]; then
     exit 1
   fi
   ok "go toolchain: $GO_MODE"
-  run_go dashboard test ./... || { bad "dashboard tests failed"; exit 1; }
+  run_mod dashboard sh ../deploy/go-test-sharded.sh || { bad "dashboard tests failed"; exit 1; }
   ok "dashboard tests passed"
-  run_go pustaka test ./... || { bad "pustaka tests failed"; exit 1; }
+  # -count=1: with a cache that outlives the run, go would answer from the last one.
+  run_mod pustaka go test -count=1 ./... || { bad "pustaka tests failed"; exit 1; }
   ok "pustaka tests passed"
-  run_go pustaka run . check ./docs || { bad "pustaka docs check failed"; exit 1; }
+  run_mod pustaka go run . check ./docs || { bad "pustaka docs check failed"; exit 1; }
   ok "pustaka docs check passed"
+  took tests
 fi
 
 # ---- the action itself ----
@@ -466,6 +476,7 @@ echo
 if [ "$ACTION" = deploy ]; then
   echo "== build =="
   dc build $SERVICE || { bad "build failed"; exit 1; }
+  took build
   echo
   echo "== up -d =="
   # D-080: record which permission to spend this deploy carries.
@@ -476,6 +487,7 @@ else
   echo "== restart (no rebuild) =="
   dc restart $SERVICE || { bad "restart failed"; exit 1; }
 fi
+took "$ACTION of the containers"
 
 # ---- verification ----
 echo
@@ -516,6 +528,7 @@ while :; do
   waited=$((waited + 3))
 done
 echo "    $HEALTH  (after ${waited}s)"
+took "start to healthz"
 case "$HEALTH" in
   *'"ok":true'*) vok "healthz ok:true" ;;
   *) vbad "healthz did not report ok:true" ;;

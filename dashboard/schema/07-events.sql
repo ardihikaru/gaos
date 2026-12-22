@@ -17,33 +17,33 @@
 -- the "order-stable" requirement from architecture §08.
 
 CREATE DOCUMENT TYPE Event IF NOT EXISTS BUCKETS 16;
-CREATE PROPERTY Event.id         STRING   (mandatory true, notnull true);
-CREATE PROPERTY Event.tenantId   STRING   (mandatory true, notnull true);
-CREATE PROPERTY Event.seq        LONG     (mandatory true, notnull true, min 0);
-CREATE PROPERTY Event.type       STRING   (mandatory true, notnull true);
-CREATE PROPERTY Event.entityId   STRING   (mandatory true, notnull true);
-CREATE PROPERTY Event.entityType STRING   (notnull true);
-CREATE PROPERTY Event.actor      STRING;   -- agent id, user id, or 'system'
-CREATE PROPERTY Event.payload    MAP;
-CREATE PROPERTY Event.ts         DATETIME (mandatory true, notnull true);
+CREATE PROPERTY Event.id IF NOT EXISTS         STRING   (mandatory true, notnull true);
+CREATE PROPERTY Event.tenantId IF NOT EXISTS   STRING   (mandatory true, notnull true);
+CREATE PROPERTY Event.seq IF NOT EXISTS        LONG     (mandatory true, notnull true, min 0);
+CREATE PROPERTY Event.type IF NOT EXISTS       STRING   (mandatory true, notnull true);
+CREATE PROPERTY Event.entityId IF NOT EXISTS   STRING   (mandatory true, notnull true);
+CREATE PROPERTY Event.entityType IF NOT EXISTS STRING   (notnull true);
+CREATE PROPERTY Event.actor IF NOT EXISTS      STRING;   -- agent id, user id, or 'system'
+CREATE PROPERTY Event.payload IF NOT EXISTS    MAP;
+CREATE PROPERTY Event.ts IF NOT EXISTS         DATETIME (mandatory true, notnull true);
 
 -- Snapshot is an optimisation. uptoSeq says exactly which events are already
 -- folded into it, so the delta is unambiguous and a corrupt snapshot can
 -- always be discarded in favour of a fold from genesis.
 CREATE DOCUMENT TYPE Snapshot IF NOT EXISTS;
-CREATE PROPERTY Snapshot.id      STRING   (mandatory true, notnull true);
-CREATE PROPERTY Snapshot.scope   STRING   (mandatory true, notnull true,
+CREATE PROPERTY Snapshot.id IF NOT EXISTS      STRING   (mandatory true, notnull true);
+CREATE PROPERTY Snapshot.scope IF NOT EXISTS   STRING   (mandatory true, notnull true,
                  regexp 'workflow|task|meeting|floor');
-CREATE PROPERTY Snapshot.scopeId STRING   (mandatory true, notnull true);
-CREATE PROPERTY Snapshot.uptoSeq LONG     (mandatory true, notnull true);
-CREATE PROPERTY Snapshot.state   MAP;
-CREATE PROPERTY Snapshot.ts      DATETIME (mandatory true);
+CREATE PROPERTY Snapshot.scopeId IF NOT EXISTS STRING   (mandatory true, notnull true);
+CREATE PROPERTY Snapshot.uptoSeq IF NOT EXISTS LONG     (mandatory true, notnull true);
+CREATE PROPERTY Snapshot.state IF NOT EXISTS   MAP;
+CREATE PROPERTY Snapshot.ts IF NOT EXISTS      DATETIME (mandatory true);
 
 -- Time series: cost, latency, room occupancy, queue depth.
 -- dims holds the labels you would slice by in Grafana.
 CREATE DOCUMENT TYPE Sample IF NOT EXISTS BUCKETS 8;
-CREATE PROPERTY Sample.id     STRING   (mandatory true, notnull true);
-CREATE PROPERTY Sample.series STRING   (mandatory true, notnull true);
-CREATE PROPERTY Sample.value  DOUBLE   (mandatory true, notnull true);
-CREATE PROPERTY Sample.ts     DATETIME (mandatory true, notnull true);
-CREATE PROPERTY Sample.dims   MAP;
+CREATE PROPERTY Sample.id IF NOT EXISTS     STRING   (mandatory true, notnull true);
+CREATE PROPERTY Sample.series IF NOT EXISTS STRING   (mandatory true, notnull true);
+CREATE PROPERTY Sample.value IF NOT EXISTS  DOUBLE   (mandatory true, notnull true);
+CREATE PROPERTY Sample.ts IF NOT EXISTS     DATETIME (mandatory true, notnull true);
+CREATE PROPERTY Sample.dims IF NOT EXISTS   MAP;

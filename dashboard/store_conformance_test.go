@@ -1606,12 +1606,8 @@ func TestTheStoreRecordsWhatTheSchemaApplyDid(t *testing.T) {
 			"nothing ran", applied, present)
 	}
 
-	// A second store against the same database sees the same DDL. The TOTAL is
-	// the invariant, and it is the only one there is: `applied` does not mean
-	// "newly created" -- most of the DDL is IF NOT EXISTS and the server honours
-	// that silently -- so asserting the re-run applies nothing would be
-	// asserting something 26.7.2 does not do. That assertion was written here
-	// first, and the database said 128. See ApplySchema.
+	// A second store against the same database sees the same DDL, all of it as
+	// scripts: nothing may need the one-by-one path, which is the slow boot.
 	again, err := NewArcadeStoreFor(ctx, arc, 1, "conf-schema-counts-2")
 	if err != nil {
 		t.Fatal(err)
@@ -1622,9 +1618,9 @@ func TestTheStoreRecordsWhatTheSchemaApplyDid(t *testing.T) {
 			"compiled into the binary and cannot change between them",
 			applied+present, reapplied+stillPresent)
 	}
-	if stillPresent == 0 {
-		t.Errorf("the second apply reports nothing already declared, which cannot be true of a "+
-			"database the first one just populated with %d statements", applied+present)
+	if stillPresent != 0 {
+		t.Errorf("the second apply met %d statements the server refused as already existing; a "+
+			"declaration lost its IF NOT EXISTS and its file is sent one statement at a time", stillPresent)
 	}
 }
 

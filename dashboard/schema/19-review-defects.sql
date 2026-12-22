@@ -6,5 +6,5 @@
 -- pinned head, the parent of the fix commit. A review defect leaves
 -- baseOverride, the retarget's field, empty. ALTER is idempotent.
 ALTER PROPERTY Defect.kind REGEXP 'xfail|fail|xpass|review';
-CREATE PROPERTY Defect.reviewBranch STRING;
-CREATE PROPERTY Defect.reviewHead   STRING;
+CREATE PROPERTY Defect.reviewBranch IF NOT EXISTS STRING;
+CREATE PROPERTY Defect.reviewHead IF NOT EXISTS   STRING;

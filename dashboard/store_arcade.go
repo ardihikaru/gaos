@@ -84,8 +84,8 @@ type ArcadeStore struct {
 	tap func(Event)
 }
 
-// SchemaCounts is what the last apply did: statements newly applied, and
-// statements already present.
+// SchemaCounts is what the last apply did: statements the server accepted, and
+// statements it refused as already present (see ApplySchema).
 //
 // Read once at boot by serve(). Not on the Store interface: it is a fact about
 // how this implementation started, not something a handler may ask.

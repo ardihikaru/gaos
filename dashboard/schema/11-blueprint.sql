@@ -11,31 +11,31 @@
 -- what a machine reads and what an attempt points at.
 
 CREATE VERTEX TYPE Policy IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Policy.productId STRING  (mandatory true, notnull true);
-CREATE PROPERTY Policy.key       STRING  (mandatory true, notnull true);
-CREATE PROPERTY Policy.kind      STRING  (mandatory true, notnull true,
+CREATE PROPERTY Policy.productId IF NOT EXISTS STRING  (mandatory true, notnull true);
+CREATE PROPERTY Policy.key IF NOT EXISTS       STRING  (mandatory true, notnull true);
+CREATE PROPERTY Policy.kind IF NOT EXISTS      STRING  (mandatory true, notnull true,
                  regexp 'technical|coding|security|testing|custom');
-CREATE PROPERTY Policy.title     STRING  (notnull true);
-CREATE PROPERTY Policy.body      STRING;
-CREATE PROPERTY Policy.order     INTEGER (min 0);
-CREATE PROPERTY Policy.scope     STRING;                -- a file glob; unused in v1
+CREATE PROPERTY Policy.title IF NOT EXISTS     STRING  (notnull true);
+CREATE PROPERTY Policy.body IF NOT EXISTS      STRING;
+CREATE PROPERTY Policy.order IF NOT EXISTS     INTEGER (min 0);
+CREATE PROPERTY Policy.scope IF NOT EXISTS     STRING;                -- a file glob; unused in v1
 
 CREATE VERTEX TYPE KnowledgeSource IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY KnowledgeSource.productId STRING (mandatory true, notnull true);
-CREATE PROPERTY KnowledgeSource.kind      STRING (mandatory true, regexp 'git-repo');
-CREATE PROPERTY KnowledgeSource.url       STRING (mandatory true, notnull true);  -- https, no credentials
-CREATE PROPERTY KnowledgeSource.ref       STRING (mandatory true, notnull true);  -- tag or SHA, never a branch
-CREATE PROPERTY KnowledgeSource.purpose   STRING (regexp 'style|structure|interfaces|reference');
-CREATE PROPERTY KnowledgeSource.note      STRING;
+CREATE PROPERTY KnowledgeSource.productId IF NOT EXISTS STRING (mandatory true, notnull true);
+CREATE PROPERTY KnowledgeSource.kind IF NOT EXISTS      STRING (mandatory true, regexp 'git-repo');
+CREATE PROPERTY KnowledgeSource.url IF NOT EXISTS       STRING (mandatory true, notnull true);  -- https, no credentials
+CREATE PROPERTY KnowledgeSource.ref IF NOT EXISTS       STRING (mandatory true, notnull true);  -- tag or SHA, never a branch
+CREATE PROPERTY KnowledgeSource.purpose IF NOT EXISTS   STRING (regexp 'style|structure|interfaces|reference');
+CREATE PROPERTY KnowledgeSource.note IF NOT EXISTS      STRING;
 
 -- files is [{Path, SHA256, Bytes, Content}]: the rendered workspace files, so a
 -- version can be synced to a workspace long after the draft moved on.
 CREATE VERTEX TYPE BlueprintVersion IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY BlueprintVersion.productId   STRING   (mandatory true, notnull true);
-CREATE PROPERTY BlueprintVersion.n           INTEGER  (mandatory true, min 1);
-CREATE PROPERTY BlueprintVersion.digest      STRING   (mandatory true, notnull true);
-CREATE PROPERTY BlueprintVersion.files       LIST;
-CREATE PROPERTY BlueprintVersion.publishedAt DATETIME (mandatory true);
+CREATE PROPERTY BlueprintVersion.productId IF NOT EXISTS   STRING   (mandatory true, notnull true);
+CREATE PROPERTY BlueprintVersion.n IF NOT EXISTS           INTEGER  (mandatory true, min 1);
+CREATE PROPERTY BlueprintVersion.digest IF NOT EXISTS      STRING   (mandatory true, notnull true);
+CREATE PROPERTY BlueprintVersion.files IF NOT EXISTS       LIST;
+CREATE PROPERTY BlueprintVersion.publishedAt IF NOT EXISTS DATETIME (mandatory true);
 
 CREATE EDGE TYPE HAS_POLICY            IF NOT EXISTS EXTENDS GaosEdge;  -- Product -> Policy
 CREATE EDGE TYPE HAS_KNOWLEDGE_SOURCE  IF NOT EXISTS EXTENDS GaosEdge;  -- Product -> KnowledgeSource
@@ -60,11 +60,11 @@ CREATE INDEX IF NOT EXISTS ON HOSTED_IN             (`@out`, `@in`) UNIQUE;
 -- The gateway's evidence on an attempt (D-060, D-062). The request id is what
 -- recovery polls after a restart, so it is unique per tenant.
 -- M14.6: a card's position inside its board column; plan order stays ordinal.
-CREATE PROPERTY Task.rank INTEGER;
+CREATE PROPERTY Task.rank IF NOT EXISTS INTEGER;
 
-CREATE PROPERTY TaskRun.requestId        STRING;
-CREATE PROPERTY TaskRun.sessionId        STRING;
-CREATE PROPERTY TaskRun.blueprintVersion INTEGER (min 1);
+CREATE PROPERTY TaskRun.requestId IF NOT EXISTS        STRING;
+CREATE PROPERTY TaskRun.sessionId IF NOT EXISTS        STRING;
+CREATE PROPERTY TaskRun.blueprintVersion IF NOT EXISTS INTEGER (min 1);
 CREATE INDEX IF NOT EXISTS ON TaskRun (tenantId, requestId) NOTUNIQUE;
 
 -- D-062: a turn through ai-manager records invocation = gateway. Widened in

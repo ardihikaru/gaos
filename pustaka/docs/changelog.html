@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-104-0">v0.104.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Faster deploys and restarts.</strong> The dashboard sends its schema as one script per file instead of 574 single statements, so it is back sooner after every deploy and restart. The test gate and the image builds keep their Go caches, and the dashboard&rsquo;s tests run in up to four processes; every test still runs on every deploy. See <a href="product/decision-log.html#d-144">D-144</a>.</li>
+        <li><span class="chg add">Added</span> <code>rebuild-restart.sh</code> prints the seconds each stage took.</li>
+        <li>The first deploy of this version fills the caches and is slower than the ones after it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-103-0">v0.103.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Review now.</strong> An auto-fix admin can start the review of an open pull request that has no review card, such as one dropped while the AI manager was off, from its notification or from the Pull requests page. See <a href="integrations/pr-agents.html#review-now">Review now</a> and <a href="product/decision-log.html#d-143">D-143</a>.</li>

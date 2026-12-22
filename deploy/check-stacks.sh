@@ -518,6 +518,70 @@ else
                      || bad "rebuild-restart.sh names 'ssh ... clino' in $named commands, want exactly 1 (inside probe()): a probe that skips probe() fails on an instance's own VM"
 fi
 
+# ---------------------------------------------------------------- TC-1250, TC-1251, TC-1252
+# The deploy keeps its Go build caches and still runs every test (D-144). The sharded
+# runner is run for real against a stub `go`, so this needs no Go on the host.
+echo
+echo "== the deploy gate is cached and complete =="
+for d in dashboard pustaka; do
+  if tr -d '\\\n' < "deploy/Dockerfile.$d" | grep -qE 'RUN --mount=type=cache,target=/root/\.cache/go-build +CGO_ENABLED=0 .*go build'; then
+    ok "Dockerfile.$d builds with the Go cache mounted"
+  else
+    bad "Dockerfile.$d builds without the Go build cache: every deploy compiles the standard library again"
+  fi
+done
+gate=$(grep -vE '^[[:space:]]*#' deploy/rebuild-restart.sh)
+miss=""
+for w in '-v gaos-go-cache:/go-cache -e GOCACHE=/go-cache' '-e GAOS_TEST_SHARDS="${GAOS_TEST_SHARDS:-}"' \
+         'run_mod dashboard sh ../deploy/go-test-sharded.sh ||' 'run_mod pustaka go test -count=1 ./... ||'; do
+  printf '%s\n' "$gate" | grep -qF -- "$w" || miss="$miss '$w'"
+done
+[ -z "$miss" ] && ok "the test gate keeps its cache in a volume and runs the sharded tests" \
+               || bad "rebuild-restart.sh's test gate lacks:$miss"
+
+shd=$(mktemp -d)
+mkdir "$shd/bin" "$shd/mod"
+# The stub: `go list` and `go vet` answer, `go test -c -o F` writes a fake test binary F
+# that lists four tests and "runs" the ones -test.run names. FAKE picks what goes wrong.
+cat > "$shd/bin/go" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+  "list ./...") echo gaos/stub ;;
+  "vet .") [ "$FAKE" != vet ] ;;
+  "test -c")
+    cat > "$4" <<'BIN'
+#!/bin/sh
+if [ "$1" = -test.list ]; then printf 'TestA\nTestB\nTestC\nTestD\nBenchmarkX\n'; exit 0; fi
+for t in $(echo "$2" | tr -d '^()$' | tr '|' ' '); do
+  [ "$FAKE" = lost ] && [ "$t" = TestC ] && continue
+  echo "=== RUN   $t"
+  if [ "$FAKE" = fail ] && [ "$t" = TestB ]; then echo "    b_test.go:1: the reason"; echo "--- FAIL: $t (0.00s)"; exit 1; fi
+  echo "--- PASS: $t (0.00s)"
+done
+BIN
+    chmod +x "$4" ;;
+  *) exit 9 ;;
+esac
+STUB
+chmod +x "$shd/bin/go"
+sharded() { # sharded <FAKE>: the runner's output under that stub, exit code in $rc
+  out=$(cd "$shd/mod" && env -u GAOS_ARCADE_TEST_URL PATH="$shd/bin:$PATH" FAKE="$1" GAOS_TEST_SHARDS=3 sh "$OLDPWD/deploy/go-test-sharded.sh" 2>&1); rc=$?
+}
+sharded none
+case "$rc $out" in
+  "0 "*"4 tests in 3 processes"*) ok "the sharded runner passes when every listed test ran" ;;
+  *) bad "the sharded runner on a good package: exit $rc, output '$out', want '4 tests in 3 processes'" ;;
+esac
+for c in "fail:the reason" "lost:listed but never started: TestC" "vet:go vet failed"; do
+  sharded "${c%%:*}"
+  case "$out" in
+    *"${c#*:}"*) [ "$rc" != 0 ] && ok "the sharded runner fails on '${c%%:*}' and says '${c#*:}'" \
+                                || bad "the sharded runner on '${c%%:*}' exited 0" ;;
+    *) bad "the sharded runner on '${c%%:*}': exit $rc, output '$out', want '${c#*:}'" ;;
+  esac
+done
+rm -rf "$shd"
+
 echo "== the browser acceptance script is opt-in, names what is missing and keeps the password out of the driver =="
 # deploy/acceptance/board-card-menu-browser.sh signs in to a real instance. Nothing
 # here needs a browser or the network: the wrapper runs under env -i with a PATH

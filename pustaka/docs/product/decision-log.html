@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-144">
+        <td>D-144</td><td>2026-12-22</td>
+        <td><strong>A deploy keeps its Go caches, runs its tests in parallel processes, and sends the schema one file at a time.</strong>
+        Context: the v0.103.0 deploy took about four minutes: 128 s of tests, 30 s of builds and a 75 s boot, during which the site was down, 58 s of it sending 574 schema statements one by one (measured 2026-12-22). Decision: (1) the test gate keeps its Go build cache in the volume <code>gaos-go-cache</code> and deals the dashboard&rsquo;s tests to up to four processes; every test still runs on every deploy, and a listed test that never started fails the gate. (2) The two Go images build with a cache mount. (3) Every <code>CREATE</code> in the schema carries <code>IF NOT EXISTS</code> and the boot sends each file as one script; a refused file is sent statement by statement, which names the failing one. No stored schema version: the database stays its own record.
+        Evidence: <code>docs/designs/faster-deploy.md</code> and its review report.</td>
+        <td><a href="qa-test-plan.html#sh-deploy-speed">TC-1247 to TC-1252</a>; TC-111, TC-147, TC-274 amended</td>
       </tr>
       <tr id="d-143">
         <td>D-143</td><td>2026-12-22</td>

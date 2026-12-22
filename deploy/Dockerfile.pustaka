@@ -7,7 +7,10 @@
 FROM golang:1.24-alpine AS build
 WORKDIR /src
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/pustaka .
+# The cache mount keeps compiled packages between builds on this host (D-144). It
+# needs BuildKit, which is what `docker compose build` uses; nothing of it lands in the image.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/pustaka .
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/pustaka /pustaka
