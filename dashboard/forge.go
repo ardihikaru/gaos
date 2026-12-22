@@ -475,6 +475,18 @@ func (f *forges) postReviewAt(ctx context.Context, owner, repo string, n int, bo
 	return c.postReviewAt(ctx, owner, repo, n, body, event, commitID)
 }
 
+// postReviewInline is GitHub's (D-148): GitLab keeps one note, and afterRun never asks it for more.
+func (f *forges) postReviewInline(ctx context.Context, owner, repo string, n int, body, event, commitID string, comments []inlineComment) error {
+	if _, isGL, _ := f.glFor(owner, repo); isGL {
+		return errors.New("inline review comments are GitHub's only")
+	}
+	c, err := f.rc(owner, repo)
+	if err != nil {
+		return err
+	}
+	return c.postReviewInline(ctx, owner, repo, n, body, event, commitID, comments)
+}
+
 func (f *forges) postComment(ctx context.Context, owner, repo string, n int, body string) error {
 	if g, isGL, err := f.glFor(owner, repo); isGL {
 		if err != nil {

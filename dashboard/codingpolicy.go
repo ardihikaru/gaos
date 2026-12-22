@@ -226,17 +226,24 @@ func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string
 		}
 		return nil
 	}
+	cat = usablePolicyCatalog(cat, kind, c.logf)
+	c.putCache(cacheKey, cat, now)
+	return cat
+}
+
+// usablePolicyCatalog prepares an answer of the catalog endpoint for the packet, or answers nil when it
+// holds nothing to attach. The backtest reads a saved answer through it too (D-148).
+func usablePolicyCatalog(cat *codingPolicyCatalog, kind string, logf func(string, ...any)) *codingPolicyCatalog {
 	// D-143: the reviewer is told the kind GAOS asked for, never one the portal names instead.
 	if got := strings.ToLower(strings.TrimSpace(cat.Stack)); got != "" && got != kind {
-		c.logf("codingpolicy: asked for kind %s and got another; no policy is attached", kind)
+		logf("codingpolicy: asked for kind %s and got another; no policy is attached", kind)
 		cat.Policies = nil
 	}
 	cat.Stack = kind
-	screenPolicies(cat.Policies, c.logf)
+	screenPolicies(cat.Policies, logf)
 	if strings.EqualFold(cat.Status, "tbd") || len(cat.Policies) == 0 || (kind != policyKindBE && safePolicyURL(cat.DocsBaseURL) == "") {
-		cat = nil
+		return nil
 	}
-	c.putCache(cacheKey, cat, now)
 	return cat
 }
 
@@ -335,12 +342,21 @@ func screenPolicies(ps []codingPolicyEntry, logf func(string, ...any)) {
 			name string
 			text *string
 			with string
-		}{{"title", &p.Title, p.ID}, {"summary", &p.Summary, ""}, {"expected_fix", &p.ExpectedFix, ""}} {
+		}{{"title", &p.Title, p.ID}, {"summary", &p.Summary, ""}, {"expected_fix", &p.ExpectedFix, ""}, {"detection_cue", &p.DetectionCue, ""}} {
 			if strings.TrimSpace(*f.text) != "" && !exampleSafeForEgress(*f.text) {
 				*f.text = f.with
 				logf("codingpolicy: %.40q: its %s looks like a secret and is left out", p.ID, f.name)
 			}
 		}
+		var scope []string
+		for _, sc := range p.Scope {
+			if strings.TrimSpace(sc) != "" && !exampleSafeForEgress(sc) {
+				logf("codingpolicy: %.40q: its scope looks like a secret and is left out", p.ID)
+				continue
+			}
+			scope = append(scope, sc)
+		}
+		p.Scope = scope
 	}
 }
 
@@ -349,9 +365,11 @@ func screenPolicies(ps []codingPolicyEntry, logf func(string, ...any)) {
 // costs the reviewer less than never hearing about the policy at all (a catalog that grew
 // from 40 to 46 policies silently lost its last 12 under the old stop-at-the-cap rule).
 const (
-	policyTierFull      = iota // rule + expected fix + example
-	policyTierNoExample        // rule + expected fix
-	policyTierRuleOnly         // shortened rule
+	policyTierFull      = iota // rule + expected fix + scope + detection cue + example
+	policyTierNoExample        // rule + expected fix + scope + detection cue
+	policyTierNoCue            // rule + expected fix + scope
+	policyTierCompact          // shorter rule + expected fix (the floor D-143 raises entries to)
+	policyTierRuleOnly         // shortest rule
 	policyTierIDOnly           // id, title, severity, reference
 )
 
@@ -360,6 +378,29 @@ const (
 	policyOmittedNoteBudget = 768 // bytes reserved for the omitted-IDs notice
 	policyOmittedIDsShown   = 40
 )
+
+// The byte limits of an entry's fields. The rule is whole at the richer tiers: a rule cut in the middle
+// loses its last clause, which is where the exceptions and the dependencies are (D-148).
+const (
+	policyRuleMax        = 700
+	policyRuleCompactMax = 420
+	policyRuleShortMax   = 200
+	policyFixMax         = 360
+	policyExampleMax     = 420
+	policyScopeMax       = 120
+	policyCueMax         = 240
+)
+
+// policyCut cuts a field at n bytes on a rune boundary and says so with a mark.
+func policyCut(s string, n int, mark string) string {
+	if len(s) <= n {
+		return s
+	}
+	return capBytes(s, n) + mark
+}
+
+// policyLine is a field as one line of the entry.
+func policyLine(s string) string { return strings.Join(strings.Fields(sanitizePolicyText(s)), " ") }
 
 func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
 	var entry strings.Builder
@@ -371,32 +412,42 @@ func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
 	if u := safePolicyURL(p.DocsURL); u != "" {
 		fmt.Fprintf(&entry, "- Reference: %s\n", u)
 	}
+	if tier <= policyTierNoCue {
+		var scope []string
+		for _, sc := range p.Scope {
+			if sc = policyLine(sc); sc != "" {
+				scope = append(scope, sc)
+			}
+		}
+		if len(scope) > 0 {
+			fmt.Fprintf(&entry, "- Applies to: %s\n", policyCut(strings.Join(scope, ", "), policyScopeMax, "..."))
+		}
+	}
 	if tier < policyTierIDOnly {
-		ruleMax := 420
-		if tier >= policyTierRuleOnly {
-			ruleMax = 200
+		ruleMax := policyRuleMax
+		switch {
+		case tier >= policyTierRuleOnly:
+			ruleMax = policyRuleShortMax
+		case tier == policyTierCompact:
+			ruleMax = policyRuleCompactMax
 		}
 		if s := sanitizePolicyText(p.Summary); s != "" {
-			if len(s) > ruleMax {
-				s = s[:ruleMax] + "..."
-			}
-			fmt.Fprintf(&entry, "- Rule: %s\n", s)
+			fmt.Fprintf(&entry, "- Rule: %s\n", policyCut(s, ruleMax, "..."))
 		}
 	}
 	if tier <= policyTierNoExample {
+		if cue := policyLine(p.DetectionCue); cue != "" {
+			fmt.Fprintf(&entry, "- Look for: %s\n", policyCut(cue, policyCueMax, "..."))
+		}
+	}
+	if tier <= policyTierCompact {
 		if fix := sanitizePolicyText(p.ExpectedFix); fix != "" {
-			if len(fix) > 360 {
-				fix = fix[:360] + "..."
-			}
-			fmt.Fprintf(&entry, "- Expected Fix: %s\n", fix)
+			fmt.Fprintf(&entry, "- Expected Fix: %s\n", policyCut(fix, policyFixMax, "..."))
 		}
 	}
 	if tier == policyTierFull {
 		if ex := sanitizePolicyText(p.Examples); ex != "" && exampleSafeForEgress(ex) {
-			if len(ex) > 420 {
-				ex = ex[:420] + "\n..."
-			}
-			fmt.Fprintf(&entry, "- Example:\n%s\n", ex)
+			fmt.Fprintf(&entry, "- Example:\n%s\n", policyCut(ex, policyExampleMax, "\n..."))
 		}
 	}
 	entry.WriteString("\n")
@@ -407,8 +458,9 @@ func renderCodingPolicyEntry(p codingPolicyEntry, tier int) string {
 // Markdown document capped at codingPolicyMaxBytes (48 KiB). Every active policy is
 // kept by lowering the per-policy detail tier; only when even the id-only tier cannot
 // hold them all are the tail policies cut, and their IDs are then listed explicitly. When the
-// common tier is below rule plus expected fix, entries are raised to it one by one, in catalog
-// order, while they fit (D-143): a growing catalog loses the detail of its last entries only.
+// common tier is below NoExample, entries are raised one by one, in catalog order, while they fit
+// (D-143): first every entry to rule plus expected fix, then to its scope, then to its detection cue
+// (D-148), so a growing catalog loses the least useful detail of its last entries first.
 func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 	if cat == nil || len(cat.Policies) == 0 {
 		return ""
@@ -457,10 +509,15 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 				return out
 			}
 			size := len(out)
-			for i, p := range active {
-				richer := renderCodingPolicyEntry(p, policyTierNoExample)
-				if next := size - len(entries[i]) + len(richer); next <= codingPolicyMaxBytes {
-					entries[i], size = richer, next
+			for _, up := range []int{policyTierCompact, policyTierNoCue, policyTierNoExample} {
+				if up >= tier {
+					continue
+				}
+				for i, p := range active {
+					richer := renderCodingPolicyEntry(p, up)
+					if next := size - len(entries[i]) + len(richer); next <= codingPolicyMaxBytes {
+						entries[i], size = richer, next
+					}
 				}
 			}
 			return head.String() + strings.Join(entries, "")

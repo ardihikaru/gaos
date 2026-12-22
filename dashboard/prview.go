@@ -160,6 +160,7 @@ type PRPage struct {
 	ResetHref string
 	Note      string
 	Drawer    *PRDrawer
+	Lookup    *PRLookup // D-148: a review by reference
 	// D-120: each product's open pull-request cards against GAOS_PR_MAX_OPEN.
 	Caps    []AFLimit
 	CapNote string
@@ -234,7 +235,7 @@ func (s *server) buildPRs(r *http.Request, bo *BOView) {
 
 func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool) *PRPage {
 	ctx, desk := r.Context(), s.newReviewDesk(r, admin)
-	p := &PRPage{}
+	p := &PRPage{Lookup: desk.lookup()}
 	products, _ := s.store.Products(ctx)
 	known := map[string]string{}
 	for _, pr := range products {

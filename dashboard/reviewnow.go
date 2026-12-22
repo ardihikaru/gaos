@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -165,25 +166,35 @@ func (d *reviewDesk) notice(n Notice) *ReviewAction {
 
 // ---------------------------------------------------------------- the route
 
-// handleReviewNow is POST /products/{id}/prs/review (form fields ref and view). Every refusal up to
-// takeReview is answered without reading the forge.
-func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
+// reviewStarter is the account that may start a review by hand, once the request's form is read. It
+// answers every refusal itself.
+func (s *server) reviewStarter(w http.ResponseWriter, r *http.Request) (string, bool) {
 	ss, ok := sessionOf(r)
 	if !ok || ss.Email == "" {
 		writeBoardJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to the back office"})
-		return
+		return "", false
 	}
 	if !autoFixAdmin(ss.Email) {
 		s.retargetFail(w, r, http.StatusForbidden, "Only accounts on the auto-fix admin list can start a review.")
-		return
+		return "", false
 	}
 	if _, replay := s.mut(r).(readOnly); replay {
 		s.retargetFail(w, r, http.StatusConflict, "This view is a replay; nothing is written.")
-		return
+		return "", false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := r.ParseForm(); err != nil {
 		s.retargetFail(w, r, http.StatusBadRequest, "The form could not be read.")
+		return "", false
+	}
+	return ss.Email, true
+}
+
+// handleReviewNow is POST /products/{id}/prs/review (form fields ref and view). Every refusal up to
+// takeReview is answered without reading the forge.
+func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
+	email, ok := s.reviewStarter(w, r)
+	if !ok {
 		return
 	}
 	id, view := r.PathValue("id"), r.PostFormValue("view")
@@ -197,6 +208,13 @@ func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
 		s.retargetFail(w, r, no.Status, no.Msg)
 		return
 	}
+	s.startReviewOf(w, r, id, view, row, email, false)
+}
+
+// startReviewOf claims one pull request, starts its review and answers the operator. canonical makes the
+// row carry the forge's own spelling of the repository first: a card's key is compared exactly, so a
+// reference typed in another letter case would plan a second card beside the one an event plans (D-148).
+func (s *server) startReviewOf(w http.ResponseWriter, r *http.Request, id, view string, row PullRequest, email string, canonical bool) {
 	key := strings.ToLower(aiPRRef(row.Repo, row.Number))
 	if no := s.flow.takeReview(key, time.Now()); no != nil {
 		s.retargetFail(w, r, no.Status, no.Msg)
@@ -206,14 +224,21 @@ func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
 	// A closed tab must not cut a write in half.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), reviewNowDeadline)
 	defer cancel()
+	if canonical {
+		var no *reviewRefusal
+		if row, no = s.flow.canonicalRow(ctx, row); no != nil {
+			s.retargetFail(w, r, no.Status, no.Msg)
+			return
+		}
+	}
 	ref := aiPRRef(row.Repo, row.Number)
-	toast, no := s.flow.reviewNow(ctx, id, row, ss.Email)
+	toast, no := s.flow.reviewNow(ctx, id, row, email)
 	if no != nil {
-		s.flow.logf("prflow: review now of %s by %s: refused (%d)", ref, actorHandle(ss.Email), no.Status)
+		s.flow.logf("prflow: review now of %s by %s: refused (%d)", ref, actorHandle(email), no.Status)
 		s.retargetFail(w, r, no.Status, no.Msg)
 		return
 	}
-	s.flow.logf("prflow: review now of %s by %s: %s", ref, actorHandle(ss.Email), toast.outcome)
+	s.flow.logf("prflow: review now of %s by %s: %s", ref, actorHandle(email), toast.outcome)
 	if view == "prs" { // the list and an open drawer re-read themselves, as after a Re-sync
 		v, _ := s.newView(r)
 		v.Toast = toast.text
@@ -222,6 +247,100 @@ func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderBOView(w, r, Result{Toast: toast.text}, "notifications")
+}
+
+// ---------------------------------------------------------------- by reference (D-148)
+
+const (
+	reviewRefMax = 300
+	reviewRefBad = "Paste a pull request link, or owner/repo#number."
+)
+
+// prLinkTailRe is what a browser's address adds after a pull request's number on one of its tabs.
+var prLinkTailRe = regexp.MustCompile(`^(https://.*/(?:pull|merge_requests)/\d+)/(?:files|commits|changes|checks|diffs|pipelines)(?:/[^\s]*)?$`)
+
+// parsePRLink reads owner/repo#n, or a pull request's page on a forge GAOS knows, whichever of its tabs
+// was open. The link is only read: nothing ever fetches it.
+func parsePRLink(raw string) (owner, repo string, n int, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || len(raw) > reviewRefMax {
+		return "", "", 0, false
+	}
+	if !strings.Contains(raw, "://") {
+		if owner, repo, n, ok = parsePRRef(raw); ok && repoOK(owner+"/"+repo) {
+			return owner, repo, n, true
+		}
+		return "", "", 0, false
+	}
+	if i := strings.IndexAny(raw, "?#"); i >= 0 {
+		raw = raw[:i]
+	}
+	raw = strings.TrimRight(raw, "/")
+	if m := prLinkTailRe.FindStringSubmatch(raw); m != nil {
+		raw = m[1]
+	}
+	return parseGitHubPRURL(raw)
+}
+
+// handleReviewByRef is POST /prs/review (form field ref): Review now for a pull request GAOS has no row
+// of, because its event never arrived. The product is the one that receives the repository's events.
+func (s *server) handleReviewByRef(w http.ResponseWriter, r *http.Request) {
+	email, ok := s.reviewStarter(w, r)
+	if !ok {
+		return
+	}
+	owner, repo, n, ok := parsePRLink(r.PostFormValue("ref"))
+	if !ok {
+		s.retargetFail(w, r, http.StatusBadRequest, reviewRefBad)
+		return
+	}
+	d := s.newReviewDesk(r, true)
+	id := firstLister(d.masters, owner, repo)
+	if id == "" {
+		s.retargetFail(w, r, http.StatusNotFound, "No product in GAOS follows this repository.")
+		return
+	}
+	row, found := d.row(id, owner, repo, n)
+	if !found {
+		row = PullRequest{Repo: owner + "/" + repo, Number: n, Kind: PRKindReview, State: PRStateOpen}
+	}
+	if no := s.reviewPrechecks(d, id, row, true); no != nil {
+		s.retargetFail(w, r, no.Status, no.Msg)
+		return
+	}
+	s.startReviewOf(w, r, id, "prs", row, email, !found)
+}
+
+// canonicalRow gives a row the forge's own spelling of its repository. A pull request that cannot be
+// read keeps the row: reviewNow reads it again and says why.
+func (f *prFlow) canonicalRow(ctx context.Context, row PullRequest) (PullRequest, *reviewRefusal) {
+	owner, repo, _ := ghOwnerRepo(row.Repo)
+	pr, _, err := f.prepare(ctx, owner, repo, row.Number)
+	name := pr.Base.Repo.FullName
+	if err != nil || name == "" || !repoOK(name) {
+		return row, nil
+	}
+	if !strings.EqualFold(name, row.Repo) {
+		return row, &reviewRefusal{http.StatusConflict, "This repository is now called " + name + "; use that."}
+	}
+	row.Repo = name
+	return row, nil
+}
+
+// PRLookup is the form that starts a review by reference; nil for an account that may not use it.
+type PRLookup struct {
+	Off   string // why it is disabled; "" when it is not
+	AIOff bool
+}
+
+func (d *reviewDesk) lookup() *PRLookup {
+	switch {
+	case !d.admin || d.replay:
+		return nil
+	case !d.aiOn:
+		return &PRLookup{Off: reviewAIOff, AIOff: true}
+	}
+	return &PRLookup{}
 }
 
 func (s *server) reviewPrechecks(d *reviewDesk, id string, row PullRequest, found bool) *reviewRefusal {

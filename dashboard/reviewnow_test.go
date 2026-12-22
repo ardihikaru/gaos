@@ -608,3 +608,117 @@ type noDiff struct{ *reviewForge }
 func (noDiff) pullFiles(context.Context, string, string, int) ([]ghFile, error) {
 	return nil, context.DeadlineExceeded
 }
+
+// TC-1300
+func TestParsePRLink(t *testing.T) {
+	withGitLabHost(t, "gitlab.example.test")
+	for raw, want := range map[string]string{
+		"loop/laundry-api#7":                                         "loop/laundry-api#7",
+		"  https://github.com/loop/laundry-api/pull/7  ":             "loop/laundry-api#7",
+		"https://github.com/loop/laundry-api/pull/7/":                "loop/laundry-api#7",
+		"https://github.com/loop/laundry-api/pull/7/files?w=1#diff":  "loop/laundry-api#7",
+		"https://github.com/loop/laundry-api/pull/7/changes/abc123":  "loop/laundry-api#7",
+		"https://github.com/loop/laundry-api/pull/7#issuecomment-1":  "loop/laundry-api#7",
+		"https://gitlab.example.test/t/sub/api/-/merge_requests/3":   "gitlab.example.test/t/sub/api#3",
+		"https://gitlab.example.test/t/api/-/merge_requests/3/diffs": "gitlab.example.test/t/api#3",
+		"": "", "loop/laundry-api": "", "loop/laundry-api#0": "", "#7": "",
+		"http://github.com/loop/laundry-api/pull/7":           "",
+		"https://github.com.evil.test/loop/a/pull/7":          "",
+		"https://user@github.com/loop/laundry-api/pull/7":     "",
+		"https://github.com:8443/loop/laundry-api/pull/7":     "",
+		"https://github.com/loop/laundry-api/issues/7":        "",
+		"https://github.com/loop/laundry-api/pull/7/settings": "",
+		"https://169.254.169.254/loop/laundry-api/pull/7":     "",
+		"loop/laundry-api#7" + strings.Repeat(" ", 1) + "x":   "",
+		"https://github.com/loop/" + strings.Repeat("a", 300): "",
+	} {
+		owner, repo, n, ok := parsePRLink(raw)
+		got := ""
+		if ok {
+			got = aiPRRef(owner+"/"+repo, n)
+		}
+		if got != want {
+			t.Errorf("%.80q reads %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// TC-1301
+func TestReviewByReference(t *testing.T) {
+	ctx := context.Background()
+	post := func(t *testing.T, e *reviewEnv, ref string) (int, string, string) {
+		rec := do(t, e.srv, "POST", "/prs/review", url.Values{"ref": {ref}}, boCookies()...)
+		return rec.Code, plainText(rec.Body.String()), rec.Header().Get("HX-Trigger")
+	}
+	forget := func(e *reviewEnv) { // GAOS never heard of the pull request
+		e.st.mu.Lock()
+		e.st.pullRequests = map[string]PullRequest{}
+		e.st.mu.Unlock()
+	}
+
+	e, _ := newReviewEnv(t)
+	forget(e)
+	code, body, trigger := post(t, e, "https://github.com/LOOP/Laundry-API/pull/42/files")
+	cards := e.cards(t)
+	if code != 200 || trigger != "prs-changed" || !strings.Contains(body, "started") || len(cards) != 1 || cards[0].DedupKey != "loop/laundry-api#42:pr-reviewer" {
+		t.Fatalf("answered %d %q trigger %q with cards %+v", code, body, trigger, cards)
+	}
+	e.row(t, func(r *PullRequest) {
+		if r.Repo != "loop/laundry-api" {
+			t.Errorf("the row is of %q, want the forge's own spelling", r.Repo)
+		}
+	})
+	// The delivery that comes later finds the same card.
+	e.srv.flow.handle(ctx, e.event())
+	if n := len(e.cards(t)); n != 1 {
+		t.Errorf("a later delivery left %d reviewer cards, want 1", n)
+	}
+	if code, body, _ := post(t, e, "loop/laundry-api#42"); code != 409 || !strings.Contains(body, "This review cannot be started now") {
+		t.Errorf("a second reference answered %d %q", code, body)
+	}
+
+	for name, c := range map[string]struct {
+		ref  string
+		set  func(e *reviewEnv, g *reviewForge)
+		code int
+		want string
+		read bool // the forge is read before the refusal
+	}{
+		"not a link":     {"laundry", nil, 400, "Paste a pull request link", false},
+		"unknown repo":   {"acme/unknown#1", nil, 404, "No product in GAOS follows this repository.", false},
+		"not an admin":   {"loop/laundry-api#42", func(*reviewEnv, *reviewForge) { autoFixAdminsFile(t, 0o600, "someone-else@example.test") }, 403, "Only accounts on the auto-fix admin list", false},
+		"switch off":     {"loop/laundry-api#42", func(e *reviewEnv, _ *reviewForge) { switchAI(t, e.st, false) }, 409, "AI manager is off.", false},
+		"renamed":        {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Base.Repo.FullName = "loop/new-name" }, 409, "This repository is now called loop/new-name", true},
+		"a draft":        {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Draft = true }, 422, "it is a draft", true},
+		"a fork":         {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Head.Repo.FullName = "x/laundry-api" }, 422, "it comes from a fork", true},
+		"already merged": {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Merged = true }, 409, "no longer open", true},
+	} {
+		e, g := newReviewEnv(t)
+		forget(e)
+		if c.set != nil {
+			c.set(e, g)
+		}
+		code, body, _ := post(t, e, c.ref)
+		if code != c.code || !strings.Contains(body, c.want) || len(e.cards(t)) != 0 || (e.calls > 0) != c.read {
+			t.Errorf("%s: answered %d %q, %d card(s), %d forge read(s); want %d with %q", name, code, body, len(e.cards(t)), e.calls, c.code, c.want)
+		}
+	}
+
+	// The form: enabled, disabled with its reason, absent.
+	const form = `hx-post="prs/review"`
+	e, _ = newReviewEnv(t)
+	if p := e.page(t, "/ui/bo/prs"); strings.Count(p, form) != 1 || !strings.Contains(p, "Paste its link, or owner/repo#number") {
+		t.Error("an admin must see the form once, with its hint")
+	}
+	switchAI(t, e.st, false)
+	if p := e.page(t, "/ui/bo/prs"); !strings.Contains(p, `aria-describedby="prsLookupHint" disabled>`) || !strings.Contains(p, reviewAIOff) {
+		t.Error("with the switch off the form must be disabled and say why")
+	}
+	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
+	if strings.Contains(e.page(t, "/ui/bo/prs"), form) {
+		t.Error("an account that is not an auto-fix admin sees the form")
+	}
+	if rec := do(t, e.srv, "POST", "/prs/review", url.Values{"ref": {"loop/laundry-api#42"}}); rec.Code != 401 {
+		t.Errorf("signed out: %d, want 401", rec.Code)
+	}
+}
