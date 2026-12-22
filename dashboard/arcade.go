@@ -219,6 +219,8 @@ func (a *Arcade) Script(ctx context.Context, stmts []string) error {
 	return a.envelope(ctx, "command", "", "sqlscript", strings.Join(stmts, ";\n")+";", nil, nil)
 }
 
+const beginBudget = 5 * time.Second
+
 // ArcadeTx is one transaction. Every statement on it carries the session header,
 // and a Commit that never happens leaves the writes invisible -- which is why
 // every caller defers Rollback and lets the successful Commit make it a no-op.
@@ -236,6 +238,9 @@ func (a *Arcade) Begin(ctx context.Context) (*ArcadeTx, error) {
 	if !a.Configured() {
 		return nil, ErrUnconfigured
 	}
+	// It carries no data and answers in one round trip.
+	ctx, cancel := context.WithTimeout(ctx, beginBudget)
+	defer cancel()
 	resp, body, err := a.send(ctx, "/api/v1/begin/"+a.DB, "", nil)
 	if err != nil {
 		return nil, err

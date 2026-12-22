@@ -426,6 +426,8 @@ func apiStoreErr(w http.ResponseWriter, err error) {
 		apiErr(w, http.StatusNotFound, "not-found", "no such product")
 	case errors.Is(err, ErrRejected):
 		apiErr(w, http.StatusUnprocessableEntity, "rejected", err.Error())
+	case errors.Is(err, errWaiting):
+		apiErr(w, http.StatusServiceUnavailable, "database-away", err.Error())
 	default:
 		log.Printf("api: store error: %v", err)
 		apiErr(w, http.StatusInternalServerError, "internal", "the store could not complete the request")

@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-105-0">v0.105.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> A change made while the database cannot be reached is no longer lost. It is kept and saved, once and in order, when the database answers, and the board stays usable meanwhile. The page shows <em>Saving is delayed</em> until then (<a href="product/decision-log.html#d-145">D-145</a>).</li>
+        <li><span class="chg add">Added</span> <code>/healthz</code> reports <code>waitingWrites</code> and <code>rejectedChanges</code>, and answers 503 when a write has waited for more than two minutes. The machine API answers 503 <code>database-away</code> instead of accepting a request it cannot store.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-104-5">v0.104.5 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> The background sweeps for merged reviews, blocked e2e cards and unanswered questions no longer open a database transaction when there is nothing to change. A short network outage used to be logged as &ldquo;merged reviews could not be finished&rdquo; when no review was waiting, and held up the board while it lasted.</li>

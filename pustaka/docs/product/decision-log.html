@@ -2261,6 +2261,13 @@
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
       </tr>
+      <tr id="d-145">
+        <td>D-145</td><td>2026-12-22</td>
+        <td><strong>A write that meets a database outage waits in memory and is tried again, instead of being lost.</strong>
+        Context: the network between an instance and its database drops for seconds to minutes. A mutation changes the projection first, so a write that failed left the page ahead of the graph and its events were gone. Decision: (1) such a write is queued and stored, in order and once, when the database answers; the board goes on meanwhile. (2) A write the database refuses for what it is fails as before and never blocks the others; one already queued is set aside and counted. (3) A step that acts outside GAOS (a forge, WhatsApp, the task tracker, an answer to another program) still needs the graph first. (4) The page says &ldquo;Saving is delayed&rdquo;, and <code>/healthz</code> answers 503 after two minutes. While writes wait, <a href="brd.html">BR-01, BR-02 and I-6</a> have an exception: the only copy of an accepted change is in the process, and a killed process loses it. The operator accepted that limit.
+        Evidence: <code>docs/designs/persist-retry.md</code> and its two review reports.</td>
+        <td><a href="qa-test-plan.html#go-persist-retry">TC-1258 to TC-1270</a></td>
+      </tr>
       <tr id="d-144">
         <td>D-144</td><td>2026-12-22</td>
         <td><strong>A deploy keeps its Go caches, runs its tests in parallel processes, and sends the schema one file at a time.</strong>

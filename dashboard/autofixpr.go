@@ -361,7 +361,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 			Before:         capBytes(stripBR53(fr.Before), 1<<10), After: capBytes(stripBR53(fr.After), 1<<10), Reply: string(stored)}
 	}
 	rec.UpdatedAt = now
-	if _, err := p.st.UpsertFixPR(ctx, rec); err != nil {
+	if _, err := p.st.UpsertFixPR(durably(ctx), rec); err != nil {
 		p.logf("autofix: the record could not be stored: %v", err)
 		return
 	}

@@ -692,6 +692,13 @@ func (s *MemStore) view() []Desk {
 	return s.foldTo(s.replayAtSeq).Desks
 }
 
+// liveDesks is the present floor's desks, whatever the replay cursor shows.
+func (s *MemStore) liveDesks() []Desk {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneDesks(s.desks)
+}
+
 // floor is one consistent read. Which desks you see depends on the replay
 // cursor. The rail and the topbar always describe LIVE state -- a replayed floor
 // with a replayed room meter would look like the present and be the past.

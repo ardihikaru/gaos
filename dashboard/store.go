@@ -409,6 +409,9 @@ type Result struct {
 	// Skipped says why a planner planned less than it was asked to, when that is
 	// not an error (D-102): "unassigned:<roles>" or "own-fix". Never persisted.
 	Skipped string
+
+	// inject asks ArcadeStore to write Master's subgraph first (Inject).
+	inject bool
 }
 
 // Sentinel errors. ErrRejected is the "rejection reason" half of the §09 rule:
