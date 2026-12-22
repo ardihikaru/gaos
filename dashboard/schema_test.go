@@ -250,6 +250,18 @@ func TestEverySchemaDeclarationIsIdempotent(t *testing.T) {
 		t.Fatal("no type declarations found; the regexp or the schema moved")
 	}
 
+	// Properties and indexes too (D-144): each file is sent as one script, and one
+	// "already exists" refuses the script and brings the statement-by-statement boot back.
+	for _, name := range names {
+		for _, stmt := range splitStatements(files[name]) {
+			up := strings.ToUpper(stmt)
+			if strings.HasPrefix(up, "CREATE ") && !strings.Contains(up, " IF NOT EXISTS") {
+				t.Errorf("%s: a CREATE without IF NOT EXISTS refuses the whole file on every boot after the first: %s",
+					name, stmt)
+			}
+		}
+	}
+
 	// 10-storage.sql is ALTER-only and therefore has no declarations to carry
 	// the clause. It is idempotent for a different reason -- setting the same
 	// value twice is the same assignment twice -- and asserting its emptiness

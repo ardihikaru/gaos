@@ -13,13 +13,13 @@
 -- spreads across every child bucket and hides which lookups are actually hot.
 
 CREATE VERTEX TYPE GaosVertex IF NOT EXISTS;
-CREATE PROPERTY GaosVertex.id        STRING   (mandatory true, notnull true);
-CREATE PROPERTY GaosVertex.tenantId  STRING   (mandatory true, notnull true);
-CREATE PROPERTY GaosVertex.createdAt DATETIME (mandatory true, notnull true);
-CREATE PROPERTY GaosVertex.updatedAt DATETIME;
+CREATE PROPERTY GaosVertex.id IF NOT EXISTS        STRING   (mandatory true, notnull true);
+CREATE PROPERTY GaosVertex.tenantId IF NOT EXISTS  STRING   (mandatory true, notnull true);
+CREATE PROPERTY GaosVertex.createdAt IF NOT EXISTS DATETIME (mandatory true, notnull true);
+CREATE PROPERTY GaosVertex.updatedAt IF NOT EXISTS DATETIME;
 
 -- Edges share a spine too: who created the edge and when, so a rewired
 -- dependency graph can be explained after the fact.
 CREATE EDGE TYPE GaosEdge IF NOT EXISTS;
-CREATE PROPERTY GaosEdge.createdAt DATETIME;
-CREATE PROPERTY GaosEdge.createdBy STRING;
+CREATE PROPERTY GaosEdge.createdAt IF NOT EXISTS DATETIME;
+CREATE PROPERTY GaosEdge.createdBy IF NOT EXISTS STRING;

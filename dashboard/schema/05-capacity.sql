@@ -9,25 +9,25 @@
 -- IF NOT EXISTS, so applying twice is a no-op rather than an error.
 
 CREATE VERTEX TYPE Agent IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Agent.name             STRING  (mandatory true, notnull true);
-CREATE PROPERTY Agent.role             STRING  (mandatory true, notnull true,
+CREATE PROPERTY Agent.name IF NOT EXISTS             STRING  (mandatory true, notnull true);
+CREATE PROPERTY Agent.role IF NOT EXISTS             STRING  (mandatory true, notnull true,
                  regexp 'planner|architect|backend|frontend|qa|security|devops|pr-reviewer|unit-test|triager|fixer|test-planner|automation-planner');
-CREATE PROPERTY Agent.model            STRING  (notnull true);
-CREATE PROPERTY Agent.availability     STRING  (default 'IDLE',
+CREATE PROPERTY Agent.model IF NOT EXISTS            STRING  (notnull true);
+CREATE PROPERTY Agent.availability IF NOT EXISTS     STRING  (default 'IDLE',
                  regexp 'IDLE|RESERVED|BUSY|IN_MEETING|COOLDOWN|OFFLINE');
-CREATE PROPERTY Agent.capacity         INTEGER (default 1, min 1, max 8);
-CREATE PROPERTY Agent.reliabilityScore FLOAT   (default 0.5, min 0, max 1);
-CREATE PROPERTY Agent.costScore        FLOAT   (default 0.5, min 0, max 1);
-CREATE PROPERTY Agent.allowedTools     LIST;
+CREATE PROPERTY Agent.capacity IF NOT EXISTS         INTEGER (default 1, min 1, max 8);
+CREATE PROPERTY Agent.reliabilityScore IF NOT EXISTS FLOAT   (default 0.5, min 0, max 1);
+CREATE PROPERTY Agent.costScore IF NOT EXISTS        FLOAT   (default 0.5, min 0, max 1);
+CREATE PROPERTY Agent.allowedTools IF NOT EXISTS     LIST;
 
 CREATE VERTEX TYPE Room IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Room.name     STRING  (mandatory true, notnull true);
-CREATE PROPERTY Room.kind     STRING  (regexp 'architecture|backend|qa|release|knowledge|meeting');
-CREATE PROPERTY Room.capacity INTEGER (default 3, min 1);
+CREATE PROPERTY Room.name IF NOT EXISTS     STRING  (mandatory true, notnull true);
+CREATE PROPERTY Room.kind IF NOT EXISTS     STRING  (regexp 'architecture|backend|qa|release|knowledge|meeting');
+CREATE PROPERTY Room.capacity IF NOT EXISTS INTEGER (default 3, min 1);
 
 CREATE VERTEX TYPE CalendarSlot IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY CalendarSlot.kind     STRING (mandatory true, notnull true,
+CREATE PROPERTY CalendarSlot.kind IF NOT EXISTS     STRING (mandatory true, notnull true,
                  regexp 'focus|meeting|review|cooldown|milestone');
-CREATE PROPERTY CalendarSlot.startsAt DATETIME (mandatory true, notnull true);
-CREATE PROPERTY CalendarSlot.endsAt   DATETIME (mandatory true, notnull true);
-CREATE PROPERTY CalendarSlot.reason   STRING;
+CREATE PROPERTY CalendarSlot.startsAt IF NOT EXISTS DATETIME (mandatory true, notnull true);
+CREATE PROPERTY CalendarSlot.endsAt IF NOT EXISTS   DATETIME (mandatory true, notnull true);
+CREATE PROPERTY CalendarSlot.reason IF NOT EXISTS   STRING;

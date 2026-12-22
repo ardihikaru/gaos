@@ -11,24 +11,24 @@
 -- an empty one is stored as an ABSENT property, never as ''.
 
 CREATE VERTEX TYPE QaCase IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY QaCase.productId   STRING  (mandatory true, notnull true);
-CREATE PROPERTY QaCase.caseId      STRING  (mandatory true, notnull true);
-CREATE PROPERTY QaCase.epic        STRING  (mandatory true, notnull true);
-CREATE PROPERTY QaCase.module      STRING;
-CREATE PROPERTY QaCase.features    LIST;
-CREATE PROPERTY QaCase.userStory   STRING;
-CREATE PROPERTY QaCase.scenario    STRING  (notnull true);
-CREATE PROPERTY QaCase.polarity    STRING  (mandatory true);
-CREATE PROPERTY QaCase.level       STRING  (mandatory true, regexp 'API|GQL|WEB|E2E');
-CREATE PROPERTY QaCase.pri         STRING  (mandatory true, regexp 'P0|P1|P2|P3');
-CREATE PROPERTY QaCase.decision    STRING  (mandatory true, regexp 'planned|blocked|manual-only|wont');
-CREATE PROPERTY QaCase.reason      STRING;
-CREATE PROPERTY QaCase.implemented BOOLEAN;
-CREATE PROPERTY QaCase.spec        STRING;
-CREATE PROPERTY QaCase.result      STRING  (regexp 'pass|fail|skipped');
-CREATE PROPERTY QaCase.runAt       LONG;
-CREATE PROPERTY QaCase.runRef      STRING;
-CREATE PROPERTY QaCase.catRev      INTEGER (mandatory true, min 0);
+CREATE PROPERTY QaCase.productId IF NOT EXISTS   STRING  (mandatory true, notnull true);
+CREATE PROPERTY QaCase.caseId IF NOT EXISTS      STRING  (mandatory true, notnull true);
+CREATE PROPERTY QaCase.epic IF NOT EXISTS        STRING  (mandatory true, notnull true);
+CREATE PROPERTY QaCase.module IF NOT EXISTS      STRING;
+CREATE PROPERTY QaCase.features IF NOT EXISTS    LIST;
+CREATE PROPERTY QaCase.userStory IF NOT EXISTS   STRING;
+CREATE PROPERTY QaCase.scenario IF NOT EXISTS    STRING  (notnull true);
+CREATE PROPERTY QaCase.polarity IF NOT EXISTS    STRING  (mandatory true);
+CREATE PROPERTY QaCase.level IF NOT EXISTS       STRING  (mandatory true, regexp 'API|GQL|WEB|E2E');
+CREATE PROPERTY QaCase.pri IF NOT EXISTS         STRING  (mandatory true, regexp 'P0|P1|P2|P3');
+CREATE PROPERTY QaCase.decision IF NOT EXISTS    STRING  (mandatory true, regexp 'planned|blocked|manual-only|wont');
+CREATE PROPERTY QaCase.reason IF NOT EXISTS      STRING;
+CREATE PROPERTY QaCase.implemented IF NOT EXISTS BOOLEAN;
+CREATE PROPERTY QaCase.spec IF NOT EXISTS        STRING;
+CREATE PROPERTY QaCase.result IF NOT EXISTS      STRING  (regexp 'pass|fail|skipped');
+CREATE PROPERTY QaCase.runAt IF NOT EXISTS       LONG;
+CREATE PROPERTY QaCase.runRef IF NOT EXISTS      STRING;
+CREATE PROPERTY QaCase.catRev IF NOT EXISTS      INTEGER (mandatory true, min 0);
 
 CREATE EDGE TYPE HAS_QA_CASE IF NOT EXISTS EXTENDS GaosEdge;   -- Product -> QaCase
 

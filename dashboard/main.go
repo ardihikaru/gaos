@@ -236,16 +236,12 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// and teach everyone to skim past it. serve() runs once per process.
 	//
 	// The TOTAL first, because that is the number that answers a real question:
-	// does the binary now running carry the DDL you think it does. It moved from
-	// 323 to 324 when M4.5 added ContextSlice's identity index, and an operator
-	// reading 324 here knows the deploy carried it.
+	// does the binary now running carry the DDL you think it does.
 	//
-	// The breakdown is deliberately worded "accepted", not "applied". See
-	// ApplySchema: a re-run against a fully populated database still reports 128
-	// accepted, because most of the DDL is IF NOT EXISTS and the server honours
-	// that silently instead of raising AlreadyExists. These counts cannot say
-	// whether anything CHANGED, and a line that implied they could would send
-	// somebody looking for a migration that never happened.
+	// "accepted", not "applied": the server honours IF NOT EXISTS silently, so
+	// these counts cannot say whether anything CHANGED. "Already declared" is 0
+	// unless a file was refused as one script and sent again one statement at a
+	// time (see ApplySchema), which the log says on a line of its own.
 	if sc, ok := store.(interface{ SchemaCounts() (int, int) }); ok {
 		accepted, present := sc.SchemaCounts()
 		log.Printf("schema: %d statements from the embedded DDL, none failed (%d accepted, %d already declared)",

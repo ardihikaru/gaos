@@ -195,7 +195,9 @@ docker compose -f $S ps --format '{{.Service}}\t{{.Status}}\t{{.Ports}}'
 ```
 
 In practice use `deploy/rebuild-restart.sh`, which wraps all of the above plus
-the test gate and the post-deploy verification. Prod additionally needs a tag —
+the test gate and the post-deploy verification. The gate's Go cache is the Docker
+volume `gaos-go-cache` and the builds' is BuildKit's; deleting either costs one
+slow deploy (D-144). Prod additionally needs a tag —
 see the next section.
 
 ## Building from a tag

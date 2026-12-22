@@ -12,52 +12,52 @@
 -- weights can change later without losing the evidence they were applied to.
 -- safety is the veto dimension from architecture §06.
 CREATE VERTEX TYPE Review IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Review.verdict      STRING  (mandatory true, notnull true,
+CREATE PROPERTY Review.verdict IF NOT EXISTS      STRING  (mandatory true, notnull true,
                  regexp 'ACCEPT|ACCEPT_WITH_CLEANUP|ITERATE|ESCALATE|STOP|SAFETY_VETO');
-CREATE PROPERTY Review.finalScore   INTEGER (mandatory true, notnull true, min 0, max 100);
-CREATE PROPERTY Review.correctness  INTEGER (min 0, max 100);
-CREATE PROPERTY Review.completeness INTEGER (min 0, max 100);
-CREATE PROPERTY Review.safety       INTEGER (min 0, max 100);
-CREATE PROPERTY Review.quality      INTEGER (min 0, max 100);
-CREATE PROPERTY Review.efficiency   INTEGER (min 0, max 100);
-CREATE PROPERTY Review.weights      MAP;      -- the weights actually used
-CREATE PROPERTY Review.findings     LIST;
-CREATE PROPERTY Review.reasonCode   STRING;   -- mandatory on every STOP
-CREATE PROPERTY Review.reviewedAt   DATETIME (mandatory true);
+CREATE PROPERTY Review.finalScore IF NOT EXISTS   INTEGER (mandatory true, notnull true, min 0, max 100);
+CREATE PROPERTY Review.correctness IF NOT EXISTS  INTEGER (min 0, max 100);
+CREATE PROPERTY Review.completeness IF NOT EXISTS INTEGER (min 0, max 100);
+CREATE PROPERTY Review.safety IF NOT EXISTS       INTEGER (min 0, max 100);
+CREATE PROPERTY Review.quality IF NOT EXISTS      INTEGER (min 0, max 100);
+CREATE PROPERTY Review.efficiency IF NOT EXISTS   INTEGER (min 0, max 100);
+CREATE PROPERTY Review.weights IF NOT EXISTS      MAP;      -- the weights actually used
+CREATE PROPERTY Review.findings IF NOT EXISTS     LIST;
+CREATE PROPERTY Review.reasonCode IF NOT EXISTS   STRING;   -- mandatory on every STOP
+CREATE PROPERTY Review.reviewedAt IF NOT EXISTS   DATETIME (mandatory true);
 
 CREATE VERTEX TYPE Approval IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Approval.decision  STRING (mandatory true, notnull true,
+CREATE PROPERTY Approval.decision IF NOT EXISTS  STRING (mandatory true, notnull true,
                  regexp 'REQUESTED|GRANTED|REJECTED|EXPIRED');
-CREATE PROPERTY Approval.decidedBy STRING;
-CREATE PROPERTY Approval.decidedAt DATETIME;
-CREATE PROPERTY Approval.reason    STRING;
+CREATE PROPERTY Approval.decidedBy IF NOT EXISTS STRING;
+CREATE PROPERTY Approval.decidedAt IF NOT EXISTS DATETIME;
+CREATE PROPERTY Approval.reason IF NOT EXISTS    STRING;
 
 CREATE VERTEX TYPE Decision IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Decision.key        STRING (mandatory true, notnull true);   -- ADR-014
-CREATE PROPERTY Decision.title      STRING (mandatory true, notnull true);
-CREATE PROPERTY Decision.statement  STRING;
-CREATE PROPERTY Decision.confidence FLOAT  (default 0.5, min 0, max 1);
-CREATE PROPERTY Decision.status     STRING (default 'ACCEPTED',
+CREATE PROPERTY Decision.key IF NOT EXISTS        STRING (mandatory true, notnull true);   -- ADR-014
+CREATE PROPERTY Decision.title IF NOT EXISTS      STRING (mandatory true, notnull true);
+CREATE PROPERTY Decision.statement IF NOT EXISTS  STRING;
+CREATE PROPERTY Decision.confidence IF NOT EXISTS FLOAT  (default 0.5, min 0, max 1);
+CREATE PROPERTY Decision.status IF NOT EXISTS     STRING (default 'ACCEPTED',
                  regexp 'PROPOSED|ACCEPTED|SUPERSEDED|REJECTED');
-CREATE PROPERTY Decision.supersedes STRING;
+CREATE PROPERTY Decision.supersedes IF NOT EXISTS STRING;
 
 -- embedding is optional. If you enable it, index it with LSM_VECTOR so
 -- "have we solved something like this before?" is a similarity search
 -- rather than a tag match.
 CREATE VERTEX TYPE Knowledge IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Knowledge.title      STRING (mandatory true, notnull true);
-CREATE PROPERTY Knowledge.summary    STRING (mandatory true, notnull true);
-CREATE PROPERTY Knowledge.kind       STRING (regexp 'lesson|failure_pattern|pattern|routing');
-CREATE PROPERTY Knowledge.tags       LIST;
-CREATE PROPERTY Knowledge.confidence FLOAT   (default 0.5, min 0, max 1);
-CREATE PROPERTY Knowledge.reuseCount INTEGER (default 0, min 0);
-CREATE PROPERTY Knowledge.embedding  ARRAY_OF_FLOATS;
+CREATE PROPERTY Knowledge.title IF NOT EXISTS      STRING (mandatory true, notnull true);
+CREATE PROPERTY Knowledge.summary IF NOT EXISTS    STRING (mandatory true, notnull true);
+CREATE PROPERTY Knowledge.kind IF NOT EXISTS       STRING (regexp 'lesson|failure_pattern|pattern|routing');
+CREATE PROPERTY Knowledge.tags IF NOT EXISTS       LIST;
+CREATE PROPERTY Knowledge.confidence IF NOT EXISTS FLOAT   (default 0.5, min 0, max 1);
+CREATE PROPERTY Knowledge.reuseCount IF NOT EXISTS INTEGER (default 0, min 0);
+CREATE PROPERTY Knowledge.embedding IF NOT EXISTS  ARRAY_OF_FLOATS;
 
 CREATE VERTEX TYPE Meeting IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Meeting.reason     STRING (mandatory true, notnull true);
-CREATE PROPERTY Meeting.agenda     LIST;
-CREATE PROPERTY Meeting.state      STRING (default 'PREPARING',
+CREATE PROPERTY Meeting.reason IF NOT EXISTS     STRING (mandatory true, notnull true);
+CREATE PROPERTY Meeting.agenda IF NOT EXISTS     LIST;
+CREATE PROPERTY Meeting.state IF NOT EXISTS      STRING (default 'PREPARING',
                  regexp 'PREPARING|GATHERING|DISCUSSION|DECISION|CLOSED');
-CREATE PROPERTY Meeting.confidence FLOAT  (default 0, min 0, max 1);
-CREATE PROPERTY Meeting.startedAt  DATETIME;
-CREATE PROPERTY Meeting.closedAt   DATETIME;
+CREATE PROPERTY Meeting.confidence IF NOT EXISTS FLOAT  (default 0, min 0, max 1);
+CREATE PROPERTY Meeting.startedAt IF NOT EXISTS  DATETIME;
+CREATE PROPERTY Meeting.closedAt IF NOT EXISTS   DATETIME;

@@ -213,6 +213,12 @@ func (a *Arcade) Command(ctx context.Context, sql string, params map[string]any,
 	return a.statement(ctx, "command", "", sql, params, out)
 }
 
+// Script runs several statements in one request, in order, stopping at the first
+// that fails. It is not a transaction: what ran before a failure stays.
+func (a *Arcade) Script(ctx context.Context, stmts []string) error {
+	return a.envelope(ctx, "command", "", "sqlscript", strings.Join(stmts, ";\n")+";", nil, nil)
+}
+
 // ArcadeTx is one transaction. Every statement on it carries the session header,
 // and a Commit that never happens leaves the writes invisible -- which is why
 // every caller defers Rollback and lets the successful Commit make it a no-op.
@@ -285,10 +291,14 @@ func (a *Arcade) control(ctx context.Context, op, session string) error {
 // statement is the one place a SQL envelope is built, so the shape is right
 // once rather than at every call site.
 func (a *Arcade) statement(ctx context.Context, op, session, sql string, params map[string]any, out any) error {
+	return a.envelope(ctx, op, session, "sql", sql, params, out)
+}
+
+func (a *Arcade) envelope(ctx context.Context, op, session, language, sql string, params map[string]any, out any) error {
 	if !a.Configured() {
 		return ErrUnconfigured
 	}
-	payload := map[string]any{"language": "sql", "command": sql}
+	payload := map[string]any{"language": language, "command": sql}
 	if len(params) > 0 {
 		payload["params"] = params
 	}

@@ -12,26 +12,26 @@
 -- so File and Function get multiple buckets for insert concurrency.
 
 CREATE VERTEX TYPE Repository IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Repository.name          STRING (mandatory true, notnull true);
-CREATE PROPERTY Repository.url           STRING;
-CREATE PROPERTY Repository.defaultBranch STRING (default 'main');
-CREATE PROPERTY Repository.language      STRING;
-CREATE PROPERTY Repository.indexedAt     DATETIME;
+CREATE PROPERTY Repository.name IF NOT EXISTS          STRING (mandatory true, notnull true);
+CREATE PROPERTY Repository.url IF NOT EXISTS           STRING;
+CREATE PROPERTY Repository.defaultBranch IF NOT EXISTS STRING (default 'main');
+CREATE PROPERTY Repository.language IF NOT EXISTS      STRING;
+CREATE PROPERTY Repository.indexedAt IF NOT EXISTS     DATETIME;
 
 CREATE VERTEX TYPE File IF NOT EXISTS EXTENDS GaosVertex BUCKETS 8;
-CREATE PROPERTY File.path     STRING (mandatory true, notnull true);
-CREATE PROPERTY File.checksum STRING;
-CREATE PROPERTY File.language STRING;
-CREATE PROPERTY File.loc      INTEGER (min 0);
+CREATE PROPERTY File.path IF NOT EXISTS     STRING (mandatory true, notnull true);
+CREATE PROPERTY File.checksum IF NOT EXISTS STRING;
+CREATE PROPERTY File.language IF NOT EXISTS STRING;
+CREATE PROPERTY File.loc IF NOT EXISTS      INTEGER (min 0);
 
 CREATE VERTEX TYPE Function IF NOT EXISTS EXTENDS GaosVertex BUCKETS 8;
-CREATE PROPERTY Function.name       STRING (mandatory true, notnull true);
-CREATE PROPERTY Function.signature  STRING;
-CREATE PROPERTY Function.startLine  INTEGER (min 0);
-CREATE PROPERTY Function.complexity INTEGER (min 0);
+CREATE PROPERTY Function.name IF NOT EXISTS       STRING (mandatory true, notnull true);
+CREATE PROPERTY Function.signature IF NOT EXISTS  STRING;
+CREATE PROPERTY Function.startLine IF NOT EXISTS  INTEGER (min 0);
+CREATE PROPERTY Function.complexity IF NOT EXISTS INTEGER (min 0);
 
 CREATE VERTEX TYPE Commit IF NOT EXISTS EXTENDS GaosVertex;
-CREATE PROPERTY Commit.sha         STRING (mandatory true, notnull true);
-CREATE PROPERTY Commit.author      STRING;
-CREATE PROPERTY Commit.message     STRING;
-CREATE PROPERTY Commit.committedAt DATETIME;
+CREATE PROPERTY Commit.sha IF NOT EXISTS         STRING (mandatory true, notnull true);
+CREATE PROPERTY Commit.author IF NOT EXISTS      STRING;
+CREATE PROPERTY Commit.message IF NOT EXISTS     STRING;
+CREATE PROPERTY Commit.committedAt IF NOT EXISTS DATETIME;

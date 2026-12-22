@@ -74,7 +74,8 @@ cd pustaka   && go test ./... && go run . check ./docs && cd ..
 ```
 
 `rebuild-restart.sh` runs all four as a gate, so this is the manual form of
-what a deploy already does. **Prod additionally builds from a tag** — pass
+what a deploy already does (there the dashboard's tests go through
+`go-test-sharded.sh`: the same tests, in up to four processes). **Prod additionally builds from a tag** — pass
 `--tag <ref>` and it works in a detached worktree; `STACKS.md` has the details.
 
 `check-stacks.sh` exists because the two failures that matter most here are

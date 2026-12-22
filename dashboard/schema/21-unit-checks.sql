@@ -7,15 +7,15 @@
 -- unitReopenedAt and unitPassedAt are epoch seconds (0 = not); the two booleans say whether
 -- the held and the passed notices were sent. ALTER is idempotent.
 ALTER PROPERTY Defect.kind REGEXP 'xfail|fail|xpass|review|unit';
-CREATE PROPERTY Defect.unitSha            STRING;
-CREATE PROPERTY Defect.unitBase           STRING;
-CREATE PROPERTY Defect.unitTests          STRING;
-CREATE PROPERTY Defect.unitFiles          STRING;
-CREATE PROPERTY Defect.unitMergedAt       LONG;
-CREATE PROPERTY Defect.unitReopenedAt     LONG;
-CREATE PROPERTY Defect.unitPassedAt       LONG;
-CREATE PROPERTY Defect.unitNoticeSent     BOOLEAN;
-CREATE PROPERTY Defect.unitPassNoticeSent BOOLEAN;
+CREATE PROPERTY Defect.unitSha IF NOT EXISTS            STRING;
+CREATE PROPERTY Defect.unitBase IF NOT EXISTS           STRING;
+CREATE PROPERTY Defect.unitTests IF NOT EXISTS          STRING;
+CREATE PROPERTY Defect.unitFiles IF NOT EXISTS          STRING;
+CREATE PROPERTY Defect.unitMergedAt IF NOT EXISTS       LONG;
+CREATE PROPERTY Defect.unitReopenedAt IF NOT EXISTS     LONG;
+CREATE PROPERTY Defect.unitPassedAt IF NOT EXISTS       LONG;
+CREATE PROPERTY Defect.unitNoticeSent IF NOT EXISTS     BOOLEAN;
+CREATE PROPERTY Defect.unitPassNoticeSent IF NOT EXISTS BOOLEAN;
 
 -- One vertex per merge commit whose check GAOS awaits (a watch). Outside the event floor like
 -- Defect and PullRequest: written in the transaction of the change, read once at boot. The
