@@ -2469,6 +2469,11 @@ func (s *MemStore) schedulerInputLocked(now int64) SchedulerInput {
 				continue
 			}
 		}
+		// D-151: a unit-test card that came back to ready after its creator was switched off waits
+		// for a person. Under manual READY spends nothing.
+		if t.Status == StatusReady && runnerMode() == RunnerOn && s.unitCreatorHoldsLocked(&t) {
+			continue
+		}
 		in.Tasks = append(in.Tasks, TaskNode{
 			ID: t.ID, WorkflowID: t.WorkflowID, DeskID: t.DeskID,
 			Title: t.Title, Role: t.Role, Model: t.Model, Status: t.Status,

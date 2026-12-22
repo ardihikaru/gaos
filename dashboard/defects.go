@@ -737,10 +737,18 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 	if m == nil {
 		return Result{}, ErrNotFound
 	}
+	reset := s.switchResetLocked(m) // D-151: this write is an admin's own choice; the reset must not undo it
 	a = a.Clone()
 	a.FixCap, a.TriageCap = a.Caps()
 	a.ReviseCap = min(max(a.ReviseCap, 0), reviseCapMax) // the form refuses outside 0..10; the store bounds it (D-112)
 	m.AutoFix = a
+	ev := s.autoFixEventLocked(productID, a, actor, tokens)
+	c := m.Clone()
+	return Result{Master: &c, NewEvents: append(reset, ev), Toast: "Auto-fix settings saved."}, nil
+}
+
+// autoFixEventLocked is the AutoFixConfigured event of a configuration.
+func (s *MemStore) autoFixEventLocked(productID string, a AutoFix, actor string, tokens forgeTokens) Event {
 	fix, triage := a.Caps()
 	tpl := "default"
 	if a.PRTemplate != "" {
@@ -751,9 +759,7 @@ func (s *MemStore) SetAutoFix(ctx context.Context, productID string, a AutoFix, 
 		a.Enabled, fix, triage, len(a.AllowedGlobs), len(a.ForbiddenGlobs), len(a.TestGlobs), tpl, a.CIConfirmed, tokens.reason(),
 		reasonList([]string{a.BaseBranch}), reasonList(a.AllowedBases), len(a.TargetRepos), reasonList(a.AutomationRepos),
 		reasonList(a.ReviewFixHeads), a.ReviewCap(), a.ReviseCap, reasonList(automationDirPairs(a)), a.CIConfirmedGitLab)}
-	ev := s.defectEventLocked(AutoFixConfigured, productID, "auto-fix configured by "+p.Actor, KindInfo, p)
-	c := m.Clone()
-	return Result{Master: &c, NewEvents: []Event{ev}, Toast: "Auto-fix settings saved."}, nil
+	return s.defectEventLocked(AutoFixConfigured, productID, "auto-fix configured by "+p.Actor, KindInfo, p)
 }
 
 // ---------------------------------------------------------------- the route

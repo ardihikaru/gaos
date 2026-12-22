@@ -438,6 +438,7 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 	planned := func(s *MemStore) bool { return cardByKey(s, ev.Key(prJobUnitTest)) != nil }
 	// Unit checks off: today's card, no watch.
 	s, pid := unitStore(t)
+	unitAgentOn(t, s, pid)
 	(&prFlow{st: s, gh: &unitPRSource{pr: pr, def: "develop"}, logf: func(string, ...any) {}}).handle(ctx, ev)
 	if !planned(s) || len(unitWatchesOf(t, s, pid)) != 0 {
 		t.Errorf("with unit checks off: card %t, %d watches; want the card and none", planned(s), len(unitWatchesOf(t, s, pid)))
@@ -448,6 +449,7 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 		"an unlisted repository":   func(a *AutoFix) {},
 	} {
 		s, pid := unitOnStore(t, UnitChecks{})
+		unitAgentOn(t, s, pid)
 		a := unitAF()
 		mod(&a)
 		if name == "an automation repository" {
@@ -471,6 +473,7 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 	}
 	// Another product keeps its card while one product has unit checks on.
 	s2, _ := unitOnStore(t, UnitChecks{})
+	unitAgentOn(t, s2, "p-2")
 	o := PREvent{Kind: "github", Type: prTypeMerged, Org: "loop", Repo: "billing-core", PRNumber: 3}
 	if _, _, res, err := s2.PlanPullRequestCards(ctx, "p-2", o); err != nil || cardByKey(s2, o.Key(prJobUnitTest)) == nil ||
 		strings.Contains(res.Skipped, skippedUnitChecks) {

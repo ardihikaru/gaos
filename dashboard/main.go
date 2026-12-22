@@ -880,6 +880,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/autofix", s.handleSaveAutoFix)                     // D-091
 	handle("POST /products/{id}/repos", s.handleRepoLink)                          // D-127
 	handle("POST /products/{id}/autofix/unit", s.handleSaveUnitChecks)             // D-105
+	handle("POST /products/{id}/agent-switch", s.handleAgentSwitch)                // D-151
 	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)         // D-091
 	handle("POST /agents/assign", s.handleAssign)                                  // D-102
 	handle("POST /integrations/aimanager", s.handleAISwitch)                       // D-133

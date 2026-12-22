@@ -277,6 +277,9 @@ type Store interface {
 	// Unit checks (D-105, unitchecks.go, unitdefect.go): the setting, the watches of
 	// merge commits whose check GAOS awaits, and the notices' bookkeeping.
 	SetUnitChecks(ctx context.Context, productID string, u UnitChecks, actor string) (Result, error)
+	// The agents' switches (D-151, agentswitch.go).
+	SetAutoFixEnabled(ctx context.Context, productID string, on bool, actor string, tokens forgeTokens) (Result, error)
+	SetUnitTestAgent(ctx context.Context, productID string, on bool, actor string) (Result, error)
 	PlantUnitWatch(ctx context.Context, productID string, w UnitWatch) (Result, error)
 	DelayUnitWatch(ctx context.Context, key string, nextAt int64, tries, reads int) (Result, error)
 	UnitWatches(ctx context.Context, productID string) ([]UnitWatch, error)

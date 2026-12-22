@@ -207,6 +207,13 @@ func (s *server) apiTaskCreate(w http.ResponseWriter, r *http.Request) {
 		apiJSON(w, http.StatusOK, apiTaskAnswer(t, false, false))
 		return
 	}
+	// D-151: refused before the forge is read; PlanAPICard asks again under the lock.
+	if in.Kind == APIKindUnitTest {
+		if m, err := s.store.Master(ctx, id); err == nil && !m.UnitTestAgent {
+			apiCardFail(w, errUnitCreatorOff)
+			return
+		}
+	}
 	// Preconditions, only when a card will be created (§5.3 step 6).
 	if apiPRKind(in.Kind) {
 		pr, skip, err := s.flow.prepare(ctx, in.Owner, in.Repo, in.Number)

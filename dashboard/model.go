@@ -447,6 +447,13 @@ type Master struct {
 	// GitHub Actions workflow and check of a fix-target repository's merge commit
 	// GAOS reads. Off by default.
 	UnitChecks UnitChecks
+
+	// UnitTestAgent is the unit-test creator's switch (D-151, agentswitch.go): off, a merge
+	// plans no unit-test card. Auto-fix has its own, AutoFix.Enabled.
+	UnitTestAgent bool
+	// SwitchReset is set by the load on a product last saved before the switches existed, until
+	// its one-time reset is stored; SwitchResetWasOn says auto-fix was on. Never written.
+	SwitchReset, SwitchResetWasOn bool
 }
 
 // UnitChecks is a product's unit-test check setting (D-105,

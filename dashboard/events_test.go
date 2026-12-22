@@ -110,6 +110,7 @@ func TestTheUnemittedNamesAreExactlyTheOnesStillOwedToLaterModules(t *testing.T)
 	}
 
 	s := runAWorkflow(t, 41, 400)
+	unitAgentOn(t, s, "p-1") // D-151: a merge writes its event when it plans a card
 	drive(t, s)
 	driveRunner(t, s)
 	driveRecovery(t, s)

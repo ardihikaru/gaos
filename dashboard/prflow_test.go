@@ -113,6 +113,7 @@ func TestPlanPullRequestCardsPlansAndDeduplicates(t *testing.T) {
 func TestAMergeWithoutAnOpenStillPlansTheUnitTestCard(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
+	unitAgentOn(t, st, "p-1")
 	planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 7))
 	if err != nil || len(planned) != 1 {
 		t.Fatalf("a merge alone planned %v, err %v; want one card", planned, err)
@@ -320,6 +321,7 @@ func TestTwoCommitsSharingAPrefixGetTwoCards(t *testing.T) {
 func TestAnAutomationRepoMergePlansNoUnitCard(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
+	unitAgentOn(t, st, "p-1")
 	st.mu.Lock()
 	m := st.masterPtr("p-1")
 	m.Repos = append(m.Repos, "loop/laundry-auto")

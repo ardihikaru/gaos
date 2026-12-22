@@ -58,6 +58,7 @@ func tasksFixture(t *testing.T, pr ghPR) (*server, *MemStore, *int) {
 	t.Helper()
 	t.Setenv("GAOS_RUNNER", "manual")
 	srv, st := newTestServer(t)
+	unitAgentOn(t, st, "p-1")
 	c := newAPIConfig(tokAdmin, tokQA, tokOut, "p-1")
 	c.addClients([]*apiClient{
 		testClient("plat", tokTasks, []string{CapTasks}, "p-1"),
@@ -199,6 +200,8 @@ func TestPlanAPICardMatchesBrainTown(t *testing.T) {
 		{APIKindAutoCreate, prTypeOpened, prJobE2EBuild},
 	} {
 		api, bt := NewMemStore(1), NewMemStore(1)
+		unitAgentOn(t, api, "p-1")
+		unitAgentOn(t, bt, "p-1")
 		card, created, res, err := api.PlanAPICard(ctx, "p-1", in(c.kind, 40), 1000)
 		if err != nil || !created {
 			t.Fatalf("%s: planned %v, err %v", c.kind, created, err)

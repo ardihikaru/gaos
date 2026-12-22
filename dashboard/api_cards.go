@@ -342,6 +342,9 @@ func (s *MemStore) PlanAPICard(ctx context.Context, productID string, in APICard
 		}
 		return t.Clone(), false, Result{}, nil
 	}
+	if in.Kind == APIKindUnitTest && !m.UnitTestAgent { // D-151
+		return TaskRecord{}, false, Result{}, errUnitCreatorOff
+	}
 	open, today, runs := 0, 0, 0
 	for i := range s.tasks {
 		x := &s.tasks[i]

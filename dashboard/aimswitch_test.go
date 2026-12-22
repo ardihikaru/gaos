@@ -94,6 +94,7 @@ func TestOffAPullRequestPlansNoAgentCard(t *testing.T) {
 		ns[0].Ref != "loop/laundry-api#42" {
 		t.Fatalf("notices %+v; want one naming the reviewer and the pull request", ns)
 	}
+	unitAgentOn(t, s, "p-1")
 	_, _, res, err := s.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", 43))
 	if err != nil || !strings.Contains(res.Skipped, skipAIOff) {
 		t.Fatalf("merge while off: %v, skipped %q", err, res.Skipped)

@@ -163,6 +163,7 @@ func TestQAMRClassification(t *testing.T) {
 		if _, err := st.SetAutoFix(ctx, "p-1", af, "op@example.com", forgeTokens{GitHub: ""}); err != nil {
 			t.Fatal(err)
 		}
+		unitAgentOn(t, st, "p-1")
 		return st
 	}
 	jobs := func(st *MemStore, n string) []string {

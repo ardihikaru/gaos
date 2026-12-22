@@ -174,6 +174,7 @@ func NewArcadeStoreFor(ctx context.Context, arc *Arcade, seed uint64, tenant str
 		}
 	} else {
 		s.markLoaded()
+		s.resetAgentSwitches(ctx)
 		s.backfillSlugs(ctx)
 	}
 	installHook(s.proj)
@@ -1110,6 +1111,11 @@ func (s *ArcadeStore) writeMaster(ctx context.Context, tx *ArcadeTx, m Master) e
 		return err
 	}
 	props["unitChecks"] = unitChecks
+	// D-151: the property is also the marker that the one-time reset is done, so a product whose
+	// reset is not stored yet is written without it.
+	if !m.SwitchReset {
+		props["unitTestAgent"] = m.UnitTestAgent
+	}
 	// D-139: the last check of each linked repository, a struct-valued document property
 	// written like unitChecks (jsonMap), not like the plain maps above.
 	rc := m.RepoChecks
@@ -1803,6 +1809,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		StagingC  *bool             `json:"stagingCreates"`
 		AutoMerge *bool             `json:"autoMergeSpecs"`
 		UnitCheck json.RawMessage   `json:"unitChecks"`
+		UnitAgent *bool             `json:"unitTestAgent"`
 		RepoCheck json.RawMessage   `json:"repoChecks"`
 		GLPins    map[string]int64  `json:"gitLabProjects"`
 	}
@@ -1879,6 +1886,12 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		}
 		if err := decodeInto(r.UnitCheck, &mr.UnitChecks); err != nil {
 			return false, err
+		}
+		if r.UnitAgent != nil {
+			mr.UnitTestAgent = *r.UnitAgent
+		} else { // D-151: saved before the switches; off now, recorded by resetAgentSwitches
+			mr.SwitchReset, mr.SwitchResetWasOn = true, mr.AutoFix.Enabled
+			mr.AutoFix.Enabled = false
 		}
 		m.masters = append(m.masters, mr)
 	}
@@ -2535,6 +2548,6 @@ func arcadeProductSelect() string {
 	return `SELECT id, name, repo, goal, slug, code, owner, priority, stage, repos,
 		        brd, stories, diagrams, decisions, policies, knowledgeSources, workspace, vendorPolicy, qaState, autoFix,
 		        assignedAgents, assignedSet, thirdParty, repoKinds, stagingCreates, autoMergeSpecs, unitChecks,
-		        gitLabProjects, repoChecks
+		        gitLabProjects, repoChecks, unitTestAgent
 		 FROM Product WHERE tenantId = :t ORDER BY id`
 }
