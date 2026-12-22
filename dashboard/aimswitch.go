@@ -185,12 +185,30 @@ func (s *MemStore) SetAISwitch(ctx context.Context, on bool, rev int, actor stri
 		Toast: "AI manager is " + word + "."}, nil
 }
 
+// aiDropText is a drop notice's line. aiDropIsReview reads it back through this same function.
+func aiDropText(what, ref, agent string) string {
+	return what + " " + ref + ": action for the " + agent + " agent dropped, AI manager is currently disabled."
+}
+
+// aiDropIsReview reports whether a notice says the review of an opened pull request was dropped (D-143).
+func aiDropIsReview(n Notice) bool {
+	if n.Kind != noticeAIDropped {
+		return false
+	}
+	for _, role := range reviewerRoles {
+		if n.Text == aiDropText(aiPROpened, n.Ref, role) {
+			return true
+		}
+	}
+	return false
+}
+
 // aiDropLocked records that a message was captured and its work dropped: one bell notice in the
 // caller's mutation, never through the notifier. ref is "owner/repo#n" or a defect's reference;
 // no title or body from outside goes into the line. A repeat of the same line since the switch
 // last changed, and anything past the bell's daily cap, emits nothing. Caller holds s.mu.
 func (s *MemStore) aiDropLocked(productID, what, ref, agent string) []Event {
-	text := what + " " + ref + ": action for the " + agent + " agent dropped, AI manager is currently disabled."
+	text := aiDropText(what, ref, agent)
 	today := time.Now().Unix() / 86400
 	n := 0
 	idx := s.noticeIdxLocked()

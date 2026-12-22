@@ -890,7 +890,7 @@ func TestTheKindRouteIsAdminOnlyAndNeverCallsTheForge(t *testing.T) {
 	c, b = e.postKind(t, "acme/elsewhere", "be")
 	expect("not linked", c, b, 404, "Not linked: acme/elsewhere.")
 	c, b = e.postKind(t, "acme/route-api", "zzz-kind")
-	expect("a bad kind", c, b, 422, "A repository kind is be or fullstack.")
+	expect("a bad kind", c, b, 422, "A repository kind is be, fe or fullstack.")
 	if strings.Contains(b, "zzz-kind") {
 		t.Errorf("the 422 must not echo the submitted kind: %s", b)
 	}

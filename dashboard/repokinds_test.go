@@ -326,9 +326,9 @@ func TestSetRepoKindRefusesAnUnlinkedRepositoryABadKindAndAReplay(t *testing.T) 
 	if _, err := st.SetRepoKind(ctx, "p-9", "acme/route-api", "be", testEmail); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an unknown product stays ErrNotFound: %v", err)
 	}
-	for _, bad := range []string{"fe", "FULLSTACK ", "Be", "zzz-kind"} {
+	for _, bad := range []string{"frontend", "FULLSTACK ", "Be", "zzz-kind"} {
 		rr := refusalOf(t, func() error { _, err := st.SetRepoKind(ctx, "p-1", "acme/route-api", bad, testEmail); return err }())
-		if rr.Status != http.StatusUnprocessableEntity || rr.Msg != "A repository kind is be or fullstack." {
+		if rr.Status != http.StatusUnprocessableEntity || rr.Msg != "A repository kind is be, fe or fullstack." {
 			t.Errorf("kind %q: %d %q", bad, rr.Status, rr.Msg)
 		}
 	}
@@ -453,4 +453,58 @@ func TestTheBulkSaveAppliesOnlyTheRowsTheUserChanged(t *testing.T) {
 func plainText(s string) string {
 	s = regexp.MustCompile(`(?s)<[^>]*>`).ReplaceAllString(s, " ")
 	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+}
+
+// TC-1242: a repository of kind fe is reviewed as frontend whatever changed, and its staging runs are
+// labelled with the QA tool's existing vocabulary.
+func TestAFrontendRepositoryKeepsItsReviewerAndPolicy(t *testing.T) {
+	files := []ghFile{{Filename: "schema/a.graphql"}, {Filename: "db/a.sql"}, {Filename: "Dockerfile"}, {Filename: ".github/workflows/ci.yml"}}
+	if got := classifyReviewer(files, RepoKindFE, "", false); got != roleReviewerFE {
+		t.Errorf("a frontend repository's reviewer is %q; want %q", got, roleReviewerFE)
+	}
+	if got := classifyReviewer(files, "", "", false); got == roleReviewerFE {
+		t.Error("the same files with no kind must not pick the frontend reviewer, or this test proves nothing")
+	}
+	if !strings.Contains(reviewerLensRules(roleReviewerFE), "in CI files workflow triggers, untrusted inputs") {
+		t.Error("the frontend lens lacks the CI checks its repository's workflow changes need")
+	}
+
+	// The flow reads no changed file to decide, and the card gets the frontend catalog even after the
+	// assignment gate gave it to another reviewer.
+	st := kindStore(t)
+	ctx := context.Background()
+	if _, err := st.SetRepoKind(ctx, "p-1", "Acme/Route-Web", RepoKindFE, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	f := &prFlow{st: st, gh: countingPR{pr: openPR(), calls: new(int)}, ctx: &prContextCache{}, logf: func(string, ...any) {}}
+	ev := prEvent(prTypeOpened, "route-web", 5)
+	ev.Org = "acme"
+	if _, stop := f.classifyReviewerRole(ctx, masterOf(t, st, "p-1"), &ev); stop || ev.ReviewerRole != roleReviewerFE {
+		t.Errorf("the flow classified %q; want %q", ev.ReviewerRole, roleReviewerFE)
+	}
+	kind, auto := f.repoKind(ctx, "acme", "route-web")
+	if got := policyKindFor(kind, auto, roleReviewerLegacy); got != policyKindFE {
+		t.Errorf("a re-roled card's catalog is %q; want fe", got)
+	}
+
+	m := masterOf(t, st, "p-1")
+	stg := PREvent{Type: prTypeStaging, Org: "acme", Repo: "route-web", Commit: "abc"}
+	out := withRepoKind(m, stg, []prCardSpec{{Job: "x"}})
+	if len(out[0].Labels) != 1 || out[0].Labels[0] != LabelE2EKindFullstack {
+		t.Errorf("a frontend staging run is labelled %v; want %s", out[0].Labels, LabelE2EKindFullstack)
+	}
+	if lv := createLevels(m, RepoKindFE); !lv["WEB"] || !lv["E2E"] || lv["API"] {
+		t.Errorf("a frontend create is for %v; want WEB and E2E only", lv)
+	}
+	for want, got := range map[string]string{
+		"acme/w: Frontend only. Its pull requests go to the frontend reviewer with the frontend coding policy. Its staging runs cover every case and may write browser specs.":                        kindToast("acme/w", "", "fe", KindGuide{Backend: true, Frontend: true}, false, false),
+		"acme/w: Frontend only. Its pull requests go to the frontend reviewer; this instance has no frontend coding policy to attach. Its staging runs cover every case and may write browser specs.": kindToast("acme/w", "", "fe", KindGuide{Backend: true}, false, false),
+	} {
+		if got != want {
+			t.Errorf("toast:\n got %q\nwant %q", got, want)
+		}
+	}
+	if got := kindToast("acme/w", "fe", "", KindGuide{}, false, false); !strings.HasSuffix(got, "It no longer always gets the frontend reviewer.") {
+		t.Errorf("leaving fe says %q", got)
+	}
 }

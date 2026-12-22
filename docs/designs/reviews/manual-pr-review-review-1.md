@@ -388,7 +388,7 @@ Counts: B=1 M=11 N=2
 | Amended decisions and rules not named | readiness, comprehension, critic Major; zoom-out Nit | PROPOSE FIX | §8 |
 | No phases; change list not an allowlist | readiness Major | PROPOSE FIX | §7, §8 |
 | The larger cap keeps the cliff | critic, zoom-out Major | PROPOSE FIX | §4: headroom stated, entries raised one by one |
-| Recovery depends on a notice that may not exist | critic Major; comprehension Nit | DECLINE | the operator asked for the notice; limit stated in §2.1, alternative in §5 |
+| Recovery depends on a notice that may not exist | critic Major; comprehension Nit | PROPOSE FIX | declined at first; the operator then asked for the button on the Pull requests page too (§2.1) |
 | Request context can cut a write | critic Major | PROPOSE FIX | §2.3 |
 | No risks or rollback | critic Major | PROPOSE FIX | §6 |
 | Eligibility parsed from prose | zoom-out Nit | PROPOSE FIX | §2.1, one function writes and reads it |

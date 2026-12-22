@@ -69,6 +69,8 @@ func createLevels(m Master, kind string) map[string]bool {
 	switch kind {
 	case RepoKindBE:
 		return map[string]bool{"API": true}
+	case RepoKindFE:
+		return map[string]bool{"WEB": true, "E2E": true} // D-143: never an API spec
 	case RepoKindFullstack:
 		lv := map[string]bool{"WEB": true, "E2E": true}
 		hasBE := false

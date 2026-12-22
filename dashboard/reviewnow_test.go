@@ -1,0 +1,383 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Review now (D-143, docs/designs/manual-pr-review.md §2). Names are invented (D-085).
+
+type reviewEnv struct {
+	srv   *server
+	st    *MemStore
+	aim   *fakeAIM
+	calls int
+}
+
+type reviewForge struct {
+	e   *reviewEnv
+	pr  ghPR
+	err error
+	mu  *sync.Mutex
+	on  func() // runs inside the read of the pull request
+	add string // the diff
+}
+
+func (g *reviewForge) pullRequest(context.Context, string, string, int) (ghPR, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.e.calls++
+	if g.on != nil {
+		g.on()
+	}
+	return g.pr, g.err
+}
+
+func (g *reviewForge) pullFiles(context.Context, string, string, int) ([]ghFile, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.e.calls++
+	return []ghFile{{Filename: "a.go", Patch: "+x" + g.add}}, nil
+}
+
+// newReviewEnv is p-1 following loop/laundry-api with pull request 42 opened and its review dropped
+// while the switch was off. The switch is on again, the signed-in account is an auto-fix admin and a
+// fake gateway would run the turn.
+func newReviewEnv(t *testing.T) (*reviewEnv, *reviewForge) {
+	t.Helper()
+	t.Setenv("GAOS_RUNNER", "manual")
+	autoFixAdminsFile(t, 0o600, testEmail)
+	srv, st := newTestServer(t)
+	st.mu.Lock()
+	m := st.masterPtr("p-1")
+	if !productOwns(m.Repos, "loop", "laundry-api") {
+		m.Repos = append(m.Repos, "loop/laundry-api")
+	}
+	st.mu.Unlock()
+	e := &reviewEnv{srv: srv, st: st}
+	pr := openPR()
+	pr.Number = 42
+	g := &reviewForge{e: e, pr: pr, mu: &sync.Mutex{}}
+	srv.flow = &prFlow{st: st, gh: g, ctx: &prContextCache{}, logf: func(string, ...any) {}}
+	oldReady := prContextReady
+	prContextReady = func(k string) bool { _, ok := srv.flow.ctx.get(k); return ok }
+	t.Cleanup(func() { prContextReady = oldReady })
+	st.SetPRHooks(func(tk TaskRecord) []PacketPart { return prPacketParts(srv.flow.ctx, tk) }, nil)
+	f, ad := newFakeAIM(t)
+	f.pending = 1 << 20 // the turn never ends during a test
+	ad.Client.Switch = st.AIFlag()
+	st.SetAdapter(ad)
+	srv.adapter = ad
+	e.aim = f
+	switchAI(t, st, false)
+	if srv.flow.handle(context.Background(), e.event()) != flowDone {
+		t.Fatal("the delivery was not handled")
+	}
+	switchAI(t, st, true)
+	if len(aiNotices(t, st, noticeAIDropped)) != 1 || len(e.cards(t)) != 0 {
+		t.Fatal("the fixture must start with one drop notice and no reviewer card")
+	}
+	e.calls = 0
+	return e, g
+}
+
+func (e *reviewEnv) event() PREvent {
+	return PREvent{Kind: "github", Type: prTypeOpened, Org: "loop", Repo: "laundry-api", PRNumber: 42, Title: "A change"}
+}
+
+func (e *reviewEnv) cards(t *testing.T) []TaskRecord {
+	t.Helper()
+	all, err := e.st.PRCards(context.Background(), "p-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []TaskRecord
+	for _, c := range all {
+		if strings.EqualFold(c.DedupKey, "loop/laundry-api#42:pr-reviewer") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (e *reviewEnv) post(t *testing.T, view string) (int, string, string) {
+	t.Helper()
+	rec := do(t, e.srv, "POST", "/products/p-1/prs/review",
+		url.Values{"ref": {"loop/laundry-api#42"}, "view": {view}}, boCookies()...)
+	return rec.Code, rec.Body.String(), rec.Header().Get("HX-Trigger")
+}
+
+func (e *reviewEnv) page(t *testing.T, path string) string {
+	t.Helper()
+	return do(t, e.srv, "GET", path, nil, boCookies()...).Body.String()
+}
+
+func (e *reviewEnv) row(t *testing.T, change func(*PullRequest)) {
+	t.Helper()
+	e.st.mu.Lock()
+	defer e.st.mu.Unlock()
+	for k, r := range e.st.pullRequests {
+		if r.ProductID == "p-1" && r.Number == 42 && strings.EqualFold(r.Repo, "loop/laundry-api") {
+			change(&r)
+			e.st.pullRequests[k] = r
+			return
+		}
+	}
+	t.Fatal("the pull request has no row")
+}
+
+const (
+	reviewForm = `hx-post="products/p-1/prs/review"`
+	reviewOff  = `disabled aria-describedby="`
+)
+
+// TC-1243: a dropped review offers Review now on its notice and on the Pull requests page, or says why not.
+func TestADroppedReviewOffersReviewNow(t *testing.T) {
+	const bell, prs = "/ui/bo/notifications", "/ui/bo/prs"
+	e, _ := newReviewEnv(t)
+	for _, p := range []string{bell, prs} {
+		if n := strings.Count(e.page(t, p), reviewForm); n != 1 {
+			t.Errorf("%s offers %d Review now form(s), want 1", p, n)
+		}
+	}
+	// A notice GAOS stored before this version is recognised: its sentence is pinned.
+	n := Notice{Kind: noticeAIDropped, Ref: "loop/laundry-api#42",
+		Text: "Pull request opened loop/laundry-api#42: action for the pr-reviewer agent dropped, AI manager is currently disabled."}
+	if !aiDropIsReview(n) {
+		t.Error("a stored drop notice of a review is not recognised")
+	}
+	for _, other := range []Notice{
+		{Kind: noticeAIDropped, Ref: n.Ref, Text: aiDropText(aiPRMerged, n.Ref, "unit-test")},
+		{Kind: noticeAIDropped, Ref: n.Ref, Text: aiDropText(aiReview, n.Ref, "fixer")},
+		{Kind: "review:needs", Ref: n.Ref, Text: n.Text},
+	} {
+		if aiDropIsReview(other) {
+			t.Errorf("a notice that is not a dropped review offers one: %+v", other)
+		}
+	}
+
+	switchAI(t, e.st, false)
+	b := e.page(t, bell)
+	if strings.Contains(b, reviewForm) || !strings.Contains(b, reviewOff) || !strings.Contains(b, "AI manager is off. <a href=\"integrations\"") {
+		t.Error("with the switch off the button must be disabled, say why and link to Integrations")
+	}
+	if strings.Contains(e.page(t, prs), reviewForm) {
+		t.Error("the Pull requests page offers a start while the switch is off")
+	}
+	switchAI(t, e.st, true)
+
+	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
+	if b := e.page(t, bell); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewNotAdmin) {
+		t.Error("an account that is not an admin must see a disabled button and the reason")
+	}
+	autoFixAdminsFile(t, 0o600, testEmail)
+
+	e.row(t, func(r *PullRequest) { r.CapSkippedAt = 5 })
+	if b := e.page(t, bell); strings.Contains(b, reviewForm) || !strings.Contains(b, "Waiting for room") {
+		t.Error("a pull request waiting for card room must say so")
+	}
+	for _, state := range []string{PRStateMerged, PRStateClosed} {
+		e.row(t, func(r *PullRequest) { r.CapSkippedAt, r.State = 0, state })
+		if b := e.page(t, bell); strings.Contains(b, "Review now") {
+			t.Errorf("a %s pull request still offers a review", state)
+		}
+	}
+	e.row(t, func(r *PullRequest) { r.State = PRStateOpen })
+	if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", e.event()); err != nil {
+		t.Fatal(err)
+	}
+	if b := e.page(t, bell); strings.Contains(b, "Review now") || !strings.Contains(b, `href="c/`+e.cards(t)[0].ID+`"`) {
+		t.Error("a review that has a card must link to it instead")
+	}
+	if e.calls != 0 {
+		t.Errorf("rendering the pages read the forge %d time(s)", e.calls)
+	}
+}
+
+// TC-1244: every refusal that needs no forge read makes none and plans nothing.
+func TestReviewNowRefusesWithoutReadingTheForge(t *testing.T) {
+	for name, c := range map[string]struct {
+		set  func(t *testing.T, e *reviewEnv)
+		code int
+		want string
+	}{
+		"not an admin": {func(t *testing.T, e *reviewEnv) { autoFixAdminsFile(t, 0o600, "someone-else@example.test") }, 403, "Only accounts on the auto-fix admin list"},
+		"no row":       {func(t *testing.T, e *reviewEnv) { e.row(t, func(r *PullRequest) { r.Kind = PRKindQA }) }, 404, "No such pull request."},
+		"unlinked": {func(t *testing.T, e *reviewEnv) {
+			e.st.mu.Lock()
+			e.st.masterPtr("p-1").Repos = nil
+			e.st.mu.Unlock()
+		}, 422, "no longer follows this repository"},
+		"a card exists": {func(t *testing.T, e *reviewEnv) {
+			if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", e.event()); err != nil {
+				t.Fatal(err)
+			}
+		}, 409, "already has a review card"},
+		"switch off":    {func(t *testing.T, e *reviewEnv) { switchAI(t, e.st, false) }, 409, "AI manager is off. Switch it on in Integrations first."},
+		"runner off":    {func(t *testing.T, e *reviewEnv) { t.Setenv("GAOS_RUNNER", "off") }, 409, "The runner is off"},
+		"no forge":      {func(t *testing.T, e *reviewEnv) { e.srv.flow.gh = nil }, 422, "is not configured"},
+		"being started": {func(t *testing.T, e *reviewEnv) { e.srv.flow.takeReview("loop/laundry-api#42", time.Now()) }, 409, "already starting"},
+		"too many": {func(t *testing.T, e *reviewEnv) {
+			for i := 0; i < reviewNowPerMinute; i++ {
+				e.srv.flow.takeReview("k"+string(rune('a'+i)), time.Now())
+			}
+		}, 429, "Too many reviews"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := newReviewEnv(t)
+			c.set(t, e)
+			before := len(e.cards(t))
+			code, body, _ := e.post(t, "notifications")
+			if code != c.code || !strings.Contains(plainText(body), c.want) {
+				t.Errorf("answered %d; want %d with %q", code, c.code, c.want)
+			}
+			if e.calls != 0 || len(e.cards(t)) != before {
+				t.Errorf("a refusal read the forge %d time(s) and planned %d card(s)", e.calls, len(e.cards(t))-before)
+			}
+		})
+	}
+	e, _ := newReviewEnv(t)
+	if rec := do(t, e.srv, "POST", "/products/p-1/prs/review", url.Values{"ref": {"loop/laundry-api#42"}}); rec.Code < 400 || e.calls != 0 {
+		t.Errorf("a request with no session answered %d after %d read(s)", rec.Code, e.calls)
+	}
+	// Two products list the repository: its events go to the first, so the second starts nothing.
+	e.st.mu.Lock()
+	second := e.st.masterPtr("p-2")
+	second.Repos = append(second.Repos, "Loop/Laundry-API")
+	e.st.mu.Unlock()
+	if _, err := e.st.UpsertPullRequest(context.Background(), PullRequest{ProductID: "p-2", Repo: "loop/laundry-api", Number: 42, Kind: PRKindReview, OpenedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(t, e.srv, "POST", "/products/p-2/prs/review", url.Values{"ref": {"loop/laundry-api#42"}}, boCookies()...)
+	if rec.Code != 409 || !strings.Contains(plainText(rec.Body.String()), "Another product receives") || e.calls != 0 || len(e.cards(t)) != 0 {
+		t.Errorf("the second product answered %d after %d read(s)", rec.Code, e.calls)
+	}
+	if _, err := (readOnly{e.st}).ReadyReviewCard(context.Background(), "p-1", "x", testEmail); !errors.Is(err, ErrRejected) {
+		t.Errorf("the replay store must refuse: %v", err)
+	}
+}
+
+// TC-1245: one click plans one reviewer card and starts one turn, whoever else is first.
+func TestReviewNowPlansAndStartsOneReview(t *testing.T) {
+	for _, view := range []string{"notifications", "prs"} {
+		t.Run(view, func(t *testing.T) {
+			e, _ := newReviewEnv(t)
+			code, body, trig := e.post(t, view)
+			if code != 200 || !strings.Contains(plainText(body), "Review of loop/laundry-api#42 started.") {
+				t.Fatalf("answered %d: %s", code, plainText(body))
+			}
+			if (trig == "prs-changed") != (view == "prs") {
+				t.Errorf("HX-Trigger is %q on %s", trig, view)
+			}
+			cs := e.cards(t)
+			if len(cs) != 1 || (cs[0].Status != StatusDispatched && cs[0].Status != StatusRunning) {
+				t.Fatalf("cards %+v; want one, started", cs)
+			}
+			if code, _, _ := e.post(t, view); code != 409 || len(e.cards(t)) != 1 {
+				t.Errorf("a second click answered %d with %d card(s); want 409 and one", code, len(e.cards(t)))
+			}
+			named := false
+			for _, ev := range e.st.events {
+				named = named || (ev.Payload.Task == cs[0].ID && ev.Payload.Rule == MoveSchedule && ev.Payload.Actor == actorAlias(testEmail))
+			}
+			if !named {
+				t.Error("no event names the admin who started the review")
+			}
+		})
+	}
+	t.Run("two clicks at once", func(t *testing.T) {
+		e, _ := newReviewEnv(t)
+		var wg sync.WaitGroup
+		codes := make([]int, 2)
+		for i := range codes {
+			wg.Add(1)
+			go func() { defer wg.Done(); codes[i], _, _ = e.post(t, "notifications") }()
+		}
+		wg.Wait()
+		if len(e.cards(t)) != 1 || (codes[0] != 200 && codes[1] != 200) {
+			t.Errorf("two clicks answered %v with %d card(s)", codes, len(e.cards(t)))
+		}
+	})
+	t.Run("the scheduler was first", func(t *testing.T) {
+		e, _ := newReviewEnv(t)
+		if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", e.event()); err != nil {
+			t.Fatal(err)
+		}
+		id := e.cards(t)[0].ID
+		for _, st := range []string{StatusReady, StatusDispatched} {
+			e.st.moveTaskByID(id, st, MoveSchedule)
+		}
+		got := e.srv.flow.startReview(context.Background(), "p-1", id, "loop/laundry-api#42", testEmail)
+		if got.outcome != "started" {
+			t.Errorf("a card already dispatched reads %+v", got)
+		}
+	})
+}
+
+// TC-1246: a review that did not start says why, and what the card's state is.
+func TestReviewNowSaysWhyNothingStarted(t *testing.T) {
+	for name, c := range map[string]struct {
+		set   func(t *testing.T, e *reviewEnv, g *reviewForge)
+		code  int
+		want  string
+		cards int
+	}{
+		"draft":      {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.pr.Draft = true }, 422, "it is a draft", 0},
+		"fork":       {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.pr.Head.Repo.FullName = "else/laundry-api" }, 422, "it comes from a fork", 0},
+		"stranger":   {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.pr.AuthorAssociation = "NONE" }, 422, "its author is not a member", 0},
+		"merged":     {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.pr.Merged, g.pr.State = true, "closed" }, 409, "no longer open", 0},
+		"transient":  {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.err = context.DeadlineExceeded }, 424, "try again in a minute", 0},
+		"permanent":  {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.err = &ghError{Status: http.StatusNotFound} }, 422, "The forge refused to show", 0},
+		"switch off": {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.on = func() { e.st.aiOn.Store(false) } }, 409, "AI manager is off", 0},
+		"cap": {func(t *testing.T, e *reviewEnv, g *reviewForge) {
+			t.Setenv("GAOS_PR_MAX_OPEN", "1")
+			ev := e.event()
+			ev.PRNumber = 7
+			if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", ev); err != nil {
+				t.Fatal(err)
+			}
+		}, 200, "planned when there is room", 0},
+		"unassigned": {func(t *testing.T, e *reviewEnv, g *reviewForge) {
+			if _, err := e.st.SetAssigned(context.Background(), "p-1", nil, true, testEmail); err != nil {
+				t.Fatal(err)
+			}
+		}, 422, "No reviewer agent is assigned", 0},
+		"a live turn": {func(t *testing.T, e *reviewEnv, g *reviewForge) {
+			ev := e.event()
+			ev.PRNumber = 7
+			if _, _, _, err := e.st.PlanPullRequestCards(context.Background(), "p-1", ev); err != nil {
+				t.Fatal(err)
+			}
+			cards, _ := e.st.PRCards(context.Background(), "p-1")
+			for _, k := range cards {
+				if strings.HasSuffix(k.DedupKey, "#7:pr-reviewer") {
+					e.st.moveTaskByID(k.ID, StatusReady, MoveSchedule)
+					e.st.moveTaskByID(k.ID, StatusDispatched, MoveSchedule)
+				}
+			}
+		}, 200, "is planned but has not started: p-1 already has a live turn", 1},
+		"a secret": {func(t *testing.T, e *reviewEnv, g *reviewForge) { g.add = " ghp_1234567890abcdefghijklmnopqrstuvwxyz" }, 200, "is blocked: ", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, g := newReviewEnv(t)
+			c.set(t, e, g)
+			code, body, _ := e.post(t, "notifications")
+			if text := plainText(body); code != c.code || !strings.Contains(text, c.want) {
+				i := strings.Index(text, "eview of")
+				t.Errorf("answered %d; want %d with %q (toast near: %.200s)", code, c.code, c.want, text[max(i, 0):])
+			}
+			if strings.Contains(body, "ghp_1234") {
+				t.Error("the answer carries the secret")
+			}
+			if n := len(e.cards(t)); n != c.cards {
+				t.Errorf("%d reviewer card(s), want %d", n, c.cards)
+			}
+		})
+	}
+}

@@ -1,8 +1,7 @@
 # Review a dropped pull request by hand, and give each repository its own coding policy
 
-Status: **In Review** (revision 2, after round 1: `reviews/manual-pr-review-review-1.md`,
-`reviews/manual-pr-review-security-review-1.md`; the triage is at the end of the first). No code before the
-operator approves.
+Status: **Approved** by the operator on 2026-12-22, with the Pull requests page button added (revision 3; after round 1: `reviews/manual-pr-review-review-1.md`,
+`reviews/manual-pr-review-security-review-1.md`; the triage is at the end of the first).
 
 Terms: an **auto-fix admin** is an account on the list `GAOS_AUTOFIX_ADMINS` names (`dashboard/handlers_autofix.go:18`).
 A **repository kind** is what an operator says a repository holds (D-140). A **catalog** is one coding policy list the
@@ -53,15 +52,16 @@ is computed at render, so older notices get it too. Rows and cards are read once
 
 Only the newest eligible notice of a pull request carries it. A reason is visible text joined with
 `aria-describedby` (the D-142 pattern). The form uses `hx-post`, `hx-target="#sink"`, `hx-swap="innerHTML"` and
-`hx-disabled-elt="find button"`; while the request runs the button is disabled and reads "Starting…" (CSS on
-`.htmx-request`, no script).
+`hx-disabled-elt="find button"`; the page's own busy guard (`static/app.js`) draws the running state.
 
-**Limits.** A drop past the bell's cap of 100 a day per product raises no notice, and the page shows the newest 200
-notices. Such a pull request has no control; the forge can still be asked through the task API.
+**The Pull requests page** (the operator's addition) offers the same action, by the same table, on every open review
+row with no reviewer card: the enabled button in the list, and the button or its reason in the row's drawer. So a drop
+past the bell's cap of 100 notices a day, or past the newest 200 shown, can still be started. That form posts
+`view=prs`, whose success answers the toast and `HX-Trigger: prs-changed`, as Re-sync does.
 
 ### 2.2 The route
 
-`POST /products/{id}/prs/review`, form field `ref`, in `dashboard/handlers_prs.go`. The gate's session, origin and
+`POST /products/{id}/prs/review`, form fields `ref` and `view`, in `dashboard/reviewnow.go`. The gate's session, origin and
 read-only checks apply. Then, in order, each refusal a toast through `retargetFail`, none of them after a forge read:
 
 | Check | Status and text |
@@ -85,8 +85,8 @@ The last two are a mutex-guarded in-flight set and a time window on `prFlow`, th
 
 ### 2.3 The plan
 
-`prFlow.reviewNow(ctx, productID string, row PullRequest) (cardID string, refusal *reviewRefusal)` in
-`dashboard/prcap.go`; `reviewRefusal` carries a status and a text. The handler calls it with
+`prFlow.reviewNow(ctx, productID string, row PullRequest, actor string) (reviewToast, *reviewRefusal)` in
+`dashboard/reviewnow.go`; `reviewRefusal` carries a status and a text. The handler calls it with
 `context.WithoutCancel` and a 90-second deadline, so closing the tab cannot cut a write in half.
 
 1. `prepare` (`dashboard/prflow.go:1090`): the draft, fork and stranger gates.
@@ -208,9 +208,6 @@ body: |
 
 - **Start the review while the switch is off.** It breaks BR-77. The operator chose a disabled button.
 - **Replay every dropped pull request when the switch turns on.** It spends without a person asking.
-- **Put the button on the Pull requests page.** It would cover the limits of §2.1, but the operator asked for it on
-  the notice, and a control on every row without a card needs its own rules. The route does not depend on the
-  notice, so it can be added later.
 - **Search the documentation portal per review.** It returns at most 24 snippets of 260 characters, so a policy the
   query misses is never checked. The operator chose the catalog.
 - **Reuse kind `fullstack` for web applications.** It means "chosen from the changed files" today.
@@ -233,7 +230,7 @@ body: |
 |---|---|---|
 | A. Policy part, contract | `dashboard/codingpolicy.go`, `dashboard/prreview.go`, `dashboard/adapter_aimanager.go` | in `dashboard/codingpolicy_test.go`: `TestALargeCatalogKeepsItsExpectedFixes`, `TestTheReviewContractFollowsTheCatalog`, `TestACatalogOfAnotherKindOrWithASecretIsContained` |
 | B. Kind `fe` | `dashboard/repokinds.go`, `dashboard/prroute.go`, `dashboard/prflow.go`, `dashboard/stagingcreate.go`, `dashboard/templates/backoffice.html`, `dashboard/static/board.js`, `dashboard/static/app.css` | in `dashboard/repokinds_test.go`: `TestAFrontendRepositoryKeepsItsReviewerAndPolicy` |
-| C. Review now | `dashboard/aimswitch.go`, `dashboard/bell_view.go`, `dashboard/templates/bell.html`, `dashboard/static/app.css`, `dashboard/handlers_prs.go`, `dashboard/main.go`, `dashboard/prcap.go`, `dashboard/prflow.go`, `dashboard/store.go` | in `dashboard/reviewnow_test.go` (new file): `TestADroppedReviewOffersReviewNow`, `TestReviewNowRefusesWithoutReadingTheForge`, `TestReviewNowPlansAndStartsOneReview`, `TestReviewNowSaysWhyNothingStarted` |
+| C. Review now | `dashboard/reviewnow.go` (new file), `dashboard/aimswitch.go`, `dashboard/bell_view.go`, `dashboard/prview.go`, `dashboard/templates/bell.html`, `dashboard/templates/backoffice.html`, `dashboard/static/app.css`, `dashboard/main.go`, `dashboard/prflow.go`, `dashboard/store.go` | in `dashboard/reviewnow_test.go` (new file): `TestADroppedReviewOffersReviewNow`, `TestReviewNowRefusesWithoutReadingTheForge`, `TestReviewNowPlansAndStartsOneReview`, `TestReviewNowSaysWhyNothingStarted` |
 | D. Registers | §8 | none |
 
 What they assert, beyond their names: the 62- and 56-policy catalogs at the measured entry sizes fit whole, and at 90

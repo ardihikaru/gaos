@@ -162,24 +162,24 @@ func RenderPrompt(c Cleared) string {
 	p := c.Packet()
 	kept := p
 	kept.Parts = nil
-	hasCodingPolicy := false
+	policyKind, hasCodingPolicy := "", false
 	for _, part := range p.Parts {
 		if part.Kind != KindContract && part.Kind != KindHandoff {
 			kept.Parts = append(kept.Parts, part)
 			if part.Path == codingPolicyPacketPath {
-				hasCodingPolicy = true
+				policyKind, hasCodingPolicy = packetPolicyKind(part.Body), true
 			}
 		}
 	}
-	return instructionOf(kept) + "\n" + contractsForWith(p.Kind, p.TaskID, p.RunID, p.Role, hasCodingPolicy)
+	return instructionOf(kept) + "\n" + contractsForWith(p.Kind, p.TaskID, p.RunID, p.Role, hasCodingPolicy, policyKind)
 }
 
 // contractsFor is what the model is told to produce (default policy flag off).
 func contractsFor(kind, taskID, runID, role string) string {
-	return contractsForWith(kind, taskID, runID, role, false)
+	return contractsForWith(kind, taskID, runID, role, false, "")
 }
 
-func contractsForWith(kind, taskID, runID, role string, hasCodingPolicy bool) string {
+func contractsForWith(kind, taskID, runID, role string, hasCodingPolicy bool, policyKind string) string {
 	handoff := gatewayContract(taskID, runID, role)
 	// The PR reviewer owes its own block, then the handoff (D-088). It is an
 	// implement task, so the role and not the kind selects the contract.
@@ -187,6 +187,7 @@ func contractsForWith(kind, taskID, runID, role string, hasCodingPolicy bool) st
 		return prReviewContractWith(taskID, runID, role, prReviewOpts{
 			Lang:                  prReviewLang(),
 			RequirePolicyEvidence: hasCodingPolicy,
+			PolicyKind:            policyKind,
 		})
 	}
 	// The defect triager owes a gaos-triage block, then the handoff (D-091).

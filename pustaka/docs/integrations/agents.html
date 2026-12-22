@@ -376,6 +376,7 @@
     <tbody>
       <tr><td>none (not set)</td><td>the reviewer is chosen from the changed files; an automation-only repository gets the automation reviewer; no backend coding policy</td><td>every automated case, as today</td><td>nothing on staging</td></tr>
       <tr><td><code>be</code> &mdash; backend only</td><td>the backend reviewer (the first assigned reviewer when no backend reviewer is assigned), whatever files changed, with the backend coding policy when the instance has it</td><td>API and GraphQL cases</td><td>API specs (<code>tests/api/rest/</code>)</td></tr>
+      <tr><td><code>fe</code> &mdash; frontend only</td><td>the frontend reviewer (the first assigned reviewer when no frontend reviewer is assigned), whatever files changed, with the frontend coding policy when the instance has it</td><td>every case</td><td>browser specs (<code>tests/web/</code>)</td></tr>
       <tr><td><code>fullstack</code> &mdash; frontend and backend</td><td>chosen from the changed files, as for none</td><td>every case</td><td>browser specs (<code>tests/web/</code>); API specs too when the product has no <code>be</code> repository</td></tr>
     </tbody>
   </table>
@@ -385,7 +386,7 @@
   the answer says what the kind does on this instance. Leaving <code>be</code> asks first. The same editor stays on
   the Agents page, pick the product and open <strong>Repository kinds</strong>, with the two switches below; its save
   applies only the rows you changed. The staging run card of a repository with a kind
-  carries <code>e2e-kind:be</code> or <code>e2e-kind:fullstack</code>: shown and filterable like every label, never
+  carries <code>e2e-kind:be</code> or <code>e2e-kind:fullstack</code> (which a <code>fe</code> repository also carries): shown and filterable like every label, never
   settable by hand. Unlinking a repository forgets its kind. Saving kinds never touches assignment.</p>
   <p>A pull request already planned keeps its reviewer; the coding policy and staging follow the kind from the next
   review round or deploy.</p>
@@ -393,7 +394,7 @@
   <h3 id="repo-kind-choose">Which kind do I choose?</h3>
   <ul>
     <li><strong>A Go service</strong> (backend, consumers, integrations): <code>be</code>. Every finding of its reviews must cite a policy, and a review without that evidence is not posted.</li>
-    <li><strong>A web app</strong>: none. Running every case on staging needs no kind. Choose <code>fullstack</code> only if its staging deploys should write missing browser specs (Route Planner&rsquo;s <code>acme/route-web</code> does, so it is <code>fullstack</code>; <code>acme/route-api</code> is <code>be</code>).</li>
+    <li><strong>A web app</strong>: <code>fe</code>. Its reviews get the frontend policy whatever files changed, and its staging deploys may write missing browser specs (Route Planner&rsquo;s <code>acme/route-web</code> is <code>fe</code>; <code>acme/route-api</code> is <code>be</code>).</li>
     <li><strong>An automation suite</strong>: none; <code>be</code> would replace the automation reviewer.</li>
     <li><strong>PHP, SQL migrations, documents, agent workspaces</strong>: none.</li>
     <li><strong>Not sure</strong>: leave it unset and change it later.</li>

@@ -141,7 +141,7 @@ type ProductDetail struct {
 	// RepoChecks is the verified state of each linked entry, keyed by the entry as stored in
 	// Master.Repos, so the template's index finds it (D-139, cardrepo.go).
 	RepoChecks map[string]RepoCheckView
-	// RepoKinds is the kind of each linked entry ("be", "fullstack" or ""), keyed by the entry as stored,
+	// RepoKinds is the kind of each linked entry ("be", "fe", "fullstack" or ""), keyed by the entry as stored,
 	// like RepoChecks; KindGuide is what this instance can do with each coding-policy catalog (D-140).
 	RepoKinds  map[string]string
 	KindGuide  KindGuide

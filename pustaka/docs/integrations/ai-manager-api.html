@@ -59,7 +59,7 @@
   <p>The <em>Integrations</em> page has one on/off control for the AI manager. It is <strong>on</strong> by default (D-134) until an auto-fix admin (<code>GAOS_AUTOFIX_ADMINS</code>) turns it off; <code>GAOS_AI_DEFAULT=off</code> starts a deployment with no saved choice off. A deployment that boots on only by default and cannot reach its gateway comes up off instead of failing, asks again every minute, and switches on when the gateway answers (<a href="../product/decision-log.html#d-142">D-142</a>). An account that is not an auto-fix admin sees the button disabled, with the reason. Switching on first asks ai-manager for its providers.</p>
   <ul>
     <li>While off no turn starts, and GAOS starts no request to ai-manager. A turn already running finishes.</li>
-    <li>A message from outside that would give an agent work is dropped, with a line on the Notifications page. A dropped review or unit-test card cannot be brought back; an API client may send its request again.</li>
+    <li>A message from outside that would give an agent work is dropped, with a line on the Notifications page. Once the switch is on again, an auto-fix admin can start a dropped review with <a href="pr-agents.html#review-now">Review now</a>; a dropped unit-test card cannot be brought back; an API client may send its request again.</li>
     <li>Cards GAOS creates from its own work wait, and a pull request waiting for card room keeps waiting.</li>
     <li>Workspace sync, the provider list and pruning conversations are unavailable. Sync any Blueprint published while it was off.</li>
     <li><code>GAOS_RUNNER</code> still applies: both must allow a turn. To stop agents when nobody can use the switch, set <code>GAOS_RUNNER=off</code> and restart.</li>

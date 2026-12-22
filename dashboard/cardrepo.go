@@ -146,7 +146,7 @@ type CardRepo struct {
 	ReceiptURL string         `json:"receiptURL,omitempty"`
 	Name       string         `json:"name"`            // working repository: where the change lands; "" when none
 	About      string         `json:"about,omitempty"` // subject repository, when it differs from Name
-	Kind       string         `json:"kind,omitempty"`  // "be" | "fullstack" | ""
+	Kind       string         `json:"kind,omitempty"`  // "be" | "fe" | "fullstack" | ""
 	State      string         `json:"state"`           // "linked" | "unlinked" | "none"
 	Source     string         `json:"source,omitempty"`
 	Repos      []string       `json:"repos,omitempty"` // related repositories, at most cardRelatedMax

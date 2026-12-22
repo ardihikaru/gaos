@@ -67,6 +67,14 @@
 {{end}}
 {{end}}
 
+{{/* D-143: the start of a review that has no reviewer card, on a notice and on a pull request. A
+     disabled button always says why, in text. app.js draws the busy state. */}}
+{{define "review-now"}}
+{{if .Waiting}}<span class="rv-why">Waiting for room</span>
+{{else if .Off}}<span class="rv"><button type="button" class="btn rv-btn" disabled aria-describedby="{{.ID}}">Review now</button><span class="rv-why" id="{{.ID}}">{{.Off}}{{if .AIOff}} <a href="integrations" hx-get="ui/bo/integrations" hx-target="#sink" hx-swap="innerHTML">Integrations</a>{{end}}</span></span>
+{{else}}<form class="rv{{if eq .View "prs"}} prs-resync{{end}}" hx-post="{{.PostURL}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"><input type="hidden" name="ref" value="{{.Ref}}"><input type="hidden" name="view" value="{{.View}}"><input type="hidden" name="key" value="{{.Key}}"><button type="submit" class="btn rv-btn" aria-label="Review {{.Ref}} now">Review now</button></form>{{end}}
+{{end}}
+
 {{define "notice-row"}}
 <li class="notice-row tone-{{.Tone}}{{if .Unread}} is-unread{{end}}">
   <span class="nr-text" dir="auto">{{.Text}}</span>
@@ -74,6 +82,7 @@
     <span class="nr-prod">{{.Product}}</span>
     <span class="nr-kind mono">{{.Kind}}</span>
     {{if .CardHref}}<a class="nr-link" href="{{.CardHref}}">Card</a>{{end}}
+    {{with .Review}}{{template "review-now" .}}{{end}}
     {{if .PRHref}}<a class="nr-link" href="{{.PRHref}}" target="_blank" rel="noopener noreferrer">{{.PRLabel}}<span class="sr-only"> (opens in a new tab)</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9"/></svg></a>{{end}}
   </span>
   <span class="nr-when">{{if .Unread}}<i class="nr-dot" aria-hidden="true"></i><span class="sr-only">New, </span>{{end}}{{if .At}}<time datetime="{{.At}}" title="{{.At}}">{{.Ago}}</time>{{end}}</span>

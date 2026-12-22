@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-103-0">v0.103.0 <time datetime="2026-12-22">2026-12-22</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Review now.</strong> An auto-fix admin can start the review of an open pull request that has no review card, such as one dropped while the AI manager was off, from its notification or from the Pull requests page. See <a href="integrations/pr-agents.html#review-now">Review now</a> and <a href="product/decision-log.html#d-143">D-143</a>.</li>
+        <li><span class="chg add">Added</span> The repository kind <strong>Frontend only</strong>: its pull requests always go to the frontend reviewer, with the frontend coding policy when the instance has it.</li>
+        <li><span class="chg fix">Fixed</span> A frontend- or automation-sized coding policy catalog keeps every expected fix, and the reviewer&rsquo;s example is in the attached catalog&rsquo;s own form instead of Go.</li>
+        <li><strong>On rollback:</strong> an earlier version does not know <em>Frontend only</em>. Set those repositories to <em>No kind</em> first.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-102-6">v0.102.6 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> When ai-manager does not answer at boot, the AI manager switch no longer stays off until the next restart: GAOS asks again every minute and switches on when it answers. A switch an admin turned off stays off.</li>

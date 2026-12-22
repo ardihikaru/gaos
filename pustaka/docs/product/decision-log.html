@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and forty-one entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and forty-two entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2260,6 +2260,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-143">
+        <td>D-143</td><td>2026-12-22</td>
+        <td><strong>An auto-fix admin can start the review of an open pull request that has no review card, and a repository can be Frontend only.</strong>
+        Context: a pull request that arrives while the AI manager is off gets no review and nothing could bring it back (<a href="#d-133">D-133</a>); and a web application&rsquo;s pull request with one <code>.graphql</code> or <code>Dockerfile</code> in it went to another reviewer with the wrong policy or none (the operator, 2026-12-22). Decision: (1) <em>Review now</em>, on the notice of a dropped review and on the Pull requests page, plans the review through the same flow as a delivery and starts it through the board&rsquo;s own dispatch, so every gate applies; while the switch is off it is disabled with the reason; at most ten starts a minute, and a dropped unit-test card still cannot be brought back; (2) the kind <strong>fe</strong>, Frontend only, always picks the frontend reviewer; the QA tool still sees <code>e2e-kind:fullstack</code>; (3) the coding policy follows the repository first (kind, then automation-only) and the reviewer&rsquo;s role last, the catalog cap is 48 KiB, and the contract&rsquo;s example is the attached catalog&rsquo;s own; (4) the policy source stays the documentation portal&rsquo;s catalog, not a search, because a search returns excerpts and would silently skip policies. Amends D-133, <a href="#d-135">D-135</a>, <a href="#d-136">D-136</a> and clause 4 of <a href="#d-140">D-140</a>.
+        Evidence: <code>docs/designs/manual-pr-review.md</code> and its two review reports.</td>
+        <td><a href="qa-test-plan.html#go-review-now">TC-1239 to TC-1246</a>; <a href="../integrations/pr-agents.html#review-now">Review now</a></td>
       </tr>
       <tr id="d-142">
         <td>D-142</td><td>2026-12-22</td>
