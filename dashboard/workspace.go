@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -355,7 +356,7 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 		review         bool
 	}
 	var done []synced
-	var failed []string
+	var failed, reviewFailed []string
 	var firstErr error
 	for _, ws := range []struct {
 		id     string
@@ -373,7 +374,11 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
-		failed = append(failed, failedHere...)
+		if ws.review {
+			reviewFailed = failedHere
+		} else {
+			failed = failedHere
+		}
 	}
 	if foreign != nil {
 		reason := fmt.Sprintf("Blueprint v%d was not written: %v", v.N, foreign)
@@ -431,21 +436,40 @@ func (s *MemStore) SyncBlueprint(ctx context.Context, id string) (Result, error)
 	if _, drift := s.blueprintGate(id); drift == nil {
 		ev = append(ev, s.releaseDriftLocked(id)...)
 	}
-	toast := fmt.Sprintf("Blueprint version %d is in the workspace %s.", v.N, wsID)
-	if !only {
-		var on []string
-		for _, d := range done {
+	var on []string
+	for _, d := range done {
+		if !d.review {
 			on = append(on, vendorLabel(d.vendor))
 		}
-		toast = fmt.Sprintf("Blueprint version %d is in the workspace %s on %s.", v.N, wsID, strings.Join(on, " and "))
 	}
-	if len(failed) > 0 {
-		toast += " Not synced — " + strings.Join(failed, "; ")
-	}
-	r := s.result(toast, ev...)
+	r := s.result(syncToast(v.N, wsID, on, only, failed, reviewFailed), ev...)
 	c := m.Clone()
 	r.Master = &c
 	return r, nil
+}
+
+// syncToast says what a sync did, each vendor once. A sync writes two
+// workspaces per vendor (M17.5): on names the vendors whose product workspace
+// was written, and a failure both workspaces share is said once.
+func syncToast(version int, wsID string, on []string, only bool, failed, reviewFailed []string) string {
+	toast := fmt.Sprintf("Blueprint version %d is in the workspace %s", version, wsID)
+	switch {
+	case len(on) == 0:
+		toast = fmt.Sprintf("Blueprint version %d is only in the reviewer workspace, not in %s", version, wsID)
+	case !only:
+		toast += " on " + strings.Join(on, " and ")
+	}
+	toast += "."
+	all := slices.Clone(failed)
+	for _, f := range reviewFailed {
+		if !slices.Contains(failed, f) {
+			all = append(all, "reviewer workspace on "+f)
+		}
+	}
+	if len(all) > 0 {
+		toast += " Not synced — " + strings.Join(all, "; ")
+	}
+	return toast
 }
 
 // blueprintGate is BR-39 at dispatch: through a workspace gateway, a product
