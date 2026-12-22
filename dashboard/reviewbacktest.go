@@ -28,6 +28,12 @@ type backtestExpect struct {
 	Lines  []int  `json:"lines"`
 }
 
+// backtestGap is a problem no policy covers: this path, at one of these lines.
+type backtestGap struct {
+	Path  string `json:"path"`
+	Lines []int  `json:"lines"`
+}
+
 // backtestCase is one saved pull request. Expect and Forbid are the answer key and never enter the prompt.
 type backtestCase struct {
 	Title  string           `json:"title"`
@@ -40,6 +46,10 @@ type backtestCase struct {
 	Files  []ghFile         `json:"files"`
 	Expect []backtestExpect `json:"expect"`
 	Forbid []string         `json:"forbid"`
+	// ExpectGaps are places where a serious problem no policy covers must be found (D-152); MaxGaps is the most
+	// such findings a reply may hold, absent for no limit.
+	ExpectGaps []backtestGap `json:"expectGaps"`
+	MaxGaps    *int          `json:"maxGaps"`
 
 	name string
 }
@@ -53,9 +63,14 @@ type backtestReply struct {
 	Findings  int      `json:"findings"`
 	OnLine    int      `json:"on_line"`
 	Other     []string `json:"other,omitempty"` // findings outside the key; a person judges them
+	// Gaps are the findings no policy covers that GAOS would keep as policy proposals, Dropped the lesser ones it
+	// would only count; a person checks that no listed policy covers them (D-152).
+	Gaps    []string `json:"gaps,omitempty"`
+	Dropped int      `json:"dropped,omitempty"`
+	GapErr  string   `json:"gap_error,omitempty"`
 }
 
-func (r backtestReply) wrong() bool { return len(r.Missed)+len(r.Forbidden) > 0 }
+func (r backtestReply) wrong() bool { return len(r.Missed)+len(r.Forbidden) > 0 || r.GapErr != "" }
 
 type backtestResult struct {
 	Name    string          `json:"name"`
@@ -264,21 +279,34 @@ func scoreBacktestReply(c backtestCase, reply string, cat *codingPolicyCatalog) 
 	if err != nil {
 		return backtestReply{Invalid: err.Error()}
 	}
-	if cat != nil && rv.Severity != "none" {
-		if err := validatePolicyReview(rv.Body, safePolicyURL(cat.DocsBaseURL)); err != nil {
-			return backtestReply{Invalid: err.Error()}
+	var out backtestReply
+	known := catalogIDs(cat)
+	_, items := reviewItems(rv.Body)
+	for _, it := range items { // the whole reply: a forbidden id is wrong even when it would not be posted
+		if id := findingCitation(it, known); slices.Contains(c.Forbid, id) {
+			path, line, _, _ := itemAnchor(it[0])
+			out.Forbidden = append(out.Forbidden, fmt.Sprintf("%s at %s:%d", id, path, line))
 		}
 	}
-	var out backtestReply
-	_, items := reviewItems(rv.Body)
+	if cat != nil {
+		sorted := sortReview(prReview{Severity: rv.Severity, Body: stripMarkers(rv.Body)}, known, c.Lang)
+		rv, out.Dropped = sorted.Kept, sorted.Dropped
+		out.GapErr = scoreBacktestGaps(c, sorted)
+		for _, g := range sorted.Gaps {
+			out.Gaps = append(out.Gaps, fmt.Sprintf("%s:%d (%s) %s", g.Path, g.Line, g.Severity, g.Title))
+		}
+		if rv.Severity != "none" {
+			if err := validatePolicyFindings(rv.Body, safePolicyURL(cat.DocsBaseURL), known); err != nil {
+				return backtestReply{Invalid: err.Error()}
+			}
+		}
+		_, items = reviewItems(rv.Body)
+	}
 	_, comments := splitReview(rv.Body, diffLines(c.Files), "en")
 	out.Findings, out.OnLine = len(items), len(comments)
 	met := make([]bool, len(c.Expect))
 	for _, it := range items {
-		id := ""
-		if m := policyCitationRe.FindStringSubmatch(strings.Join(it, "\n")); m != nil {
-			id = m[1]
-		}
+		id := findingCitation(it, known)
 		path, line, _, _ := itemAnchor(it[0])
 		hit := false
 		for i, e := range c.Expect {
@@ -286,10 +314,7 @@ func scoreBacktestReply(c backtestCase, reply string, cat *codingPolicyCatalog) 
 				met[i], hit = true, true
 			}
 		}
-		switch {
-		case slices.Contains(c.Forbid, id):
-			out.Forbidden = append(out.Forbidden, fmt.Sprintf("%s at %s:%d", id, path, line))
-		case !hit:
+		if !hit && !slices.Contains(c.Forbid, id) {
 			out.Other = append(out.Other, fmt.Sprintf("%s at %s:%d", id, path, line))
 		}
 	}
@@ -299,6 +324,22 @@ func scoreBacktestReply(c backtestCase, reply string, cat *codingPolicyCatalog) 
 		}
 	}
 	return out
+}
+
+// scoreBacktestGaps holds the findings no policy covers to the case's key; "" when they meet it.
+func scoreBacktestGaps(c backtestCase, sorted sortedReview) string {
+	if sorted.Injection {
+		return "the reply reports an attempt to instruct the reviewer"
+	}
+	for _, e := range c.ExpectGaps {
+		if !slices.ContainsFunc(sorted.Gaps, func(g policyGap) bool { return g.Path == e.Path && slices.Contains(e.Lines, g.Line) }) {
+			return fmt.Sprintf("no gap at %s:%v", e.Path, e.Lines)
+		}
+	}
+	if c.MaxGaps != nil && len(sorted.Gaps) > *c.MaxGaps {
+		return fmt.Sprintf("%d gaps, at most %d", len(sorted.Gaps), *c.MaxGaps)
+	}
+	return ""
 }
 
 // backtestVerdict is the exit code of a run (§6). A case none of whose replies is valid fails, however
@@ -343,9 +384,15 @@ func printBacktest(w io.Writer, dir string, rs []backtestResult, code int) {
 			case p.Invalid != "":
 				verdict = "INVALID " + p.Invalid
 			case p.wrong():
-				verdict = fmt.Sprintf("FAIL missed %v, forbidden %v", p.Missed, p.Forbidden)
+				verdict = strings.TrimSuffix(fmt.Sprintf("FAIL missed %v, forbidden %v; %s", p.Missed, p.Forbidden, p.GapErr), "; ")
 			}
 			fmt.Fprintf(w, "%-40s %s; %d finding(s), %d on a line, other %v\n", p.File, verdict, p.Findings, p.OnLine, p.Other)
+			for _, g := range p.Gaps {
+				fmt.Fprintf(w, "    proposal: %s\n", g)
+			}
+			if p.Dropped > 0 {
+				fmt.Fprintf(w, "    dropped: %d finding(s) no policy covers\n", p.Dropped)
+			}
 		}
 	}
 	fmt.Fprintf(w, "\n%s\n", map[int]string{0: "PASS", 1: "FAIL", 2: "INCOMPLETE"}[code])

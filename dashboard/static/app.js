@@ -943,6 +943,24 @@
       }
     }
   });
+  /* ---------- copy ----------
+     data-copy names a read-only text area. Without the clipboard (an http page, a refusal) the text is
+     left selected, so the person can copy it with the keyboard. */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-copy]");
+    var src = b && document.getElementById(b.dataset.copy);
+    if (!src) return;
+    var label = b.dataset.label || b.textContent;
+    b.dataset.label = label;
+    function say(text) {
+      b.textContent = text;
+      clearTimeout(b._copyT);
+      b._copyT = setTimeout(function () { b.textContent = label; }, 2500);
+    }
+    function pick() { src.focus(); src.select(); say("Selected: press Ctrl+C"); }
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { pick(); return; }
+    navigator.clipboard.writeText(src.value).then(function () { say("Copied"); }, pick);
+  });
   document.addEventListener("change", function (e) {
     if (e.target && e.target.id === "aipAuth") aipSyncAuthFields();
   });

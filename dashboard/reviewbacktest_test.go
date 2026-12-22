@@ -21,7 +21,8 @@ func newBacktestEnv(t *testing.T) backtestEnv {
 		t.Fatal(err)
 	}
 	cat, _ := json.Marshal(codingPolicyCatalog{OK: true, Stack: "be", Status: "active", DocsBaseURL: "https://docs.example.test",
-		Policies: []codingPolicyEntry{{ID: "GO-1", Title: "No driver in a service", Summary: "s", ExpectedFix: "f", ViolationSeverity: "high", Status: "active"}}})
+		Policies: []codingPolicyEntry{{ID: "GO-1", Title: "No driver in a service", Summary: "s", ExpectedFix: "f", ViolationSeverity: "high", Status: "active"},
+			{ID: "GO-5", Title: "Another", Summary: "s", ExpectedFix: "f", ViolationSeverity: "low", Status: "active"}}})
 	mustWrite(t, e.catalog, string(cat))
 	return e
 }
@@ -186,5 +187,47 @@ func TestReviewBacktestKeepsCasesPrivate(t *testing.T) {
 	s.addCase(t, "Bad_Name", backtestSample())
 	if code, msg := s.run(); code != 2 || !strings.Contains(msg, "case name") {
 		t.Errorf("a bad name: exit %d, %q", code, msg)
+	}
+}
+
+// TC-1352
+func TestReviewBacktestGaps(t *testing.T) {
+	score := func(c backtestCase, findings ...string) backtestReply {
+		cat := &codingPolicyCatalog{DocsBaseURL: "https://docs.example.test", Policies: []codingPolicyEntry{{ID: "GO-1", ViolationSeverity: "high"}}}
+		return scoreBacktestReply(c, policyReply(findings...), cat)
+	}
+	limit := func(n int) *int { return &n }
+	hit, gap := "1. svc/a.go:2 [GO-1]", "2. svc/a.go:9 [GENERAL]"
+	base := backtestSample()
+	if r := score(base, hit, gap); r.wrong() || r.Invalid != "" || r.Findings != 1 || len(r.Gaps) != 1 || !strings.HasPrefix(r.Gaps[0], "svc/a.go:9 (high)") {
+		t.Errorf("a gap beside the answer: %+v", r)
+	}
+	// A forbidden id is wrong although it would not be posted.
+	if r := score(base, hit, "2. svc/a.go:1 [GO-777]"); len(r.Forbidden) != 1 {
+		t.Errorf("an invented forbidden policy: %+v", r)
+	}
+	for name, tc := range map[string]struct {
+		expect []backtestGap
+		max    *int
+		wrong  bool
+	}{
+		"found":     {[]backtestGap{{"svc/a.go", []int{8, 9}}}, nil, false},
+		"not found": {[]backtestGap{{"svc/a.go", []int{40}}}, nil, true},
+		"no limit":  {nil, nil, false},
+		"within":    {nil, limit(1), false},
+		"none":      {nil, limit(0), true},
+	} {
+		c := base
+		c.ExpectGaps, c.MaxGaps = tc.expect, tc.max
+		if r := score(c, hit, gap); r.wrong() != tc.wrong {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	if r := score(base, hit, "2. [PROMPT-INJECTION]"); !r.wrong() {
+		t.Error("a false alarm passed")
+	}
+	// Without a catalog nothing is sorted.
+	if r := scoreBacktestReply(base, policyReply(gap), nil); r.Findings != 1 || len(r.Gaps) != 0 {
+		t.Errorf("without a catalog: %+v", r)
 	}
 }

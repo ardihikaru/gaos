@@ -15,6 +15,12 @@ const (
 	reasonChangesRequested = "changes requested"
 	reasonReviewStale      = "review-stale (head moved)"
 	reasonPRMerged         = "pull request merged"
+
+	// D-152 (docs/designs/policy-proposals.md §4). A merge finishes neither of the first two.
+	reasonInjection = "prompt-injection"
+	reasonGapLost   = "gap-not-recorded"
+	reasonGapHeld   = "policy-gap"
+	reasonNoCatalog = "policy-catalog-unreadable"
 )
 
 // reviewPosted reports whether a card's reason says its review reached the forge.

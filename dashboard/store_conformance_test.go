@@ -127,6 +127,7 @@ var storeContract = []storeCase{
 	{"TheQaCatalogImportsAndReadsBack", caseQaCatalog},
 	{"TheQaToolsInboxItemsRoundTrip", caseExternalInbox},
 	{"ReadyReportsTheStoreIsUsable", caseReady},
+	{"PolicyProposalsRoundTrip", casePolicyProposals}, // D-152
 	{"SnapshotHasOneDeskPerSeedProduct", caseSnapshotShape},
 	{"SnapshotDoesNotAliasTheLiveFloor", caseSnapshotNoAlias},
 	{"DeskOutOfRangeIsNotFound", caseDeskOutOfRange},
@@ -1773,7 +1774,7 @@ func wipeTenant(t *testing.T, arc *Arcade, tenant string) {
 	for _, typ := range []string{
 		"Product", "Workflow", "Task", "TaskRun", "ContextSlice", "Requirement", "Issue",
 		"AcceptanceCriterion", "Artifact", "Decision", "Repository",
-		"Event", "Snapshot", "Agent", "Room", "QaCase", "Tenant", "Defect", "UnitWatch", "AiSwitch",
+		"Event", "Snapshot", "Agent", "Room", "QaCase", "Tenant", "Defect", "UnitWatch", "AiSwitch", "PolicyProposal",
 	} {
 		if err := arc.Command(ctx,
 			fmt.Sprintf("DELETE FROM %s WHERE tenantId = :t", typ),

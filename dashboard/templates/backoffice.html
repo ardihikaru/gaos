@@ -104,7 +104,7 @@
         <button type="button" class="bo-grp{{if or (eq .BO.View "stories") (eq .BO.View "diagrams") (eq .BO.View "knowledge") (eq .BO.View "archive")}} is-current{{end}}" popovertarget="boGrpLibrary">Library<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <a{{if eq .BO.View "agents"}} aria-current="page"{{end}}    href="agents" hx-get="ui/bo/agents"    hx-target="#sink" hx-swap="innerHTML">Agents <span class="n">{{num .BO.Counts.Agents}}</span></a>
         <a{{if eq .BO.View "contacts"}} aria-current="page"{{end}}  href="contacts" hx-get="ui/bo/contacts"  hx-target="#sink" hx-swap="innerHTML">Contacts <span class="n">{{num .BO.Counts.Contacts}}</span></a>
-        <button type="button" class="bo-grp{{if or (eq .BO.View "autofix") (eq .BO.View "prs")}} is-current{{end}}" popovertarget="boGrpAutomation">Automation<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
+        <button type="button" class="bo-grp{{if or (eq .BO.View "autofix") (eq .BO.View "prs") (eq .BO.View "proposals")}} is-current{{end}}" popovertarget="boGrpAutomation">Automation<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <button type="button" class="bo-grp{{if or (eq .BO.View "integrations") (eq .BO.View "traffic")}} is-current{{end}}" popovertarget="boGrpSystem">System<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
       </nav>
       <span class="bo-step" data-dir="1" aria-hidden="true">&rsaquo;</span>
@@ -117,6 +117,7 @@
       <div class="bo-pop" id="boGrpAutomation" popover="auto" role="group" aria-label="Automation">
         <a{{if eq .BO.View "autofix"}} aria-current="page"{{end}}   href="autofix" hx-get="ui/bo/autofix"   hx-target="#sink" hx-swap="innerHTML">Auto-fix</a>
         <a{{if eq .BO.View "prs"}} aria-current="page"{{end}}       href="prs" hx-get="ui/bo/prs"       hx-target="#sink" hx-swap="innerHTML">Pull requests</a>
+        <a{{if eq .BO.View "proposals"}} aria-current="page"{{end}} href="proposals" hx-get="ui/bo/proposals" hx-target="#sink" hx-swap="innerHTML">Policy proposals <span class="n">{{num .BO.Counts.Proposals}}</span></a>
       </div>
       <div class="bo-pop" id="boGrpSystem" popover="auto" role="group" aria-label="System">
         <a{{if eq .BO.View "integrations"}} aria-current="page"{{end}} href="integrations" hx-get="ui/bo/integrations" hx-target="#sink" hx-swap="innerHTML">Integrations</a>
@@ -157,6 +158,7 @@
     {{else if eq .View "autofix"}}{{template "bo-autofix" .}}
     {{else if eq .View "prs"}}{{template "bo-prs" .}}
     {{else if eq .View "traffic"}}{{template "bo-traffic" .}}
+    {{else if eq .View "proposals"}}{{template "bo-proposals" .}}
     {{else if eq .View "contacts"}}{{template "bo-contacts" .}}
     {{else if eq .View "notifications"}}{{template "bo-notices" .}}
     {{else if .Detail}}{{template "bo-product-detail" .}}
@@ -1974,6 +1976,165 @@
   </div>
   </div>
 </div>
+{{end}}
+
+{{/* The Policy proposals page (D-152, docs/designs/policy-proposals.md §6). Its texts may have been written by
+     a model that read an untrusted pull request: they are printed as text and never as markup. */}}
+{{define "bo-proposals"}}
+<section id="boProposals">
+{{with .Proposals}}
+<header>
+  <div><span class="eyebrow">coding policy</span><h2>{{$.Title}}</h2><p>{{$.Sub}}</p></div>
+</header>
+{{if .Open}}{{template "proposal-detail" .}}{{else}}
+<div class="block af-block">
+  {{if .Missing}}<p class="af-note af-note--fail" role="alert"><b>{{.Missing}}</b> There is no such proposal.</p>{{end}}
+  <div class="af-filters">
+    <nav class="af-seg" aria-label="Proposal status">
+      {{range .Tabs}}<a href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML"{{if .On}} aria-current="true"{{end}}>{{.Label}} <span class="n">{{num .Count}}</span></a>{{end}}
+    </nav>
+    <form class="af-form" method="get" action="ui/bo/proposals" hx-get="ui/bo/proposals" hx-trigger="change" hx-target="#sink" hx-swap="innerHTML">
+      {{if ne .Filter.Status "open"}}<input type="hidden" name="status" value="{{.Filter.Status}}">{{end}}
+      <label><span class="sr-only">Product</span>
+        <select name="product">{{range .ProdOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label><span class="sr-only">Severity</span>
+        <select name="severity">{{range .SevOpts}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <noscript><button class="btn" type="submit">Apply</button></noscript>
+      {{if or .Filter.Product .Filter.Severity}}<a class="af-reset" href="{{pagehref .ResetHref}}" hx-get="{{.ResetHref}}" hx-target="#sink" hx-swap="innerHTML">Clear filters</a>{{end}}
+    </form>
+  </div>
+  {{if .Rows}}
+  <div class="tm-scroll af-scroll">
+    <table class="af-table">
+      <caption class="sr-only">Policy proposals</caption>
+      <thead><tr><th scope="col">Severity</th><th scope="col">Proposal</th><th scope="col">Status</th><th scope="col" class="r">Seen</th><th scope="col">Last seen</th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr class="af-r">
+          <td>{{template "proposal-sev" .Severity}}</td>
+          <td class="af-defect"><a href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.ID}}</span></a><span class="pp-meta">{{.Product}} &middot; {{.Kind}}</span></td>
+          <td><span class="chip">{{.StatusLabel}}</span></td>
+          <td class="r mono">{{num .Seen}}</td>
+          <td class="af-age mono"><span title="{{.LastTitle}}">{{.Last}}</span></td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+  {{else if eq .Empty "none"}}
+    <p class="af-empty"><b>No proposal yet.</b> One appears here when a review finds a high or critical problem that no coding policy covers.</p>
+  {{else}}
+    <p class="af-empty"><b>No proposal matches.</b> Choose another status, or <a href="{{pagehref .ResetHref}}" hx-get="{{.ResetHref}}" hx-target="#sink" hx-swap="innerHTML">see the open ones</a>.</p>
+  {{end}}
+</div>
+{{if .Admin}}{{template "proposal-form" .}}{{else}}<p class="tm-line">Only an auto-fix admin can add or decide a proposal.</p>{{end}}
+{{end}}
+{{end}}
+</section>
+{{end}}
+
+{{define "proposal-sev"}}<span class="chip {{if eq . "critical"}}st-bad{{else}}st-warn{{end}}">{{.}}</span>{{end}}
+
+{{define "proposal-detail"}}
+{{with .Open}}
+<p class="pp-back"><a href="{{pagehref .CloseHref}}" hx-get="{{.CloseHref}}" hx-target="#sink" hx-swap="innerHTML">&lsaquo; All proposals</a></p>
+<div class="block pp-one">
+  <h3 class="af-dr-title">{{.Title}}</h3>
+  <p class="pp-tags"><span class="mono">{{.ID}}</span> {{template "proposal-sev" .Severity}} <span class="chip">{{.StatusLabel}}</span> <span class="pp-meta">{{.Product}} &middot; {{.Kind}}</span></p>
+  <dl class="af-facts">
+    <div><dt>Proposed rule</dt><dd>{{or .Rule "Not given"}}</dd></div>
+    <div><dt>Applies to</dt><dd class="mono">{{or .Scope "Not given"}}</dd></div>
+    {{if .Label}}<div><dt>Name reviewers read</dt><dd>{{.Label}}</dd></div>{{end}}
+    {{if .PolicyID}}<div><dt>Published as</dt><dd class="mono">{{.PolicyID}}</dd></div>{{end}}
+    {{if .Note}}<div><dt>Why it was dismissed</dt><dd>{{.Note}}</dd></div>{{end}}
+    {{if .Decided}}<div><dt>Last change by a person</dt><dd>{{.Decided}}</dd></div>{{end}}
+  </dl>
+  {{if .Example}}<div class="af-ba pp-ex"><figure><figcaption>Suggested fix</figcaption><pre>{{.Example}}</pre></figure></div>{{end}}
+</div>
+{{if $.Admin}}
+<div class="block pp-act">
+  <h4>Decide</h4>
+  {{if .CanApprove}}
+  <form hx-post="proposals/{{.ID}}/approve{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="rev" value="{{.Rev}}">
+    <div class="field"><label for="ppLabel">Name for reviewers</label>
+      <input id="ppLabel" name="value" maxlength="100" required autocomplete="off" aria-describedby="ppLabelHelp">
+      <div class="help" id="ppLabelHelp">Every later review of this kind reads this name to recognise the same gap. Write it yourself and keep it narrow.</div></div>
+    <button type="submit" class="btn btn-primary">Approve</button>
+  </form>
+  {{end}}
+  {{if .CanAdd}}
+  <form hx-post="proposals/{{.ID}}/add{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="rev" value="{{.Rev}}">
+    <div class="field"><label for="ppPolicy">Policy id</label>
+      <input id="ppPolicy" name="value" maxlength="10" required autocomplete="off" spellcheck="false" placeholder="{{.IDHint}}" aria-describedby="ppPolicyHelp">
+      <div class="help" id="ppPolicyHelp">Enter it once the policy is published. GAOS does not publish it for you.</div></div>
+    <button type="submit" class="btn btn-primary">Mark as added</button>
+  </form>
+  {{end}}
+  {{if .CanDismiss}}
+  <form hx-post="proposals/{{.ID}}/dismiss{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="rev" value="{{.Rev}}">
+    <div class="field"><label for="ppNote">Reason to dismiss</label>
+      <input id="ppNote" name="value" maxlength="500" required autocomplete="off" aria-describedby="ppNoteHelp">
+      <div class="help" id="ppNoteHelp">Dismissing means it needs no policy. You are still told when a review finds it again.</div></div>
+    <button type="submit" class="btn">Dismiss</button>
+  </form>
+  {{end}}
+  <div class="pp-row">
+  {{if .CanReopen}}
+  <form hx-post="proposals/{{.ID}}/reopen{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"><input type="hidden" name="rev" value="{{.Rev}}"><button type="submit" class="btn">Reopen</button></form>
+  {{end}}
+  <form hx-post="proposals/{{.ID}}/redact{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button" hx-confirm="Remove every text of {{.ID}}? This cannot be undone. Its number, status and pull request links stay."><input type="hidden" name="rev" value="{{.Rev}}"><button type="submit" class="btn btn-danger">Remove its text</button></form>
+  </div>
+</div>
+{{else}}<p class="tm-line">Only an auto-fix admin can decide a proposal.</p>{{end}}
+<div class="block">
+  <h4>Where it was found <span class="sp">{{num .Seen}}</span></h4>
+  {{if .Places}}<ul class="pp-places">
+    {{range .Places}}<li>
+      <p class="pp-tags">{{template "proposal-sev" .Severity}} {{if .URL}}<a class="mono" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Ref}}<span class="sr-only"> (opens the pull request)</span></a>{{else if .Ref}}<span class="mono">{{.Ref}}</span>{{else}}<span class="pp-meta">Added by a person</span>{{end}} {{if .Place}}<span class="mono pp-place">{{.Place}}</span>{{end}} <span class="pp-meta">{{.Ago}}</span></p>
+      {{if .Finding}}<p class="pp-text">{{.Finding}}</p>{{end}}
+    </li>{{end}}
+  </ul>{{end}}
+  {{if .More}}<p class="tm-line">{{num .More}} earlier not shown.</p>{{end}}
+</div>
+<div class="block pp-copy">
+  <h4>Policy draft</h4>
+  <p class="af-note" role="note">Written by an AI that read a pull request. Check every line and link before you publish it.</p>
+  <textarea id="ppDraft" readonly rows="16" spellcheck="false" aria-label="Policy draft">{{.Draft}}</textarea>
+  <button type="button" class="btn" data-copy="ppDraft">Copy the draft</button>
+</div>
+<div class="block pp-copy">
+  <h4>For the developer</h4>
+  <p class="tm-line">The pull request does not show this finding. Send it yourself if the developer must know.</p>
+  <textarea id="ppDev" readonly rows="10" spellcheck="false" aria-label="Text for the developer">{{.ForDev}}</textarea>
+  <button type="button" class="btn" data-copy="ppDev">Copy the text</button>
+</div>
+{{end}}
+{{end}}
+
+{{define "proposal-form"}}
+<details class="block pp-add">
+  <summary>Add a proposal</summary>
+  <form hx-post="proposals" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <div class="field row">
+      <div><label for="ppfProduct">Product</label><select id="ppfProduct" name="product">{{range .Form.Products}}<option value="{{.ID}}"{{if eq .ID $.Filter.Product}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+      <div><label for="ppfKind">Policies</label><select id="ppfKind" name="kind">{{range .Form.Kinds}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+    </div>
+    <div class="field row">
+      <div><label for="ppfSev">Severity</label><select id="ppfSev" name="severity"><option value="high">High</option><option value="critical">Critical</option></select></div>
+      <div><label for="ppfRef">Pull request (optional)</label><input id="ppfRef" name="ref" maxlength="300" autocomplete="off" spellcheck="false" placeholder="Link, or owner/repo#number"></div>
+    </div>
+    <div class="field"><label for="ppfTitle">Title</label><input id="ppfTitle" name="title" maxlength="120" required autocomplete="off"></div>
+    <div class="field"><label for="ppfFinding">What was found</label><textarea id="ppfFinding" name="finding" maxlength="1500" required></textarea></div>
+    <div class="field"><label for="ppfRule">Proposed rule</label><textarea id="ppfRule" name="rule" maxlength="1000"></textarea></div>
+    <div class="field"><label for="ppfScope">Applies to (path patterns)</label><input id="ppfScope" name="scope" maxlength="200" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="ppfExample">Suggested fix (code)</label><textarea id="ppfExample" name="example" maxlength="2000" class="mono" spellcheck="false"></textarea></div>
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+</details>
 {{end}}
 
 {{/* The Traffic page (D-107, docs/designs/traffic-monitor.md §10). Read-only.

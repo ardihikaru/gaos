@@ -286,6 +286,7 @@ var readOnlyGET = map[string]string{
 	"GET /stories":           "renders the Stories page",
 	"GET /diagrams":          "renders the Diagrams page",
 	"GET /knowledge":         "renders the Knowledge page",
+	"GET /proposals":         "renders the Policy proposals page",
 	"GET /agents":            "renders the Agents page",
 	"GET /archive":           "renders the Archive page",
 	"GET /integrations":      "renders the Integrations page",

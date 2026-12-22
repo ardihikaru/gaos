@@ -2589,3 +2589,31 @@ details.kind-guide > summary:focus-visible{outline:2px solid var(--brass);outlin
 .repository-task-option { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-block: 10px; }
 .repository-task-option input[type="text"], .repository-task input[type="number"] { max-width: 100%; }
 .repository-task-branch { overflow-wrap: anywhere; }
+
+/* ---------------- policy proposals (D-152) ---------------- */
+#boProposals > header{margin-bottom:14px}
+.pp-meta{font-size:11.5px;color:var(--ink-3);overflow-wrap:anywhere}
+.pp-back{margin:0 0 10px;font-size:12.5px}
+.pp-back a{display:inline-block;padding:4px 0;color:var(--run)}
+.pp-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0 0;font-size:12.5px;min-width:0}
+.pp-tags a{color:var(--run);overflow-wrap:anywhere}
+.pp-tags .chip{margin:0}
+.pp-place{color:var(--ink-2);overflow-wrap:anywhere}
+.pp-ex{margin-top:12px}
+.pp-act form + form{margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
+.pp-act .field{max-width:560px;margin-bottom:8px}
+.pp-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
+.pp-act .pp-row form + form{margin:0;padding:0;border:0}
+.pp-places{list-style:none;margin:0;padding:0}
+.pp-places li{padding:10px 0;border-top:1px solid var(--line-soft)}
+.pp-places li:first-child{border-top:0;padding-top:0}
+.pp-text{margin:6px 0 0;max-width:80ch;font-size:13px;line-height:1.6;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.pp-copy textarea{
+  display:block;width:100%;margin:0 0 8px;padding:10px 12px;resize:vertical;
+  font-family:var(--font-mono);font-size:12px;line-height:1.6;color:var(--ink);
+  background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-s);
+}
+.pp-copy textarea:focus-visible,.pp-add summary:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.pp-add summary{cursor:pointer;font-weight:600;font-size:13px}
+.pp-add form{margin-top:14px;max-width:720px}
+@media (max-width:520px){ .pp-add .field.row{grid-template-columns:1fr} }

@@ -698,6 +698,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		go poller.Run(ctx) // after tm and alert are set: the poll goroutine reads both
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
+		rv.policyFor, rv.tell, flow.tell = flow.policyFacts, nt.TellDefault, nt.TellDefault // D-152
 		rv.lowFix = rv.planLowFix
 		flow.landed = rv.landed // Review now asks before it starts a review whose post may have landed
 		// D-112: the revision loop. The flow reads the review context from the same
@@ -899,6 +900,8 @@ func (s *server) routes() http.Handler {
 	handle("GET /questions", s.handleQuestions)
 	handle("GET /products/{id}/questions", s.handleQuestions)
 	handle("POST /products/{id}/tasks/{taskId}/answer", s.handleAnswer)
+	handle("POST /proposals", s.handleProposalAdd) // D-152
+	handle("POST /proposals/{id}/{action}", s.handleProposalDecide)
 	handle("GET /ui/notices/bell", s.handleNoticesBell)         // D-128: the bell, for the live channel
 	handle("POST /ui/notices/seen", s.handleNoticesSeen)        // D-128: the page was shown
 	handle("GET /ui/needs", s.handleNeeds)                      // the chip and the nav count

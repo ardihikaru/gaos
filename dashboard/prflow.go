@@ -533,6 +533,11 @@ type prFlow struct {
 	notifyPR func(ctx context.Context, productID string, pr int, kind, text string)
 	// Optional external coding policy catalog client (docs/designs/pr-coding-policy.md).
 	policy *codingPolicyClient
+	// D-152: tell sends one line to a product's default recipient; policyDown holds, by product, the catalogs whose
+	// reviews wait, with the time of the last failure.
+	tell       func(ctx context.Context, t TaskRecord, kind, text string)
+	policyMu   sync.Mutex
+	policyDown map[string]map[string]time.Time
 	// Review now (D-143): the pull requests being started and the starts of the last minute.
 	reviewMu     sync.Mutex
 	reviewBusy   map[string]bool
@@ -952,35 +957,35 @@ func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr 
 		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
 		Lines: diffLines(files),
 	}
-	if f.policy != nil && f.st != nil {
-		// D-136, D-143: the catalog follows the repository, then the card's final role (policyKindFor).
-		repoKind, autoOnly := f.repoKind(ctx, owner, repo)
-		if kind := policyKindFor(repoKind, autoOnly, role); kind != "" {
-			if cat := f.policy.Fetch(ctx, kind, owner, repo); cat != nil {
-				if md := renderCodingPolicyPart(cat); md != "" {
-					pc.CodingPolicyMD = md
-					pc.PolicyDocsBase = safePolicyURL(cat.DocsBaseURL)
-					pc.PolicyRequired = true
-				}
-			}
+	// D-136, D-143: the catalog follows the repository, then the card's final role (policyKindFor).
+	facts, err := f.policyFacts(ctx, owner, repo, role)
+	if err != nil {
+		f.logf("prflow: the review waits: %v", err)
+		return prContext{}, false
+	}
+	if facts != nil {
+		pc.CodingPolicyMD, pc.PolicyDocsBase, pc.PolicyRequired = facts.MD, facts.DocsBase, true
+		pc.PolicyIDs, pc.PolicyKind = facts.IDs, facts.Kind
+		if ps, err := f.st.PolicyProposals(ctx); err == nil {
+			pc.KnownGaps = knownGapsPart(ps, facts.Owner, facts.Kind)
 		}
 	}
 	return pc, true
 }
 
-// repoKind returns the configured RepoKind for owner/repo on the owning product, or "", and whether that
-// product lists it as an automation-only repository.
-func (f *prFlow) repoKind(ctx context.Context, owner, repo string) (string, bool) {
+// repoKind returns the product that owns owner/repo (the first that lists it), the repository's configured
+// RepoKind there, or "", and whether that product lists it as an automation-only repository.
+func (f *prFlow) repoKind(ctx context.Context, owner, repo string) (productID, kind string, autoOnly bool) {
 	ms, err := f.st.Masters(ctx)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	for _, m := range ms {
 		if productOwns(m.Repos, owner, repo) {
-			return repoKindFor(m, owner, repo), automationOnly(m.AutoFix, owner+"/"+repo)
+			return m.ID, repoKindFor(m, owner, repo), automationOnly(m.AutoFix, owner+"/"+repo)
 		}
 	}
-	return "", false
+	return "", "", false
 }
 
 // prWarmMax bounds the GitHub reads of one warm pass.
@@ -1018,6 +1023,9 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 			if !ok {
 				continue
 			}
+			if f.waitsForPolicy(ctx, owner, repo, policyRetryEvery) {
+				continue // its catalog was just asked for; the other cards go on
+			}
 			pr, err := f.gh.pullRequest(ctx, owner, repo, num)
 			if err != nil {
 				f.logf("prflow: warm %s: %s", c.ID, ghErrorClass(err))
@@ -1030,7 +1038,7 @@ func (f *prFlow) warmContexts(ctx context.Context) int {
 				n++
 				continue
 			}
-			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr, c.Role) {
+			if f.fetchContextKey(ctx, c.DedupKey, owner, repo, num, pr, c.Role) || f.waitsForPolicy(ctx, owner, repo, policyRetryEvery) {
 				n++
 			}
 		}
@@ -1077,9 +1085,11 @@ func (s *MemStore) PRCards(ctx context.Context, productID string) ([]TaskRecord,
 const RuleSecretHeld = "secret-held"
 
 // finishMergedReviewLocked moves t, a pr-reviewer card in REVIEW, to DONE with
-// rule pr-merged. Any other status, or a secret hold, moves nothing.
+// rule pr-merged. Any other status, a secret hold, a detected attempt to instruct the reviewer
+// or a serious finding that could not be recorded (D-152) moves nothing.
 func (s *MemStore) finishMergedReviewLocked(t *TaskRecord) []Event {
-	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.BlockReason == RuleSecretHeld {
+	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.BlockReason == RuleSecretHeld ||
+		strings.HasPrefix(t.BlockReason, reasonInjection) || strings.Contains(t.BlockReason, reasonGapLost) {
 		return nil
 	}
 	reason := reasonPRMerged
@@ -1123,8 +1133,8 @@ func (s *MemStore) FinishMergedReviews(ctx context.Context) (Result, error) {
 }
 
 // HoldReview sets pr-review:needs-manual and why on one card, in one TaskLabeled
-// event. The reason is RuleSecretHeld, which a merge never finishes, or that the
-// review was posted.
+// event. The reason is RuleSecretHeld or another a merge never finishes (finishMergedReviewLocked), or that
+// the review was posted. Holding a held card again rewrites the reason.
 func (s *MemStore) HoldReview(ctx context.Context, productID, taskID, reason string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

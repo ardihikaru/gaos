@@ -68,8 +68,10 @@ type MemStore struct {
 	// The ai-manager switch (D-133, aimswitch.go): ai under mu, aiOn its lock-free mirror.
 	ai         AISwitch
 	aiProfiles map[string]AIProfile
-	aiOn       atomic.Bool
-	aiBootOff  bool // under mu: off only because the boot check failed (D-142)
+	// policyProposals are what the coding policies miss, by id (D-152, policyproposals.go).
+	policyProposals map[string]PolicyProposal
+	aiOn            atomic.Bool
+	aiBootOff       bool // under mu: off only because the boot check failed (D-142)
 
 	rng *rand.Rand
 

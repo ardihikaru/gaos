@@ -23,10 +23,10 @@ import (
 // ai-manager: the provider list is read from the vendors cache without waiting.
 
 // noStoreView marks the views whose pages must not be cached: the archive
-// (archived conversations, D-082) and the integrations (topology, D-085). Both
+// (archived conversations, D-082), the policy proposals (unfixed problems, D-152) and the integrations (topology, D-085). Both
 // view routes call it, so the sheet route cannot be the way around it.
 func noStoreView(w http.ResponseWriter, view string) {
-	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "traffic" || view == "contacts" || view == "notifications" {
+	if view == "archive" || view == "integrations" || view == "autofix" || view == "prs" || view == "proposals" || view == "traffic" || view == "contacts" || view == "notifications" {
 		w.Header().Set("Cache-Control", "no-store")
 	}
 }
