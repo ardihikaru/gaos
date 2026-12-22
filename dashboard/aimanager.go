@@ -33,6 +33,10 @@ var (
 	ErrRequestUnknown    = errors.New("ai-manager: the request is unknown or expired (404)")
 	ErrQuotaExhausted    = errors.New("ai-manager: provider quota exhausted (429)")
 	ErrGatewayTransient  = errors.New("ai-manager: the gateway or its worker failed (5xx)")
+	// ErrGatewayUnreachable is no answer from ai-manager itself: a network error, a reply cut
+	// short, or a proxy's own error page. The request may have arrived and its turn may be
+	// running, so the caller asks again under the same request id and starts no other turn.
+	ErrGatewayUnreachable = fmt.Errorf("%w: no answer", ErrGatewayTransient)
 	// ErrModelNotOffered is the gateway refusing a turn because the profile names a model the
 	// provider no longer offers (400). The step cannot serve the turn, so a chain moves on.
 	ErrModelNotOffered = errors.New("ai-manager: the model is not offered by the provider (400)")
@@ -193,10 +197,13 @@ func (c *AIMClient) do(ctx context.Context, method, path, requestID string, body
 	}
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%w: %s %s unreachable", ErrGatewayTransient, method, path)
+		return 0, nil, fmt.Errorf("%w: %s %s unreachable", ErrGatewayUnreachable, method, path)
 	}
 	defer resp.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return 0, nil, fmt.Errorf("%w: %s %s was cut short", ErrGatewayUnreachable, method, path)
+	}
 	return resp.StatusCode, out, nil
 }
 
@@ -252,6 +259,9 @@ func statusError(status int, body []byte) error {
 		base = ErrSessionGone
 	case status == http.StatusForbidden || status == http.StatusLocked:
 		base = ErrWorkspaceInactive
+	case e.Error == "" && (status >= 502 && status <= 504 || status >= 520):
+		// ai-manager's own 5xx carries a sentence; without one this is the proxy in front of it.
+		return fmt.Errorf("%w: a proxy answered %d", ErrGatewayUnreachable, status)
 	case status >= 500:
 		base = ErrGatewayTransient
 	case status == http.StatusBadRequest && strings.Contains(e.Error, modelNotOfferedText):
