@@ -28,6 +28,10 @@ deploy/stacks/*.traffic-*
 # takes any of them back.
 /.worktrees/
 
+# The traffic store's start script at a path no tag changes (rebuild-restart.sh,
+# stable_traffic_mounts): <name>-<content hash>.sh, copied from the deployed tag.
+/deploy/stacks/run/
+
 # One operator's instance material (D-085): private seeds, a second instance's
 # edge blocks and redeploy overrides, the forbidden-strings list. Never
 # committed; the README beside it is the one tracked file and says what goes

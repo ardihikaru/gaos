@@ -491,6 +491,25 @@ if [ "$ACTION" = deploy ]; then
   took tests
 fi
 
+# THE TRAFFIC STORE'S MOUNTS (D-107). Compose recreates a container whose mount path
+# changed, and a tag's worktree is a new path every time: every deploy replaced Redis,
+# whose streams live in memory, and emptied the Traffic page. So its two files are mounted
+# from the main checkout: the password where it lives, and the start script as a copy named
+# after its content -- an unchanged script keeps the container, a changed one replaces it.
+# stable_traffic_mounts <main checkout>: make the copy, export the two paths.
+stable_traffic_mounts() {
+  local dir="$1/deploy/stacks" src=deploy/stacks/traffic-redis.sh sum
+  [ -f "$dir/prod.traffic-redis-auth" ] || return 1
+  sum="$(sha256sum "$src" | cut -c1-16)" && [ -n "$sum" ] || return 1
+  GAOS_TRAFFIC_SCRIPT="$dir/run/traffic-redis-$sum.sh"
+  if ! cmp -s "$src" "$GAOS_TRAFFIC_SCRIPT"; then
+    mkdir -p "$dir/run" && cp "$src" "$GAOS_TRAFFIC_SCRIPT.$$" \
+      && mv "$GAOS_TRAFFIC_SCRIPT.$$" "$GAOS_TRAFFIC_SCRIPT" || return 1
+  fi
+  GAOS_TRAFFIC_AUTH="$dir/prod.traffic-redis-auth"
+  export GAOS_TRAFFIC_SCRIPT GAOS_TRAFFIC_AUTH
+}
+
 # ---- the action itself ----
 echo
 if [ "$ACTION" = deploy ]; then
@@ -502,6 +521,14 @@ if [ "$ACTION" = deploy ]; then
   # D-080: record which permission to spend this deploy carries.
   [ "$ENVIRON" = prod ] && echo "   GAOS_RUNNER=${GAOS_RUNNER:-} (empty = off)"
   [ "$ENVIRON" = prod ] && echo "   GAOS_GITLAB_HOST=${GAOS_GITLAB_HOST:-} (empty = GitLab off)"
+  if [ "$ENVIRON" = prod ]; then
+    if stable_traffic_mounts "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"; then
+      ok "the traffic store is mounted from the checkout, so an unchanged one keeps its history"
+    else
+      unset GAOS_TRAFFIC_SCRIPT GAOS_TRAFFIC_AUTH
+      info "WARN could not prepare the traffic store's mounts: this deploy empties the Traffic page"
+    fi
+  fi
   dc up -d $SERVICE || { bad "up -d failed"; exit 1; }
 else
   echo "== restart (no rebuild) =="

@@ -128,7 +128,7 @@ else
   bad "prod pins the Redis image by version and digest"
 fi
 if grep -qF -e '--save "" --appendonly no' $TRS \
-   && inblock redis 'volumes: ["./traffic-redis.sh:/usr/local/bin/traffic-redis.sh:ro", "./prod.traffic-redis-auth:/run/secrets/traffic-redis-auth:ro"]' \
+   && inblock redis 'volumes: ["${GAOS_TRAFFIC_SCRIPT:-./traffic-redis.sh}:/usr/local/bin/traffic-redis.sh:ro", "${GAOS_TRAFFIC_AUTH:-./prod.traffic-redis-auth}:/run/secrets/traffic-redis-auth:ro"]' \
    && inblock redis 'tmpfs: ["/data:uid=${GAOS_UID:-1001},gid=${GAOS_GID:-1001},mode=0700"]'; then
   ok "prod's Redis persists nothing"
 else
@@ -615,6 +615,43 @@ for c in "fail:the reason" "lost:listed but never started: TestC" "vet:go vet fa
 done
 rm -rf "$shd"
 
+# ---------------------------------------------------------------- TC-1254, TC-1255
+# A deploy from a new tag keeps the traffic store's container, and with it its history:
+# the function that picks its mount paths is run for two tag trees over one checkout.
+echo
+echo "== a deploy keeps the traffic store's history =="
+STM=$(awk '/^stable_traffic_mounts\(\) \{/{f=1} f{print} f&&/^\}/{exit}' deploy/rebuild-restart.sh)
+smd=$(mktemp -d)
+mkdir -p "$smd/main/deploy/stacks" "$smd/v1/deploy/stacks" "$smd/v2/deploy/stacks" "$smd/v3/deploy/stacks"
+echo one > "$smd/v1/deploy/stacks/traffic-redis.sh"
+echo one > "$smd/v2/deploy/stacks/traffic-redis.sh"
+echo two > "$smd/v3/deploy/stacks/traffic-redis.sh"
+mounts() { # mounts <tree>: the two paths a deploy from that tree mounts, or "refused"
+  (cd "$smd/$1" && bash -c "$STM"'
+    stable_traffic_mounts "$1" && echo "$GAOS_TRAFFIC_SCRIPT $GAOS_TRAFFIC_AUTH $(cat "$GAOS_TRAFFIC_SCRIPT")" || echo refused' _ "$smd/main" 2>&1)
+}
+got=$(mounts v1)
+[ "$got" = refused ] && ok "without a password file the traffic store's mounts are refused" \
+                     || bad "without a password file the traffic store's mounts gave '$got', want 'refused'"
+: > "$smd/main/deploy/stacks/prod.traffic-redis-auth"
+m1=$(mounts v1); m2=$(mounts v2); m3=$(mounts v3)
+case "$m1" in
+  "$smd/main/deploy/stacks/run/traffic-redis-"*".sh $smd/main/deploy/stacks/prod.traffic-redis-auth one")
+    [ "$m1" = "$m2" ] && ok "two tags with the same start script mount the same paths, outside both worktrees" \
+                      || bad "two tags with the same start script mount '$m1' and '$m2': the deploy would empty the Traffic page" ;;
+  *) bad "the traffic store's mounts are '$m1', want both under the main checkout" ;;
+esac
+case "$m3" in
+  "${m1%% *} "*) bad "a changed start script keeps the old mount path: the running store would never get it" ;;
+  *" two") ok "a changed start script gets a new mount path" ;;
+  *) bad "a changed start script gave '$m3', want a new path holding it" ;;
+esac
+awk '/if stable_traffic_mounts /{a=NR} /^  dc up -d \$SERVICE/{b=NR} END{exit !(a && b && a < b)}' deploy/rebuild-restart.sh \
+  && ok "rebuild-restart.sh sets the traffic store's mounts before up -d" \
+  || bad "rebuild-restart.sh does not set the traffic store's mounts before up -d"
+rm -rf "$smd"
+
+echo
 echo "== the browser acceptance script is opt-in, names what is missing and keeps the password out of the driver =="
 # deploy/acceptance/board-card-menu-browser.sh signs in to a real instance. Nothing
 # here needs a browser or the network: the wrapper runs under env -i with a PATH

@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-104-2">v0.104.2 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>A deploy no longer empties the Traffic page.</strong> Every new tag replaced the traffic store&rsquo;s container, because its files were mounted from the tag&rsquo;s own folder, and its records live in memory. They are now mounted from a path that stays the same, so the store keeps running. The first deploy of this version still empties the page once.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-104-1">v0.104.1 <time datetime="2026-12-22">2026-12-22</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <code>rebuild-restart.sh</code> refuses a production deploy when the instance settings are not loaded (<code>GAOS_BO_LABEL</code> is empty), and says how to load them. Such a deploy used to succeed with sign-in and every integration off.</li>

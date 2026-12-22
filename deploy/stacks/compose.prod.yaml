@@ -306,12 +306,14 @@ services:
   # The default user is off; the dashboard signs in as "gaos" with the password in
   # prod.traffic-redis-auth (rebuild-restart.sh creates it). traffic-redis.sh writes the
   # ACL file into the tmpfs at start, holding only the password's SHA-256.
+  # rebuild-restart.sh sets the two mount paths outside the tag's worktree: compose recreates
+  # a container whose mount path changed, which emptied the streams on every deploy.
   # GAOS starts and serves without it: there is no start-order dependency either way.
   redis:
     image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/usr/local/bin/traffic-redis.sh"]
-    volumes: ["./traffic-redis.sh:/usr/local/bin/traffic-redis.sh:ro", "./prod.traffic-redis-auth:/run/secrets/traffic-redis-auth:ro"]
+    volumes: ["${GAOS_TRAFFIC_SCRIPT:-./traffic-redis.sh}:/usr/local/bin/traffic-redis.sh:ro", "${GAOS_TRAFFIC_AUTH:-./prod.traffic-redis-auth}:/run/secrets/traffic-redis-auth:ro"]
     user: "${GAOS_UID:-1001}:${GAOS_GID:-1001}"
     read_only: true
     # The tmpfs is owned by the deploy uid: a plain tmpfs is root's, and the start
