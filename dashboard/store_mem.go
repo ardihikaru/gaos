@@ -1494,7 +1494,8 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 		if repoTask = strings.HasPrefix(t.DedupKey, repositoryTaskPrefix); repoTask {
 			goal = ""
 		}
-		if g := s.workflowGoals[t.WorkflowID]; strings.TrimSpace(g) != "" {
+		// The workflow is not the card's own either: it joined the one the desk had last.
+		if g := s.workflowGoals[t.WorkflowID]; !repoTask && strings.TrimSpace(g) != "" {
 			goal = g
 		}
 		kind = taskKind(t.Kind)

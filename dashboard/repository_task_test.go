@@ -123,3 +123,30 @@ func TestARepositoryTaskPacketCarriesNeitherTheDesksGoalNorAnotherCardsHandoff(t
 		}
 	}
 }
+
+// The product's last workflow is the one a repository card joins (insertRepositoryBatch), so its
+// goal is another task's instructions. A card a workflow planned still gets that goal.
+func TestARepositoryTaskPacketCarriesNoGoalOfTheWorkflowItJoined(t *testing.T) {
+	s := NewMemStore(3)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deskID := s.desks[0].ID
+	s.workflowGoals = map[string]string{"wf-joined": "Automate a Playwright case in another repository"}
+	s.tasks = append(s.tasks,
+		TaskRecord{ID: "repo-task-1", DeskID: deskID, WorkflowID: "wf-joined", DedupKey: repositoryTaskPrefix + "abc", Status: StatusReady},
+		TaskRecord{ID: "wf-joined-t-1", DeskID: deskID, WorkflowID: "wf-joined", Status: StatusReady})
+	carries := func(taskID string) string {
+		for _, part := range s.freezePacketFor(s.desks[0], taskID, 1).Parts {
+			if strings.Contains(part.Body, "Playwright") {
+				return part.Path
+			}
+		}
+		return ""
+	}
+	if path := carries("repo-task-1"); path != "" {
+		t.Fatalf("%s carries the goal of the workflow the card joined; a repository task has only its own description", path)
+	}
+	if carries("wf-joined-t-1") == "" {
+		t.Fatal("a task its workflow planned lost the workflow's goal")
+	}
+}
