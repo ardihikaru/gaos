@@ -1,6 +1,6 @@
 # A repository card opens its own pull request, on a click
 
-Status: **In Review**, revision 5 (2026-12-23; one account for both roles, asked for by the operator, §3.5), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
+Status: **In Review**, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
 Security lens: applies (a write token, a new worker route, a new back-office action, agent-written content leaving GAOS).
 Numbers claimed: D-154, BR-81, TC-1361 to TC-1370, v0.115.0. They are taken again at the last rebase.
 
@@ -236,13 +236,11 @@ No tool advertisement or attribution footer is added, by the team's rule. The ag
 
 ### 3.5 The reviewer
 
-New setting `GAOS_REPOSITORY_PR_REVIEWER`, one GitHub login. Empty means the feature is off. An invalid login is reported at boot and also means off. 
-
-**One account for both.** An instance may name the issue token's own login, ignoring case. The operator wants this on one of the two instances, and it is a choice made by writing the name, never a default. GitHub accepts no review request, approval or "request changes" from a pull request's own author. So the `reviewer` step is then done without a call to GitHub, and the section says "Opened and reviewed by octo-writer. GitHub allows only comments on one's own pull request." GAOS's reviewer still starts from the pull request event and already falls back to a comment when its account is the author's (`authorIsOther`, `dashboard/prreview.go:1044`). Its token must then belong to that account and still be another token than the issue token (`dashboard/githubissues.go:26`).
+New setting `GAOS_REPOSITORY_PR_REVIEWER`, one GitHub login. Empty means the feature is off. An invalid login is reported at boot and also means off. If it is the issue token's own login, ignoring case, the claim is refused: "The author and the reviewer are the same account." GitHub does not allow that either.
 
 **Does GAOS's own reviewer start?** Requesting a reviewer only fills a field on GitHub. GAOS's review starts from the `pull_request` event, as for every pull request: `handle` (`dashboard/prflow.go:600`) takes an open, non-draft one from an owner, member or collaborator, in a repository linked to the product. The organisation behind the first repository sends these events to Brain Town (checked on GitHub, 2026-12-23). The event may also plan an "E2E automation" card (`dashboard/prflow.go:98`), by the product's own role settings; this design changes nothing there. If no review starts, **Review now** on the Pull requests page is the way, when the pull request is listed there. The live check (§6) covers this.
 
-**It may request changes.** BR-61 lets the reviewer only comment on a pull request "opened by GAOS", because the revision loop answers it (BR-69). Nobody answers here: the loop does not start (the `ai-assisted` label is not set, and `gaosOpened` knows only the auto-fix's records, `dashboard/prrevision.go:169`), and it stays off (D-151). So this pull request is treated as a person's, which is what the code does today: a finding of medium or worse requests changes. With one account for both roles it comments only. BR-61 gains the sentence "A pull request opened from a repository card is reviewed as a person's." No code changes.
+**It may request changes.** BR-61 lets the reviewer only comment on a pull request "opened by GAOS", because the revision loop answers it (BR-69). Nobody answers here: the loop does not start (the `ai-assisted` label is not set, and `gaosOpened` knows only the auto-fix's records, `dashboard/prrevision.go:169`), and it stays off (D-151). So this pull request is treated as a person's, which is what the code does today: a finding of medium or worse requests changes. Author and reviewer are different accounts, as GitHub needs for that. BR-61 gains the sentence "A pull request opened from a repository card is reviewed as a person's." No code changes.
 
 ### 3.6 Reason codes
 
@@ -353,7 +351,7 @@ BR-81: "GAOS sends an agent's repository change to a forge only on an administra
 | TC-1365 | `TestTwoClicksOpenOnePullRequest` | at the same time, one after the other; a restart in the middle shows **Try again** after 2 minutes, stops polling and continues |
 | TC-1366 | `TestTryAgainContinues` | a failure at each step, an answer lost after GitHub did the work, and a record that cannot be stored: no step is done twice and nothing is written to GitHub after a failed store; a rework gets the `-r2` branch, or finds the open pull request; a lost record finds it too; between two tries the repository is withdrawn, unlinked, the card moves or runs, a CI file appears, or the repository becomes public: nothing more is written; withdrawn during `POST pulls`: the number is recorded all the same; closed and run again: a new round; the reviewer request alone works on a Done card |
 | TC-1367 | `TestABranchThatIsNotOursIsLeftAlone` | another commit, the default and source branch, the prefix; every row of the two tables in §3.4; the writer offers no update, delete or close; a tree that reads back different stops before the branch |
-| TC-1368 | `TestWhoMayOpenAPullRequest` | signed out, read-only, not an admin, cross-site, replay, another product's card, not in Review, reviewer missing or invalid; reviewer equal to the author, in another letter case: no request is sent, the pull request opens, the section says so; each row of §2 and their order; a sheet open from Working to Review gets the section; the receipt has no new field |
+| TC-1368 | `TestWhoMayOpenAPullRequest` | signed out, read-only, not an admin, cross-site, replay, another product's card, not in Review, reviewer missing, invalid, or equal to the author; each row of §2 and their order; a sheet open from Working to Review gets the section; the receipt has no new field |
 | TC-1369 | `TestThePullRequestBodyUsesTheTemplate` | places and letter cases, both languages, the bracket line, no heading, no template, no box ticked, no footer; `Closes` and `Refs`; a hostile title |
 | TC-1370 | manual, in a browser | each state of §2 in both themes, 360 px, keyboard only, a screen reader hears one message per change, long and non-Latin titles, 50 long paths |
 
