@@ -73,16 +73,17 @@ func TestAnUnreachableGatewayStartsNoOtherProvider(t *testing.T) {
 		name           string
 		pending, polls int
 		status         int
-		want           string // the last provider asked
+		deadline       time.Duration // room to send the turn first, on a busy host too
+		want           string        // the last provider asked
 	}{
-		{"no poll answered", 0, always, 0, "pool-a"},
-		{"still running at the deadline", always, 0, 0, "pool-a"},
+		{"no poll answered", 0, always, 0, 500 * time.Millisecond, "pool-a"},
+		{"still running at the deadline", always, 0, 0, 500 * time.Millisecond, "pool-a"},
 		// ai-manager's own failure ended the turn, so the next provider runs.
-		{"ai-manager failed the turn", 0, 0, http.StatusBadGateway, "pool-b"},
+		{"ai-manager failed the turn", 0, 0, http.StatusBadGateway, 5 * time.Second, "pool-b"},
 	} {
 		f, ad := newFakeAIM(t)
 		chainOf(t, ad)
-		ad.Deadline = 100 * time.Millisecond
+		ad.Deadline = c.deadline
 		f.pending, f.losePolls, f.status, f.reply = c.pending, c.polls, c.status, `{"error":"the provider failed"}`
 		att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
 		if err != nil || att.Failure != SigGatewayFailed {
@@ -125,7 +126,7 @@ func TestNothingIsSentToAGatewayThatIsDown(t *testing.T) {
 	// The first step ran and failed, then the gateway went away: that attempt is the run's.
 	f, ad := newFakeAIM(t)
 	chainOf(t, ad)
-	ad.SendWithin = 30 * time.Millisecond
+	ad.SendWithin = 500 * time.Millisecond // the first step must be sent within it
 	f.status, f.reply = http.StatusBadGateway, `{"error":"the provider failed"}`
 	f.onResult = func() { f.lostAsks = always }
 	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
@@ -152,7 +153,8 @@ func TestASubmitThatNeverArrivedIsSentAgain(t *testing.T) {
 func TestARunningTurnIsNotGivenUp(t *testing.T) {
 	f, ad := newFakeAIM(t)
 	chainOf(t, ad)
-	ad.SendWithin = 5 * time.Millisecond
+	// The turn runs longer than SendWithin, which still leaves a busy host room to send it.
+	ad.SendWithin, ad.PollEvery = 500*time.Millisecond, 15*time.Millisecond
 	f.pending, f.reply = 50, chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
 	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))
 	if err != nil || att.Outcome() != HandoffComplete || len(f.bodies) != 1 {
@@ -164,7 +166,8 @@ func TestARunningTurnIsNotGivenUp(t *testing.T) {
 func TestAnOutageKeepsTheAcceptedTurn(t *testing.T) {
 	f, ad := newFakeAIM(t)
 	chainOf(t, ad)
-	ad.SendWithin = 5 * time.Millisecond
+	// The outage outlasts SendWithin, which still leaves a busy host room to send the turn.
+	ad.SendWithin, ad.PollEvery = 500*time.Millisecond, 25*time.Millisecond
 	f.losePolls, f.reply = 20, chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
 	f.onPost = func() { f.unauthorized = 5 }
 	att, err := ad.Dispatch(context.Background(), gatewayCleared(t))

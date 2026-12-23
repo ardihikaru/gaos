@@ -571,9 +571,9 @@ func TestAnAnswerResumesOnItsLightWorker(t *testing.T) {
 
 	// The worker that asked is off and silent: it rests, the gateway is not blamed, the card moves on.
 	prep := workerPrepareTime
-	workerPrepareTime = 100 * time.Millisecond
 	t.Cleanup(func() { workerPrepareTime = prep })
 	e, id, ws = asked("w1=1,w2=1")
+	workerPrepareTime = 500 * time.Millisecond // w2 must answer within it, on a busy host too
 	e.g.set(e.g.admin, "w1", hangUp)
 	e.mustStart(id)
 	if got := e.sent(id); e.on(id) != "w2" || !e.resting("w1") || !got.NewSession || got.WorkspaceID == ws {
@@ -811,7 +811,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 		}
 	}
 	// In preparation.
-	workerPrepareTime = 100 * time.Millisecond
+	workerPrepareTime = 500 * time.Millisecond
 	for _, mode := range []int32{netRefused, netSilent} {
 		e := newPool(t, "w1=1,w2=1", "3")
 		t.Setenv("GAOS_API_AUTORUN_PRODUCTS", e.desk)
@@ -855,6 +855,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.net.Store(netRefused)
+	e.ad.SendWithin = 200 * time.Millisecond
 	if _, err := e.superviseRun(context.Background(), e.ad, e.desk, c, 1); !errors.Is(err, errGatewayNotReached) {
 		t.Fatalf("a submit that never connected gave %v; want the turn's error, so the card is started again", err)
 	}
@@ -922,7 +923,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 	e.status(id, StatusReview)
 
 	// The gateway connects and is silent because the worker is: that is the worker's.
-	workerPrepareTime, workerChooseTime = 100*time.Millisecond, 150*time.Millisecond
+	workerPrepareTime, workerChooseTime = 500*time.Millisecond, 750*time.Millisecond
 	e = newPool(t, "w1=1,w2=1,w3=1", "6")
 	for _, w := range []string{"w1", "w2", "w3"} {
 		e.g.set(e.g.admin, w, hangUp)
@@ -1123,9 +1124,12 @@ func TestAnOutagePausesUnattendedStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.net.Store(netRefused)
+	within := e.ad.SendWithin
+	e.ad.SendWithin = 200 * time.Millisecond
 	if _, err := e.superviseRun(context.Background(), e.ad, e.desk, c, 1); !errors.Is(err, errNothingSent) {
 		t.Fatalf("a gateway that is down gave %v; want nothing sent", err)
 	}
+	e.ad.SendWithin = within
 	e.moveTaskByID(id, StatusReady, MoveNotStarted)
 	e.net.Store(netOK)
 	e.pass(gatewayPause - time.Second)

@@ -114,13 +114,14 @@ func TestTheUnemittedNamesAreExactlyTheOnesStillOwedToLaterModules(t *testing.T)
 	drive(t, s)
 	driveRunner(t, s)
 	driveRecovery(t, s)
+	s.mu.Lock() // a recovered turn may still be writing its last event
 	s.events = append(s.events, repositoryIssueEvent(repositoryTaskBatch{Product: "p-1"},
 		repositoryTaskEntry{Card: "test", State: "published", Issue: 1}, s.seq+1, s.clock, 1))
-
 	emitted := map[EventType]bool{}
 	for _, e := range s.events {
 		emitted[e.Type] = true
 	}
+	s.mu.Unlock()
 
 	for name, why := range owed {
 		if emitted[name] {
