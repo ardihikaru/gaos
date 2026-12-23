@@ -1798,6 +1798,43 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .tm-runs td{padding:4px 8px 4px 0;border-bottom:1px solid var(--line-soft);color:var(--ink-2);white-space:nowrap}
 @media (max-width:520px){ .tm-step{grid-template-columns:1fr auto} .tm-how{grid-column:1 / -1} }
 
+/* The AI progress section (D-153). It is replaced every few seconds, so nothing in it moves: the
+   seconds that change are the sign of life. A step's sign and words carry its state, colour repeats it. */
+.tm-live{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--panel-2)}
+.tm-live-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px}
+.tm-live-head .tm-h{margin:0}
+.tm-live-who{font-size:11px;color:var(--ink-3);min-width:0;overflow-wrap:anywhere}
+.tm-live-text{margin:8px 0 0;font-size:13px;color:var(--ink-2)}
+.tm-prog{list-style:none;margin:8px 0 0;padding:0}
+.tm-prog-row{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:0 8px;padding:4px 0;font-size:13px;line-height:1.45;color:var(--ink-2)}
+.tm-prog-mark{text-align:center;font-family:var(--font-mono);color:var(--ink-3)}
+.tm-prog-words{overflow-wrap:anywhere}
+.tm-prog-time{font-size:11.5px;line-height:1.65;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tm-prog-label{margin-left:4px;padding:0 6px;font-size:10.5px;color:var(--ink-3);border:1px solid var(--line);border-radius:999px;white-space:nowrap}
+.tm-prog-row.is-done .tm-prog-mark{color:var(--done)}
+.tm-prog-row.is-now{color:var(--ink);font-weight:600}
+.tm-prog-row.is-now .tm-prog-mark,.tm-prog-row.is-now .tm-prog-time{color:var(--run)}
+.tm-prog-row.is-next{color:var(--ink-3)}
+.tm-prog-row.is-failed{color:var(--ink)}
+.tm-prog-row.is-failed .tm-prog-mark{color:var(--fail)}
+.tm-live-last,.tm-live-stale{margin:6px 0 0;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.tm-live-last.is-quiet,.tm-live-stale{color:var(--ink)}
+@media (max-width:520px){ .tm-prog-row{grid-template-columns:18px minmax(0,1fr)} .tm-prog-time{grid-column:2} }
+
+/* The i on a card (D-153): the 22px circle of .info-btn with a 32px target around it. The board's own
+   menu button, shown on hover, moves to its left, and the title's first line leaves room for both. */
+.card-info{position:relative;flex:none;transition:color 120ms var(--ease-out),border-color 120ms var(--ease-out)}
+.card-info::before{content:"";position:absolute;inset:-6px}
+.sfb-card>.card-info,.board-card>.card-info{position:absolute;top:6px;right:8px;z-index:1}
+.sfb-card>.card-info{background:var(--sfb-surface);color:var(--sfb-text-muted);border-color:var(--sfb-border)}
+@media (hover:hover) and (pointer:fine){ .sfb-card>.card-info:hover{color:var(--sfb-text);border-color:var(--sfb-text-muted)} }
+.sfb-card>.sfb-card-menu-trigger{top:3px;right:38px}
+.sfb-card-title::before{content:"";float:right;width:58px;height:22px}
+.board-card-title::before{content:"";float:right;width:28px;height:22px}
+.cell-timing{white-space:nowrap}
+.cell-timing .card-info{margin-right:8px;vertical-align:middle}
+.cell-timing .tm-chip{margin-top:0;vertical-align:middle}
+
 /* ---- conversations (D-082): the chip, the sheet, model markdown, the Archive page ----
    Existing variables only; nothing here adds a colour. */
 .cv-chip{

@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-one entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-two entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-153">
+        <td>D-153</td><td>2026-12-23</td>
+        <td><strong>A card&rsquo;s timing sheet shows where the AI turn is, live.</strong>
+        Context: a card in Working said nothing about whether its turn was waiting for a free slot or being worked on, and the sheet of <a href="#d-081">D-081</a> was a snapshot behind a chip that looks like a label (the operator, 2026-12-23). Decision: (1) GAOS keeps in memory what ai-manager&rsquo;s <code>202</code> answers already say, waiting or working and since when; no call is added and nothing is stored. (2) Every card has an <em>i</em> button that opens the sheet, and the open sheet asks for its AI progress every 3 seconds in Working and every 15 otherwise, until the card is done. (3) A step GAOS cannot prove is shown as not confirmed or left out: &ldquo;the AI answered&rdquo; is said, never that it succeeded. (4) No request, session or workspace id and no stored error text reaches the page; a failure is one of a closed set of sentences. Known limit: after a restart an older attempt shows no waiting or working time. Rejected: asking ai-manager once more per viewer; a new event type, because progress is not a fact worth keeping.
+        Evidence: <code>docs/designs/card-live-timeline.md</code>, its seven review reports and their triage.</td>
+        <td><a href="qa-test-plan.html#go-live-timeline">TC-1354 to TC-1359</a></td>
       </tr>
       <tr id="d-152">
         <td>D-152</td><td>2026-12-22</td>

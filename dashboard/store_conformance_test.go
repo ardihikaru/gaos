@@ -1898,6 +1898,12 @@ func caseCardTimingOfAPlannedTask(t *testing.T, s Store) {
 		ct.Segments[0].Status != StatusPending || ct.Segments[0].Rule != "plan" {
 		t.Fatalf("a planned task's timing is %+v (%v); want known, complete, opened on its plan in PENDING", ct, err)
 	}
+	if p, err := s.AIProgress(ctx, id, tasks[0].ID); err != nil || p.State != aiNone {
+		t.Fatalf("AIProgress of a card with no attempt = %+v, %v; want the state %q", p, err, aiNone)
+	}
+	if _, err := s.AIProgress(ctx, id, "wf-999-t-1"); err != ErrNotFound {
+		t.Fatalf("AIProgress of an unknown card = %v, want ErrNotFound", err)
+	}
 	if _, err := s.CardTiming(ctx, id, "wf-999-t-1"); err != ErrNotFound {
 		t.Fatalf("an unknown card's timing answered %v; want ErrNotFound", err)
 	}

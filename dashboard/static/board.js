@@ -101,6 +101,24 @@ function timingChip(product, card) {
   return b;
 }
 
+// The card's timeline (D-153): the i in its corner, always there, opening the same sheet as the
+// lead-time chip. app.js opens any data-timing-open.
+function timelineButton(product, card) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "info-btn card-info";
+  b.id = "ti-" + card.id;
+  b.textContent = "i";
+  b.title = "Timeline";
+  b.setAttribute("aria-label", "Timeline of " + (card.label || card.id));
+  b.setAttribute("aria-haspopup", "dialog");
+  b.dataset.timingOpen = "ui/timing/" + encodeURIComponent(product) + "/" + encodeURIComponent(card.id);
+  b.addEventListener("keydown", (ev) => {
+    if (["Enter", " ", "F2", "Delete", "Backspace"].includes(ev.key)) ev.stopPropagation();
+  });
+  return b;
+}
+
 // The card's conversation (D-082): how many attempts it has; opens the
 // conversation sheet. Shown only while the conversation is active -- an
 // archived one is read from the Archive page. textContent only.
@@ -461,7 +479,8 @@ function cardFace(product, card, ctx) {
     (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(st);
   }
   for (const el of gateFace(product, card)) (face.querySelector(".sfb-card-content") || face).append(el);
-  return card.status === AWAITING ? [needsBadge(product, card), face] : face;
+  const info = timelineButton(product, card);
+  return card.status === AWAITING ? [needsBadge(product, card), info, face] : [info, face];
 }
 
 function themeName() {

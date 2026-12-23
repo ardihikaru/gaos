@@ -398,6 +398,30 @@
     if (st >= 200 && st < 300) closeModal("sendBackModal", false);
   });
 
+  // An open timeline asks for itself every few seconds (D-153). A good answer replaces the section that
+  // asked, so one that is still on the page was not answered: nothing came back, or a 5xx, or a proxy's
+  // own 404 page during a deploy, which htmx takes for an answer. Say so; the next good answer replaces
+  // the section, and the line with it.
+  document.body.addEventListener("htmx:afterRequest", function (e) {
+    var sec = e.detail && e.detail.elt;
+    if (!sec || !sec.classList || !sec.classList.contains("tm-live")) return;
+    if (e.detail.xhr && e.detail.xhr.status === 401) {
+      // The session is over: take the card off the screen, and stop asking. The sign-in sheet came with
+      // the 401 and would lie behind the dialog.
+      var back = document.getElementById("timingModal");
+      trigger = null; // focus goes to the sign-in, not to the card behind it
+      closeModal("timingModal", true);
+      if (back) back.textContent = "";
+      var u = document.getElementById("loginUser");
+      if (u) u.focus();
+      return;
+    }
+    if (!document.contains(sec)) return;
+    var line = sec.querySelector(".tm-live-stale"), last = sec.querySelector(".tm-live-last");
+    if (line) line.hidden = false;
+    if (last) last.hidden = true;
+  });
+
   // The sheet while a request is in flight: the button is off because the answer
   // is on its way, and the hint says so instead of repeating "Sends option N".
   document.body.addEventListener("htmx:beforeRequest", function (e) {

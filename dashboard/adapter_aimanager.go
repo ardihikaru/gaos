@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -43,6 +45,61 @@ type AIMAdapter struct {
 	MaxSessionAge time.Duration // a task's session older than this is rotated; default 25 days
 
 	vendors vendorCache // the gateway's provider list, for the vendors pane (M16)
+
+	progress turnProgress // what ai-manager last said about each unfinished turn (D-153)
+}
+
+// maxTurnProgress is how many turns' progress is remembered.
+const maxTurnProgress = 256
+
+// turnProgress is the last word on each turn, by request id. Memory only: a restart empties it and
+// a resumed turn fills it again. Its lock is taken under the store's and never the other way round.
+type turnProgress struct {
+	mu sync.Mutex
+	m  map[string]TurnProgress
+}
+
+func (t *turnProgress) put(reqID string, p TurnProgress) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.m == nil {
+		t.m = map[string]TurnProgress{}
+	}
+	if _, ok := t.m[reqID]; !ok && len(t.m) >= maxTurnProgress {
+		oldest, at := "", int64(math.MaxInt64)
+		for id, q := range t.m {
+			if q.HeardAt < at {
+				oldest, at = id, q.HeardAt
+			}
+		}
+		delete(t.m, oldest)
+	}
+	t.m[reqID] = p
+}
+
+// fail notes that ai-manager itself ended a turn it was heard to have. A turn GAOS stopped watching is
+// stored with the same signature, and only this tells them apart.
+func (t *turnProgress) fail(reqID string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if p, ok := t.m[reqID]; ok {
+		p.Failed = true
+		t.m[reqID] = p
+	}
+}
+
+// Progress is what ai-manager last said about a run's turn, and on which step of the provider chain.
+// It takes the run's id because the run's record is given the last step's request id when it ends.
+func (a *AIMAdapter) Progress(runID string) (TurnProgress, int, bool) {
+	base := a.RequestIDFor(runID)
+	a.progress.mu.Lock()
+	defer a.progress.mu.Unlock()
+	for k := maxAIChainSteps - 1; k >= 0; k-- {
+		if p, ok := a.progress.m[stepRequestID(base, k)]; ok {
+			return p, k, true
+		}
+	}
+	return TurnProgress{}, 0, false
 }
 
 const (
@@ -416,7 +473,7 @@ func (a *AIMAdapter) watch(ctx, dc context.Context, cl *AIMClient, reqID string,
 			}
 			ac, stop = context.WithDeadline(dc, heard.Add(within))
 		}
-		reply, done, err := cl.Result(ac, reqID)
+		reply, pr, done, err := cl.poll(ac, reqID)
 		stop()
 
 		wait := every
@@ -448,9 +505,13 @@ func (a *AIMAdapter) watch(ctx, dc context.Context, cl *AIMClient, reqID string,
 				return ChatReply{}, err
 			}
 		case err != nil || done:
+			if err != nil && !errors.Is(err, ErrRequestUnknown) {
+				a.progress.fail(reqID)
+			}
 			return reply, err
 		default:
 			open, accepted, heard = true, true, time.Now()
+			a.progress.put(reqID, pr)
 		}
 		select {
 		case <-dc.Done():

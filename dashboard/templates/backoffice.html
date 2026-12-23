@@ -616,6 +616,7 @@
   {{range .Cards}}
   <div class="board-card{{if eq .Status "AWAITING_INPUT"}} is-needs-you{{end}}" draggable="true" data-card="{{.ID}}" data-product="{{$id}}">
     {{if eq .Status "AWAITING_INPUT"}}<button type="button" class="needs-badge" id="nb-{{.ID}}" data-answer-open="ui/answer/{{$id}}/{{.ID}}?from=board" aria-label="Needs you — answer the agent on {{.ID}}">Needs you</button>{{end}}
+    <button type="button" class="info-btn card-info" id="ti-{{.ID}}" data-timing-open="{{timingURL $id .ID}}" title="Timeline" aria-label="Timeline of {{or .Label .ID}}" aria-haspopup="dialog">i</button>
     <div class="board-card-title">{{.Label}}</div>
     <div class="mono board-card-meta">{{.ID}} · {{.Role}} · {{.Status}} · {{if .Story}}{{.Story}}{{else}}plan{{end}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</div>
     {{if or (and .Severity (ne .Severity "none")) .Chips}}<div class="mono card-labels">{{if and .Severity (ne .Severity "none")}}<span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span>{{end}}{{range .Chips}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</div>{{end}}
@@ -690,7 +691,7 @@
       <td class="mono">{{if .Story}}{{.Story}}{{else}}Plan{{end}}</td>
       <td class="mono cell-id" title="{{.Workflow}}">{{.Workflow}}</td>
       <td>{{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}</td>
-      <td>{{with .Timing}}<button type="button" class="tm-chip mono" id="tm-{{$card}}" data-timing-open="{{timingURL $id $card}}" title="{{.TitleText}}" aria-label="Timing of {{$card}}: {{.TitleText}}">{{if and .Known .Complete (not .Finished)}}<time data-elapsed-since="{{since .CreatedAt}}">{{.LeadText}}</time>{{else}}{{.LeadText}}{{end}}</button>{{end}}</td>
+      <td class="cell-timing"><button type="button" class="info-btn card-info" id="ti-{{.ID}}" data-timing-open="{{timingURL $id .ID}}" title="Timeline" aria-label="Timeline of {{or .Label .ID}}" aria-haspopup="dialog">i</button>{{with .Timing}}<button type="button" class="tm-chip mono" id="tm-{{$card}}" data-timing-open="{{timingURL $id $card}}" title="{{.TitleText}}" aria-label="Timing of {{$card}}: {{.TitleText}}">{{if and .Known .Complete (not .Finished)}}<time data-elapsed-since="{{since .CreatedAt}}">{{.LeadText}}</time>{{else}}{{.LeadText}}{{end}}</button>{{end}}</td>
       <td class="mono">{{if .UpdatedAt}}<time data-elapsed-since="{{since .UpdatedAt}}" title="last change {{since .UpdatedAt}}">{{ago .UpdatedAt}}</time>{{end}}</td>
       <td class="board-row-moves">{{with .SendBack}}{{if .Open}}<button type="button" class="btn card-sendback" id="sb-{{$card}}" data-sheet-open="{{sendBackURL $id $card}}" aria-label="Send the design {{.Design}} back to its author">Revise design</button>{{end}}{{end}}{{range .Moves}}<button class="btn board-move" hx-put="products/{{$id}}/board/cards/{{$card}}/move" hx-vals='{"column":"{{.}}"}' hx-target="#sink" hx-swap="innerHTML">→ {{.}}</button>{{end}}</td>
     </tr>

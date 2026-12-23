@@ -1,6 +1,6 @@
 # A card's timeline shows where the AI turn is, live
 
-Status: **In Review**, revision 3 (2026-12-23), after rounds 1 and 2 (`reviews/card-live-timeline-triage-1.md`, `-triage-2.md`). Line references: `main` at v0.112.1 (ba3a200).
+Status: **Approved** by the operator on 2026-12-23, revision 3 (2026-12-23), after rounds 1 and 2 (`reviews/card-live-timeline-triage-1.md`, `-triage-2.md`). Line references: `main` at v0.112.1 (ba3a200).
 Security lens: applies (one new back-office route).
 Numbers claimed: D-153, TC-1354 to TC-1359, v0.113.0. They are taken again at the last rebase.
 
@@ -116,12 +116,14 @@ A fixed sentence per code, never the stored text. These are all the signatures a
 |---|---|---|---|
 | `turn-unsaved` | done | The AI answered, but its session was not saved. | `completed` |
 | `handoff-missing` | done | The AI answered, but without the result GAOS needs. | `completed` |
-| `gateway-failed` | done | ai-manager reported an error for this attempt. | `failed` if heard, else none |
+| `gateway-failed` | done | ai-manager reported an error for this attempt, or it ran past the time limit. | none |
 | `session-lost` | done | The AI's earlier session is gone. | none |
 | `request-lost` | done if heard, else unknown | ai-manager does not know this request, so nothing of it runs. | none |
-| `run-not-started` and any other | done if heard, else unknown | This attempt ended without a result. ai-manager may have refused it or never received it, or it ran past the time limit. | none |
+| `run-not-started` and any other | done if heard, else unknown | This attempt ended without a result. ai-manager may have refused it, stopped it or never received it. | none |
 
-`run-not-started` has three kinds of cause: nothing was sent (`errNothingSent`, the switch off); ai-manager refused or ended it for a reason that is not transient (quota, credentials, model, workspace, busy: `aimanager.go:286-304`); or GAOS stopped watching after an hour (`errTurnCeiling`). GAOS does not store which.
+`run-not-started` has two kinds of cause: nothing was sent (`errNothingSent`, the switch off), or ai-manager refused or ended it for a reason that is not transient (quota, credentials, model, workspace, busy: `aimanager.go:286-304`). `gateway-failed` has two as well: ai-manager's own 5xx, and a turn GAOS stopped watching after an hour, because `errTurnCeiling` wraps the same error (`aimanager.go:40`).
+
+GAOS does not store which. It does remember it: `watch` marks the entry of §3.2 (`TurnProgress.Failed`) when ai-manager itself ends a turn it was heard to have. With that mark, both signatures read "ai-manager reported that this attempt failed.", with the label `failed`.
 
 Rows 2 and 3 of a failed attempt:
 
@@ -129,6 +131,8 @@ Rows 2 and 3 of a failed attempt:
 - The others prove nothing after the last thing heard. That step is `unknown`, reads "Last seen waiting for a free slot" or "Last seen working", and has no time. When `processing` was heard, row 2 is done with the waited time. Not heard: neither row.
 
 An unknown row 1 reads "Not confirmed: sent to ai-manager".
+
+Corrected while building (2026-12-23): revision 3 had the one-hour limit under `run-not-started`. The test that drives a real turn showed otherwise.
 
 ### 3.5 The route (`dashboard/handlers_bo.go`, `dashboard/main.go`)
 
@@ -233,7 +237,7 @@ One pull request, one release.
 - **A popover on the card.** Rejected: the history does not fit, and it would be a second copy of the sheet.
 - **Refresh the whole sheet every time.** Rejected: it recomputes every card of the product (`timing.go:482`) and resets the table's scroll for data that has not changed.
 - **Refresh on the board's `task` hint instead of polling outside Working** (`dashboard/static/live.js:261`). Rejected: the hint is only acted on while the board tab is shown, and the sheet also opens from the Pull requests pane. A slow poll of one card covers both.
-- **New failure codes that separate "never sent", "refused" and "ran too long"**. Not now: all are stored as `run-not-started`, and changing what a run stores touches recovery and retry. §3.4 uses a sentence that is true for every cause.
+- **New failure codes that separate "never sent", "refused" and "ran too long"**. Not now: they are stored as `run-not-started` and `gateway-failed`, and changing what a run stores touches recovery and retry. §3.4 uses a sentence that is true for every cause.
 
 ## 5. Tests
 
@@ -253,7 +257,7 @@ One register row each.
 - L1. No step-by-step agent activity. ai-manager does not report it.
 - L2. After a dashboard restart, attempts that ended before it show no waiting or working time.
 - L3. A state that starts and ends between two polls (2 s) is not seen, so a very short turn may show no waiting or working row.
-- L4. "Never sent", "refused" and "watched for the full hour without an answer" share one stored code. The sheet names all three.
+- L4. "Never sent" and "refused" share one stored code, and so do "ai-manager failed" and "watched for the full hour". After a restart, or when the attempt was never heard of, the sheet names the possible causes together.
 - N1. No new event type, task status, schema statement, setting or outbound call.
 - N2. The read-only product view (`dashboard/readonly_timeline.go`) and the JSON timing route do not change.
 - N3. No stop button: a running turn cannot be cancelled (OQ-26).

@@ -54,6 +54,9 @@ func (s *ArcadeStore) PolicyTimeline(ctx context.Context, id, taskID string) ([]
 func (s *ArcadeStore) CardTiming(ctx context.Context, id, taskID string) (CardTiming, error) {
 	return s.proj.CardTiming(ctx, id, taskID)
 }
+func (s *ArcadeStore) AIProgress(ctx context.Context, id, taskID string) (AIProgress, error) {
+	return s.proj.AIProgress(ctx, id, taskID)
+}
 
 // ---- D-082: a card's conversation ----
 
