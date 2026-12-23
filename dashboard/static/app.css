@@ -1834,6 +1834,8 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .tm-file-kind{font-size:11.5px;line-height:1.6;color:var(--ink-3)}
 .tm-file-why{grid-column:2 / -1;color:var(--fail)}
 .tm-result-act{display:flex;justify-content:flex-end;margin:10px 0 0}
+/* Off while GAOS works on the click: it must look off, and not answer to the pointer. */
+.tm-result-act .btn[disabled]:not(.is-busy){opacity:.55;pointer-events:none}
 @media (max-width:520px){ .tm-result-act .btn{width:100%} }
 @media (max-width:520px){ .tm-prog-row{grid-template-columns:18px minmax(0,1fr)} .tm-prog-time{grid-column:2} }
 

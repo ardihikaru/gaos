@@ -30,6 +30,7 @@ type ResultView struct {
 	Merge, MergeURL, Head string
 	Last                  []string
 	FilesURL, CardURL     string
+	ProposalsURL          string
 }
 
 type ResultFile struct{ Sign, Path, Kind, Refused string }
@@ -146,9 +147,11 @@ func (st resultState) recorded(v *ResultView, facts pullFacts) (done bool) {
 		case busy:
 			v.After = append(v.After, upperFirst(repoPRStepText[pr.Step])+"…")
 			v.Poll, v.Load, v.Disabled = true, true, true
-			if afterPull(pr.Step) {
-				st.act(v, "Try again")
+			label := "Review now"
+			if pr.Step == stepMerge {
+				label = "Merge into " + st.c.Entry.Branch
 			}
+			st.act(v, label) // disabled: the work is going on
 			return true
 		case afterPull(pr.Step):
 			v.After = append(v.After, stopped(pr.Step, why))
@@ -243,6 +246,13 @@ func (st resultState) merging(v *ResultView, facts pullFacts) {
 		}
 		if verdict == verdictClean {
 			verdict = ""
+		}
+		if verdict == verdictFindings && prSeverityRank(st.review.Severity) <= prSeverityRank("none") {
+			// What no policy covers is not posted (D-152), so GitHub's review reads as if nothing was found.
+			say("The AI reported a problem that is not in its review on GitHub, because no coding policy covers it. High and critical ones are on the Policy proposals page.",
+				"Read it first. You can merge on GitHub.")
+			v.ProposalsURL = "proposals"
+			return
 		}
 		say(verdictSentence(verdict, st.review.Severity) + " Read it on GitHub. You can merge it there.")
 		return

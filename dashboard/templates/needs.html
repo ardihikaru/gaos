@@ -217,6 +217,7 @@
   {{with .FilesURL}}<p class="tm-live-text"><a href="{{.}}" target="_blank" rel="noopener">Read the files on GitHub</a></p>{{end}}
   {{range .After}}<p class="tm-live-text">{{.}}</p>{{end}}
   {{range .Last}}<p class="tm-live-text tm-result-more">{{.}}</p>{{end}}
+  {{with .ProposalsURL}}<p class="tm-live-text"><a href="{{.}}">Open Policy proposals</a></p>{{end}}
   {{with .CardURL}}<p class="tm-live-text"><a href="{{.}}">Open the review card</a></p>{{end}}
   {{if .Merge}}
   <div class="tm-result-act">
