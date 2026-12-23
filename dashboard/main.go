@@ -67,6 +67,7 @@ func envOr(k, def string) string {
 
 type server struct {
 	repositoryIssues *repositoryIssueWriter
+	repositoryPRs    *repositoryPRs // D-155; nil when repository tasks are off
 	// staging is the Jenkins callback's credentials (staging.go); never nil.
 	staging *stagingAuth
 	// unitResults is the unit-results route's credentials (D-106, unitresults.go):
@@ -477,6 +478,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		arc.proj.repositoryAllowed = srv.repositoryIssues.allowed
 		arc.proj.mu.Unlock()
 	}
+	srv.repositoryPRs = newRepositoryPRs(store, srv.repositoryIssues)
 	flow := &prFlow{st: store, ctx: &prContextCache{}, logf: log.Printf}
 	srv.flow = flow
 	var authors authorSource
@@ -875,17 +877,18 @@ func (s *server) routes() http.Handler {
 	handle("GET /products/{id}/board/live", s.handleBoardLive)                   // the Board's own route (D-095)
 	handle("GET /products/{id}/board/cards/{taskId}/timing", s.handleCardTiming) // D-081
 	handle("PUT /products/{id}/board/cards/{taskId}/move", s.handleMoveCard)
-	handle("POST /products/{id}/board/cards/{taskId}/send-back", s.handleSendBack) // D-084
-	handle("POST /products/{id}/board/cards/{taskId}/label", s.handleSetLabel)     // D-088
-	handle("POST /products/{id}/third-party", s.handleSaveThirdParty)              // D-104
-	handle("POST /products/{id}/autofix", s.handleSaveAutoFix)                     // D-091
-	handle("POST /products/{id}/repos", s.handleRepoLink)                          // D-127
-	handle("POST /products/{id}/autofix/unit", s.handleSaveUnitChecks)             // D-105
-	handle("POST /products/{id}/agent-switch", s.handleAgentSwitch)                // D-151
-	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)         // D-091
-	handle("POST /agents/assign", s.handleAssign)                                  // D-102
-	handle("POST /integrations/aimanager", s.handleAISwitch)                       // D-133
-	handle("POST /integrations/ai-profiles", s.handleAIProfileSave)                // ai-profiles
+	handle("POST /products/{id}/board/cards/{taskId}/send-back", s.handleSendBack)        // D-084
+	handle("POST /products/{id}/board/cards/{taskId}/label", s.handleSetLabel)            // D-088
+	handle("POST /products/{id}/board/cards/{taskId}/pull-request", s.handleRepositoryPR) // D-155
+	handle("POST /products/{id}/third-party", s.handleSaveThirdParty)                     // D-104
+	handle("POST /products/{id}/autofix", s.handleSaveAutoFix)                            // D-091
+	handle("POST /products/{id}/repos", s.handleRepoLink)                                 // D-127
+	handle("POST /products/{id}/autofix/unit", s.handleSaveUnitChecks)                    // D-105
+	handle("POST /products/{id}/agent-switch", s.handleAgentSwitch)                       // D-151
+	handle("POST /products/{id}/defects/{ref}/close", s.handleCloseDefect)                // D-091
+	handle("POST /agents/assign", s.handleAssign)                                         // D-102
+	handle("POST /integrations/aimanager", s.handleAISwitch)                              // D-133
+	handle("POST /integrations/ai-profiles", s.handleAIProfileSave)                       // ai-profiles
 	handle("POST /integrations/ai-profiles/{id}/default", s.handleAIProfileDefault)
 	handle("POST /integrations/ai-profiles/{id}/delete", s.handleAIProfileDelete)
 	handle("POST /integrations/ai-profiles/{id}/test", s.handleAIProfileTest)
@@ -911,7 +914,8 @@ func (s *server) routes() http.Handler {
 	handle("GET /ui/answer-ext/{id}/{externalId}", s.handleExternalSheet)
 	// D-081: a card's timing sheet.
 	handle("GET /ui/timing/{id}/{taskId}", s.handleTimingSheet)
-	handle("GET /ui/timing/{id}/{taskId}/live", s.handleTimingLive) // D-153
+	handle("GET /ui/timing/{id}/{taskId}/live", s.handleTimingLive)             // D-153
+	handle("GET /ui/repository-result/{id}/{taskId}", s.handleRepositoryResult) // D-155
 	// D-082: a card's conversation, its archive and its prune.
 	handle("GET /ui/conversation/{id}/{taskId}", s.handleConversationSheet)
 	handle("POST /products/{id}/board/cards/{taskId}/conversation/archive", s.handleArchiveConversation(true))

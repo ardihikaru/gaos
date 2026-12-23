@@ -137,6 +137,118 @@ func (s *ArcadeStore) changeRepositoryEntry(ctx context.Context, id string, inde
 	return next.clone(), nil
 }
 
+// repositoryCard is what the pull request of a repository card depends on, read at one moment.
+type repositoryCard struct {
+	Batch    repositoryTaskBatch
+	Index    int
+	Entry    repositoryTaskEntry
+	Title    string
+	Review   bool   // the card is in Review and none of its runs is going on
+	Attempt  int    // the latest attempt, 0 when it never ran
+	Provider string // the worker of that attempt
+}
+
+func (s *MemStore) repositoryCardLocked(productID, taskID string) (repositoryCard, bool) {
+	task := s.taskByIDLocked(taskID)
+	if task == nil || task.DeskID != productID {
+		return repositoryCard{}, false
+	}
+	batch, entry, ok := s.repositoryEntryLocked(*task)
+	if !ok {
+		return repositoryCard{}, false
+	}
+	c := repositoryCard{Batch: batch.clone(), Entry: entry, Title: batch.Title, Review: task.Status == StatusReview}
+	for i := range batch.Entries {
+		if batch.Entries[i].Card == taskID {
+			c.Index = i
+		}
+	}
+	for i := range s.runs {
+		if r := &s.runs[i]; r.TaskID == taskID {
+			if r.Status == RunStatusStarted || r.Status == RunStatusRunning {
+				c.Review = false
+			}
+			if r.Attempt > c.Attempt {
+				c.Attempt, c.Provider = r.Attempt, r.Provider
+			}
+		}
+	}
+	return c, true
+}
+
+func (s *ArcadeStore) repositoryCard(productID, taskID string) (repositoryCard, bool) {
+	s.proj.mu.RLock()
+	defer s.proj.mu.RUnlock()
+	return s.proj.repositoryCardLocked(productID, taskID)
+}
+
+// errRepositoryPRNow says that a condition for the next step does not hold any more.
+var errRepositoryPRNow = errors.New("the card or its repository changed")
+
+// enterRepositoryPR stores the step GAOS is about to do on GitHub. held is the claim the record must
+// still carry ("" for no record). It refuses unless everything that allows the step holds now, so
+// nothing is written to GitHub for a card that moved or a repository that was withdrawn.
+func (s *ArcadeStore) enterRepositoryPR(ctx context.Context, c repositoryCard, held string, next repositoryPR, allowed map[string]bool) error {
+	return s.writeRepositoryPR(ctx, c, held, next, func(m *MemStore, now repositoryCard) error {
+		master := m.masterPtr(now.Batch.Product)
+		if m.replayAtSeq != liveMode || master == nil || now.Entry.State != "published" || now.Entry.Issue < 1 ||
+			canonicalRepositoryTarget(*master, allowed, now.Entry.Repository) == "" {
+			return errRepositoryPRNow
+		}
+		if next.Step == stepReviewer {
+			if next.Number < 1 {
+				return errRepositoryPRNow
+			}
+			return nil // the pull request exists; the card may have moved on
+		}
+		if !now.Review || now.Attempt != next.Attempt {
+			return errRepositoryPRNow
+		}
+		return nil
+	})
+}
+
+// recordRepositoryPR stores what GitHub did. It needs only the caller's own claim: what exists on
+// GitHub is recorded whatever changed meanwhile.
+func (s *ArcadeStore) recordRepositoryPR(ctx context.Context, c repositoryCard, next repositoryPR) error {
+	return s.writeRepositoryPR(ctx, c, next.Claim, next, nil)
+}
+
+func (s *ArcadeStore) writeRepositoryPR(ctx context.Context, c repositoryCard, held string, next repositoryPR, allow func(*MemStore, repositoryCard) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drainLocked(ctx) // as for an issue: what is on the forge must not go unrecorded for a queue
+	m := s.proj
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now, ok := m.repositoryCardLocked(c.Batch.Product, c.Entry.Card)
+	if !ok {
+		return ErrNotFound
+	}
+	stored := ""
+	if now.Entry.PR != nil {
+		stored = now.Entry.PR.Claim
+	}
+	if stored != held {
+		return errRepositoryClaim
+	}
+	if allow != nil {
+		if err := allow(m, now); err != nil {
+			return err
+		}
+	}
+	at := time.Now().Unix()
+	next.At = at
+	batch := now.Batch
+	batch.Entries[now.Index].PR = &next
+	event := repositoryPREvent(batch, c.Entry.Card, next, m.seq+1, m.clock, at)
+	if err := s.persistRepositoryBatch(ctx, batch, event, nil); err != nil {
+		return err
+	}
+	s.acceptRepositoryBatchLocked(batch, event)
+	return nil
+}
+
 var errRepositoryClaim = errors.New("the repository issue changed before this operation")
 
 func (s *ArcadeStore) persistRepositoryBatch(ctx context.Context, batch repositoryTaskBatch, event Event, tasks []TaskRecord) error {

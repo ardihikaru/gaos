@@ -2,7 +2,7 @@
 
 Status: **Approved** by the operator on 2026-12-23, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
 Security lens: applies (a write token, a new worker route, a new back-office action, agent-written content leaving GAOS).
-Numbers claimed: D-155, BR-81, TC-1363 to TC-1372, v0.115.0. They are taken again at the last rebase.
+Numbers claimed: D-155, BR-81, TC-1363 to TC-1374, v0.115.0. They are taken again at the last rebase.
 
 **Terms**
 
@@ -336,7 +336,7 @@ Done when `go vet ./... && go test ./...` pass in the three apps, and after the 
 | 5 | `deploy/stacks/dashboard.env.example`, `deploy/README.md` | the setting and the token |
 | 5 | `pustaka/docs/product/`: `decision-log.html`, `brd.html`, `open-questions.html` (OQ-40), `qa-test-plan.html`; `pustaka/docs/changelog.html`, `pustaka/docs/assets/toc.js`, `assets/toc/product.js`; `README.md`, `.claude/rules/qa-test-plan.md`, `deploy/check-workspace.sh` | the registers |
 
-Phase 5 is done when `cd pustaka && go run . check ./docs` and `deploy/check-workspace.sh` pass. Counts, from 1,183 Go tests, 1,351 cases, 152 decision entries and 80 rules: 8 Go tests are new in GAOS, and 10 cases, so **1,191 Go tests, 1,361 cases, 153 entries, 81 rules**.
+Phase 5 is done when `cd pustaka && go run . check ./docs` and `deploy/check-workspace.sh` pass. Counts, from 1,185 Go tests, 1,353 cases, 153 decision entries and 80 rules on main: 10 Go tests are new in GAOS (TC-1373 reads a checkout through ai-manager, TC-1374 shares reads; both were first part of TC-1364), and 12 cases, so **1,195 Go tests, 1,365 cases, 154 entries, 81 rules**. `forge_test.go` (TC-961) lets `githubissuepr.go` call `createCommit`.
 
 BR-81: "GAOS sends an agent's repository change to a forge only on an administrator's click, only the files the administrator was shown, only to a new `gaos/issue-` branch, never into a repository with a CI file, and never merges it."
 

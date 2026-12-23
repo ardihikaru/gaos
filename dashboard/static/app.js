@@ -422,6 +422,34 @@
     if (last) last.hidden = true;
   });
 
+  // The Result section of a repository card (D-155). It asks for itself while a pull request is being
+  // opened, and its buttons replace it. No answer: say so, with a way to read again.
+  document.body.addEventListener("htmx:afterRequest", function (e) {
+    var el = e.detail && e.detail.elt, st = e.detail && e.detail.xhr ? e.detail.xhr.status : 0;
+    var sec = el && el.closest ? el.closest(".tm-result") : null;
+    if (!sec || !document.contains(sec) || (st > 0 && st < 500)) return;
+    var lost = sec.querySelector(".tm-result-lost");
+    if (lost) lost.hidden = false;
+  });
+  // A replaced section must not drop the keyboard: its heading takes the focus its button had.
+  var resultHadFocus = "";
+  document.body.addEventListener("htmx:beforeRequest", function (e) {
+    var el = e.detail && e.detail.elt;
+    var sec = el && el.tagName === "BUTTON" ? el.closest(".tm-result") : null;
+    if (sec && sec.contains(document.activeElement)) resultHadFocus = sec.id;
+  });
+  document.body.addEventListener("htmx:oobBeforeSwap", function (e) {
+    var t = e.detail && e.detail.target;
+    if (t && t.classList && t.classList.contains("tm-result") && t.contains(document.activeElement)) resultHadFocus = t.id;
+  });
+  document.body.addEventListener("htmx:oobAfterSwap", function () {
+    if (!resultHadFocus) return;
+    var sec = document.getElementById(resultHadFocus), on = document.activeElement;
+    resultHadFocus = "";
+    var h = sec && (!on || on === document.body || !document.contains(on)) ? sec.querySelector("h4") : null;
+    if (h) h.focus({ preventScroll: true });
+  });
+
   // The sheet while a request is in flight: the button is off because the answer
   // is on its way, and the hint says so instead of repeating "Sends option N".
   document.body.addEventListener("htmx:beforeRequest", function (e) {

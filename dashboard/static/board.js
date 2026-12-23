@@ -445,14 +445,15 @@ function cardFace(product, card, ctx) {
     branch.textContent = card.repo.branch;
     branch.title = card.repo.commit;
     meta.append(branch);
-    if (card.repo.issueURL && card.repo.issueURL.startsWith("https://github.com/")) {
-      const issue = document.createElement("a");
-      issue.href = card.repo.issueURL;
-      issue.target = "_blank";
-      issue.rel = "noopener";
-      issue.textContent = "GitHub issue";
-      issue.addEventListener("click", (event) => event.stopPropagation());
-      meta.append(issue);
+    for (const [url, text] of [[card.repo.issueURL, "GitHub issue"], [card.repo.pullURL, card.repo.pullText]]) {
+      if (!url || !url.startsWith("https://github.com/")) continue;
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = text;
+      link.addEventListener("click", (event) => event.stopPropagation());
+      meta.append(link);
     }
     if (card.repo.receiptURL) {
       const receipt = document.createElement("button");

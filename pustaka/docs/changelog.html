@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-115-0">v0.115.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A repository card in Review shows the files the AI changed, and one click opens the pull request:</strong> a branch made from the card&rsquo;s issue, a commit, the pull request in the repository&rsquo;s own template and a request for review. If a step fails, the card says which one and <em>Try again</em> continues there. GAOS sends nothing to a repository that is not private or has CI (<a href="product/decision-log.html#d-155">D-155</a>). It needs <code>GAOS_REPOSITORY_PR_REVIEWER</code>, an issue token with Contents and Pull requests write, and workers that can read a checkout.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-114-1">v0.114.1 <time datetime="2026-12-23">2026-12-23</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>A repository task no longer stops its whole product.</strong> GAOS took the <code>CLAUDE.md</code> it had written itself for an unknown file, and refused every card until the Blueprint was synced. A real change in a repository task&rsquo;s folder now holds only that card (<a href="product/decision-log.html#d-154">D-154</a>).</li>

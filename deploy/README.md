@@ -175,3 +175,17 @@ Set `GAOS_REPOSITORY_TASK_PROVIDER` to the Claude worker that supports
 verified Git source provisioning. Its own allowlist and isolated job image
 must be configured before testing a move to Working. Creation never starts
 an agent. The existing runner and product-readiness gates apply.
+
+To open pull requests from finished repository cards (D-155), set
+`GAOS_REPOSITORY_PR_REVIEWER` to the GitHub login that reviews them. It must
+have access to the repositories and must not be the issue token's account.
+Deploy ai-manager and the Claude workers with the checkout route first, or the
+card says that its files cannot be read.
+
+The issue token then also needs Contents write and Pull requests write. A leak
+of it could push code, so limit it to the enabled repositories, give it an
+expiry date, never give it Workflows or Administration, and protect the source
+branches where the GitHub plan allows it. GAOS sends nothing to a repository
+that is not private or that has a CI file. It cannot see CI that is configured
+outside the repository, such as a Jenkins job without a `Jenkinsfile`: enable
+only repositories where that is acceptable.

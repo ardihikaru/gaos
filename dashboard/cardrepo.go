@@ -144,6 +144,8 @@ type CardRepo struct {
 	Commit     string         `json:"commit,omitempty"`
 	IssueURL   string         `json:"issueURL,omitempty"`
 	ReceiptURL string         `json:"receiptURL,omitempty"`
+	PullURL    string         `json:"pullURL,omitempty"` // the pull request of a repository card (D-155)
+	PullText   string         `json:"pullText,omitempty"`
 	Name       string         `json:"name"`            // working repository: where the change lands; "" when none
 	About      string         `json:"about,omitempty"` // subject repository, when it differs from Name
 	Kind       string         `json:"kind,omitempty"`  // "be" | "fe" | "fullstack" | ""
@@ -560,6 +562,10 @@ func (s *MemStore) decorateCardsRepoLocked(cards []BoardCard, byID map[string]*T
 			cards[i].Repo.Branch, cards[i].Repo.Commit = entry.Branch, entry.Commit
 			cards[i].Repo.IssueURL = entry.IssueURL()
 			cards[i].Repo.ReceiptURL = "products/" + b.Product + "/board/repository-task/" + b.ID
+			if entry.PR != nil && entry.PR.Number > 0 {
+				cards[i].Repo.PullURL = repositoryPullURL(entry.Repository, entry.PR.Number)
+				cards[i].Repo.PullText = "PR #" + itoa(entry.PR.Number)
+			}
 			if entry.State != "published" {
 				withoutMoveWhy(&cards[i], ColWorking, "Publish the GitHub issue before starting this task.")
 			}

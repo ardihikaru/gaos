@@ -175,6 +175,7 @@
     <div class="modal-body">
       <p class="sr-only" role="status" id="tmSay-{{.Key}}"></p>
       {{template "timing-live" .Live}}
+      {{with .Result}}{{template "timing-result" .}}{{end}}
       {{template "timing-rest" .}}
     </div>
   </div>
@@ -191,8 +192,43 @@
 {{with .Rest}}
 {{template "timing-status" .}}
 <p id="tmSay-{{.Key}}" hx-swap-oob="innerHTML">{{.Live.Say}}</p>
+{{with .Result}}{{template "timing-result" .}}{{end}}
 {{template "timing-rest" .}}
 {{end}}
+{{end}}
+
+{{/* The changed files of a repository card and its pull request (D-155,
+     docs/designs/repository-task-pr.md §2). Every repository card's sheet has
+     this section, empty until there is something to say. It loads by itself:
+     reading the files asks the worker and GitHub, and the sheet does not wait. */}}
+{{define "timing-result"}}
+<section class="tm-result{{if not .Shown}} is-empty{{end}}" id="tmResult-{{.Key}}"{{if .Shown}} aria-labelledby="tmResultH-{{.Key}}"{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}{{if .Load}}
+  hx-get="{{.URL}}" hx-target="#sink" hx-swap="innerHTML" hx-sync="this:drop" hx-request='{"timeout":30000}'
+  hx-trigger="{{if .Poll}}every 2s [!document.hidden &amp;&amp; !document.getElementById('timingModal').hidden]{{else}}load{{end}}"{{end}}>
+  {{if .Shown}}
+  <h4 class="tm-h" id="tmResultH-{{.Key}}" tabindex="-1">Result</h4>
+  {{range .Before}}<p class="tm-live-text">{{.}}</p>{{end}}
+  {{if .PullURL}}<p class="tm-live-text">Pull request <a href="{{.PullURL}}" target="_blank" rel="noopener">#{{.Pull}}</a> {{.PullSays}}</p>{{end}}
+  {{if .Files}}
+  <ul class="tm-files">
+    {{range .Files}}<li class="tm-file{{if .Refused}} is-refused{{end}}"><span class="tm-file-sign mono" aria-hidden="true">{{.Sign}}</span><span class="tm-file-path mono" dir="ltr">{{.Path}}</span><span class="tm-file-kind">{{.Kind}}</span>{{if .Refused}}<span class="tm-file-why">{{.Refused}}</span>{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  {{range .After}}<p class="tm-live-text">{{.}}</p>{{end}}
+  {{if .Button}}
+  <div class="tm-result-act">
+    {{if .Again}}<button type="button" class="btn" hx-get="{{.URL}}&amp;again=1" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'>{{.Button}}</button>
+    {{else}}<button type="button" class="btn btn-primary" hx-post="{{.PostURL}}" hx-vals='{"seen":"{{.Seen}}"}' hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'{{if .Disabled}} disabled{{end}}>{{.Button}}</button>{{end}}
+  </div>
+  {{end}}
+  <p class="tm-result-lost tm-live-text" hidden>GAOS did not answer. <button type="button" class="btn" hx-get="{{.URL}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this">Read again</button></p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "timing-result-answer"}}
+{{template "timing-result" .}}
+{{if .Say}}<p id="tmSay-{{.Key}}" hx-swap-oob="innerHTML">{{.Say}}</p>{{end}}
 {{end}}
 
 {{define "timing-live"}}

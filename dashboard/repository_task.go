@@ -30,13 +30,14 @@ type repositoryTaskTarget struct {
 
 type repositoryTaskEntry struct {
 	repositoryTaskTarget
-	Card    string `json:"card"`
-	Commit  string `json:"commit"`
-	State   string `json:"state"`
-	Issue   int    `json:"issue,omitempty"`
-	Attempt string `json:"attempt,omitempty"`
-	Writer  string `json:"writer,omitempty"`
-	LastTry int64  `json:"last_try,omitempty"`
+	Card    string        `json:"card"`
+	Commit  string        `json:"commit"`
+	State   string        `json:"state"`
+	Issue   int           `json:"issue,omitempty"`
+	Attempt string        `json:"attempt,omitempty"`
+	Writer  string        `json:"writer,omitempty"`
+	LastTry int64         `json:"last_try,omitempty"`
+	PR      *repositoryPR `json:"pr,omitempty"` // D-155; nil until somebody opens a pull request
 }
 
 type repositoryTaskBatch struct {
