@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +60,26 @@ type ProposalDetail struct {
 	CloseHref, Post                                      string
 	CanApprove, CanAdd, CanDismiss, CanReopen            bool
 	IDHint                                               string
+	Number                                               *ProposalNumber // nil once it is added or dismissed
+}
+
+// ProposalNumber is the Policy number block (D-157, docs/designs/policy-numbers.md §2).
+type ProposalNumber struct {
+	ID                   string // the kept number, else the recommended one
+	Saved                bool
+	Published            string // the title the kept number is published under
+	SameTitle            bool
+	Options              []SeriesOption
+	None                 bool // no series matched
+	Closest, ClosestName string
+	Repo, File, FileURL  string
+	Read, Problem        string
+}
+
+// SeriesOption is one series; its value is the number a proposal would get in it.
+type SeriesOption struct {
+	Value, Label string
+	On, Full     bool
 }
 
 // ProposalForm fills the manual form's selects.
@@ -164,7 +186,13 @@ func (s *server) buildProposals(r *http.Request, bo *BOView, products []Product,
 			if pp.ID == id {
 				f.ID = id
 				p.Filter = f
+				var idx *policyIndex
+				var why error
+				if pp.Status == proposalOpen || pp.Status == proposalApproved {
+					idx, why = s.policyNumbers.index(r.Context(), pp.Kind, false, policyIndexPageWait)
+				}
 				p.Open = proposalDetail(pp, names[pp.ProductID], f, now)
+				p.Open.number(pp, all, idx, policyIndexProblem(why, pp.Kind, s.policyNumbers.repo(pp.Kind)), now)
 				return
 			}
 		}
@@ -240,7 +268,7 @@ func proposalDetail(pp PolicyProposal, product string, f ProposalFilter, now tim
 	can := func(action string) bool { return containsFold(proposalMoves[action].From, pp.Status) }
 	d := &ProposalDetail{ProposalRow: proposalRow(pp, product, f, now), Rule: pp.Rule, Scope: pp.Scope, Example: pp.Example,
 		Label: pp.Label, PolicyID: pp.PolicyID, Note: pp.Note, Rev: pp.Rev, Places: proposalPlaces(pp, now),
-		Draft: proposalDraft(pp), ForDev: proposalForDev(pp),
+		ForDev:     proposalForDev(pp),
 		CanApprove: can(proposalApprove), CanAdd: can(proposalAdd), CanDismiss: can(proposalDismiss), CanReopen: can(proposalReopen),
 		IDHint: policyIDPrefix(pp.Kind) + "-512"}
 	d.More = max(0, pp.Seen-len(d.Places))
@@ -254,45 +282,68 @@ func proposalDetail(pp PolicyProposal, product string, f ProposalFilter, now tim
 	return d
 }
 
-// mdProse makes a text safe to paste into a published Markdown page: no HTML of its own.
-func mdProse(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
-}
-
-func orTodo(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "TODO"
+// number fills the Policy number block and the draft that uses the number.
+func (d *ProposalDetail) number(pp PolicyProposal, all []PolicyProposal, idx *policyIndex, problem string, now time.Time) {
+	if pp.Status != proposalOpen && pp.Status != proposalApproved {
+		d.Draft = proposalDraft(pp, pp.PolicyID, idx)
+		return
 	}
-	return s
-}
-
-// mdFenced is a code block whose fence is longer than any inside it.
-func mdFenced(code string) string {
-	ticks := fence
-	for strings.Contains(code, ticks) {
-		ticks += "`"
+	n := &ProposalNumber{ID: pp.DraftID, Saved: pp.DraftID != "", Problem: problem}
+	d.Number = n
+	if n.Saved {
+		d.IDHint = pp.DraftID
 	}
-	return ticks + "\n" + code + "\n" + ticks
-}
-
-// proposalDraft is the Markdown of a policy, for a person to finish in the policy repository.
-func proposalDraft(p PolicyProposal) string {
-	scope := "TODO"
-	if p.Scope != "" {
-		var each []string
-		for _, one := range strings.Split(strings.ReplaceAll(p.Scope, "`", ""), ",") {
-			if one = strings.TrimSpace(one); one != "" {
-				each = append(each, "`"+one+"`")
+	if idx != nil {
+		n.Repo, n.Read = idx.Repo, agoAt(idx.At.Unix(), now)
+		order, closest, ok := idx.rank(pp)
+		chosen, held := policySeriesOf(pp.DraftID), numbersHeld(all, pp.ID)
+		if !n.Saved && ok {
+			chosen = order[0]
+		}
+		n.None = !ok && !n.Saved
+		if ok {
+			n.Closest, n.ClosestName = closest.ID, closest.Title
+			if len(order) > 2 { // the best two first, the rest by number
+				slices.Sort(order[2:])
 			}
 		}
-		scope = orTodo(strings.Join(each, ", "))
+		for i, id := range order {
+			s := idx.find(id)
+			next, free := idx.nextNumber(id, held)
+			o := SeriesOption{Value: next, Label: id, On: id == chosen, Full: !free}
+			if s.Name != "" {
+				o.Label += " — " + s.Name
+			}
+			switch {
+			case n.Saved && o.On:
+				o.Value, o.Full = pp.DraftID, false
+				o.Label += " · " + pp.DraftID + " saved"
+			case !free:
+				o.Label += " · full"
+			default:
+				o.Label += " · next " + next
+			}
+			if ok && i == 0 {
+				o.Label += " (suggested)"
+			}
+			n.Options = append(n.Options, o)
+			if o.On {
+				if !n.Saved {
+					n.ID = next
+				}
+				if n.File = strings.TrimPrefix(s.File, "policies/"); n.File != "" {
+					n.FileURL = "https://github.com/" + idx.Repo + "/blob/HEAD/" + s.File
+				}
+			}
+		}
+		if e, found := idx.Policies[pp.DraftID]; found {
+			n.Published, n.SameTitle = e.Title, samePolicyTitle(pp.Title, e.Title)
+			if n.Published == "" {
+				n.Published = "(no title)"
+			}
+		}
 	}
-	example := "TODO"
-	if p.Example != "" {
-		example = mdFenced(p.Example)
-	}
-	return fmt.Sprintf("## %s-___ — %s\n\n- **Severity:** TODO\n- **Violation Severity:** `%s`\n- **Verifiers:** _Unverified_\n- **Scope:** %s\n- **Docs Anchor:** TODO\n\n### Rule\n\n%s\n\n### When Violated — Expected Fix\n\nTODO\n\n### Examples\n\n%s\n",
-		policyIDPrefix(p.Kind), mdProse(p.Title), p.Severity, scope, orTodo(mdProse(p.Rule)), example)
+	d.Draft = proposalDraft(pp, n.ID, idx)
 }
 
 // proposalForDev is what a person sends to the developer: the newest finding, which the pull request does not show.
@@ -310,7 +361,7 @@ func proposalForDev(p PolicyProposal) string {
 	}
 	b.WriteString(finding + "\n")
 	if p.Example != "" {
-		b.WriteString("\n" + mdFenced(p.Example) + "\n")
+		b.WriteString("\n" + mdFenced("", p.Example) + "\n")
 	}
 	b.WriteString("\nNo coding policy covers this yet. It is proposed as " + p.ID + ".\n")
 	return b.String()
@@ -388,6 +439,97 @@ func (s *server) handleProposalDecide(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.proposalFail(w, r, err)
 		return
+	}
+	if action == proposalApprove {
+		res = s.numberApproved(r, st, res, ss.Email)
+	}
+	s.renderBOView(w, r, res, "proposals")
+}
+
+// numberApproved gives a proposal that was approved just now its number, when it has none. The approval stands
+// whatever happens here; the answer says what became of the number.
+func (s *server) numberApproved(r *http.Request, st Store, res Result, actor string) Result {
+	if len(res.PolicyProposals) != 1 || res.PolicyProposals[0].DraftID != "" || s.policyNumbers.repo(res.PolicyProposals[0].Kind) == "" {
+		return res
+	}
+	p, shown := res.PolicyProposals[0], r.PostFormValue("number")
+	idx, err := s.policyNumbers.index(r.Context(), p.Kind, true, policyIndexPageWait)
+	if err != nil {
+		res.Toast += " It has no policy number yet: " + policyIndexProblem(err, p.Kind, s.policyNumbers.repo(p.Kind))
+		return res
+	}
+	series := policySeriesOf(shown)
+	if series == "" {
+		order, _, ok := idx.rank(p)
+		if !ok {
+			res.Toast += " It has no policy number yet: choose a series and press Sync."
+			return res
+		}
+		series = order[0]
+	}
+	num, err := st.NumberPolicyProposal(r.Context(), p.ID, p.Rev, idx, series, false, actor)
+	if err != nil || len(num.PolicyProposals) != 1 {
+		why := "press Sync."
+		if err != nil {
+			why = err.Error()
+		}
+		res.Toast += " It has no policy number yet: " + why
+		return res
+	}
+	got := num.PolicyProposals[0].DraftID
+	num.Toast = res.Toast + " Its policy number is " + got + "."
+	if policyNumberRe.MatchString(shown) && shown != got {
+		num.Toast += " " + shown + " was taken meanwhile."
+	}
+	num.NewEvents = append(res.NewEvents, num.NewEvents...)
+	return num
+}
+
+// POST /proposals/{id}/sync — read the policy repository now and keep the next number of the chosen series.
+func (s *server) handleProposalSync(w http.ResponseWriter, r *http.Request) {
+	ss, st, ok := s.proposalAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, rev, number := r.PathValue("id"), atoiDefault(r.PostFormValue("rev"), -1), r.PostFormValue("number")
+	if number != "" && !policyNumberRe.MatchString(number) {
+		s.proposalFail(w, r, reject("Choose one of the policy series."))
+		return
+	}
+	var p PolicyProposal
+	for _, one := range s.allProposals(r.Context()) {
+		if one.ID == id {
+			p = one
+		}
+	}
+	if p.ID == "" {
+		s.proposalFail(w, r, errProposalNotFound)
+		return
+	}
+	idx, err := s.policyNumbers.index(r.Context(), p.Kind, true, policyIndexTimeout)
+	if err != nil {
+		s.proposalFail(w, r, reject(policyIndexProblem(err, p.Kind, s.policyNumbers.repo(p.Kind))))
+		return
+	}
+	series := policySeriesOf(cmp.Or(number, p.DraftID))
+	if series == "" {
+		order, _, matched := idx.rank(p)
+		if !matched {
+			s.renderBOView(w, r, Result{Toast: "The policies were read. No series matches: choose one, then press Sync."}, "proposals")
+			return
+		}
+		series = order[0]
+	}
+	res, err := st.NumberPolicyProposal(r.Context(), id, rev, idx, series, r.PostFormValue("next") == "1", ss.Email)
+	if err != nil {
+		s.proposalFail(w, r, err)
+		return
+	}
+	if len(res.PolicyProposals) == 0 {
+		res.Toast = "The policies were read. " + p.DraftID + " is still free, and it is kept for " + id + "."
+		if _, published := idx.Policies[p.DraftID]; published {
+			res.Toast = p.DraftID + " is published now. Say below whether it is this policy."
+		}
 	}
 	s.renderBOView(w, r, res, "proposals")
 }

@@ -63,6 +63,7 @@ type Store interface {
 	AddPolicyProposal(ctx context.Context, p PolicyProposal, actor string) (Result, error)
 	DecidePolicyProposal(ctx context.Context, id, action, value string, rev int, actor string) (Result, error)
 	RedactPolicyProposal(ctx context.Context, id string, rev int, actor string) (Result, error)
+	NumberPolicyProposal(ctx context.Context, id string, rev int, idx *policyIndex, series string, next bool, actor string) (Result, error)
 	AIFlag() *atomic.Bool
 	// Off for a failed boot check, and on again (D-142). In memory only.
 	bootSwitchOff() bool

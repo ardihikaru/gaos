@@ -244,6 +244,9 @@ services:
       # repository/URL settings come from the deploy shell (empty by default) -- it also needs
       # GAOS_API_AUTORUN_PRODUCTS and GAOS_GITHUB_WRITE_TOKEN_FILE above. The Gitea token is a
       # file, never an environment variable.
+      # D-157: where each kind's policies live, for the next policy number: be=owner/repo,fe=owner/repo,
+      # auto=owner/repo. Read with the review token. Without a be entry, the repository below is used.
+      GAOS_POLICY_REPOS: "${GAOS_POLICY_REPOS:-}"
       GAOS_POLICY_SYNC_GITHUB_REPO: "${GAOS_POLICY_SYNC_GITHUB_REPO:-}"
       GAOS_POLICY_SYNC_GITEA_URL: "${GAOS_POLICY_SYNC_GITEA_URL:-}"
       GAOS_POLICY_SYNC_GITEA_REPO: "${GAOS_POLICY_SYNC_GITEA_REPO:-}"

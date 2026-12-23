@@ -259,6 +259,16 @@ func casePolicyProposals(t *testing.T, s Store) {
 	if _, err := s.DecidePolicyProposal(ctx, "PP-2", proposalApprove, "A name", 1, testEmail); err != nil {
 		t.Fatal(err)
 	}
+	x := &policyIndex{Kind: policyKindBE, Series: []policySeries{{ID: "GO-600", Last: 6}}}
+	if _, err := s.NumberPolicyProposal(ctx, "PP-2", 2, x, "GO-600", false, testEmail); err != nil { // D-157
+		t.Fatal(err)
+	}
+	if r, err := s.NumberPolicyProposal(ctx, "PP-2", 3, x, "GO-600", false, testEmail); err != nil || !isZeroResult(r) {
+		t.Errorf("an unchanged number: %+v %v", r, err)
+	}
+	if p := proposalOf(t, s, "PP-2"); p.DraftID != "GO-607" || p.DraftAt == 0 || p.Rev != 3 {
+		t.Errorf("numbered: %+v", p)
+	}
 	before := mustProposals(t, s)
 	if a, ok := s.(*ArcadeStore); ok {
 		again, err := NewArcadeStoreFor(ctx, a.arc, 1, a.tenant)

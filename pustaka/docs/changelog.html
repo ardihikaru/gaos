@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-117-0">v0.117.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>A policy proposal suggests its series and gets the next free policy number.</strong> <em>Sync</em> reads the policy repository and saves the number; approving saves it too. If the number is published meanwhile, the page asks whether it is this policy. Set <code>GAOS_POLICY_REPOS</code> for the frontend and automation policies; the backend uses <code>GAOS_POLICY_SYNC_GITHUB_REPO</code> when it has no entry. The review token must be able to read those repositories (<a href="product/decision-log.html#d-157">D-157</a>).</li>
+        <li><span class="chg change">Changed</span> The policy draft now has the exact format of the policy repositories, so their own checks accept it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-116-1">v0.116.1 <time datetime="2026-12-23">2026-12-23</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> The button in a repository card&rsquo;s Result section now looks disabled while GAOS works on the click, and keeps its name instead of <em>Try again</em>.</li>
