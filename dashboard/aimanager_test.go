@@ -28,6 +28,7 @@ type fakeAIM struct {
 	bodies   []ChatRequest
 	auth     []string
 	pending  int    // 202s before the result
+	progress string // the body of those 202s; "" as an old ai-manager
 	status   int    // result status; 0 = 200
 	reply    string // result body
 	submit   int    // POST status; 0 = 202
@@ -234,6 +235,7 @@ func (f *fakeAIM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.pending > 0 {
 			f.pending--
 			w.WriteHeader(http.StatusAccepted)
+			io.WriteString(w, f.progress)
 			return
 		}
 		if st := f.failed[id]; st != 0 {
@@ -493,4 +495,99 @@ func (f *fakeAIM) manifest(id string) string {
 		files[i] = BlueprintFile{Path: wf.Path, SHA256: hex.EncodeToString(sum[:])}
 	}
 	return fmt.Sprintf(`{"id":%q,"manifest_digest":%q,"files":[]}`, id, BlueprintDigest(files))
+}
+
+// saysProgress is ai-manager's 202 for a turn accepted at created and started at started (0 = not yet).
+func saysProgress(status string, created, started int64) string {
+	b := map[string]any{"request_id": "req-SECRET", "status": status, "created_at": time.Unix(created, 5e6).UTC().Format(time.RFC3339Nano)}
+	if started > 0 {
+		b["started_at"] = time.Unix(started, 5e6).UTC().Format(time.RFC3339Nano)
+	}
+	out, _ := json.Marshal(b)
+	return string(out)
+}
+
+func TestAnUnfinishedReplySaysWhereTheTurnIs(t *testing.T) {
+	f, ad := newFakeAIM(t)
+	f.seed("r-1")
+	for name, c := range map[string]struct {
+		body             string
+		status           string
+		created, started int64
+	}{
+		"pending":          {saysProgress("pending", 1700, 0), aimPending, 1700, 0},
+		"processing":       {saysProgress("processing", 1700, 1703), aimProcessing, 1700, 1703},
+		"empty":            {"", "", 0, 0},
+		"not JSON":         {"<html>202</html>", "", 0, 0},
+		"half JSON":        {`{"status":"processing","created_at":`, "", 0, 0},
+		"wrong types":      {`{"status":7,"created_at":"2026-12-23T01:21:29Z"}`, "", 0, 0},
+		"an unknown word":  {`{"status":"<b>resting</b>"}`, "", 0, 0},
+		"times not a time": {`{"status":"processing","created_at":"yesterday","started_at":"0001-01-01T00:00:00Z"}`, aimProcessing, 0, 0},
+	} {
+		f.mu.Lock()
+		f.pending, f.progress = 1, c.body
+		f.mu.Unlock()
+		before := time.Now().Unix()
+		_, pr, done, err := ad.Client.poll(context.Background(), "r-1")
+		if err != nil || done {
+			t.Errorf("%s: poll said done=%v, err=%v; a 202 is a turn that runs, whatever its body", name, done, err)
+		}
+		if pr.Status != c.status || pr.CreatedAt != c.created || pr.StartedAt != c.started || pr.HeardAt < before {
+			t.Errorf("%s: read %+v; want status %q, created %d, started %d, and when it was heard", name, pr, c.status, c.created, c.started)
+		}
+	}
+}
+
+func TestTheAdapterKeepsTheProgressOfItsTurns(t *testing.T) {
+	kinds := map[string]func(t *testing.T, ad *AIMAdapter, c Cleared) error{
+		"a normal turn": func(t *testing.T, ad *AIMAdapter, c Cleared) error {
+			_, err := ad.Dispatch(context.Background(), c)
+			return err
+		},
+		"a light turn": func(t *testing.T, ad *AIMAdapter, c Cleared) error {
+			_, err := ad.lightTurn(context.Background(), ad.Client, c, "", "prompt", "ws")
+			return err
+		},
+		"a repository turn": func(t *testing.T, ad *AIMAdapter, c Cleared) error {
+			_, err := ad.repositoryTurn(context.Background(), ad.Client, c, "")
+			return err
+		},
+	}
+	for name, run := range kinds {
+		for body, want := range map[string]string{saysProgress("processing", 1700, 1703): aimProcessing, "{broken": ""} {
+			f, ad := newFakeAIM(t)
+			f.pending, f.progress, f.reply = 2, body, chatReply("did it\n\n"+handoffBlock("T-1", "R-1"), "0.42", "")
+			if err := run(t, ad, gatewayCleared(t)); err != nil {
+				t.Errorf("%s with the 202 body %q ended with %v; its progress must not change its result", name, body, err)
+			}
+			if pr, step, ok := ad.Progress("R-1"); !ok || pr.Status != want || step != 0 {
+				t.Errorf("%s with the 202 body %q left %+v, step %d, known %v; want %q on step 0", name, body, pr, step, ok, want)
+			}
+		}
+	}
+
+	// A turn of the process before this one, found on the second step of its chain.
+	f, ad := newFakeAIM(t)
+	base := ad.RequestIDFor("R-1")
+	f.pending, f.progress, f.reply = 3, saysProgress("pending", 1700, 0), chatReply(handoffBlock("T-1", "R-1"), "0.1", "")
+	f.seed(base, stepRequestID(base, 1))
+	ad.progress.put(base, TurnProgress{Status: aimProcessing, HeardAt: 1})
+	if _, err := ad.Resume(context.Background(), gatewayCleared(t), RunRecord{RunID: "R-1", TaskID: "T-1", Attempt: 1,
+		Detail: map[string]string{"requestId": base}}); err != nil {
+		t.Fatal(err)
+	}
+	if pr, step, ok := ad.Progress("R-1"); !ok || step != 1 || pr.Status != aimPending {
+		t.Fatalf("a resumed turn on its second provider left %+v, step %d, known %v; want pending on step 1, the highest one known", pr, step, ok)
+	}
+
+	// The memory is bounded, and the one heard longest ago goes first.
+	var m turnProgress
+	for i := 0; i <= maxTurnProgress; i++ {
+		m.put(fmt.Sprintf("r-%d", i), TurnProgress{HeardAt: int64(1000 + i)})
+	}
+	_, first := m.m["r-0"]
+	_, second := m.m["r-1"]
+	if len(m.m) != maxTurnProgress || first || !second {
+		t.Fatalf("after %d turns it remembers %d, the oldest among them: %v; want %d without the oldest", maxTurnProgress+1, len(m.m), first, maxTurnProgress)
+	}
 }

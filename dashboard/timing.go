@@ -549,6 +549,171 @@ func (s *MemStore) CardTiming(ctx context.Context, productID, taskID string) (Ca
 	return ct, nil
 }
 
+// ---------- where the AI turn is (D-153, docs/designs/card-live-timeline.md) ----------
+
+// The states of a card's latest attempt, as the sheet tells them (§2 of the design).
+const (
+	aiStarting   = "starting"
+	aiNone       = "none"
+	aiContacting = "contacting"
+	aiPending    = "pending"
+	aiProcessing = "processing"
+	aiLost       = "lost"
+	aiFailed     = "failed"
+	aiAsked      = "asked"
+	aiAnswered   = "answered"
+)
+
+// Why an attempt failed, as a closed set. The stored signature is mapped to one of these inside the
+// store and never leaves it (SEC-4 of the design's review).
+const (
+	aiWhyUnsaved  = "unsaved"
+	aiWhyNoResult = "no-result"
+	aiWhyGateway  = "gateway"
+	aiWhySession  = "session"
+	aiWhyUnknown  = "unknown-request"
+	aiWhyOther    = "other"
+)
+
+func aiWhy(signature string) string {
+	switch signature {
+	case SigTurnUnsaved:
+		return aiWhyUnsaved
+	case SigHandoffMissing:
+		return aiWhyNoResult
+	case SigGatewayFailed:
+		return aiWhyGateway
+	case SigSessionLost:
+		return aiWhySession
+	case SigRequestLost:
+		return aiWhyUnknown
+	}
+	return aiWhyOther
+}
+
+// AIProgress is where a card's latest AI turn is. Like AttemptTiming it is an allowlist: no request
+// id, session id, workspace or error text.
+type AIProgress struct {
+	Status   string // the card's
+	State    string
+	Attempt  int
+	Provider string
+	Step     int    // of the provider chain; 0 is the first provider
+	Heard    bool   // ai-manager's word on this attempt is in memory
+	Last     string // that word: aimPending, aimProcessing or ""
+	Why      string // of a failed attempt
+	Told     bool   // ai-manager itself said that it failed
+	Reasoned bool   // the card says why it is blocked
+	Manual   bool   // only the operator starts a card
+
+	HeardAt, StartedAt, EndedAt, AsOf int64
+	Waited, Worked                    int64 // seconds; -1 = not known
+}
+
+// Finished: nothing moves this card any more, so nothing has to be asked again.
+func (p AIProgress) Finished() bool {
+	return p.Status == StatusDone || p.Status == StatusCanceled
+}
+
+func runOpen(status string, endedAt int64) bool {
+	return endedAt == 0 && (status == RunStatusStarted || status == RunStatusRunning)
+}
+
+// clockSlack is how far ai-manager's clock may be from GAOS's before its times count as not said.
+const clockSlack = 60
+
+// aiProgress is the table of §2: the first case that matches wins.
+func aiProgress(t TaskRecord, r *TaskRunRecord, pr TurnProgress, step int, heard bool, now int64, mode string) AIProgress {
+	p := AIProgress{Status: t.Status, Reasoned: t.BlockReason != "", Manual: mode == RunnerManual,
+		AsOf: now, Waited: -1, Worked: -1}
+	working := columnOf(t.Status) == ColWorking
+	if r == nil {
+		p.State = aiNone
+		if working {
+			p.State = aiStarting
+		}
+		return p
+	}
+	p.Attempt = r.Attempt
+	open := runOpen(r.Status, r.EndedAt)
+	if working && !open {
+		p.State = aiStarting
+		return p
+	}
+	p.Provider, p.Step, p.Heard, p.Last, p.HeardAt = r.Provider, step, heard, pr.Status, pr.HeardAt
+	p.StartedAt, p.EndedAt = r.StartedAt, r.EndedAt
+	switch {
+	case open && !working:
+		p.State = aiLost
+	case open && !heard:
+		p.State = aiContacting
+	case open && pr.Status == aimProcessing:
+		p.State = aiProcessing
+	case open:
+		p.State = aiPending
+	case r.FailureSignature != "" || r.Status != RunStatusExited:
+		p.State, p.Why, p.Told = aiFailed, aiWhy(r.FailureSignature), pr.Failed
+	case t.Status == StatusAwaitingInput:
+		p.State = aiAsked
+	default:
+		p.State = aiAnswered
+	}
+
+	said := func(at int64) bool {
+		return at > 0 && at <= now+clockSlack && at >= r.StartedAt-clockSlack
+	}
+	span := func(from, to int64) int64 {
+		if !said(from) || !said(to) {
+			return -1
+		}
+		return max(0, to-from)
+	}
+	end := now
+	if !open {
+		end = r.EndedAt
+	}
+	switch pr.Status {
+	case aimPending:
+		if open {
+			p.Waited = span(pr.CreatedAt, now)
+		}
+	case aimProcessing:
+		p.Waited, p.Worked = span(pr.CreatedAt, pr.StartedAt), span(pr.StartedAt, end)
+	}
+	return p
+}
+
+// AIProgress is where the card's latest AI turn is (Store). One card, no events.
+func (s *MemStore) AIProgress(ctx context.Context, productID, taskID string) (AIProgress, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var task *TaskRecord
+	for i := range s.tasks {
+		if s.tasks[i].ID == taskID && s.tasks[i].DeskID == productID {
+			task = &s.tasks[i]
+		}
+	}
+	if task == nil {
+		return AIProgress{}, ErrNotFound
+	}
+	var last *TaskRunRecord
+	for i := range s.runs {
+		r := &s.runs[i]
+		if r.TaskID == taskID && (r.DeskID == productID || r.DeskID == "") && (last == nil || r.Attempt >= last.Attempt) {
+			last = r
+		}
+	}
+	var pr TurnProgress
+	var step int
+	var heard bool
+	if g, ok := s.adapter.(interface {
+		Progress(string) (TurnProgress, int, bool)
+	}); ok && last != nil {
+		pr, step, heard = g.Progress(last.ID)
+	}
+	return aiProgress(*task, last, pr, step, heard, time.Now().Unix(), runnerMode()), nil
+}
+
 // ---------- the sheet's view model ----------
 
 // TimingView is the timing sheet (templates/needs.html, timing-modal).
@@ -562,7 +727,11 @@ type TimingView struct {
 	Attempts                               []AttemptRow
 	Workflow                               string
 	Cost                                   string
+	Live                                   *LiveView
+	OOB                                    bool // sent by a refresh, not inside the sheet
 }
+
+func (v *TimingView) Key() string { return v.Live.Key }
 
 type TimingTotal struct {
 	Label, Value string
@@ -597,7 +766,7 @@ func buildTimingView(productName, title string, ct CardTiming) *TimingView {
 			l string
 			s int64
 		}{
-			{"Lead time", ct.LeadSeconds}, {"AI working", ct.AISeconds},
+			{"Lead time", ct.LeadSeconds}, {"With the AI (waiting and working)", ct.AISeconds},
 			{"Idle — no AI working on it", ct.IdleSeconds}, {"Waiting on you", ct.WaitingOperatorSeconds},
 			{"Queued", ct.QueuedSeconds}, {"Blocked", ct.BlockedSeconds}, {"Backlog", ct.BacklogSeconds},
 		} {
@@ -615,12 +784,16 @@ func buildTimingView(productName, title string, ct CardTiming) *TimingView {
 		v.Segments = append(v.Segments, r)
 	}
 	for _, a := range ct.Runs {
+		took := fmtDur(a.Seconds)
+		if runOpen(a.Status, a.EndedAt) {
+			took = "in progress" // the section above counts it; two numbers would disagree
+		}
 		cost := usd(a.CostUSD) + " " + a.CostBasis
 		if a.CostBasis == CostUnavailable || a.CostBasis == "" {
 			cost = "unavailable"
 		}
 		v.Attempts = append(v.Attempts, AttemptRow{Attempt: a.Attempt, Status: a.Status, Model: a.Model,
-			Provider: a.Provider, Duration: fmtDur(a.Seconds),
+			Provider: a.Provider, Duration: took,
 			Tokens: fmt.Sprintf("%d in · %d out", a.TokensIn, a.TokensOut), Cost: cost})
 	}
 	var parts []string
@@ -637,6 +810,195 @@ func buildTimingView(productName, title string, ct CardTiming) *TimingView {
 	if w := ct.Workflow; w != nil && w.Known {
 		v.Workflow = fmt.Sprintf("%s: %d/%d cards done · lead %s · AI %s · idle %s", w.ID, w.Done, w.Cards,
 			fmtDur(w.LeadSeconds), fmtDur(w.AISeconds), fmtDur(w.IdleSeconds))
+	}
+	return v
+}
+
+// LiveView is the AI progress section of the sheet, and all of what a refresh sends about it.
+type LiveView struct {
+	Key           string // names this card's elements, so an answer for another card finds none
+	URL           string // "" stops the refreshing
+	Every         int    // seconds
+	Status        string
+	Seen          string // the token the next refresh carries
+	Heading, Text string
+	Rows          []LiveRow
+	Notes         []string
+	Last          string
+	Quiet         bool // ai-manager has not been heard for a while
+	OOB           bool
+}
+
+// LiveRow is one step. Mark is done, now, next, failed or unknown.
+type LiveRow struct {
+	Mark, Words, Time, Label string
+}
+
+// Glyph is the step's sign and Say its meaning in words, for who does not see the sign. An unknown
+// step says so in its own words.
+func (r LiveRow) Glyph() string {
+	return map[string]string{"done": "✓", "now": "●", "next": "○", "failed": "✕", "unknown": "–"}[r.Mark]
+}
+
+func (r LiveRow) Say() string {
+	return map[string]string{"done": "Done:", "now": "Now:", "next": "Not yet:", "failed": "Failed:"}[r.Mark]
+}
+
+// Say is what a screen reader hears when the step changes: words without times.
+func (v *LiveView) Say() string {
+	for _, r := range v.Rows {
+		if r.Mark == "now" {
+			return r.Words
+		}
+	}
+	if n := len(v.Rows); n > 0 {
+		return v.Rows[n-1].Words
+	}
+	return v.Text
+}
+
+func liveKey(productID, taskID string) string { return shortHash(productID+"/"+taskID, 12) }
+
+// quietAfter is how long without a word from ai-manager is worth telling.
+const quietAfter = 30
+
+var aiWhyText = map[string]string{
+	aiWhyUnsaved:  "The AI answered, but its session was not saved.",
+	aiWhyNoResult: "The AI answered, but without the result GAOS needs.",
+	aiWhyGateway:  "ai-manager reported an error for this attempt, or it ran past the time limit.",
+	aiWhySession:  "The AI's earlier session is gone.",
+	aiWhyUnknown:  "ai-manager does not know this request, so nothing of it runs.",
+	aiWhyOther:    "This attempt ended without a result. ai-manager may have refused it, stopped it or never received it.",
+}
+
+const aiToldFailed = "ai-manager reported that this attempt failed."
+
+func buildLiveView(productID, taskID string, p AIProgress) *LiveView {
+	v := &LiveView{Key: liveKey(productID, taskID), Status: p.Status, Every: 15,
+		Seen: fmt.Sprintf("%s.%d.%s", p.Status, p.Attempt, p.State)}
+	if columnOf(p.Status) == ColWorking {
+		v.Every = 3
+	}
+	if !p.Finished() {
+		v.URL = timingURL(productID, taskID) + "/live?seen=" + v.Seen
+	}
+	if p.State == aiNone {
+		v.Text = "The AI has not started."
+		if p.Status == StatusReady && p.Manual {
+			v.Text += " Move the card to Working to start it."
+		}
+		return v
+	}
+	if p.State == aiStarting {
+		v.Heading = "New attempt"
+	} else {
+		v.Heading = fmt.Sprintf("Attempt %d", p.Attempt)
+		switch {
+		case p.Step > 0 && p.EndedAt == 0: // the run still names the first provider
+			v.Heading += fmt.Sprintf(" · backup provider %d", p.Step)
+		case p.Provider != "":
+			v.Heading += " · " + p.Provider
+		}
+	}
+
+	dur := func(sec int64) string {
+		if sec < 0 {
+			return ""
+		}
+		return fmtDur(sec)
+	}
+	add := func(mark, words, when, label string) {
+		v.Rows = append(v.Rows, LiveRow{Mark: mark, Words: words, Time: when, Label: label})
+	}
+	next := func(words ...string) {
+		for _, w := range words {
+			add("next", w, "", "")
+		}
+	}
+	const wait, work, fin = "Waiting for a free slot", "AI is working", "Finished"
+	sent := func() { add("done", "Sent to ai-manager", absTime(p.StartedAt), "") }
+	waited := func() { add("done", "Waited for a free slot", dur(p.Waited), "") }
+	// ran is what an attempt that ended with an answer went through, as far as it was heard.
+	ran := func() {
+		if p.Heard {
+			waited()
+		}
+		if p.Last == aimProcessing {
+			add("done", "AI worked", dur(p.Worked), "")
+		}
+	}
+
+	switch p.State {
+	case aiStarting:
+		add("now", "Starting", "", "")
+		next(wait, work, fin)
+	case aiContacting:
+		add("now", "Contacting ai-manager", "", "")
+		next(wait, work, fin)
+	case aiPending:
+		sent()
+		if p.Last == "" {
+			add("now", "ai-manager has the task", "", "")
+		} else {
+			add("now", wait, dur(p.Waited), aimPending)
+		}
+		next(work, fin)
+	case aiProcessing:
+		sent()
+		waited()
+		add("now", work, dur(p.Worked), aimProcessing)
+		next(fin)
+	case aiLost:
+		add("unknown", "Not confirmed: sent to ai-manager", "", "")
+		add("failed", "GAOS has no result for this attempt", "", "")
+	case aiFailed:
+		answered := p.Why == aiWhyUnsaved || p.Why == aiWhyNoResult
+		if p.Heard || answered || p.Why == aiWhyGateway || p.Why == aiWhySession {
+			sent()
+		} else {
+			add("unknown", "Not confirmed: sent to ai-manager", "", "")
+		}
+		switch {
+		case answered:
+			ran()
+		case p.Last == aimProcessing:
+			waited()
+			add("unknown", "Last seen working", "", "")
+		case p.Last == aimPending:
+			add("unknown", "Last seen waiting for a free slot", "", "")
+		}
+		why, label := aiWhyText[p.Why], ""
+		switch {
+		case answered:
+			label = "completed"
+		case p.Told && (p.Why == aiWhyGateway || p.Why == aiWhyOther):
+			why, label = aiToldFailed, "failed"
+		}
+		add("failed", why, absTime(p.EndedAt), label)
+	case aiAsked:
+		sent()
+		ran()
+		add("done", "The AI asked you a question", absTime(p.EndedAt), "completed")
+	case aiAnswered:
+		sent()
+		ran()
+		add("done", "The AI answered", absTime(p.EndedAt), "completed")
+		if p.Status == StatusBlocked {
+			n := "The card is blocked."
+			if p.Reasoned {
+				n += " The reason is on the card."
+			}
+			v.Notes = append(v.Notes, n)
+		}
+	}
+	if p.State == aiPending || p.State == aiProcessing {
+		ago := max(0, p.AsOf-p.HeardAt)
+		if ago > quietAfter {
+			v.Quiet = true
+			v.Last = "No update from ai-manager for " + fmtDur(ago) + ". The task may still be running."
+		} else {
+			v.Last = "Last update from ai-manager " + fmtDur(ago) + " ago"
+		}
 	}
 	return v
 }

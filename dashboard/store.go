@@ -157,6 +157,8 @@ type Store interface {
 	// totals that partition its lead time, its attempts (D-081,
 	// docs/designs/card-timing.md). ErrNotFound for an unknown card.
 	CardTiming(ctx context.Context, productID, taskID string) (CardTiming, error)
+	// AIProgress is where the card's latest AI turn is (D-153). It reads that one card.
+	AIProgress(ctx context.Context, productID, taskID string) (AIProgress, error)
 	// PolicyTimeline is a policy card's journey, folded from its events (policy_timeline.go).
 	PolicyTimeline(ctx context.Context, productID, taskID string) ([]TimelineStep, error)
 

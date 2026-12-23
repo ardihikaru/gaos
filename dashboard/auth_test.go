@@ -279,6 +279,7 @@ var readOnlyGET = map[string]string{
 	"GET /ui/cw":                                       "opens the wizard",
 	"GET /products/{id}/board/cards/{taskId}/timing":   "reads one card's timing (D-081)",
 	"GET /ui/timing/{id}/{taskId}":                     "renders the timing sheet (D-081)",
+	"GET /ui/timing/{id}/{taskId}/live":                "renders the open sheet's AI progress (D-153)",
 	"GET /ui/conversation/{id}/{taskId}":               "renders the conversation sheet (D-082)",
 	"GET /ui/send-back/{id}/{taskId}":                  "renders the send-back sheet",
 	// D-094: the page routes. Each renders a view it only reads.
