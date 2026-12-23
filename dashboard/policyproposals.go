@@ -86,6 +86,9 @@ type PolicyProposal struct {
 	Seen, Rev              int
 	ChangedBy              string
 	ChangedAt, FirstSeenAt int64
+	// DraftID is the number kept for the policy while it is not published (D-157), DraftAt since when.
+	DraftID string
+	DraftAt int64
 }
 
 // Clone copies a proposal with its occurrences.
@@ -359,17 +362,52 @@ func (s *MemStore) DecidePolicyProposal(ctx context.Context, id, action, value s
 		if !policyIDRe.MatchString(value) || !strings.HasPrefix(value, want+"-") {
 			return Result{}, reject("Enter the published policy's id, such as " + want + "-512.")
 		}
-		p.PolicyID, done = value, "added as "+value
+		for _, cur := range s.proposalsLocked() {
+			if cur.ID != p.ID && cur.DraftID == value && cur.holdsNumber() {
+				return Result{}, reject(value + " is the number of " + cur.ID + ". Press Sync there to give that one another number.")
+			}
+		}
+		p.PolicyID, p.DraftID, p.DraftAt, done = value, "", 0, "added as "+value
 	case proposalDismiss:
 		if value == "" || len(value) > proposalNoteMax {
 			return Result{}, reject(fmt.Sprintf("Say why, in at most %d characters.", proposalNoteMax))
 		}
-		p.Note, done = value, "dismissed"
+		p.Note, p.DraftID, p.DraftAt, done = value, "", 0, "dismissed"
 	case proposalReopen:
 		p.Label, p.PolicyID, done = "", "", "reopened"
 	}
 	p.Status, p.ChangedBy, p.ChangedAt = mv.To, actorHandle(actor), time.Now().Unix()
 	return s.proposalResultLocked(p, " "+done+" by "+p.ChangedBy, id+" was "+done+"."), nil
+}
+
+// NumberPolicyProposal keeps a policy number for a proposal (docs/designs/policy-numbers.md §3.5): the one it has
+// when that is in the series, else the series' next. next leaves a number that is published. The zero Result
+// means that nothing changed.
+func (s *MemStore) NumberPolicyProposal(ctx context.Context, id string, rev int, idx *policyIndex, series string, next bool, actor string) (Result, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.proposalAtLocked(id, rev)
+	if err != nil {
+		return Result{}, err
+	}
+	if p.Status != proposalOpen && p.Status != proposalApproved {
+		return Result{}, reject("A proposal that is " + p.Status + " needs no number.")
+	}
+	if idx == nil || idx.Kind != p.Kind || idx.find(series) == nil {
+		return Result{}, reject("Choose one of the policy series.")
+	}
+	if p.DraftID != "" && policySeriesOf(p.DraftID) == series {
+		if _, published := idx.Policies[p.DraftID]; !next || !published {
+			return Result{}, nil
+		}
+	}
+	num, ok := idx.nextNumber(series, numbersHeld(s.proposalsLocked(), p.ID))
+	if !ok {
+		return Result{}, reject("The series " + series + " is full. Choose another one.")
+	}
+	p.DraftID, p.DraftAt = num, time.Now().Unix()
+	p.ChangedBy, p.ChangedAt = actorHandle(actor), p.DraftAt
+	return s.proposalResultLocked(p, " got the number "+num+" by "+p.ChangedBy, id+" is now "+num+"."), nil
 }
 
 // RedactPolicyProposal empties every text of a proposal for good: the way to remove what a detector missed.
@@ -417,6 +455,10 @@ func (s *ArcadeStore) RedactPolicyProposal(ctx context.Context, id string, rev i
 	return s.mutate(ctx, func() (Result, error) { return s.proj.RedactPolicyProposal(ctx, id, rev, actor) })
 }
 
+func (s *ArcadeStore) NumberPolicyProposal(ctx context.Context, id string, rev int, idx *policyIndex, series string, next bool, actor string) (Result, error) {
+	return s.mutate(ctx, func() (Result, error) { return s.proj.NumberPolicyProposal(ctx, id, rev, idx, series, next, actor) })
+}
+
 func (s *ArcadeStore) writePolicyProposal(ctx context.Context, tx *ArcadeTx, p PolicyProposal) error {
 	occ, err := json.Marshal(p.Occurrences)
 	if err != nil {
@@ -426,7 +468,7 @@ func (s *ArcadeStore) writePolicyProposal(ctx context.Context, tx *ArcadeTx, p P
 		"productId": p.ProductID, "kind": p.Kind, "title": p.Title, "rule": p.Rule, "scope": p.Scope, "example": p.Example,
 		"label": p.Label, "severity": p.Severity, "status": p.Status, "policyId": p.PolicyID, "note": p.Note,
 		"occurrencesJSON": string(occ), "seen": p.Seen, "rev": p.Rev, "changedBy": p.ChangedBy, "changedAt": p.ChangedAt,
-		"firstAt": p.FirstSeenAt,
+		"firstAt": p.FirstSeenAt, "draftId": p.DraftID, "draftAt": p.DraftAt,
 	})
 }
 
@@ -436,11 +478,12 @@ func (s *ArcadeStore) loadPolicyProposals(ctx context.Context) ([]PolicyProposal
 		Severity, Status, PolicyID, Note, OccurrencesJSON       string
 		Seen, Rev                                               int
 		ChangedBy                                               string
-		ChangedAt, FirstAt                                      int64
+		ChangedAt, FirstAt, DraftAt                             int64
+		DraftID                                                 string
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, kind, title, rule, scope, example, label, severity, status, policyId, note,
-		        occurrencesJSON, seen, rev, changedBy, changedAt, firstAt
+		        occurrencesJSON, seen, rev, changedBy, changedAt, firstAt, draftId, draftAt
 		 FROM PolicyProposal WHERE tenantId = :t`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -449,7 +492,7 @@ func (s *ArcadeStore) loadPolicyProposals(ctx context.Context) ([]PolicyProposal
 	for _, r := range rows {
 		p := PolicyProposal{ID: r.ID, ProductID: r.ProductID, Kind: r.Kind, Title: r.Title, Rule: r.Rule, Scope: r.Scope, Example: r.Example,
 			Label: r.Label, Severity: r.Severity, Status: r.Status, PolicyID: r.PolicyID, Note: r.Note, Seen: r.Seen, Rev: r.Rev,
-			ChangedBy: r.ChangedBy, ChangedAt: r.ChangedAt, FirstSeenAt: r.FirstAt}
+			ChangedBy: r.ChangedBy, ChangedAt: r.ChangedAt, FirstSeenAt: r.FirstAt, DraftID: r.DraftID, DraftAt: r.DraftAt}
 		if r.OccurrencesJSON != "" {
 			if err := json.Unmarshal([]byte(r.OccurrencesJSON), &p.Occurrences); err != nil {
 				return nil, fmt.Errorf("policy proposal %s: its occurrences are unreadable", r.ID)
@@ -475,5 +518,9 @@ func (readOnly) DecidePolicyProposal(context.Context, string, string, string, in
 }
 
 func (readOnly) RedactPolicyProposal(context.Context, string, int, string) (Result, error) {
+	return Result{}, reject(replayRefusal)
+}
+
+func (readOnly) NumberPolicyProposal(context.Context, string, int, *policyIndex, string, bool, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }

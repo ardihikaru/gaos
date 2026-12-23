@@ -2659,6 +2659,17 @@ details.kind-guide > summary:focus-visible{outline:2px solid var(--brass);outlin
 .pp-act .field{max-width:560px;margin-bottom:8px}
 .pp-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line-soft)}
 .pp-act .pp-row form + form{margin:0;padding:0;border:0}
+.pp-id{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:16px}
+.pp-id .chip{margin:0}
+.pp-sync{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.pp-sync .field{flex:1 1 280px;min-width:0;margin:0}
+.pp-sync select{width:100%;text-overflow:ellipsis}
+.pp-num .help{margin:8px 0 0;max-width:80ch;font-size:12px;line-height:1.6;color:var(--ink-3)}
+.pp-num .pp-meta{margin:6px 0 0}
+.pp-row--first{margin:0 0 14px;padding:0;border:0}
+.pp-act .pp-row + .pp-sync{margin-top:0}
+.pp-where{margin-top:10px}
+.pp-where a{color:var(--run);overflow-wrap:anywhere}
 .pp-places{list-style:none;margin:0;padding:0}
 .pp-places li{padding:10px 0;border-top:1px solid var(--line-soft)}
 .pp-places li:first-child{border-top:0;padding-top:0}

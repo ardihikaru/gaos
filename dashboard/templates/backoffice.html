@@ -2067,11 +2067,12 @@
   </dl>
   {{if .Example}}<div class="af-ba pp-ex"><figure><figcaption>Suggested fix</figcaption><pre>{{.Example}}</pre></figure></div>{{end}}
 </div>
+{{if .Number}}{{template "proposal-number" $}}{{end}}
 {{if $.Admin}}
 <div class="block pp-act">
   <h4>Decide</h4>
   {{if .CanApprove}}
-  <form hx-post="proposals/{{.ID}}/approve{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+  <form hx-post="proposals/{{.ID}}/approve{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"{{if .Number}}{{if .Number.Options}} hx-include="#ppSeries"{{end}}{{end}}>
     <input type="hidden" name="rev" value="{{.Rev}}">
     <div class="field"><label for="ppLabel">Name for reviewers</label>
       <input id="ppLabel" name="value" maxlength="100" required autocomplete="off" aria-describedby="ppLabelHelp">
@@ -2083,7 +2084,7 @@
   <form hx-post="proposals/{{.ID}}/add{{.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="rev" value="{{.Rev}}">
     <div class="field"><label for="ppPolicy">Policy id</label>
-      <input id="ppPolicy" name="value" maxlength="10" required autocomplete="off" spellcheck="false" placeholder="{{.IDHint}}" aria-describedby="ppPolicyHelp">
+      <input id="ppPolicy" name="value" maxlength="10" required autocomplete="off" spellcheck="false" placeholder="{{.IDHint}}"{{with .Number}}{{if .Saved}} value="{{.ID}}"{{end}}{{end}} aria-describedby="ppPolicyHelp">
       <div class="help" id="ppPolicyHelp">Enter it once the policy is published. GAOS does not publish it for you.</div></div>
     <button type="submit" class="btn btn-primary">Mark as added</button>
   </form>
@@ -2120,6 +2121,7 @@
   <p class="af-note" role="note">Written by an AI that read a pull request. Check every line and link before you publish it.</p>
   <textarea id="ppDraft" readonly rows="16" spellcheck="false" aria-label="Policy draft">{{.Draft}}</textarea>
   <button type="button" class="btn" data-copy="ppDraft">Copy the draft</button>
+  {{with .Number}}{{if .File}}<p class="tm-line pp-where">Paste it at the end of <a class="mono" href="{{.FileURL}}" target="_blank" rel="noopener noreferrer">{{.File}}<span class="sr-only"> (opens the policy repository)</span></a>, then regenerate the index as that repository&rsquo;s README says.</p>{{end}}{{end}}
 </div>
 <div class="block pp-copy">
   <h4>For the developer</h4>
@@ -2128,6 +2130,38 @@
   <button type="button" class="btn" data-copy="ppDev">Copy the text</button>
 </div>
 {{end}}
+{{end}}
+
+{{/* D-157: the series and the next free number, read from the policy repository (docs/designs/policy-numbers.md §2). */}}
+{{define "proposal-number"}}
+{{with .Open}}{{$d := .}}{{with .Number}}
+<div class="block pp-act pp-num">
+  <h4>Policy number</h4>
+  {{if .ID}}<p class="pp-id"><b class="mono">{{.ID}}</b> <span class="chip{{if .Saved}} st-ok{{end}}">{{if .Saved}}Saved{{else}}Suggested, not saved yet{{end}}</span></p>
+  {{else if not .Problem}}<p class="tm-line">No series matches this proposal. Choose one.</p>{{end}}
+  {{if .Problem}}<p class="af-note af-note--fail">{{.Problem}}{{if and .Saved (not .Options)}} The saved number stays.{{end}}</p>{{end}}
+  {{if .Published}}
+  <p class="af-note" role="note"><b class="mono">{{.ID}}</b> is published now{{if .SameTitle}} with this proposal&rsquo;s title{{end}}: &ldquo;{{.Published}}&rdquo;.{{if $.Admin}} {{if $d.CanAdd}}Is it this policy?{{else}}If it is this policy, approve the proposal, then mark it as added.{{end}}{{end}}</p>
+  {{if $.Admin}}<div class="pp-row pp-row--first">
+    {{if $d.CanAdd}}<form hx-post="proposals/{{$d.ID}}/add{{$d.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"><input type="hidden" name="rev" value="{{$d.Rev}}"><input type="hidden" name="value" value="{{.ID}}"><button type="submit" class="btn btn-primary">It is this policy</button></form>{{end}}
+    <form hx-post="proposals/{{$d.ID}}/sync{{$d.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"><input type="hidden" name="rev" value="{{$d.Rev}}"><input type="hidden" name="number" value="{{.ID}}"><input type="hidden" name="next" value="1"><button type="submit" class="btn">Take the next number</button></form>
+  </div>{{end}}
+  {{end}}
+  {{if $.Admin}}
+  <form class="pp-sync" hx-post="proposals/{{$d.ID}}/sync{{$d.Post}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="rev" value="{{$d.Rev}}">
+    {{if .Options}}<div class="field"><label for="ppSeries">Policy series</label>
+      <select id="ppSeries" name="number" required aria-describedby="ppSeriesHelp">
+        {{if .None}}<option value="">Choose a series</option>{{end}}
+        {{range .Options}}<option value="{{.Value}}"{{if .On}} selected{{end}}{{if .Full}} disabled{{end}}>{{.Label}}</option>{{end}}
+      </select></div>{{end}}
+    <button type="submit" class="btn" title="Read the policy repository now and save the next free number">Sync</button>
+  </form>
+  {{end}}
+  {{if .Options}}<p class="help" id="ppSeriesHelp">{{if .Closest}}Closest policy: <b class="mono">{{.Closest}}</b> {{.ClosestName}}. The suggestion only compares words and paths, so check the series. {{end}}{{if $.Admin}}Sync reads the repository again and saves the number.{{end}}</p>{{end}}
+  {{if .Repo}}<p class="pp-meta">Read from {{.Repo}}, {{.Read}}.</p>{{end}}
+</div>
+{{end}}{{end}}
 {{end}}
 
 {{define "proposal-form"}}

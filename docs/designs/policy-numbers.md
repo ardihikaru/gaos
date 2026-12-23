@@ -1,6 +1,6 @@
 # A policy proposal gets its series, its number and the policy repository's format
 
-Status: **Draft**, revision 3, 2026-12-23. The operator asked for it on 2026-12-23 and asked for it to be built, merged and deployed in one go; this document is reviewed before the code, and its open points are listed in §8.
+Status: **Built**, revision 3, 2026-12-23. The operator asked for it on 2026-12-23 and asked for it to be built, merged and deployed in one go; this document is reviewed before the code, and its open points are listed in §8.
 Numbers claimed: D-157, TC-1391 to TC-1398, v0.117.0. They are taken again at the last rebase.
 
 Words used here:
@@ -27,7 +27,7 @@ Policy number
 GO-607   recommended, not saved yet
 [ GO-600 — Storage Layer & SQL Patterns · next GO-607 (recommended) v ]  [ Sync ]
 Closest policy: GO-603 — <title>. Check the series: GAOS compares words and paths only.
-Read from acme/golang-coding-policy 1.6.0, 3 minutes ago.
+Read from acme/golang-coding-policy, 3 minutes ago.
 ```
 
 - **Sync** (auto-fix admins) reads the index again, takes the chosen series, and **saves** the number on the proposal. The first Sync uses the recommended series unless the person chose another. Afterwards the block says "saved".
@@ -35,7 +35,7 @@ Read from acme/golang-coding-policy 1.6.0, 3 minutes ago.
 - Another proposal never gets a number that is saved on this one.
 - When a saved number is found published, Sync **changes nothing** and the block shows the published title: "GO-607 is published now: "…"." with two choices: **It is this policy**, which marks an approved proposal as added under that number, and **Take the next number**. GAOS does not guess, because a draft is edited before it is published. An equal title is said to be equal.
 - The field of **Mark as added** holds the saved number; the person can change it.
-- The draft uses the number, and below it stands where the text goes: the series file with a link, and what to run in that repository.
+- The draft uses the number, and below it stands where the text goes: the end of the series file, with a link, and that the index is regenerated as that repository's README says.
 - Without a configured repository: "GAOS does not know the repository of the frontend policies. Set `GAOS_POLICY_REPOS`." The draft then has `FE-___`, as today. When GitHub cannot be read, the block says that, and a saved number stays.
 
 ## 3. How it works
@@ -69,7 +69,7 @@ A comparison of words and paths, with no AI call:
 - `path(s)`: for each policy, the most equal leading folders between any of its scopes and any path of the proposal (*Applies to* and the places it was found). A policy's path loses its first part, the repository; the proposal's loses it only when that is a repository's name (§3.6). Folders end at the first part with `*`, `{` or `.`. The mean of the three best policies, or of all when there are fewer.
 - `score(s) = text(s) + 0.25 * path(s)`. The best score is recommended; an equal one goes to the lower series. A best score of 0 recommends nothing.
 
-Measured by hiding each real policy and guessing its series: Go 77 % right, and 92 % within the best two; frontend 53 % and 75 %; automation 55 % and 73 %. So it is **a suggestion**: the list shows the best two first, the page says what was compared and names the closest policy, and a person can choose any series. An index's words can only change this order. When nothing matches, no series is recommended, no number is shown, and the person chooses.
+Measured with the built code by hiding each real policy and guessing its series: Go 77 % right, and 91 % within the best two; frontend 54 % and 70 %; automation 55 % and 69 %. So it is **a suggestion**: the list shows the best two first, the page says what was compared and names the closest policy, and a person can choose any series. An index's words can only change this order. When nothing matches, no series is recommended, no number is shown, and the person chooses.
 
 ### 3.5 What is stored
 
@@ -77,7 +77,7 @@ Two properties on `PolicyProposal`: `draftId` (`GO-607`) and `draftAt` (when it 
 
 `NumberPolicyProposal(ctx, id, rev, index, series, next, actor)`: under the lock, checks the revision, that the proposal is open or approved and that the series is in the index. It keeps a saved number of that series, free or published; `next` (the button *Take the next number*) makes it leave a published one. Otherwise it takes §3.3's. It writes only a change. In a replay it is refused like the other writes.
 
-`DecidePolicyProposal`: *add* and *dismiss* clear `draftId`; *reopen* does not. *Add* refuses an id that another proposal holds, and names that proposal. *Approve* does not take a number itself: its form also sends the chosen series and the number that was shown. The handler approves, then reads the index with 4 seconds and calls `NumberPolicyProposal` with the revision of the first answer. It joins the two answers into one: the later floor, both lists of events and proposals, and one sentence for the person. When the second write fails, the approval stands. *It is this policy* is the existing *add* with the saved number.
+`DecidePolicyProposal`: *add* and *dismiss* clear `draftId`; *reopen* does not. *Add* refuses an id that is saved on another open or approved proposal, and names that proposal; one published policy may still answer two proposals. *Approve* does not take a number itself: its form also sends the chosen series and the number that was shown. The handler approves, then reads the index with 4 seconds and calls `NumberPolicyProposal` with the revision of the first answer. It joins the two answers into one: the later floor, both lists of events and proposals, and one sentence for the person. When the second write fails, the approval stands. *It is this policy* is the existing *add* with the saved number.
 
 The page's GET writes nothing.
 
@@ -85,7 +85,7 @@ The page's GET writes nothing.
 
 | Part | Go | Frontend, automation |
 |---|---|---|
-| Before the heading | – | `<a id="fe-807"></a>` |
+| Before the heading | `---` and an empty line, which separate it from the policy above | the same, then `<a id="fe-807"></a>` |
 | Heading | `## GO-607 — <title>` | `## FE-807 — <title>` |
 | `- **Severity:**` | `` `blocker` `` for high and critical | the same |
 | `- **Violation Severity:**` | the proposal's | the same |
@@ -98,9 +98,9 @@ The page's GET writes nothing.
 
 **Without a pull request** (a proposal a person added), *Source* reads `TODO: where this rule comes from`. Without a valid `docs_path`, *Docs Anchor* reads `TODO`.
 
-*Examples* is one code block in the language of the file where the problem was found (`go`, `ts`, `tsx`, `sql`, `graphql`; else `text`): the suggested fix under a comment `✅ EXPECTED`, after a `❌ VIOLATION` part that the person fills in. The two marks are comments of that language: `//`, `--` for `sql`, and `#` for `graphql` and `text`, which GAOS writes itself and does not indent. What GAOS does not know reads `TODO:` with what to write; GAOS invents no rule text. `blocker` is what 83 of the 89 high and critical policies in the three repositories have today; the person changes it where it does not fit.
+*Examples* is one code block in the language of the file where the problem was found (`go`, `ts`, `tsx`, `sql`, `graphql`; else `text`; without a file, `go` for backend and `ts` for the others): the suggested fix under a comment `✅ EXPECTED`, after a `❌ VIOLATION` part that the person fills in. The two marks are comments of that language: `//`, `--` for `sql`, and `#` for `graphql` and `text`, which GAOS writes itself and does not indent. What GAOS does not know reads `TODO:` with what to write; GAOS invents no rule text. `blocker` is what 83 of the 89 high and critical policies in the three repositories have today; the person changes it where it does not fit.
 
-A proposal's texts were written by a model that read an untrusted pull request. As today, `<`, `>` and `&` are escaped in prose; now not inside a pair of single backticks, where Markdown shows them as they are and the escape would be visible. An odd number of backticks, two in a row, or a backslash anywhere escapes everything: `` \` `` opens no code span. A title follows its heading's number, so it cannot start a block. The rule stands on a line of its own: when it starts with a Markdown block mark (`#`, `-`, `+`, `*`, `=`, `_`, `~`, `|`, a backtick fence, or a number with `.` or `)`), that mark gets a backslash. A line of the example that starts with `#`, `<a id=` or `---` is indented by one space, because the repositories' generator reads headings inside code blocks too.
+A proposal's texts were written by a model that read an untrusted pull request. As today, `<`, `>` and `&` are escaped in prose; now not inside a pair of single backticks, where Markdown shows them as they are and the escape would be visible. An odd number of backticks, two in a row, or a backslash anywhere escapes everything: `` \` `` opens no code span. A title follows its heading's number, so it cannot start a block. The rule stands on a line of its own: when it starts with a Markdown block mark (`#`, `-`, `+`, `*`, `=`, `_`, `~`, `|`, a backtick fence, or a number with `.` or `)`), that mark gets a backslash. A line of the example that starts with `#`, `<a id`, `---` or `- **` is indented by one space, because the repositories' generator reads headings inside code blocks too.
 
 The text stays in the language the reviewer wrote. The page still says that an AI wrote it.
 

@@ -358,6 +358,7 @@ hasnt $PROD 'GAOS_GITHUB_WRITE_TOKEN:' "prod passes the auto-fix write token onl
 has $PROD 'prod.policy-sync-gitea-token:/run/secrets/policy-sync-gitea-token:ro' "prod mounts the policy-sync Gitea token file read-only"
 has $PROD 'GAOS_POLICY_SYNC_GITEA_TOKEN_FILE: "/run/secrets/policy-sync-gitea-token"' "prod points the policy-sync worker at the mounted Gitea token file"
 hasnt $PROD 'GAOS_POLICY_SYNC_GITEA_TOKEN:' "prod passes the policy-sync Gitea token only as a file, never as an environment variable"
+has $PROD 'GAOS_POLICY_REPOS: "${GAOS_POLICY_REPOS:-}"' "prod passes the policy repositories from the deploy shell, empty by default"
 has $PROD 'GAOS_POLICY_SYNC_GITEA_URL: "${GAOS_POLICY_SYNC_GITEA_URL:-}"' "prod passes the policy-sync Gitea URL from the deploy shell, empty (worker off) by default"
 has $PROD 'prod.policy-sync-deploy-token:/run/secrets/policy-sync-deploy-token:ro' "prod mounts the policy-sync deploy hook token file read-only"
 has $PROD 'GAOS_POLICY_SYNC_DEPLOY_TOKEN_FILE: "/run/secrets/policy-sync-deploy-token"' "prod points the policy-sync deploy step at the mounted token file"

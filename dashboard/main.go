@@ -68,6 +68,7 @@ func envOr(k, def string) string {
 type server struct {
 	repositoryIssues *repositoryIssueWriter
 	repositoryPRs    *repositoryPRs // D-155; nil when repository tasks are off
+	policyNumbers    *policyNumbers // D-157; nil knows no policy repository
 	// staging is the Jenkins callback's credentials (staging.go); never nil.
 	staging *stagingAuth
 	// unitResults is the unit-results route's credentials (D-106, unitresults.go):
@@ -472,6 +473,11 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	// staging callback uses them too.
 	gcfg := ghConfigFromEnv()
 	ghc := newGHClient(gcfg)
+	var indexes policyIndexReader // never a typed nil
+	if ghc != nil {
+		indexes = ghc
+	}
+	srv.policyNumbers = newPolicyNumbers(indexes, policyReposFromEnv(log.Printf))
 	srv.repositoryIssues = repositoryIssuesFromEnv(ghc, gcfg.token, ghWriteConfigFromEnv().token)
 	if arc, ok := store.(*ArcadeStore); ok && srv.repositoryIssues != nil {
 		arc.proj.mu.Lock()
@@ -911,6 +917,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/tasks/{taskId}/answer", s.handleAnswer)
 	handle("POST /proposals", s.handleProposalAdd) // D-152
 	handle("POST /proposals/{id}/{action}", s.handleProposalDecide)
+	handle("POST /proposals/{id}/sync", s.handleProposalSync)   // D-157
 	handle("GET /ui/notices/bell", s.handleNoticesBell)         // D-128: the bell, for the live channel
 	handle("POST /ui/notices/seen", s.handleNoticesSeen)        // D-128: the page was shown
 	handle("GET /ui/needs", s.handleNeeds)                      // the chip and the nav count

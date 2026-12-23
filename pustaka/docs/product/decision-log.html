@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-five entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-six entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,14 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-157">
+        <td>D-157</td><td>2026-12-23</td>
+        <td><strong>A policy proposal gets its series, its next number and the policy repository&rsquo;s format.</strong>
+        Context: a person looked the number up by hand, and the repositories&rsquo; own tools refused the draft (2026-12-23). Decision: (1) GAOS reads <code>policies/index.json</code> of the kind&rsquo;s repository (<code>GAOS_POLICY_REPOS</code>) with the review token, only to read. (2) The next number is the highest of the series plus one, retired policies and other proposals&rsquo; numbers included. <em>Sync</em> reads the index again and keeps the number for this proposal; approving does so too. (3) The series is suggested by comparing words and paths, with no AI call, and a person can choose another. (4) A kept number that is published stays until a person says whether it is this policy. (5) The draft has the exact block of its repository, with <code>TODO</code> where GAOS does not know.
+        Accepted: the suggested series is right for 77&nbsp;% of the existing backend policies and for 54 to 55&nbsp;% of the others, measured by hiding each one, so the page says to check it; a number used by an open pull request in the policy repository is not seen. Rejected: the documentation portal&rsquo;s catalog as the source, because it is a copy; the write token; GAOS opening the pull request there.
+        Evidence: <code>docs/designs/policy-numbers.md</code>, its two review reports and their triage. Amends <a href="brd.html#rules-gateway">BR-80</a> and <a href="#d-152">D-152</a>.</td>
+        <td><a href="qa-test-plan.html#go-policy-numbers">TC-1391 to TC-1398</a></td>
       </tr>
       <tr id="d-156">
         <td>D-156</td><td>2026-12-23</td>

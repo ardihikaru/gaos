@@ -21,6 +21,9 @@ CREATE PROPERTY PolicyProposal.rev             IF NOT EXISTS INTEGER;
 CREATE PROPERTY PolicyProposal.changedBy       IF NOT EXISTS STRING;
 CREATE PROPERTY PolicyProposal.changedAt       IF NOT EXISTS LONG;
 CREATE PROPERTY PolicyProposal.firstAt         IF NOT EXISTS LONG;
+-- D-157: the policy number kept for it, and since when (docs/designs/policy-numbers.md §3.5).
+CREATE PROPERTY PolicyProposal.draftId         IF NOT EXISTS STRING;
+CREATE PROPERTY PolicyProposal.draftAt         IF NOT EXISTS LONG;
 ALTER PROPERTY PolicyProposal.severity REGEXP 'high|critical';
 ALTER PROPERTY PolicyProposal.status   REGEXP 'open|approved|added|dismissed';
 CREATE INDEX IF NOT EXISTS ON PolicyProposal (tenantId, id) UNIQUE;
