@@ -146,6 +146,9 @@
   did not render, a rule it rendered that is missing, or an agent, skill or command is drift too. That
   drift leaves the attempt's own outcome alone and refuses the <em>next</em> dispatch, with rule
   <code>observed-drift</code>, until a sync (<a href="qa-test-plan.html#go-after-turn">TC-317…TC-319</a>).
+  A repository task runs in a checkout below its workspace: there the workspace's own
+  <code>CLAUDE.md</code> is the parent one and is expected, the digest covers the rules, and drift holds
+  that card alone (<a href="decision-log.html#d-154">D-154</a>).
   This is how GAOS knows the model saw the Blueprint the record says it saw, rather than assuming
   it.</p>
 
