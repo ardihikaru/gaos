@@ -728,7 +728,8 @@ type TimingView struct {
 	Workflow                               string
 	Cost                                   string
 	Live                                   *LiveView
-	OOB                                    bool // sent by a refresh, not inside the sheet
+	Result                                 *ResultView // a repository card's changed files and pull request (D-155)
+	OOB                                    bool        // sent by a refresh, not inside the sheet
 }
 
 func (v *TimingView) Key() string { return v.Live.Key }

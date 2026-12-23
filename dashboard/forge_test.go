@@ -296,7 +296,8 @@ func TestNoNewConcreteForgeHolder(t *testing.T) {
 	}
 }
 
-// TC-961: the git-object primitives are called only by the GitHub write and the revision write.
+// TC-961: the git-object primitives are called only by the GitHub write and the revision write, and
+// createCommit also by a repository card's pull request.
 func TestPrimitivesOnlyInRevision(t *testing.T) {
 	prims := map[string]bool{"createBlob": true, "createTree": true, "createCommit": true, "createRef": true, "createCatalogRef": true}
 	for p, f := range goFiles(t) {
@@ -308,7 +309,8 @@ func TestPrimitivesOnlyInRevision(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && prims[sel.Sel.Name] {
+			// A repository card's pull request makes its commit on the pinned one, before any branch (D-155).
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && prims[sel.Sel.Name] && !(p == "githubissuepr.go" && sel.Sel.Name == "createCommit") {
 				t.Errorf("%s calls %s: write through commitFiles (D-115)", p, sel.Sel.Name)
 			}
 			return true

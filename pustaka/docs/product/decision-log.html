@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-three entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-four entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,14 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-155">
+        <td>D-155</td><td>2026-12-23</td>
+        <td><strong>An administrator&rsquo;s click turns a repository card&rsquo;s files into a branch and a pull request.</strong>
+        Context: the finished code of a repository task stayed on the worker (the operator, 2026-12-23). Decision: (1) The worker only lists and reads files, without using the checkout&rsquo;s own Git settings; GAOS compares them with the pinned commit, and it alone holds the write token. (2) The click sends exactly the files that were shown. One refused file refuses the whole change: CI, ownership and agent instruction files, links, hidden text, known secrets, more than 50 files or 1 MiB. (3) A repository that is not private, or has a CI file, gets nothing, and there is no setting around it: CI could run the code before anyone has read it. (4) The branch is new, starts with <code>gaos/issue-</code>, and is linked to the issue when GitHub allows it. GAOS never moves, deletes, closes or merges. (5) The issue token&rsquo;s account opens the pull request and <code>GAOS_REPOSITORY_PR_REVIEWER</code>, another account, is asked to review; the card stays in Review. (6) Each step is stored before its first write, so another try continues instead of repeating.
+        Accepted risk: the issue token now also has Contents and Pull requests write, so a leak could push to an unprotected branch. Known limit: another job on the same worker could change a waiting checkout (<a href="open-questions.html#oq-47">OQ-47</a>). Rejected: the agent pushes by itself, because it would need the token.
+        Evidence: <code>docs/designs/repository-task-pr.md</code>, its review reports and their triage; the operator approved it on 2026-12-23. Adds <a href="brd.html#rules-gateway">BR-81</a> and amends BR-61.</td>
+        <td><a href="qa-test-plan.html#go-repository-pr">TC-1363 to TC-1374</a></td>
       </tr>
       <tr id="d-154">
         <td>D-154</td><td>2026-12-23</td>

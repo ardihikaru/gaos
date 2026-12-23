@@ -1819,6 +1819,19 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .tm-prog-row.is-failed .tm-prog-mark{color:var(--fail)}
 .tm-live-last,.tm-live-stale{margin:6px 0 0;font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .tm-live-last.is-quiet,.tm-live-stale{color:var(--ink)}
+/* The changed files of a repository card and its pull request (D-155). */
+.tm-result{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--panel-2)}
+.tm-result.is-empty{display:none}
+.tm-result .tm-h{margin:0}
+.tm-result .tm-live-text{overflow-wrap:anywhere}
+.tm-files{list-style:none;margin:8px 0 0;padding:0}
+.tm-file{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:0 8px;padding:3px 0;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.tm-file-sign{text-align:center;color:var(--ink-3)}
+.tm-file-path{overflow-wrap:anywhere;color:var(--ink)}
+.tm-file-kind{font-size:11.5px;line-height:1.6;color:var(--ink-3)}
+.tm-file-why{grid-column:2 / -1;color:var(--fail)}
+.tm-result-act{display:flex;justify-content:flex-end;margin:10px 0 0}
+@media (max-width:520px){ .tm-result-act .btn{width:100%} }
 @media (max-width:520px){ .tm-prog-row{grid-template-columns:18px minmax(0,1fr)} .tm-prog-time{grid-column:2} }
 
 /* The i on a card (D-153): the 22px circle of .info-btn with a 32px target around it. The board's own

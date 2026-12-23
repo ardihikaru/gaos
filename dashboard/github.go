@@ -364,6 +364,11 @@ func ghErrorClass(err error) string {
 // do sends one request. A rate-limit answer is retried at most twice, after the
 // wait GitHub names (capped), and nothing else is retried.
 func (c *ghClient) do(ctx context.Context, method, u string, body []byte) ([]byte, error) {
+	return c.doUpTo(ctx, method, u, body, ghMaxBody)
+}
+
+// doUpTo is do with its own limit on the answer. A longer answer is cut at the limit.
+func (c *ghClient) doUpTo(ctx context.Context, method, u string, body []byte, limit int64) ([]byte, error) {
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		var rd io.Reader
@@ -384,7 +389,7 @@ func (c *ghClient) do(ctx context.Context, method, u string, body []byte) ([]byt
 		if err != nil {
 			return nil, err
 		}
-		out, rerr := io.ReadAll(io.LimitReader(resp.Body, ghMaxBody))
+		out, rerr := io.ReadAll(io.LimitReader(resp.Body, limit))
 		resp.Body.Close()
 		if rerr != nil {
 			return nil, rerr

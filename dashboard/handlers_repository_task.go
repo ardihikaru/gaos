@@ -269,10 +269,19 @@ func (s *server) reconcileRepositoryIssue(ctx context.Context, store *ArcadeStor
 	return store.changeRepositoryEntry(ctx, batch.ID, index, old, entry.Attempt, entry, writer.allowed)
 }
 
+// withoutPR leaves the pull request's record out of the receipt: it is GAOS's own bookkeeping.
+func withoutPR(entries []repositoryTaskEntry) []repositoryTaskEntry {
+	out := append([]repositoryTaskEntry(nil), entries...)
+	for i := range out {
+		out[i].PR = nil
+	}
+	return out
+}
+
 func (s *server) renderRepositoryReceipt(w http.ResponseWriter, r *http.Request, b repositoryTaskBatch, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !wantsHTMX(r) {
-		writeBoardJSON(w, status, map[string]any{"batch": b.ID, "tasks": b.Entries})
+		writeBoardJSON(w, status, map[string]any{"batch": b.ID, "tasks": withoutPR(b.Entries)})
 		return
 	}
 	v, _ := s.newView(r)
