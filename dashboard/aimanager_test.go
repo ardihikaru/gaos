@@ -150,11 +150,13 @@ func newFakeAIM(t *testing.T) (*fakeAIM, *AIMAdapter) {
 	srv := httptest.NewServer(f)
 	over := &endedGateway{base: srv.URL}
 	t.Cleanup(func() { over.ended.Store(true); srv.Close() })
+	// SendWithin is production's: a short one runs out when the test host stalls between a start and
+	// its first call, and GAOS then rightly says nothing was sent. A test about that sets its own.
 	ad := &AIMAdapter{
 		Client: &AIMClient{Switch: switchedOnFlag(), Base: srv.URL, Creds: AIMCredentials{Login: "gaos", Secret: "chat-secret-MARKER", AdminKey: "admin-key-MARKER"},
 			HTTP: &http.Client{Timeout: 30 * time.Second, Transport: over}},
 		Model: "claude-sonnet-5", Provider: "anthropic", Tenant: "t1",
-		PollEvery: time.Millisecond, Deadline: 5 * time.Second, SendWithin: 200 * time.Millisecond, SettleFor: 20 * time.Millisecond,
+		PollEvery: time.Millisecond, Deadline: 5 * time.Second, SendWithin: 30 * time.Second, SettleFor: 20 * time.Millisecond,
 	}
 	return f, ad
 }
