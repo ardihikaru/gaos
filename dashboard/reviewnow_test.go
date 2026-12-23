@@ -443,7 +443,7 @@ func TestReviewNowIsOfferedByCardState(t *testing.T) {
 		"posted, then failed": {func(e *reviewEnv) {
 			e.plan(t, prJobReviewer, StatusDone, "review posted")
 			e.plan(t, r2, StatusFailed, "")
-		}, false, "already reviewed"},
+		}, true, ""}, // D-158: a later round that failed starts again
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, _ := newReviewEnv(t)

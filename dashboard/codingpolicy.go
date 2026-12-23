@@ -24,6 +24,7 @@ import (
 
 const (
 	codingPolicyPacketPath = ".gaos/packet/context/coding-policy.md"
+	codingPolicyHeading    = "# Coding Policy Catalog (Authoritative Reference)"
 	codingPolicyCacheTTL   = 5 * time.Minute
 	codingPolicyCacheMax   = 64
 	codingPolicyMaxHTTP    = 1 << 20  // 1 MiB
@@ -477,7 +478,7 @@ func renderCodingPolicyPart(cat *codingPolicyCatalog) string {
 		return ""
 	}
 	var head strings.Builder
-	head.WriteString("# Coding Policy Catalog (Authoritative Reference)\n\n")
+	head.WriteString(codingPolicyHeading + "\n\n")
 	if st := strings.ToLower(strings.TrimSpace(cat.Stack)); st == policyKindBE || st == policyKindFE || st == policyKindAuto {
 		fmt.Fprintf(&head, "Stack: %s\n\n", st)
 	}

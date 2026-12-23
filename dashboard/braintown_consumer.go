@@ -102,6 +102,7 @@ type PREvent struct {
 	PRNumber int    // the pull request number
 	Title    string // the pull request's title
 	Draft    bool   // the pull request is a draft
+	Label    string // the label a pr.labeled event names, kept only when ailabels.go lists it
 	Commit   string // a staging deploy's commit sha (type "staging.deployed")
 	At       time.Time
 	// Gen is the reader session the event was read in. An event of an older
@@ -152,8 +153,9 @@ type btConsumerConfig struct {
 }
 
 // btConsumerDefaultTypes are the town event types read when
-// BRAIN_TOWN_CONSUMER_TYPES is empty; pr.reviewed drives the revision loop (D-112).
-var btConsumerDefaultTypes = []string{"pr.opened", "pr.merged", "pr.reviewed"}
+// BRAIN_TOWN_CONSUMER_TYPES is empty; pr.reviewed drives the revision loop
+// (D-112), pr.labeled a requested re-review (D-158).
+var btConsumerDefaultTypes = []string{"pr.opened", "pr.merged", "pr.reviewed", "pr.labeled"}
 
 // btConsumerFromEnv reads the six settings.
 func btConsumerFromEnv(api *apiConfig) btConsumerConfig {
@@ -579,6 +581,9 @@ func (c *btConsumer) handle(raw, event string, id *int64) {
 		ev.Title = cleanConsumerTitle(strField(f.Payload, "task", "title"))
 		ev.PRNumber = int(numField(f.Payload, "data", "pr"))
 		ev.Draft = boolField(f.Payload, "data", "draft")
+		if l, ok := aiLabelOf(strField(f.Payload, "data", "label")); ok {
+			ev.Label = l.Name
+		}
 		if at := strField(f.Payload, "at"); at != "" {
 			if t, err := time.Parse(time.RFC3339, at); err == nil {
 				ev.At = t.UTC()

@@ -159,7 +159,7 @@ func TestInlineReviewIsPostedOnTheLine(t *testing.T) {
 	if lp.inlinePins[0] != rvHead || lp.inlineEvents[0] != ghEventRequestChanges {
 		t.Errorf("pin %q event %q", lp.inlinePins[0], lp.inlineEvents[0])
 	}
-	if h, _, ok := parseReviewMarker(body); !ok || h != markerHash(card.ID) || !strings.Contains(body, prChangesLine) || !strings.Contains(body, "2. svc/a.go:77 [GO-2]") {
+	if h, _, ok := parseReviewMarker(body); !ok || h != markerHash(card.ID) || !strings.Contains(body, "add the label `"+LabelReReview1+"`") || !strings.Contains(body, "2. svc/a.go:77 [GO-2]") {
 		t.Errorf("the summary lacks its marker, the closing line or the finding off the diff:\n%s", body)
 	}
 	if !strings.Contains(alerted, "1. svc/a.go:5") || !strings.Contains(alerted, "Reason: r.") {

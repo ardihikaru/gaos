@@ -48,6 +48,43 @@
     <li>A GitHub failure shows a banner and leaves the rows as they were.</li>
   </ul>
 
+  <h3 id="ai-labels">The labels of AI work, and the filter</h3>
+  <p>Since v0.119.0 a pull request on GitHub carries labels that say what an AI did
+  (<a href="../product/decision-log.html#d-158">D-158</a>):</p>
+  <table class="tbl">
+    <thead><tr><th>Label</th><th>Meaning</th><th>Who adds it</th></tr></thead>
+    <tbody>
+      <tr><td><code>ai-assisted</code></td><td>An AI wrote this change</td><td>GAOS</td></tr>
+      <tr><td><code>ai-unit-test-worker</code></td><td>An AI unit-test worker opened this pull request</td><td>GAOS</td></tr>
+      <tr><td><code>ai-automation-worker</code></td><td>An AI automation worker opened this pull request</td><td>GAOS</td></tr>
+      <tr><td><code>ai-initial-review</code></td><td>GAOS planned the first AI review</td><td>GAOS</td></tr>
+      <tr><td><code>#1-re-review</code></td><td>Asks for the 2nd AI review</td><td>The developer</td></tr>
+      <tr><td><code>#2-re-review</code></td><td>Asks for the 3rd and last AI review</td><td>The developer</td></tr>
+    </tbody>
+  </table>
+  <p>This page and the product board show them as chips, explain them under <em>What the labels mean</em>, and filter
+  by several at once. Labels of one group widen the list; labels of different groups narrow it. The choice is in the
+  address, so it can be shared. GAOS stores only these six names, creates a missing label in a repository when it
+  writes its first one there, and never removes a label.
+  <code>deploy/setup-ai-labels.sh owner/repo --apply</code> creates them ahead of time.</p>
+
+  <h3 id="re-review">How to ask for a re-review</h3>
+  <ol>
+    <li>Fix the points and <strong>push the fix</strong>.</li>
+    <li>On GitHub, add the label <code>#1-re-review</code> to the pull request. This needs triage or write permission on
+      the repository.</li>
+    <li>GAOS reviews again and says under the review whether it is review 2 or 3 of 3. For the third and last review,
+      push again and add <code>#2-re-review</code>.</li>
+  </ol>
+  <p>A label without a new commit waits for the next push, and removing and adding it again changes nothing. When the
+  re-review confirms every earlier point as fixed and finds nothing of medium or worse, GAOS dismisses its own old
+  <em>Request changes</em> review. It never approves, and it touches nobody else&rsquo;s review. It needs a label from
+  someone with write permission for that; otherwise, or when it is not sure, the review says why the block stays and a
+  maintainer dismisses it.</p>
+  <p>GAOS sees the label at once when Brain Town sends <code>pr.labeled</code>, and otherwise at its next look: within
+  5 minutes, within an hour once the pull request is 7 days old, and not at all after 90 days (30 for a fix pull
+  request). GitHub repositories only.</p>
+
   <h3 id="cap">The card cap</h3>
   <p>Above the list, <em>The card cap</em> shows each product&rsquo;s open pull-request cards against
   <code>GAOS_PR_MAX_OPEN</code>, with the room left or, when pull requests wait, how many and how long the oldest has

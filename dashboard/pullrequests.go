@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -82,6 +83,10 @@ type PullRequest struct {
 	ConfirmUsedAt  int64
 	ConfirmOutcome string
 	ConfirmTask    string
+	// Labels are those of ailabels.go the last read saw; LabelsSeen every one ever seen or added (D-158,
+	// schema/33).
+	Labels     []string
+	LabelsSeen []string
 }
 
 // PRFields are the fields the poller fills from GitHub.
@@ -97,6 +102,9 @@ type PRFields struct {
 	// CodeBefore is the row's task code as read before this poll's template read (D-132 §4.1): a
 	// code that changed at the very read that saw the merge is not written back.
 	CodeBefore string
+	// Labels are the pull request's labels of ailabels.go; LabelsRead says that the forge was asked (D-158).
+	Labels     []string
+	LabelsRead bool
 }
 
 // pullRequestKey is the vertex id of a row.
@@ -255,6 +263,10 @@ func (s *MemStore) AdvancePullRequest(ctx context.Context, productID, key string
 		cur.BaseRef = f.BaseRef
 	}
 	cur.CheckedAt = f.CheckedAt
+	if f.LabelsRead {
+		cur.Labels = aiLabelNames(f.Labels...)
+		cur.LabelsSeen = aiLabelNames(slices.Concat(cur.LabelsSeen, cur.Labels)...)
+	}
 	res := Result{}
 	if !wasFinal && prFinal(cur.State) {
 		cur.FinalAt = autoFixNow()

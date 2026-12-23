@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-seven entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-eight entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2269,6 +2269,14 @@
         Known limit: a card exists only when the documentation portal reports a change of severity or verifiers, and only for backend policies; the page says so. Rejected: storing the card on the proposal, because a card can arrive later; making the link while the page is shown.
         Evidence: <code>docs/designs/policy-evidence.md</code>, its two review reports and their triage. Extends <a href="#d-152">D-152</a> and <a href="#d-157">D-157</a>. The number D-158 is reserved by a change that is not merged yet.</td>
         <td><a href="qa-test-plan.html#go-policy-evidence">TC-1423 to TC-1428</a></td>
+      </tr>
+      <tr id="d-158">
+        <td>D-158</td><td>2026-12-23</td>
+        <td><strong>A label asks for another AI review, and labels mark what an AI did.</strong>
+        Context: GAOS reviewed a pull request once; after a fix nobody could ask again, and the old &ldquo;Changes requested&rdquo; stayed until a maintainer dismissed it. Decision (the operator&rsquo;s, 2026-12-23): (1) labels are the trigger, not GitHub&rsquo;s re-request button: <code>#1-re-review</code> and <code>#2-re-review</code> ask for reviews 2 and 3, the last one. A label waits for a new commit and runs once. (2) GAOS adds <code>ai-initial-review</code>, <code>ai-unit-test-worker</code> and <code>ai-automation-worker</code>; <code>ai-assisted</code> keeps its meaning. (3) After a clean re-review GAOS dismisses its own old block, under the conditions of BR-83; it never approves. (4) An account with triage permission may ask for a review, but its label lifts no block. (5) Only the six listed names are stored. The board and the Pull requests page explain them and filter by several at once.
+        Accepted: a wrong &ldquo;fixed&rdquo; from the model cannot be detected, so people&rsquo;s reviews and checks stay; a commit pushed after the dismissal is not reviewed again by itself; the last design revision was not reviewed again. Rejected: GitHub&rsquo;s re-request event, because it shows no history on the pull request; a label GAOS removes after use; clearing on the severity alone.
+        Evidence: <code>docs/designs/re-review-labels.md</code>, its two review rounds and their triage. Amends <a href="brd.html#rules-gateway">BR-56, BR-61, BR-69, BR-74 and BR-77</a>.</td>
+        <td><a href="qa-test-plan.html#go-re-review">TC-1399 to TC-1422</a></td>
       </tr>
       <tr id="d-157">
         <td>D-157</td><td>2026-12-23</td>

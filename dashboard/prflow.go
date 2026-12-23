@@ -544,6 +544,11 @@ type prFlow struct {
 	reviewStarts []time.Time
 	// landed asks the forge whether a card's review is already on the pull request. Nil: it cannot be asked.
 	landed func(ctx context.Context, owner, repo string, n int, cardID string) (bool, error)
+	// labels adds the label of the first review (D-158). Nil: none.
+	labels *aiLabeler
+	// The requested re-reviews (D-158), by pull request: those being weighed, the heads that were reviewed
+	// already, and the last reason that was logged.
+	reBusy, reHeads, reSaid sync.Map
 }
 
 // prAssociationOK reports whether the author's association may open cards.
@@ -598,7 +603,7 @@ func lookupTransient(err error) bool {
 // (design §3.2). A store error is not retried: the projection already holds the
 // change, so a replay would plan nothing; the poller repairs the state.
 func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
-	if ev.Type != prTypeOpened && ev.Type != prTypeMerged && ev.Type != prTypeReviewed {
+	if ev.Type != prTypeOpened && ev.Type != prTypeMerged && ev.Type != prTypeReviewed && ev.Type != prTypeLabeled {
 		return flowDone
 	}
 	masters, err := f.st.Masters(ctx)
@@ -612,6 +617,12 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		}
 		if ev.Type == prTypeReviewed {
 			return f.onReviewed(ctx, m, ev) // D-112
+		}
+		if ev.Type == prTypeLabeled { // D-158; the poll repeats what fails here
+			if containsFold(reReviewLabels, ev.Label) {
+				f.reReview(ctx, m, ev.Org, ev.Repo, ev.PRNumber, []string{ev.Label})
+			}
+			return flowDone
 		}
 		// D-114: a GitLab frame names its project id; it must be the entry's pinned one.
 		if ev.ProjectID != 0 {
@@ -712,6 +723,12 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			f.logf("prflow: skip cap")
 		case len(planned) > 0:
 			f.logf("prflow: planned %d card(s) on %s", len(planned), m.ID)
+			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) {
+				// D-158: before the review can start, so the label says it is coming.
+				if _, ok := f.reviewCard(ctx, m.ID, ev.Key(prJobReviewer)); ok {
+					f.labels.add(ctx, m.ID, ev.Org, ev.Repo, ev.PRNumber, LabelAIInitialReview)
+				}
+			}
 			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContext(ctx, ev, pr, f.cardRole(ctx, m.ID, ev.Key(prJobReviewer)))
 			}
@@ -939,15 +956,15 @@ func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR, role str
 
 // fetchContextKey is fetchContext for any reviewer card's key (a re-review's too, D-112).
 func (f *prFlow) fetchContextKey(ctx context.Context, key, owner, repo string, n int, pr ghPR, role string) bool {
-	pc, ok := f.readContext(ctx, owner, repo, n, pr, role)
+	pc, ok := f.readContext(ctx, key, owner, repo, n, pr, role)
 	if ok {
 		f.ctx.put(key, pc)
 	}
 	return ok
 }
 
-// readContext reads what a reviewer is given, and caches nothing.
-func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr ghPR, role string) (prContext, bool) {
+// readContext reads what the reviewer of the card with this key is given, and caches nothing.
+func (f *prFlow) readContext(ctx context.Context, key, owner, repo string, n int, pr ghPR, role string) (prContext, bool) {
 	files, err := f.gh.pullFiles(ctx, owner, repo, n)
 	if err != nil {
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
@@ -972,6 +989,15 @@ func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr 
 		pc.PolicyIDs, pc.PolicyKind = facts.IDs, facts.Kind
 		if ps, err := f.st.PolicyProposals(ctx); err == nil {
 			pc.KnownGaps = knownGapsPart(ps, facts.Owner, facts.Kind)
+		}
+	}
+	if job := keyJob(key); isReviewerJob(job) && job != prJobReviewer {
+		if pr.Number == 0 {
+			pr.Number = n
+		}
+		product, _, _ := f.repoKind(ctx, owner, repo)
+		if round := requestedRound(ctx, f.st, product, owner, repo, key, pr); round > 0 {
+			pc.Earlier, pc.Points, pc.PointsWhole = f.earlierPoints(ctx, product, owner+"/"+repo, n, round)
 		}
 	}
 	return pc, true
@@ -1088,12 +1114,17 @@ func (s *MemStore) PRCards(ctx context.Context, productID string) ([]TaskRecord,
 // secret: it is never finished by a merge (design §3.1).
 const RuleSecretHeld = "secret-held"
 
+// reviewNeverCloses reports a held card that only a person ends: a secret, an attempt to instruct the
+// reviewer, or a serious finding that could not be recorded.
+func reviewNeverCloses(reason string) bool {
+	return reason == RuleSecretHeld || strings.HasPrefix(reason, reasonInjection) || strings.Contains(reason, reasonGapLost)
+}
+
 // finishMergedReviewLocked moves t, a pr-reviewer card in REVIEW, to DONE with
 // rule pr-merged. Any other status, a secret hold, a detected attempt to instruct the reviewer
 // or a serious finding that could not be recorded (D-152) moves nothing.
 func (s *MemStore) finishMergedReviewLocked(t *TaskRecord) []Event {
-	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || t.BlockReason == RuleSecretHeld ||
-		strings.HasPrefix(t.BlockReason, reasonInjection) || strings.Contains(t.BlockReason, reasonGapLost) {
+	if t == nil || !isPRReviewerRole(t.Role) || t.Status != StatusReview || reviewNeverCloses(t.BlockReason) {
 		return nil
 	}
 	reason := reasonPRMerged

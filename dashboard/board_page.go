@@ -35,7 +35,7 @@ const (
 	boardMaxShown  = 300  // the most cards one column ever holds
 	boardMaxSearch = 80   // runes of search text
 	boardMaxPairs  = 256  // bytes of a shown= or rev= value
-	boardMaxState  = 1024 // bytes of the X-Board-State header
+	boardMaxState  = 2048 // bytes of the X-Board-State header: the chosen labels alone may need 500
 )
 
 // The two request headers the Board's own script sets (static/live.js). The
@@ -51,10 +51,10 @@ const (
 type BoardQuery struct {
 	View      string // "" (the board) | "table"
 	Role      string
-	Story     string // "plan", or a story id
-	Label     string
-	Repo      string // a working repository, or "-" for the cards that have none (D-139)
-	Severity  string // a level, or "medium+" (D-102)
+	Story     string      // "plan", or a story id
+	Labels    labelChoice // the chosen labels (D-158, labelfilter.go)
+	Repo      string      // a working repository, or "-" for the cards that have none (D-139)
+	Severity  string      // a level, or "medium+" (D-102)
 	Workflow  string
 	Waiting   bool   // only cards waiting on a person
 	HideEmpty bool   // hide columns with no matching card
@@ -73,10 +73,11 @@ const boardNoRepo = "-"
 
 // BoardFacets is what each select offers, before filtering, sorted.
 type BoardFacets struct {
-	Roles, Labels, Workflows []string   // the values present on any task of the product
-	Repos                    []string   // the working repositories present, sorted; "-" last when a card has none (D-139)
-	Severities               []string   // the severity levels present, in ladder order (D-102)
-	Stories                  []BoardRow // "plan" first, then every story of the product
+	Roles, Workflows []string   // the values present on any task of the product
+	Labels           []string   // the card labels present, without severity, in the vocabulary's order
+	Repos            []string   // the working repositories present, sorted; "-" last when a card has none (D-139)
+	Severities       []string   // the severity levels present, in ladder order (D-102)
+	Stories          []BoardRow // "plan" first, then every story of the product
 }
 
 // BoardPageColumn is one column of a page.
@@ -98,6 +99,7 @@ type BoardPage struct {
 	Matched   int               // cards matching the filter
 	All       int               // all cards of the product
 	Facets    BoardFacets
+	LabelN    map[string]int // per label, the cards that have it and match every other filter (D-158)
 }
 
 var boardSorts = map[string]bool{"id": true, "role": true, "story": true, "updated": true, "severity": true}
@@ -169,6 +171,14 @@ func (p boardParams) get(key string) string {
 	return p.state.Get(key)
 }
 
+// values is every value of a repeated key; a key the URL names wins, also when it is empty.
+func (p boardParams) values(key string) []string {
+	if v, ok := p.url[key]; ok {
+		return v
+	}
+	return p.state[key]
+}
+
 // value is a BoardQuery value: dropped when it is longer than an address may carry.
 func (p boardParams) value(key string) string {
 	v := p.get(key)
@@ -184,7 +194,7 @@ func (p boardParams) value(key string) string {
 func parseBoardQuery(r *http.Request) (BoardQuery, BoardWindow) {
 	p := boardParamsOf(r)
 	q := BoardQuery{
-		Role: p.value("role"), Story: p.value("story"), Label: p.value("label"), Repo: p.value("repo"), Severity: p.value("severity"), Workflow: p.value("wf"),
+		Role: p.value("role"), Story: p.value("story"), Labels: labelChoiceOf(p.values("label")), Repo: p.value("repo"), Severity: p.value("severity"), Workflow: p.value("wf"),
 		Waiting: p.get("waiting") == "1", HideEmpty: p.get("empty") == "hide",
 	}
 	if p.get("view") == "table" {
@@ -238,8 +248,8 @@ func (q BoardQuery) Encode() string {
 	if q.Story != "" {
 		v.Set("story", q.Story)
 	}
-	if q.Label != "" {
-		v.Set("label", q.Label)
+	if q.Labels != "" {
+		v["label"] = q.Labels.names()
 	}
 	if q.Repo != "" {
 		v.Set("repo", q.Repo)
@@ -333,6 +343,7 @@ func waitsOnAPerson(t *TaskRecord) bool {
 	return t.Status == StatusAwaitingInput || t.Status == StatusReview
 }
 
+// matches is every filter but the labels, which BoardPage weighs itself because it counts them too.
 func (q BoardQuery) matches(t *TaskRecord, text, repo string) bool {
 	if q.Role != "" && t.Role != q.Role {
 		return false
@@ -345,15 +356,6 @@ func (q BoardQuery) matches(t *TaskRecord, text, repo string) bool {
 	}
 	if q.Waiting && !waitsOnAPerson(t) {
 		return false
-	}
-	if q.Label != "" {
-		has := false
-		for _, l := range t.Labels {
-			has = has || l == q.Label
-		}
-		if !has {
-			return false
-		}
 	}
 	if q.Repo != "" && q.Repo != boardNoRepo && !strings.EqualFold(q.Repo, repo) {
 		return false
@@ -388,9 +390,7 @@ func (q BoardQuery) clean(f BoardFacets) BoardQuery {
 	if !in(f.Roles, q.Role) {
 		q.Role = ""
 	}
-	if !in(f.Labels, q.Label) || strings.HasPrefix(q.Label, labelFamilySeverity+":") {
-		q.Label = ""
-	}
+	q.Labels = q.Labels.offered(f.Labels)
 	if q.Severity != severityMediumPlus && !in(f.Severities, q.Severity) {
 		q.Severity = ""
 	}
@@ -417,9 +417,9 @@ func (q BoardQuery) clean(f BoardFacets) BoardQuery {
 }
 
 // cardOf is a task as a card, undecorated.
-func cardOf(t *TaskRecord, m *Master, last lastChange, mergeOK map[string]bool) BoardCard {
+func cardOf(t *TaskRecord, m *Master, last lastChange, mergeOK map[string]bool, prLabels []string) BoardCard {
 	c := BoardCard{ID: t.ID, Label: t.Title, Column: columnOf(t.Status), Status: t.Status, Role: t.Role,
-		Rank: t.Rank, Labels: t.Labels, Severity: severityOf(t.Labels), Chips: withoutSeverity(t.Labels),
+		Rank: t.Rank, Labels: t.Labels, Severity: severityOf(t.Labels), Chips: withoutSeverity(t.Labels), PRLabels: labelChips(prLabels),
 		Vendor: m.Vendors.VendorFor(t.Role), Moves: legalMoves(*t),
 		Story: t.Story, Workflow: t.WorkflowID, Updated: last.Seq, UpdatedAt: last.At}
 	if mergeOK[t.ID] {
@@ -489,12 +489,12 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 			labels[l] = true
 		}
 	}
+	present := sortedKeys(labels)
 	var sevs []string
 	for _, lv := range prSeverities {
 		if labels[labelFamilySeverity+":"+lv] {
 			sevs = append(sevs, lv)
 		}
-		delete(labels, labelFamilySeverity+":"+lv) // the Label select never lists them
 	}
 	// D-139: each task's working repository is derived once, here, and the filter and the facet
 	// read it from this one pass.
@@ -507,7 +507,7 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 			noRepo = true
 		}
 	}
-	facets := BoardFacets{Roles: sortedKeys(roles), Labels: sortedKeys(labels), Workflows: sortedKeys(wfs),
+	facets := BoardFacets{Roles: sortedKeys(roles), Labels: normalizeLabels(withoutSeverity(present)), Workflows: sortedKeys(wfs),
 		Severities: sevs, Stories: []BoardRow{{ID: PlanLane, Label: "Plan"}}}
 	facets.Repos = sortedKeys(repos)
 	if noRepo {
@@ -524,8 +524,16 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 
 	// 3. Filter into the columns' buckets, on the task's own fields.
 	buckets, mergeOK := map[string][]*TaskRecord{}, s.mergeOKLocked(productID)
+	rule := newLabelRule(q.Labels)
+	prLabels := map[string][]string{}
 	for _, t := range tasks {
-		if q.matches(t, text, ix.work(t).name) {
+		if !q.matches(t, text, ix.work(t).name) {
+			continue
+		}
+		if ls := s.cardPRLabelsLocked(t, ix.prRow); len(ls) > 0 {
+			prLabels[t.ID] = ls
+		}
+		if rule.take(withoutSeverity(t.Labels), prLabels[t.ID]) {
 			col := columnOf(t.Status)
 			if mergeOK[t.ID] {
 				col = ColMergeOK
@@ -534,6 +542,8 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 			p.Matched++
 		}
 	}
+
+	p.LabelN = rule.n
 
 	// 4. Order each bucket: by rank -- but Done and Canceled newest first, by
 	// the task's last state change, so the column opens on what just finished.
@@ -580,7 +590,7 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 		rows = rows[lo:hi]
 		byID := make(map[string]*TaskRecord, len(rows))
 		for _, t := range rows {
-			kept = append(kept, cardOf(t, m, last[t.ID], mergeOK))
+			kept = append(kept, cardOf(t, m, last[t.ID], mergeOK, prLabels[t.ID]))
 			byID[t.ID] = t
 		}
 		s.decorateCardsLocked(kept, byID, m, productID, ix)
@@ -602,7 +612,7 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 		b = b[:min(n, boardMaxShown, len(b))]
 		from := len(kept)
 		for _, t := range b {
-			kept = append(kept, cardOf(t, m, s.lastChangeOf(last, t), mergeOK))
+			kept = append(kept, cardOf(t, m, s.lastChangeOf(last, t), mergeOK, prLabels[t.ID]))
 			byID[t.ID] = t
 		}
 		spans[c.ID] = span{from, len(kept)}
@@ -692,7 +702,15 @@ func (s *MemStore) BoardCard(ctx context.Context, productID, taskID string) (Boa
 	}
 	byID := map[string]*TaskRecord{t.ID: t}
 	last := s.lastChangesLocked([]*TaskRecord{t})
-	cards := []BoardCard{cardOf(t, m, last[t.ID], s.mergeOKLocked(productID))}
+	row := func(ref string) (PullRequest, bool) {
+		for _, r := range s.pullRequests {
+			if r.ProductID == productID && len(r.Labels) > 0 && prRefKey(r.Repo, r.Number) == ref {
+				return r, true
+			}
+		}
+		return PullRequest{}, false
+	}
+	cards := []BoardCard{cardOf(t, m, last[t.ID], s.mergeOKLocked(productID), s.cardPRLabelsLocked(t, row))}
 	cards[0].Row = laneOf(*t) // one card is still a card of the unpaged board
 	s.decorateCardsLocked(cards, byID, m, productID, nil)
 	return cards[0], nil
@@ -755,6 +773,7 @@ type cardRev struct {
 	ID, Title, Status, Role, Vendor, Story, Workflow, Reason string
 	Rank                                                     int
 	Labels, Moves                                            []string
+	PRLabels                                                 LabelChips
 	Qa                                                       *BoardQa
 	Repo                                                     *CardRepo
 	Conversation                                             *BoardConversation
@@ -767,7 +786,7 @@ type cardRev struct {
 
 func revCard(c BoardCard) cardRev {
 	r := cardRev{ID: c.ID, Title: c.Label, Status: c.Status, Role: c.Role, Vendor: c.Vendor, Story: c.Story,
-		Workflow: c.Workflow, Reason: c.Reason, Rank: c.Rank, Labels: c.Labels, Moves: c.Moves,
+		Workflow: c.Workflow, Reason: c.Reason, Rank: c.Rank, Labels: c.Labels, PRLabels: c.PRLabels, Moves: c.Moves,
 		Qa: c.Qa, Repo: c.Repo, Conversation: c.Conversation, SendBack: c.SendBack}
 	if t := c.Timing; t != nil {
 		r.TimingKnown, r.TimingComplete, r.TimingFinished = t.Known, t.Complete, t.Finished

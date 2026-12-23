@@ -239,6 +239,8 @@ type Store interface {
 	PullRequests(ctx context.Context, productID string) ([]PullRequest, error)
 	UpsertPullRequest(ctx context.Context, p PullRequest) (Result, error)
 	AdvancePullRequest(ctx context.Context, productID, key string, f PRFields) (Result, error)
+	// NoteAddedLabels records labels GAOS put on a pull request (D-158, ailabels.go).
+	NoteAddedLabels(ctx context.Context, productID, key string, names []string) (Result, error)
 	PrunePullRequests(ctx context.Context, finalBefore int64) (Result, error)
 	// The merge write-back (D-132 §5.3, mergewriteback.go): a compare-and-set patch of one review
 	// row's merge state, the confirmation lookup by token hash, and the one use of a confirmation.
@@ -286,6 +288,11 @@ type Store interface {
 	PlanRevision(ctx context.Context, productID string, in RevisionIn) (Result, error)
 	OpenRevision(ctx context.Context, productID, taskID string, f FixPR) (Result, error)
 	PlanReReview(ctx context.Context, productID, owner, repo string, n, k int) (string, Result, error)
+	// The reviews a label asks for (D-158, rereview.go): why one waits, its card, and the end of the review
+	// cards it replaces.
+	RequestedReviewWait(ctx context.Context, productID, repo string, n, round int, agent bool) string
+	PlanRequestedReview(ctx context.Context, productID, owner, repo string, n, round int, agent bool) (string, Result, error)
+	FinishReReviewed(ctx context.Context, productID, repo string, n, round int) (Result, error)
 	// Unit checks (D-105, unitchecks.go, unitdefect.go): the setting, the watches of
 	// merge commits whose check GAOS awaits, and the notices' bookkeeping.
 	SetUnitChecks(ctx context.Context, productID string, u UnitChecks, actor string) (Result, error)

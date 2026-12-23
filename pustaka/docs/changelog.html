@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-119-0">v0.119.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Ask for another AI review with a label.</strong> Push the fix, then add <code>#1-re-review</code> on GitHub; <code>#2-re-review</code> asks for the third and last one. When every earlier point is fixed and nothing of medium or worse is left, GAOS dismisses its own old <em>Request changes</em> review. It never approves (<a href="integrations/pull-requests.html#re-review">how to</a>, <a href="product/decision-log.html#d-158">D-158</a>).</li>
+        <li><span class="chg add">Added</span> <strong>Labels that show AI work</strong> on GitHub: <code>ai-initial-review</code>, <code>ai-unit-test-worker</code> and <code>ai-automation-worker</code>, next to <code>ai-assisted</code>. The board and the Pull requests page explain them and filter by several at once.</li>
+        <li><span class="chg change">Changed</span> The review chip shows a later review that is running or failed, and <em>Review now</em> can start a later review that failed.</li>
+        <li><span class="chg change">Changed</span> <strong>To do:</strong> in Brain Town, add <code>pr.labeled</code> to a GAOS consumer that lists its event types, and to <code>BRAIN_TOWN_CONSUMER_TYPES</code> where that is set. Without it a label is seen within 5 minutes. The review account needs Write permission to add labels and dismiss its review.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-118-0">v0.118.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>An added policy proposal shows its evidence:</strong> the published policy with a link to its file, and the cards that carried a change of it into the repositories, each with its timeline behind the <em>i</em> button. The list of added proposals shows the policy id and the newest card. An auto-fix admin can open a card&rsquo;s read-only page, whose link works for 7 days (<a href="product/decision-log.html#d-159">D-159</a>).</li>

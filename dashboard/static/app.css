@@ -2689,3 +2689,84 @@ details.kind-guide > summary:focus-visible{outline:2px solid var(--brass);outlin
 .pp-add summary{cursor:pointer;font-weight:600;font-size:13px}
 .pp-add form{margin-top:14px;max-width:720px}
 @media (max-width:520px){ .pp-add .field.row{grid-template-columns:1fr} }
+
+/* ============================================================
+   Labels (D-158): the GitHub chips, the filter's checklist and the legend.
+   A GitHub chip is filled with the label's own colour and its text is computed
+   for that colour (labelfilter.go inkOn), so it reads the same in both themes;
+   the hairline keeps a pale one visible on paper.
+   ============================================================ */
+.lb{
+  display:inline-block;max-width:100%;box-sizing:border-box;padding:0 7px;border-radius:999px;
+  font-family:var(--font-body);font-size:11px;font-weight:600;line-height:18px;overflow-wrap:anywhere;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 25%,transparent);
+}
+.lb-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;min-width:0}
+.lb-more{font-size:11px;color:var(--ink-2)}
+dd.lb-row{margin-top:0}
+.af-facts .lb-all{grid-column:1 / -1}
+
+.lf{display:contents}
+.lf-btn{padding:5px 10px;font-size:12px}
+.lf-n{
+  display:inline-block;min-width:16px;margin-left:4px;padding:0 4px;border-radius:999px;text-align:center;
+  font-size:10.5px;line-height:16px;font-variant-numeric:tabular-nums;color:var(--bg);background:var(--brass);
+}
+/* The .bo-pop surface and motion: it grows from its button and closes at once. */
+.lf-pop{
+  box-sizing:border-box;padding:0;overflow:hidden;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-m);
+  box-shadow:0 12px 32px rgba(0,0,0,.35);
+  opacity:0;transform:scale(.97);transition:opacity 150ms var(--ease-out),transform 150ms var(--ease-out);
+}
+.lf-pop:popover-open{display:flex;flex-direction:column;opacity:1;transform:none}
+@starting-style{.lf-pop:popover-open{opacity:0;transform:scale(.97)}}
+/* opened from the keyboard: at once */
+.lf-btn:focus-visible + .lf-pop{transition:none}
+.lf-head{flex:none;padding:12px 14px 8px;border-bottom:1px solid var(--line-soft)}
+.lf-head b{font-size:13px}
+.lf-head p{margin:2px 0 0;font-size:12px;line-height:1.45;color:var(--ink-2)}
+.lf-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 8px}
+.lf-g{min-width:0;margin:0;padding:0;border:0}
+.lf-g legend{padding:8px 6px 2px;font-size:11px;color:var(--ink-3)}
+.lf-o{display:flex;align-items:center;gap:10px;min-height:30px;padding:2px 6px;border-radius:var(--r-s);cursor:pointer}
+.lf-o input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--brass)}
+.lf-o:has(input:focus-visible){outline:2px solid var(--brass);outline-offset:-2px}
+.lf-o input:focus-visible{outline:none}
+.lf-name{flex:1 1 auto;min-width:0}
+.lf-c{flex:none;font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.lf-c.is-zero{color:var(--ink-3)}
+.lf-foot{flex:none;display:flex;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--line-soft)}
+.lf .card-label,.label-legend .card-label{font-size:11px;color:var(--ink-2);border:1px solid var(--line);border-radius:3px;padding:0 5px;overflow-wrap:anywhere}
+
+.lf-chosen{display:inline-flex;align-items:center;gap:2px;min-width:0;max-width:100%}
+.lf-x{
+  display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;
+  font-size:15px;line-height:1;color:var(--ink-2);text-decoration:none;
+}
+.lf-x:focus-visible,.lf-btn:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){
+  .lf-o:hover{background:var(--panel-2)}
+  .lf-x:hover{color:var(--ink);background:var(--panel-2)}
+}
+@media (pointer:coarse){
+  .lf-btn,.lf-foot .btn,.lf-o{min-height:44px}
+  .lf-foot .btn{min-width:88px}
+  .lf-x{width:44px;height:44px;justify-items:start;padding-left:6px;box-sizing:border-box}
+}
+/* On a phone it is a sheet at the bottom, under the thumb. */
+@media (max-width:640px){
+  .lf-pop{inset:auto 8px 8px;width:auto;max-width:none;max-height:min(80vh,600px);max-height:min(80dvh,600px);margin:0;transform-origin:bottom}
+}
+@media (prefers-reduced-motion:reduce){ .lf-pop{transition:none} }
+
+#boPRs .label-legend{margin-top:14px}
+.lg{padding:2px 14px 12px}
+.lg h4{margin:16px 0 0;font-size:13px;color:var(--ink)}
+.lg h5{margin:10px 0 4px;font-size:11.5px;font-weight:500;color:var(--ink-3)}
+.lg dl{margin:0;display:grid;gap:6px}
+.lg dl > div{display:grid;grid-template-columns:190px minmax(0,1fr);gap:2px 12px;align-items:baseline}
+.lg dt,.lg dd{margin:0;min-width:0}
+.lg dd{line-height:1.5;max-width:80ch}
+.lg-by{color:var(--ink-3)}
+@media (max-width:640px){ .lg dl > div{grid-template-columns:minmax(0,1fr)} }

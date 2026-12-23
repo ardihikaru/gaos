@@ -43,6 +43,9 @@ type ghPRState struct {
 	Head, Base    string
 	Body          string // the PR template (D-100); pullRequest already reads it
 	HeadSHA       string // D-103 §4.2: a merged spec runs only at its approved commit
+	// Labels are those of ailabels.go; LabelsRead is false on a forge without them (D-158).
+	Labels     []string
+	LabelsRead bool
 }
 
 // pullState reads a pull request's draft flag, merged flag, state, title, author and branches.
@@ -52,7 +55,8 @@ func (c *ghClient) pullState(ctx context.Context, owner, repo string, n int) (gh
 		return ghPRState{}, err
 	}
 	return ghPRState{Draft: pr.Draft, Merged: pr.Merged, State: pr.State, Title: pr.Title,
-		Author: pr.User.Login, Head: pr.Head.Ref, Base: pr.Base.Ref, Body: pr.Body, HeadSHA: pr.Head.SHA}, nil
+		Author: pr.User.Login, Head: pr.Head.Ref, Base: pr.Base.Ref, Body: pr.Body, HeadSHA: pr.Head.SHA,
+		Labels: prAILabels(pr), LabelsRead: true}, nil
 }
 
 // prRowStateOf maps what GitHub says to a PullRequest row's state.
@@ -125,6 +129,10 @@ type fixPRPoller struct {
 	haveDay   bool
 	// alert posts the missing-code comment and line (D-100 §7.4); set in main.go.
 	alert prAlerter
+	// labels adds a label that a pull request should have (D-158). Nil: none.
+	labels *aiLabeler
+	// reReview plans the review a label asks for (D-158). Nil: none.
+	reReview func(ctx context.Context, m Master, owner, repo string, n int, labels []string)
 	// ghSrc replaces gh for the bundle pass in tests.
 	ghSrc bundleSource
 	// tracker is the task-tracker link (D-104, D-118): it validates a row's task code. nil: no check.
@@ -302,14 +310,30 @@ func (p *fixPRPoller) retain(ctx context.Context, now time.Time) {
 	p.mu.Unlock()
 }
 
-// pollOne reads one fix record if it is due. It answers whether it read GitHub.
+// pollOne reads one fix record if it is due, and asks for the review its labels ask for. It answers whether it
+// read GitHub.
 func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.Time) bool {
+	read, gs := p.readOne(ctx, r, m, now)
+	if owner, repo, ok := ghOwnerRepo(r.Repo); ok && prRowStateOf(gs) == PRStateOpen {
+		p.askReReview(ctx, m, owner, repo, r.Number, gs.Labels)
+	}
+	return read
+}
+
+func (p *fixPRPoller) askReReview(ctx context.Context, m Master, owner, repo string, n int, labels []string) {
+	if p.reReview != nil && (containsFold(labels, LabelReReview1) || containsFold(labels, LabelReReview2)) {
+		p.reReview(ctx, m, owner, repo, n, labels)
+	}
+}
+
+// readOne is pollOne's read: whether it asked GitHub, and what GitHub said.
+func (p *fixPRPoller) readOne(ctx context.Context, r FixPR, m Master, now time.Time) (read bool, gs ghPRState) {
 	if fixPRFinal(r.State) || r.Number <= 0 || (r.State != FixPRDraft && r.State != FixPRReady) {
-		return false
+		return false, gs
 	}
 	owner, repo, ok := ghOwnerRepo(r.Repo)
 	if !ok || !productOwns(defectOwnedRepos(m), owner, repo) {
-		return false // a repository the product no longer owns is not read (design §4.2)
+		return false, gs // a repository the product no longer owns is not read (design §4.2)
 	}
 	every, stop := fixPRInterval(now.Sub(time.Unix(r.CreatedAt, 0)))
 	if stop {
@@ -318,14 +342,14 @@ func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.T
 		tried := p.baseTried[r.ID]
 		p.mu.Unlock()
 		if r.Base != "" || tried {
-			return false
+			return false, gs
 		}
 		every = fixPRPollSlow
 	}
 	p.mu.Lock()
 	if t, ok := p.due[r.ID]; ok && now.Before(t) {
 		p.mu.Unlock()
-		return false
+		return false, gs
 	}
 	p.mu.Unlock()
 	gs, err := p.gh.pullState(ctx, owner, repo, r.Number)
@@ -333,7 +357,7 @@ func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.T
 	defer p.mu.Unlock()
 	if err != nil {
 		if ctx.Err() != nil {
-			return true
+			return true, gs
 		}
 		p.fails[r.ID]++
 		wait := every
@@ -344,7 +368,7 @@ func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.T
 		p.due[r.ID] = now.Add(wait)
 		p.status.LastError = ghErrorClass(err)
 		p.logf("autofix: reading %s#%d failed: %s", r.Repo, r.Number, p.status.LastError)
-		return true
+		return true, gs
 	}
 	delete(p.fails, r.ID)
 	p.due[r.ID] = now.Add(every)
@@ -358,7 +382,7 @@ func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.T
 	// The poll writes when the state changed OR the base is empty and now known (the back-fill
 	// for a record opened before the base was kept).
 	if to == r.State && (r.Base != "" || base == "") {
-		return true
+		return true, gs
 	}
 	next := r
 	next.State, next.UpdatedAt = to, now.Unix()
@@ -372,7 +396,7 @@ func (p *fixPRPoller) pollOne(ctx context.Context, r FixPR, m Master, now time.T
 		p.logf("autofix: the state of %s#%d could not be recorded: %v", r.Repo, r.Number, err)
 		delete(p.due, r.ID)
 	}
-	return true
+	return true, gs
 }
 
 // pollRow reads one review or QA pull-request row if it is due: the same cadence as a fix record
@@ -429,10 +453,18 @@ func (p *fixPRPoller) pollRow(ctx context.Context, r PullRequest, m Master, now 
 	p.due[id] = now.Add(every)
 	p.status.LastError = ""
 	p.mu.Unlock()
-	if _, err := p.recordRow(ctx, r, gs, now); err != nil && !errors.Is(err, ErrNotFound) {
-		p.mu.Lock()
-		delete(p.due, id)
-		p.mu.Unlock()
+	row, err := p.recordRow(ctx, r, gs, now)
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			p.mu.Lock()
+			delete(p.due, id)
+			p.mu.Unlock()
+		}
+		return true
+	}
+	p.labels.repair(ctx, row)
+	if row.Kind == PRKindReview && row.State == PRStateOpen {
+		p.askReReview(ctx, m, owner, repo, row.Number, row.Labels)
 	}
 	return true
 }
@@ -456,6 +488,7 @@ func (p *fixPRPoller) recordRow(ctx context.Context, r PullRequest, gs ghPRState
 		}
 	}
 	f := PRFields{State: prRowStateOf(gs), Title: gs.Title, Author: gs.Author, HeadRef: gs.Head, BaseRef: gs.Base, CheckedAt: now.Unix(), HeadSHA: gs.HeadSHA,
+		Labels: gs.Labels, LabelsRead: gs.LabelsRead,
 		CodeBefore: r.TaskCode} // D-132 §4.1: the code as read before this poll's template read
 	res, err := p.st.AdvancePullRequest(ctx, r.ProductID, r.Key, f)
 	if err != nil {

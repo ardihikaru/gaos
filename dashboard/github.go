@@ -117,6 +117,9 @@ type ghClient struct {
 	// change under a running process; a failed read is tried again next time.
 	selfMu sync.Mutex
 	self   string
+
+	// labelled holds the repositories (owner/repo, lower case) that have every label of ailabels.go.
+	labelled sync.Map
 }
 
 // ghConfig is the client's configuration.

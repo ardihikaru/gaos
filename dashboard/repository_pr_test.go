@@ -108,7 +108,7 @@ func (e *prEnv) heal() {
 	e.gh.fail, e.gh.lose, e.gh.on = map[string]int{}, map[string]bool{}, nil
 }
 
-const prAllWrites = "git/trees git/commits graphql pulls issues/100/labels pulls/100/requested_reviewers"
+const prAllWrites = "git/trees git/commits graphql pulls issues/100/labels issues/7/labels pulls/100/requested_reviewers"
 
 // TC-1366.
 func TestAClickOpensOnePullRequest(t *testing.T) {

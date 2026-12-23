@@ -34,6 +34,7 @@
     <tbody>
       <tr><td>A pull request opens (not a draft, not from a fork)</td><td>A PR review card</td><td>A reviewer agent: <code>pr-reviewer-be</code>, <code>pr-reviewer-fe</code> or <code>pr-reviewer-auto</code>, chosen from the pull request&rsquo;s changed files (D-135), or the legacy <code>pr-reviewer</code></td></tr>
       <tr><td>The same event</td><td>An e2e automation card</td><td>The QA tool (a job GAOS starts and polls)</td></tr>
+      <tr><td>Somebody adds <code>#1-re-review</code> or <code>#2-re-review</code></td><td>A PR review card for that round, after a new commit (<a href="pull-requests.html#re-review">D-158</a>)</td><td>The same reviewer agent</td></tr>
       <tr><td>A pull request merges</td><td>A unit-test card, when the product&rsquo;s unit-test creator is on (<a href="autofix.html#switches">off by default</a>); a review or e2e card that has not started is canceled. On a product with unit checks on, a fix-target repository gets no unit-test card: GAOS reads its CI check, or Jenkins posts the result, instead (<a href="agents.html#release-b-unit">unit tests</a>)</td><td>The <code>unit-test</code> agent; GitHub Actions or Jenkins for a watched repository</td></tr>
       <tr><td>The staging deploy finishes</td><td>An e2e run card</td><td>The QA tool</td></tr>
     </tbody>
@@ -160,6 +161,9 @@
     </tbody>
   </table>
 
+  <p>These are labels of a GAOS card. The labels on the pull request itself are on
+  <a href="pull-requests.html#ai-labels">Pull requests</a>.</p>
+
   <h2 id="review">The review</h2>
   <p>The pull request's title, description and diff are <strong>untrusted text</strong> and reach the agent as data in
   the packet, behind the egress pass: a secret in the diff refuses the dispatch, and the card waits for a person.
@@ -172,9 +176,9 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
 ```</pre>
   <p>The body is screened by the egress detectors before it is posted; a body that carries a secret is not posted and
   the card goes to a person. It is posted as a <strong>comment</strong>, never an approval &mdash; except on a product
-  whose assignments are configured, where a medium, high or critical finding asks for <strong>changes</strong>. GAOS
-  never dismisses its review, so that body ends with a line asking a maintainer to
-  dismiss it once the points are addressed; on an agent&rsquo;s pull request it only comments and
+  whose assignments are configured, where a medium, high or critical finding asks for <strong>changes</strong>. The
+  body ends with how to ask for <a href="pull-requests.html#re-review">another review</a>, at most three in all, and a
+  clean re-review lets GAOS dismiss its own old block; on an agent&rsquo;s pull request it only comments and
   <a href="#revision-loop">reviews again after each revision</a>. Every body ends with a hidden marker, and the review is
   pinned to the commit the reviewer read. When the author is the review account itself, or either login is unknown,
   GAOS comments instead. The review posts under the account of <code>GAOS_GITHUB_TOKEN_FILE</code>; a bot account's token
@@ -251,7 +255,7 @@ body: the review, at most 6000 characters, each finding with a file:line and a R
       <code>gaos/fix-</code> branch. Removing the label stops the loop at the next review. Its branch must match
       <code>reviewFixHeads</code> (add <code>gaos/fix-*</code> to revise GAOS&rsquo;s own pull requests).</li>
     <li><strong>Brain Town&rsquo;s <code>pr.reviewed</code></strong> is only a signal: GAOS reads the pull request and its reviews
-      from GitHub itself. The reader asks for <code>pr.opened,pr.merged,pr.reviewed</code> by default; the Brain Town
+      from GitHub itself. The reader asks for <code>pr.opened,pr.merged,pr.reviewed,pr.labeled</code> by default; the Brain Town
       consumer must be subscribed to <code>pr.reviewed</code> too.</li>
     <li><strong>What counts.</strong> A review newer than the last one answered (on round 1, of the current head), in state
       <em>changes requested</em> or <em>commented</em>: GAOS&rsquo;s own at low or medium (read from a hidden marker, honoured only

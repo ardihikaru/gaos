@@ -96,7 +96,7 @@ func TestTheDiffBelongsToTheCommit(t *testing.T) {
 		src := &movingSource{first: at(fakeHead, "develop"), then: c.then}
 		f := &prFlow{st: st, gh: src, ctx: &prContextCache{}, logf: func(string, ...any) {}}
 		pr, _ := src.pullRequest(t.Context(), "o", "r", 1)
-		pc, ok := f.readContext(t.Context(), "o", "r", 1, pr, "reviewer")
+		pc, ok := f.readContext(t.Context(), "o/r#1:"+prJobReviewer, "o", "r", 1, pr, "reviewer")
 		if !ok || pc.Moved != c.moved || !pc.Whole {
 			t.Errorf("after %s into %s: ok=%v moved=%v whole=%v, want moved=%v", c.then.Head.SHA[:3], c.then.Base.Ref, ok, pc.Moved, pc.Whole, c.moved)
 		}

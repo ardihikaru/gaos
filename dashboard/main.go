@@ -524,6 +524,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 	}
 	if fg != nil {
 		flow.gh = fg
+		flow.labels = newAILabeler(store, fg, log.Printf) // D-158
 		authors = fg
 		srv.codeSrc = fg
 		srv.branches = fg
@@ -681,6 +682,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		poller := newFixPRPollerForges(store, fg)
 		srv.fixPoll = poller
 		poller.own = srv.repositoryPRs
+		poller.labels, poller.reReview = flow.labels, flow.reReview // D-158
 		if arc, ok := store.(*ArcadeStore); ok && srv.repositoryPRs != nil {
 			rv.keep = arc.keepVerdict
 			srv.repositoryPRs.start = srv.startOwnReview

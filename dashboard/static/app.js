@@ -778,6 +778,97 @@
     });
   }
 
+  /* ---------- the label checklist (D-158) ----------
+     A <button popovertarget> and a <div popover> inside the filter form: the browser owns open, close,
+     Esc, the click outside and the focus that goes back to the button. Its ticks are held here until it
+     closes, then the form is sent once, or not at all when nothing changed. toggle does not bubble, so
+     everything listens in the capture phase and survives every swap. */
+  function lfPop(t) { return t && t.id === "labelPop" ? t : null; }
+  function lfOpen() { return document.querySelector("#labelPop:popover-open"); }
+  document.addEventListener("change", function (e) {
+    if (e.target.closest && e.target.closest("#labelPop")) e.stopPropagation();
+  }, true);
+  function lfChanged(pop) {
+    return Array.prototype.some.call(pop.querySelectorAll("input"), function (i) { return i.checked !== i.defaultChecked; });
+  }
+  // A click outside that closes it with other ticks sends them, and does nothing else: a link or button
+  // under the pointer would send a second request, and one of the two choices would be lost. On window, so
+  // it runs before every other click listener. A click from the keyboard has detail 0 and is left alone.
+  var lfSends = false;
+  window.addEventListener("pointerdown", function (e) {
+    var pop = lfOpen(), t = e.target;
+    lfSends = !!(pop && t.closest && !t.closest("#labelPop, #labelBtn") && lfChanged(pop));
+  }, true);
+  window.addEventListener("click", function (e) {
+    var hold = lfSends && e.detail !== 0;
+    lfSends = false;
+    if (!hold || !e.target.closest || !e.target.closest("a[href], button")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  // On a phone app.css makes it a sheet at the bottom of the screen.
+  function lfPlace(pop) {
+    var btn = document.getElementById("labelBtn"), st = pop.style;
+    if (!btn) return;
+    if (window.matchMedia("(max-width:640px)").matches) { st.cssText = ""; return; }
+    var r = btn.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, w = Math.min(340, W - 16);
+    var below = H - r.bottom - 12, above = r.top - 12, up = below < 320 && above > below;
+    st.inset = "auto"; st.margin = "0"; st.width = w + "px";
+    st.left = Math.max(8, Math.min(r.left, W - w - 8)) + "px";
+    st.top = up ? "auto" : r.bottom + 4 + "px";
+    st.bottom = up ? H - r.top + 4 + "px" : "auto";
+    st.maxHeight = Math.min(560, Math.max(200, up ? above : below)) + "px";
+    st.transformOrigin = up ? "bottom left" : "top left";
+  }
+  function lfReplace(e) {
+    var pop = lfOpen();
+    if (pop && !(e.target.nodeType && pop.contains(e.target))) lfPlace(pop);
+  }
+  document.addEventListener("scroll", lfReplace, true);
+  window.addEventListener("resize", lfReplace);
+  document.addEventListener("beforetoggle", function (e) {
+    var pop = lfPop(e.target);
+    if (pop && e.newState === "open") lfPlace(pop);
+  }, true);
+  document.addEventListener("toggle", function (e) {
+    var pop = lfPop(e.target);
+    if (!pop) return;
+    if (e.newState === "open") {
+      var first = pop.querySelector("input:checked") || pop.querySelector("input");
+      if (first) first.focus();
+      return;
+    }
+    var form = pop.closest("form");
+    if (lfChanged(pop) && form && window.htmx) htmx.trigger(form, "change");
+    document.dispatchEvent(new Event("gaos:menu-closed")); // a refresh that waited runs now
+  }, true);
+  // Tab past either end closes it, as the bar's menus do; closing puts the focus on the button.
+  document.addEventListener("keydown", function (e) {
+    var pop = e.key === "Tab" && lfOpen();
+    if (!pop) return;
+    var f = pop.querySelectorAll("input, button"), on = document.activeElement;
+    if (e.shiftKey && on === f[0]) { e.preventDefault(); pop.hidePopover(); }
+    else if (!e.shiftKey && on === f[f.length - 1]) pop.hidePopover();
+  }, true);
+  // An answer that was on its way when it opened must not take the open checklist away. The next one,
+  // after it closes, brings what this one would have.
+  document.body.addEventListener("htmx:oobBeforeSwap", function (e) {
+    var t = e.detail && e.detail.target, pop = lfOpen();
+    if (pop && t && t.id !== "boSheet" && t.contains(pop)) e.detail.shouldSwap = false;
+  });
+  // The x goes away with its label, and the button beside it takes the focus.
+  var lfRemoved = false;
+  document.body.addEventListener("htmx:beforeRequest", function (e) {
+    var el = e.detail && e.detail.elt;
+    lfRemoved = !!(el && el.classList && el.classList.contains("lf-x"));
+  });
+  document.body.addEventListener("htmx:afterSettle", function () {
+    if (!lfRemoved) return;
+    lfRemoved = false;
+    var b = document.getElementById("labelBtn");
+    if (b) b.focus({ preventScroll: true });
+  });
+
   /* ---------- links that are also htmx requests (D-094) ----------
      Navigation is <a href="page" hx-get="fragment">: a plain click swaps the
      fragment in, and the href is there for a new tab, a new window and "copy
@@ -804,7 +895,7 @@
   var pagerKeep = null;
   document.body.addEventListener("htmx:beforeRequest", function (e) {
     var el = e.detail && e.detail.elt;
-    var b = el && el.closest && el.closest(".pager, #afFilters, #afStates, #prsFilters, .af-sections, .af-dups") ? document.querySelector("#boSheet .sheet-body") : null;
+    var b = el && el.closest && el.closest(".pager, #afFilters, #afStates, #prsFilters, .af-sections, .af-dups, #labelFilter") ? document.querySelector("#boSheet .sheet-body") : null;
     pagerKeep = b ? [b.scrollLeft, b.scrollTop] : null;
   });
   document.body.addEventListener("htmx:afterSettle", function () {
@@ -860,6 +951,7 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || e.defaultPrevented || openModal()) return;
+    if (document.querySelector("#labelPop:popover-open")) return; // this Esc closes the checklist
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || "").toUpperCase())) return;
     var close = document.querySelector(".af-drawer [data-af-close]");
     if (close) { e.preventDefault(); close.click(); }

@@ -434,10 +434,26 @@ func (s *MemStore) PlanReReview(ctx context.Context, productID, owner, repo stri
 	if idx < 0 || !productOwns(m.Repos, owner, repo) || n <= 0 || k <= 1 {
 		return "", Result{}, reject("a re-review needs an owned repository, a number and a round past the first")
 	}
-	key := reReviewKey(owner, repo, n, k)
-	if t := s.taskByDedupKeyInLocked(productID, key); t != nil {
-		return t.ID, Result{}, nil
+	// A finished card of this round is one a label asked for (D-158): it read an older commit, so the round
+	// moves on. After a crash between a finished review and reviseDone that is one review too many, never one
+	// too few.
+	for {
+		t := s.taskByDedupKeyInLocked(productID, reReviewKey(owner, repo, n, k))
+		if t == nil {
+			break
+		}
+		if t.Status != StatusDone && t.Status != StatusFailed && t.Status != StatusCanceled {
+			return t.ID, Result{}, nil
+		}
+		k++
 	}
+	return s.planRoundLocked(m, idx, owner, repo, n, k, true)
+}
+
+// planRoundLocked plans the reviewer card of round k, which has none yet; capped says that the open-card cap
+// applies. s.mu is held.
+func (s *MemStore) planRoundLocked(m *Master, idx int, owner, repo string, n, k int, capped bool) (string, Result, error) {
+	productID, key := m.ID, reReviewKey(owner, repo, n, k)
 	ref := repo + "#" + strconv.Itoa(n)
 	// D-135: a re-review keeps the role of the pull request's first reviewer card; none found (a
 	// draft self-PR, a pruned card) plans the legacy reviewer, and the assignment gate may re-role it.
@@ -451,7 +467,7 @@ func (s *MemStore) PlanReReview(ctx context.Context, productID, owner, repo stri
 	if len(kept) == 0 {
 		return "", Result{Skipped: skipped}, nil
 	}
-	if s.openPRCardsLocked(productID) >= prMaxOpen() {
+	if capped && s.openPRCardsLocked(productID) >= prMaxOpen() {
 		return "", Result{Skipped: "cap"}, nil
 	}
 	ev := PREvent{Org: owner, Repo: repo, PRNumber: n}
@@ -734,8 +750,7 @@ func (f *prFlow) reviewHeld(ctx context.Context, productID string, ev PREvent) b
 	}
 	base := ev.Key(prJobReviewer)
 	for _, c := range cards {
-		if (c.DedupKey == base || strings.HasPrefix(c.DedupKey, base+"-r")) && c.Status == StatusReview &&
-			hasLabel(c.Labels, LabelPRReviewNeedsManual) {
+		if (c.DedupKey == base || strings.HasPrefix(c.DedupKey, base+"-r")) && heldForPerson(&c) {
 			return true
 		}
 	}

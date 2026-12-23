@@ -417,7 +417,7 @@ func TestTheBoardQueryRoundTrips(t *testing.T) {
 	for _, q := range []BoardQuery{
 		{},
 		{View: "table"},
-		{Role: "qa", Story: "US-01", Label: LabelUnitTest, Workflow: "wf-001", Waiting: true, HideEmpty: true},
+		{Role: "qa", Story: "US-01", Labels: LabelUnitTest, Workflow: "wf-001", Waiting: true, HideEmpty: true},
 		{View: "table", Sort: "updated", Dir: "asc"},
 		{View: "table", Sort: "id"},
 		{View: "table", Page: 3},
