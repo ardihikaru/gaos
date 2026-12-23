@@ -647,7 +647,10 @@ func TestTheMergeOnThePage(t *testing.T) {
 		})
 	}
 	verdict(verdictFindings)
-	has("findings", "The AI reported a medium issue.", "!Merge into")
+	has("findings", "The AI reported a medium issue.", "!Merge into", "!Policy proposals")
+	add(StatusDone, reasonReviewPosted, "severity:none")
+	has("findings no policy covers", "not in its review on GitHub", `href="proposals"`, "!Merge into", "!Read it on GitHub")
+	add(StatusDone, reasonReviewPosted, "severity:medium")
 	verdict(verdictPartial)
 	has("partial", "did not see the whole change", "!Merge into")
 	verdict(verdictClean)
@@ -684,6 +687,16 @@ func TestTheMergeOnThePage(t *testing.T) {
 	}
 	if e.wg.Wait(); e.gh.count(mergeCall) != 0 {
 		t.Fatal("a refused click merged")
+	}
+	for step, label := range map[string]string{stepLabel: "Review now", stepStart: "Review now", stepMerge: "Merge into develop"} {
+		was := *e.card(t).Entry.PR
+		e.edit(func(_ *TaskRecord, b *repositoryTaskEntry) {
+			p := was
+			p.State, p.Step, p.At = repoPRWorking, step, time.Now().Unix()
+			b.PR = &p
+		})
+		has("busy: "+step, " disabled>"+label+"</button>", "!Try again")
+		e.edit(func(_ *TaskRecord, b *repositoryTaskEntry) { b.PR = &was })
 	}
 	e.gh.fail[mergeCall] = 405
 	if w := do(t, srv, "POST", post, form, boCookies()...); w.Code != http.StatusOK {

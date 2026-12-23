@@ -431,7 +431,17 @@
     var sec = el && el.closest ? el.closest(".tm-result") : null;
     if (!sec || !document.contains(sec) || (st > 0 && st < 500)) return;
     var lost = sec.querySelector(".tm-result-lost");
-    if (lost) lost.hidden = false;
+    if (!lost) return;
+    lost.hidden = false;
+    // The click may have arrived although its answer did not, so look by itself, three times at most: a
+    // read changes nothing. A good answer replaces the section, and the count with it.
+    var tries = Number(sec.dataset.tries || 0) + 1;
+    sec.dataset.tries = tries;
+    if (tries > 3) return;
+    setTimeout(function () {
+      var again = document.contains(sec) && lost.querySelector("button");
+      if (again && !again.disabled) again.click();
+    }, 1500 * tries);
   });
   // A replaced section must not drop the keyboard: its heading takes the focus its button had.
   var resultHadFocus = "";

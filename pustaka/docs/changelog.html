@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-116-1">v0.116.1 <time datetime="2026-12-23">2026-12-23</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> The button in a repository card&rsquo;s Result section now looks disabled while GAOS works on the click, and keeps its name instead of <em>Try again</em>.</li>
+        <li><span class="chg fix">Fixed</span> When the connection drops during a click, the section reads its state again by itself. The click has often arrived already.</li>
+        <li><span class="chg fix">Fixed</span> A card whose review found a problem that no coding policy covers now says so and links to Policy proposals. It used to send you to GitHub, where that problem is not shown.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-116-0">v0.116.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The Board has a column Merge OK, and a pull request can be merged from its card.</strong> A repository card goes there when the AI review found no issues in the whole change and GitHub allows the merge. Look at the files, then click <em>Merge</em>, or merge on GitHub: the card moves to Done by itself (<a href="product/decision-log.html#d-156">D-156</a>).</li>
