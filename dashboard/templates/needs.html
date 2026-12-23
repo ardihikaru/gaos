@@ -291,8 +291,8 @@
   <h4 class="tm-h">Attempts</h4>
   {{if .Attempts}}
   <div class="tm-scroll"><table class="tm-runs">
-    <thead><tr><th>#</th><th>Status</th><th>Model</th><th>Vendor</th><th>Duration</th><th>Tokens</th><th>Cost</th></tr></thead>
-    <tbody>{{range .Attempts}}<tr><td class="mono">{{.Attempt}}</td><td class="mono">{{.Status}}</td><td>{{.Model}}</td><td>{{.Provider}}</td><td class="mono">{{.Duration}}</td><td class="mono">{{.Tokens}}</td><td class="mono">{{.Cost}}</td></tr>{{end}}</tbody>
+    <thead><tr><th>#</th><th>Status</th><th>Model</th><th>Vendor</th><th>Duration</th><th>Finished</th><th>Tokens</th><th>Cost</th></tr></thead>
+    <tbody>{{range .Attempts}}<tr><td class="mono">{{.Attempt}}</td><td class="mono">{{.Status}}</td><td>{{.Model}}</td><td>{{.Provider}}</td><td class="mono">{{.Duration}}</td><td class="mono">{{with .Finished}}<time datetime="{{.}}">{{.}}</time>{{end}}</td><td class="mono">{{.Tokens}}</td><td class="mono">{{.Cost}}</td></tr>{{end}}</tbody>
   </table></div>
   {{if .Cost}}<p class="tm-line mono">Cost {{.Cost}}</p>{{end}}
   {{else}}<p class="tm-line">No attempt has run yet.</p>{{end}}

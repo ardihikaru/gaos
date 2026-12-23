@@ -224,7 +224,7 @@ func TestAutoFixViewDrawer(t *testing.T) {
 		`qty -1 -&gt; accepted`, `qty -1 -&gt; rejected 422`,
 		`pkg/x/validate.go`, `pkg/x/validate_test.go`, `new test`,
 		`Code lines`, `Test lines`, `2 <i>/</i> 3`, // two files of three
-		`Fix dispatches today`, `1 <i>/</i> 3`, `resets 00:00 UTC`,
+		`Fix dispatches today`, `1 <i>/</i> 3`, `resets at 20`, `T07:00:00&#43;07:00`,
 		`gaos/fix-def-101`, `min-value`, `sent to the group`,
 		`defect reported: DEF-101`, // the timeline, from the events
 	} {
@@ -293,8 +293,8 @@ func TestAutoFixViewOffState(t *testing.T) {
 	f3.s.masterPtr(f3.pid).AutoFix.FixCap = 1
 	f3.s.mu.Unlock()
 	sec = afSection(afGet(t, f3, "/ui/bo/autofix?section=waiting"))
-	if !strings.Contains(sec, "Fix cap 1/1 until 00:00 UTC") || !strings.Contains(sec, `af-meter is-full`) {
-		t.Errorf("a spent cap is not shown as 1/1 until 00:00 UTC")
+	if !strings.Contains(sec, "Fix cap 1/1 until 20") || !strings.Contains(sec, "T07:00:00&#43;07:00") || !strings.Contains(sec, `af-meter is-full`) {
+		t.Errorf("a spent cap is not shown as 1/1 until its reset time")
 	}
 	// GitHub is not answering
 	f4 := newAFFixture(t)

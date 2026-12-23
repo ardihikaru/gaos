@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -79,6 +80,7 @@ type resultState struct {
 
 	review reviewOutcome // the AI review of the pull request
 	waits  bool          // it waits for room on the board
+	times  []string      // when the review ran (reviewTimes)
 }
 
 func (st resultState) act(v *ResultView, label string) {
@@ -116,6 +118,7 @@ func (st resultState) recorded(v *ResultView, facts pullFacts) (done bool) {
 			if pr.Merged != nil && pr.Merged.By != "" {
 				link("was merged by " + pr.Merged.By + ".")
 			}
+			v.Last = append(v.Last, st.times...)
 			return true
 		case state == FixPRClosed && reran && st.c.Review && !busy:
 			link("was closed.")
@@ -158,6 +161,7 @@ func (st resultState) recorded(v *ResultView, facts pullFacts) (done bool) {
 			v.Seen = seenReview
 			st.act(v, "Try again")
 		}
+		v.Last = append(v.Last, st.times...)
 		st.merging(v, facts)
 		return true
 	}
@@ -369,6 +373,34 @@ func (st resultState) changed(v *ResultView, c repositoryChange, err error) {
 	st.act(v, "Open pull request")
 }
 
+// reviewTimes says when the AI review finished and how long it took, and when one that runs now started
+// (D-160). A time that is not known is left out: EXITED alone does not tell an answer from a failure, so
+// the state of AIProgress decides.
+func (s *server) reviewTimes(ctx context.Context, productID string, o reviewOutcome) []string {
+	var out []string
+	if o.Read != nil {
+		if p, err := s.store.AIProgress(ctx, productID, o.Read.ID); err == nil && p.State == aiAnswered && p.StartedAt > 0 && p.EndedAt >= p.StartedAt {
+			out = append(out, "The AI review finished at "+pageTime(p.EndedAt)+". It took "+fmtDur(p.EndedAt-p.StartedAt)+" from sending to answer.")
+		}
+	}
+	if o.Latest == nil || o.Current {
+		return out
+	}
+	p, err := s.store.AIProgress(ctx, productID, o.Latest.ID)
+	if err != nil || p.StartedAt <= 0 {
+		return out
+	}
+	switch p.State {
+	case aiContacting, aiPending, aiProcessing:
+		which := "The AI review"
+		if o.Posted {
+			which = "A new AI review"
+		}
+		out = append(out, which+" started at "+pageTime(p.StartedAt)+".")
+	}
+	return out
+}
+
 // result builds the section now. again reads the files anew even when a failure is fresh.
 func (s *server) result(r *http.Request, c repositoryCard, again bool) *ResultView {
 	d := s.repositoryPRs
@@ -388,6 +420,9 @@ func (s *server) result(r *http.Request, c repositoryCard, again bool) *ResultVi
 		owner, name := splitRepo(c.Entry.Repository)
 		row, _ := desk.row(c.Batch.Product, owner, name, pr.Number)
 		st.waits = row.CapSkippedAt > 0
+		if !pr.busy(st.now) && (facts.State != FixPRClosed || pr.Merged != nil) {
+			st.times = s.reviewTimes(r.Context(), c.Batch.Product, st.review)
+		}
 	}
 	if !st.recorded(v, facts) {
 		change, err := d.change(r.Context(), c, false, again)

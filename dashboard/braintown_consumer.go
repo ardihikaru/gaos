@@ -373,7 +373,7 @@ func (c *btConsumer) Status() BrainTownRow {
 	}
 	last := ""
 	if !c.lastAt.IsZero() {
-		last = strconv.FormatInt(c.last, 10) + " · " + c.lastAt.UTC().Format(time.RFC3339)
+		last = strconv.FormatInt(c.last, 10) + " · " + pageTime(c.lastAt.Unix())
 	}
 	cursor := "not saved"
 	if c.cursorErr == "" && c.saved > 0 {

@@ -262,7 +262,7 @@ func proposalRow(pp PolicyProposal, product string, f ProposalFilter, now time.T
 	}
 	return ProposalRow{ID: pp.ID, Title: pp.Title, Product: product, Kind: proposalKindLabel(pp.Kind), Severity: pp.Severity, Status: pp.Status,
 		StatusLabel: proposalStatusLabel(pp.Status), Seen: pp.Seen, Last: agoAt(pp.LastAt(), now),
-		LastTitle: time.Unix(pp.LastAt(), 0).UTC().Format("2006-01-02 15:04 UTC"), Href: proposalsHref(f)}
+		LastTitle: pageTime(pp.LastAt()), Href: proposalsHref(f)}
 }
 
 func proposalPlaces(pp PolicyProposal, now time.Time) []ProposalPlace {

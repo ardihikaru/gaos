@@ -101,7 +101,7 @@ func repoCheckView(c RepoCheck, ok bool, now time.Time) RepoCheckView {
 	if !ok {
 		return RepoCheckView{Chip: "Not checked yet", Tone: "quiet-dashed"}
 	}
-	v := RepoCheckView{By: c.By, DateTime: time.Unix(c.At, 0).UTC().Format(time.RFC3339)}
+	v := RepoCheckView{By: c.By, DateTime: pageTime(c.At)}
 	switch {
 	case !c.Read:
 		v.Chip, v.Tone = "Cannot read", "alarm"

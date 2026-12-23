@@ -534,7 +534,7 @@ func (b *brainTown) deliver(ctx context.Context, o btOut) {
 			b.mu.Lock()
 			b.degraded = 0
 			b.sent++
-			b.last = strconv.Itoa(code) + " · " + time.Now().UTC().Format(time.RFC3339)
+			b.last = strconv.Itoa(code) + " · " + pageTime(time.Now().Unix())
 			b.mu.Unlock()
 			return
 		case code == 0:
@@ -550,7 +550,7 @@ func (b *brainTown) deliver(ctx context.Context, o btOut) {
 	b.mu.Lock()
 	b.degraded++
 	b.failed++
-	b.last = status + " · " + time.Now().UTC().Format(time.RFC3339)
+	b.last = status + " · " + pageTime(time.Now().Unix())
 	delete(b.prods, o.productID) // resync: the next event re-announces what the receiver may lack
 	if o.Task != nil {
 		delete(b.tasks, o.Task.ID)

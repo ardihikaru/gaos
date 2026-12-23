@@ -53,6 +53,7 @@ func main() {
 		log.Fatal(err)
 	}
 
+	pageZone = pageZoneOf(os.Getenv("GAOS_TIME_ZONE"), log.Printf)
 	if err := serve(*addr, !*prod, *seed, *root); err != nil {
 		log.Fatal(err)
 	}

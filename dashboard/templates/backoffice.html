@@ -1723,7 +1723,7 @@
     </div>
     {{end}}
     <div class="af-tile af-tile--wide">
-      <span class="af-tile-l">Automatic dispatches today <span class="af-tile-u">resets 00:00 UTC</span></span>
+      <span class="af-tile-l">Automatic dispatches today <span class="af-tile-u">resets at {{capResets}}</span></span>
       <div class="af-disp">
         <div class="af-disp-r"><b class="af-tile-v">{{.Disp.Fix.Used}} <i>/</i> {{if .Disp.Fix.Cap}}{{.Disp.Fix.Cap}}{{else}}&mdash;{{end}}</b><span class="af-disp-k">fix</span>
           <span class="af-meter{{if .Disp.Fix.Full}} is-full{{end}}" role="img" aria-label="{{.Disp.Fix.Used}} of {{.Disp.Fix.Cap}} fix dispatches used"><i style="{{styleWidth .Disp.Fix.Pct}}"></i></span></div>

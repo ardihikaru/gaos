@@ -70,8 +70,8 @@ func qaLine(side QaSyncSide) QASyncLine {
 		return QASyncLine{Never: true}
 	}
 	at := time.Unix(side.At, 0).UTC()
-	return QASyncLine{OK: side.OK, When: relSpan(time.Since(at)) + " ago", WhenISO: at.Format(time.RFC3339),
-		WhenAbs: at.Format("2006-01-02 15:04 UTC"), Note: side.Note, Items: side.Items,
+	return QASyncLine{OK: side.OK, When: relSpan(time.Since(at)) + " ago", WhenISO: pageTime(side.At),
+		WhenAbs: pageTime(side.At), Note: side.Note, Items: side.Items,
 		Rejected: side.Rejected, RejectedN: side.RejectedN}
 }
 

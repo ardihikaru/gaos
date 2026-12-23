@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -340,14 +341,14 @@ func (w *psWorld) roToken(t *testing.T, kind, target string, exp time.Time) stri
 }
 
 // TestReadOnlyPolicyPageShowsTheStepper: the page of a policy card is server-rendered with the
-// stepper, in WIB, with a progress count, and carries no verifier name or note (TC-1177).
+// stepper, in the page's time, with a progress count, and carries no verifier name or note (TC-1177).
 func TestReadOnlyPolicyPageShowsTheStepper(t *testing.T) {
 	w := newPSWorld(t)
 	w.post(t, psEventBody)
 	tok := w.roToken(t, "task", w.taskID, time.Now().Add(time.Hour))
 	rec := w.roGet(t, "GET", "/ro/"+tok)
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "Perjalanan tugas") || !strings.Contains(body, "Masuk backlog") || !strings.Contains(body, "WIB") {
+	if rec.Code != 200 || !strings.Contains(body, "Perjalanan tugas") || !strings.Contains(body, "Masuk backlog") || !strings.Contains(html.UnescapeString(body), "+07:00") {
 		t.Fatalf("pending card page: %d %s", rec.Code, body)
 	}
 	if !strings.Contains(body, `<li class="tl-step" data-state="active"`) || !strings.Contains(body, `<li class="tl-step" data-state="expected"`) || !strings.Contains(body, "Langkah 1 dari 5") {

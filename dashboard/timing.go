@@ -746,16 +746,11 @@ type TimingRow struct {
 }
 
 type AttemptRow struct {
-	Attempt                                         int
-	Status, Model, Provider, Duration, Tokens, Cost string
+	Attempt                                                   int
+	Status, Model, Provider, Duration, Finished, Tokens, Cost string
 }
 
-func absTime(sec int64) string {
-	if sec <= 0 {
-		return ""
-	}
-	return time.Unix(sec, 0).UTC().Format("2006-01-02 15:04 UTC")
-}
+func absTime(sec int64) string { return pageTime(sec) }
 
 func usd(v float64) string { return fmt.Sprintf("$%.2f", v) }
 
@@ -778,10 +773,7 @@ func buildTimingView(productName, title string, ct CardTiming) *TimingView {
 	for _, s := range ct.Segments {
 		r := TimingRow{Status: s.Status, From: s.From, Rule: s.Rule, Open: s.Open}
 		if ct.Known {
-			r.Entered, r.Elapsed = absTime(s.EnteredAt), fmtDur(s.Seconds)
-			if s.EnteredAt > 0 {
-				r.EnteredISO = time.Unix(s.EnteredAt, 0).UTC().Format(time.RFC3339)
-			}
+			r.Entered, r.EnteredISO, r.Elapsed = pageTime(s.EnteredAt), pageTime(s.EnteredAt), fmtDur(s.Seconds)
 		}
 		v.Segments = append(v.Segments, r)
 	}
@@ -795,7 +787,7 @@ func buildTimingView(productName, title string, ct CardTiming) *TimingView {
 			cost = "unavailable"
 		}
 		v.Attempts = append(v.Attempts, AttemptRow{Attempt: a.Attempt, Status: a.Status, Model: a.Model,
-			Provider: a.Provider, Duration: took,
+			Provider: a.Provider, Duration: took, Finished: pageTime(a.EndedAt),
 			Tokens: fmt.Sprintf("%d in · %d out", a.TokensIn, a.TokensOut), Cost: cost})
 	}
 	var parts []string

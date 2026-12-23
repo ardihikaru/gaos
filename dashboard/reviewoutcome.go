@@ -76,6 +76,7 @@ type reviewOutcome struct {
 	Latest     *TaskRecord // nil: no reviewer card
 	Unfinished bool        // a card other than Latest is not finished
 	Current    bool        // Latest itself is posted
+	Read       *TaskRecord // the newest posted card, whose severity Severity is; nil: none
 }
 
 // outcomesOf reads every pull request's review from a product's cards.
@@ -110,7 +111,7 @@ func reviewOutcomeOf(cards []*TaskRecord) reviewOutcome {
 		if cardPosted(t) {
 			o.Posted = true
 			if round > posted {
-				posted, o.Severity = round, severityOf(t.Labels)
+				posted, o.Severity, o.Read = round, severityOf(t.Labels), t
 			}
 		}
 		o.Held = o.Held || (t.Status == StatusReview && t.BlockReason == RuleSecretHeld)

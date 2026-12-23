@@ -40,11 +40,12 @@ type roTimeline struct {
 	Elapsed  string   `json:"elapsed,omitempty"`
 }
 
-func wibFull(at int64) string {
+// roTime is a step's time; "—" when it is not known.
+func roTime(at int64) string {
 	if at <= 0 {
 		return "—"
 	}
-	return time.Unix(at, 0).In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02 15:04:05") + " WIB"
+	return pageTime(at)
 }
 
 // roDelta is the wait since the previous step, in Indonesian short units.
@@ -104,7 +105,7 @@ func buildROTimeline(steps []TimelineStep, status string) roTimeline {
 	tl := roTimeline{Status: status, Column: columnName(status), Terminal: finished(status)}
 	var prev int64
 	for i, st := range steps {
-		rs := roStep{Index: i, Label: st.Label, Kind: st.Kind, State: "done", Column: st.Column, Time: wibFull(st.At), Detail: st.Detail}
+		rs := roStep{Index: i, Label: st.Label, Kind: st.Kind, State: "done", Column: st.Column, Time: roTime(st.At), Detail: st.Detail}
 		if i > 0 && st.At > 0 && prev > 0 {
 			rs.Delta = roDelta(st.At - prev)
 		}
