@@ -1,6 +1,6 @@
 # A repository card opens its own pull request, on a click
 
-Status: **In Review**, revision 3 (2026-12-23), after rounds 1 and 2 (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`). Line references: `main` at v0.114.0 (e734bd3).
+Status: **In Review**, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
 Security lens: applies (a write token, a new worker route, a new back-office action, agent-written content leaving GAOS).
 Numbers claimed: D-154, BR-81, TC-1361 to TC-1370, v0.115.0. They are taken again at the last rebase.
 
@@ -82,7 +82,7 @@ What the agent did inside `.git` has no effect on the result.
 
 - **Who may call it:** the workspace admin bearer (`requireBearer`), like the other provisioning routes. The grant ties the request to one workspace and commit; it is derived from the same key as the bearer's caller holds, so it is a check against mistakes and mix-ups, not a second secret.
 - **No `paths`:** the list, `{"files":[{"path","mode","sha","size"}],"ignored":["…"],"ignoredCount":n}`.
-- **With `paths`** (at most 200): the same for those paths, with `"missing":true` for one that is not there. With `content` true (at most 50 paths): the content in base64.
+- **With `paths`** (at most 200, none with a `.git` part or below a symlink): the same for those paths, with `"missing":true` for one that is not there. With `content` true (at most 50 paths): the content in base64.
 - **How it lists:** `git ls-files -o --exclude-standard -z`, and once more with `-i --directory` for the ignored paths. `--git-dir` is a new, empty, bare folder in a private temporary directory, `--work-tree` the checkout, and the environment is `gitRun`'s (`git_source.go:92`: no global or system config), with `HOME` and `XDG_CONFIG_HOME` also set to the private folder, because git otherwise reads an ignore file from there. Git then reads the checkout's `.gitignore` files, which are patterns, and no config from it. It does not descend into ignored folders, so a `node_modules` costs nothing. Tried on a checkout with a hostile fsmonitor, filter, hook and exclude file: nothing ran, nothing was hidden.
 - **How it reads:** through `os.Root` opened on the checkout folder, so no path or symlink leads outside. A symlink is not followed: mode `120000`, hash of its target text. A folder with its own `.git`, a file with more than one hard link, and anything that is not a regular file get mode `other` and no hash.
 - **Limits:** 20,000 listed files, 512 MiB hashed, 256 KiB for one content and 1 MiB for all, 20 s for the request. Git runs under the request's context and is killed with it. One listing at a time per worker; a second waits inside its 20 s. The provisioner's lock is held only for looking up the source and checking the grant.
@@ -105,7 +105,7 @@ ai-manager passes `POST /admin/workspaces/{id}/checkout?provider=<vendor>` to th
 
 Every read uses the issue token's client (`repositoryIssueWriter.github`), so a missing repository permission shows before the click.
 
-Refused, each with its own sentence:
+Refused, each with its own sentence. **Every rule about a path also applies to a deleted file:**
 
 | Rule | Why |
 |---|---|
@@ -114,11 +114,11 @@ Refused, each with its own sentence:
 | A new or changed file whose mode is not `100644` or `100755` | No symlinks, submodules, hard links or special files |
 | CI and ownership, in any folder and letter case: `.github/**`, `CODEOWNERS`, `.gitlab-ci.yml`, `.gitlab/**`, `Jenkinsfile*`, `.circleci/**`, `azure-pipelines*.yml`, `bitbucket-pipelines.yml`, `.drone.yml`, `.travis.yml`, `.buildkite/**`, `.woodpecker*`, `appveyor.yml`, `cloudbuild.y*ml` | They decide what runs with secrets and who must review |
 | Instructions for AI tools, in any folder and letter case: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `.claude/**`, `.mcp.json`, `.cursor/**`, `.cursorrules`, `.windsurfrules`, `.gemini/**`, `.codex/**`, `.agents/**`, `.clinerules`, `.roo/**` | They steer the next agent |
-| Files that run or hide things on a developer's machine or in a review, in any folder and letter case: `.gitattributes`, `.vscode/**`, `.devcontainer/**`, `.husky/**`, `.pre-commit-config.yaml` | A `.gitattributes` line can make GitHub hide a file's changes from the reviewer |
+| Files that run or hide things on a developer's machine or in a review, in any folder and letter case: `.gitattributes`, `.vscode/**`, `.devcontainer/**`, `.husky/**`, `.githooks/**`, `.idea/**`, `.envrc`, `.pre-commit-config.yaml`, `.gitmodules` | A `.gitattributes` line can make GitHub hide a file's changes from the reviewer |
 | A path whose lower-case form makes `isEnvFile` true (`dashboard/egress.go:399`), or that holds a known secret shape | Its name says it holds secrets, or is one. The sentence does not repeat the path in the second case |
 | A file that is not UTF-8 text | It cannot be checked |
-| An added line that looks like a secret (below), or for which `hasBidi` is true (`dashboard/prbody.go:78`) | A credential, or text that reads differently from what it does. The sentence gives the file and the line number, never the text |
-| **The repository has workflows, and the operator has not allowed that** (below) | They would run the code before anyone has read it |
+| An added line that looks like a secret (below), for which `hasBidi` is true (`dashboard/prbody.go:78`), or with another invisible character (U+2061 to U+2064, U+E0000 to U+E007F) | A credential, or text that reads differently from what it does. The sentence gives the file and the line number, never the text |
+| **The repository has a CI file** (below) | CI would run the code before anyone has read it |
 | A repository that is not private (`repoPrivate`, `dashboard/githubwrite.go:437`) | What is published there cannot be taken back |
 
 "Added line" is `changedLines(fixLines(old), fixLines(new))` (`dashboard/autofixcheck.go:185`, `:229`), as in the auto-fix.
@@ -126,24 +126,26 @@ Refused, each with its own sentence:
 **What looks like a secret.** `screenBody` (`dashboard/prreview.go:447`) was made for prose and packets. Its assignment rule fires on code such as `token = getToken()`, and one hit would refuse a whole change. So a line is refused when one of these holds:
 
 - a detector of the shared table other than `env-assignment` matches: private keys, JWTs and the known token shapes. The table gains GitHub's fine-grained shape `github_pat_…`, which it lacks (`dashboard/egress.go:376`);
-- a name with password, passwd, secret, token, api key, private key or access key in it is given a **quoted** text of 12 or more characters without a space;
-- the file is a configuration or shell file (`.yml`, `.yaml`, `.properties`, `.ini`, `.toml`, `.conf`, `.cfg`, `.sh`, or no extension) and `screenBody` matches.
+- a name with secret, token, api key, private key or access key in it is given a **quoted** text of 12 or more characters without a space, or a name with password or passwd in it a quoted text of 8 or more characters;
+- an XML element with such a name holds 6 or more characters;
+- the file is a configuration or shell file (`.yml`, `.yaml`, `.properties`, `.ini`, `.toml`, `.conf`, `.cfg`, `.sh`, `.tf`, `.tfvars`, `.gradle`, or no extension) and `screenBody` matches.
 
-Measured on 2026-12-23 over whole files, not only added lines, in five repositories of the operator (440 to 13,537 files each): `screenBody` alone would flag 20, 26, 170, 154 and 13 files; this rule flags 8, 6, 83, 8 and 10.
+Measured on 2026-12-23 over whole files, not only added lines, in five repositories of the operator (346 to 13,537 files each): `screenBody` alone would flag 20, 26, 170, 154 and 13 files; this rule flags 10, 6, 92, 11 and 10. What it misses, on purpose: a quoted password under 8 characters, and an unquoted one outside the listed file types.
 
 **CI.** The branch is in the same repository, so its workflows run the agent's tests and build scripts, with the repository's secrets, a write token, a cloud identity or the company network, depending on what the workflow says. The auto-fix reads the workflows to judge this (`ciSecretsRisk`, `dashboard/autofixcheck.go:717`), together with a written consent and drafts. Its reading knows three events and not all filters, write tokens or own runners, so it cannot carry this alone. This design does not judge:
 
-- GAOS lists `.github/workflows` at the pinned commit, at the head of the source branch and at the head of the default branch. With no `.yml` or `.yaml` file in any of them, the change may go.
-- Otherwise it is refused, unless the operator has named the repository in the new setting `GAOS_REPOSITORY_PR_CI_ALLOWED` (exact `owner/repo` entries, comma separated). The sentence: "This repository has workflows (ci.yml) that could run this code before anyone has read it. An operator can allow that with GAOS_REPOSITORY_PR_CI_ALLOWED." Where it is allowed, the "Ready" text adds: "The repository's workflows may run this code at once."
-- **It is checked again directly before the branch and before the pull request, on every try.**
+- GAOS resolves the source branch and the default branch to commits, and reads the file list of both and of the pinned commit. A CI file in **any** of the three refuses the change: a `.yml` or `.yaml` file under `.github/workflows/` or `.github/actions/`, or one of the other CI files in the table above. The sentence names it: "This repository has CI (ci.yml), which could run this code before anyone has read it. Make the pull request by hand."
+- A branch that cannot be resolved, or a list that cannot be read in full, refuses too. "None" is only concluded from a complete list.
+- There is **no setting to allow it**. Allowing it safely needs the diff before the click and a consent tied to the CI files as they are; that is a design of its own.
+- **This and "private" are checked again directly before the branch and before the pull request, on every try.**
 
-The first repository has no workflow. This is OQ-40 for one more kind of branch, and the register says so.
+The first repository has no CI file (checked at the pinned commit, 2026-12-23). Three of the four others looked at have a GitHub workflow, so the button will not work there yet. This is OQ-40 for one more kind of branch, and the register says so.
 
 **One refused file refuses the whole change.** Sending the rest would make a pull request nobody wrote.
 
 The result has a **digest**: SHA-256 over the pinned commit and each change's sign, path, mode and hash, in path order.
 
-**Cost.** The section's GET has 25 s. One preparation runs at a time per card and two in the whole dashboard; another request for the same card waits for the same result. A result is kept in memory for 60 s per card and attempt. A click never uses a kept result.
+**Cost.** The section's GET has 25 s. One preparation runs at a time per card and two in the whole dashboard; another request for the same card waits for the same result. A result is kept in memory for 60 s per card and attempt. A result that could not be read is kept for 10 s. A click never uses a kept result, and goes before waiting reads.
 
 ### 3.4 The click
 
@@ -194,7 +196,7 @@ Until **branch**, GitHub shows nothing: a commit without a branch is invisible a
 
 **The branch** is made **at our commit**, in one step; there is no push. Name: `gaos/issue-<number>-<title>`, the title through the store's `slug`, cut at 40 characters, hyphens at both ends removed, left out when nothing remains. "Unit tests for GetAgeCategory" gives `gaos/issue-251-unit-tests-for-getagecategory`.
 
-GAOS first checks the workflows (§3.3) and reads the branch. Then:
+GAOS first repeats the checks for CI files and for "private" (§3.3), then reads the branch. Then:
 
 | What GAOS finds | What it does |
 |---|---|
@@ -230,7 +232,7 @@ GAOS's text, in Indonesian under a "deskripsi" heading and in English otherwise:
 
 No tool advertisement or attribution footer is added, by the team's rule. The agent's own reply is not copied: it is text the agent controls.
 
-**The writer** wraps a second `ghWriter` made from the issue token's configuration (`newGHWriter`, `dashboard/githubwrite.go:164`). It reuses `refSHA`, `commit`, `createCommit`, `repoDefault`, `repoPrivate` and `post`, and shows only the methods this feature needs: the wrapped `updateRef`, `deleteRef` and `closePR` cannot be reached. New methods, in a new file: the tree and blob reads, the tree with deletions, the workflow names, the read-back, the node ids, the linked branch, the plain branch, the pull request that is not a draft, the lookup with state and author, the reviewer request. The branch methods take only a name that starts with `gaos/issue-` and is neither the default nor the source branch. `createRef` and `createCatalogRef` keep their own guards. The auto-fix's token and switch are not used.
+**The writer** wraps a second `ghWriter` made from the issue token's configuration (`newGHWriter`, `dashboard/githubwrite.go:164`). It reuses `refSHA`, `commit`, `createCommit`, `repoDefault`, `repoPrivate` and `post`, and shows only the methods this feature needs: the wrapped `updateRef`, `deleteRef` and `closePR` cannot be reached. New methods, in a new file: the tree and blob reads, the tree with deletions, the read-back, the node ids, the linked branch, the plain branch, the pull request that is not a draft, the lookup with state and author, the reviewer request. The branch methods take only a name that starts with `gaos/issue-` and is neither the default nor the source branch. `createRef` and `createCatalogRef` keep their own guards. The auto-fix's token and switch are not used.
 
 ### 3.5 The reviewer
 
@@ -275,7 +277,7 @@ That GET reads the state of a pull request with a `Number` from GitHub (kept for
 
 ### 3.9 The timeline event
 
-The event catalog is closed (BR-05) and gains nothing. The record's changes are written with the existing `RepositoryIssueState` event, whose text says "Repository pull request: open", whose `Rule` is `pr-working`, `pr-failed` or `pr-open`, whose `Version` is the pull request's number or 0, and whose `Actor` is **the person who clicked**, not the card's creator as in `repositoryIssueEvent`. The fold ignores that event (`dashboard/fold.go:166`). A record is never written without an event (`persistRepositoryBatch`), so each stored step gives one: 6 for a click that succeeds.
+The event catalog is closed (BR-05) and gains nothing. The record's changes are written with the existing `RepositoryIssueState` event, whose text says "Repository pull request: open", whose `Rule` is `pr-working`, `pr-failed` or `pr-open`, whose `Version` is the pull request's number or 0, and whose `Actor` is **the person who clicked**, not the card's creator as in `repositoryIssueEvent`. The fold ignores that event (`dashboard/fold.go:166`). A record is never written without an event (`persistRepositoryBatch`), so each stored step and result gives one. The event text of the results names the short commit id and the first 12 characters of the digest, so the timeline still says what was published when the record is gone.
 
 The receipt route answers with the raw entries as JSON (`dashboard/handlers_repository_task.go:274`). It leaves the new field out.
 
@@ -285,7 +287,7 @@ The receipt route answers with the raw entries as JSON (`dashboard/handlers_repo
 |---|---|
 | The agent plants a program in `.git/config`, a hook, a filter or an fsmonitor | No git command uses the checkout's `.git` (§3.1). TC-1361 plants one of each and checks that none ran, and that a plain `git status` does run it |
 | The agent plants a link to a secret of the worker | `os.Root` does not leave the folder, symlinks are not followed, hard links are refused |
-| **The agent's code runs in CI before anyone has read it** | Refused for a repository with any GitHub workflow, unless the operator named it; checked before both writes that start CI, on every try. Another CI system that follows pushes is not seen (L5) |
+| **The agent's code runs in CI before anyone has read it** | Refused for a repository with any CI file, checked before both writes that start CI, on every try. A CI system that leaves no file in the repository is not seen (L5) |
 | The agent's reply names another branch, repository or issue | None is read from the reply. All come from GAOS's record |
 | The agent puts a credential in the code | Added lines and paths are screened. This finds known shapes, not every secret; an encoded one passes. Only private repositories are written to, and the section says that nobody has read the files |
 | The agent changes CI, ownership or the next agent's instructions, or hides text | Refused (§3.3) |
@@ -294,7 +296,7 @@ The receipt route answers with the raw entries as JSON (`dashboard/handlers_repo
 | Someone else's branch is overwritten | A branch is only created, never moved, forced or deleted; the writer has no method for it |
 | A person mistakes this for a tested change | The body says that GAOS built and tested nothing |
 
-**The token.** The issue token gains Contents: write and Pull requests: write. A leak is therefore worse than before: it could push to any unprotected branch of the repositories in the token's list, the source branch included, and GAOS's guards do not bind a thief. It stays a file only the dashboard reads. `deploy/README.md` says to limit the token to the enabled repositories, to give it an expiry date, and to protect the source branches where the GitHub plan allows it. The operator chose one token for the issue and the pull request; a second token of the same account would limit a leak of one file but not of the dashboard, which reads both. D-154 records this as an accepted risk.
+**The token.** The issue token gains Contents: write and Pull requests: write. A leak is therefore worse than before: it could push to any unprotected branch of the repositories in the token's list, the source branch included, merge pull requests where the rules allow it, and GAOS's guards do not bind a thief. It stays a file only the dashboard reads. `deploy/README.md` says to limit the token to the enabled repositories, to give it an expiry date, never to give it Workflows or Administration, and to protect the source branches where the GitHub plan allows it. The operator chose one token for the issue and the pull request; a second token of the same account would limit a leak of one file but not of the dashboard, which reads both. D-154 records this as an accepted risk.
 
 After a change of ai-manager's admin key, older checkouts answer `bad-grant`; the section says "The worker refused GAOS's key for this checkout. Run the card again."
 
@@ -322,7 +324,7 @@ Done when `go vet ./... && go test ./...` pass in the three apps, and after the 
 | 2 | `dashboard/aimanager_admin.go` | the checkout call, with an 8 MiB answer limit instead of 1 MiB |
 | 2 | `dashboard/repository_dispatch.go`, `runner.go` | the shared workspace id, vendor and grant |
 | 2 | `dashboard/egress.go`, `egress_test.go` | the fine-grained token shape, asserted in the existing detector test |
-| 2 | `dashboard/githubissuepr.go` (new), `github.go`, `githubissues.go` | the narrow writer and its reads; the larger limit for a tree; the two settings; the branch name |
+| 2 | `dashboard/githubissuepr.go` (new), `github.go`, `githubissues.go` | the narrow writer and its reads; the larger limit for a tree; the setting; the branch name |
 | 3 | `dashboard/repository_pr.go`, `repository_pr_test.go` (new) | the record, the steps, the sentences, the body; TC-1364 to TC-1367, TC-1369 |
 | 3 | `dashboard/githubissuepr.go` | the writes |
 | 3 | `dashboard/repository_task.go`, `store_arcade_repository_task.go` | the `PR` field; the two operations |
@@ -331,12 +333,12 @@ Done when `go vet ./... && go test ./...` pass in the three apps, and after the 
 | 4 | `dashboard/main.go`, `auth_test.go`, `handlers_repository_task.go` | the routes, the receipt without the field |
 | 4 | `dashboard/timing.go`, `handlers_bo.go`, `templates/needs.html`, `static/app.css`, `static/app.js` | the section in the sheet and in its refresh; focus |
 | 4 | `dashboard/cardrepo.go`, `templates/repository_task.html`, `static/board.js` | the card's link |
-| 5 | `deploy/stacks/dashboard.env.example`, `deploy/README.md` | the two settings and the token |
+| 5 | `deploy/stacks/dashboard.env.example`, `deploy/README.md` | the setting and the token |
 | 5 | `pustaka/docs/product/`: `decision-log.html`, `brd.html`, `open-questions.html` (OQ-40), `qa-test-plan.html`; `pustaka/docs/changelog.html`, `pustaka/docs/assets/toc.js`, `assets/toc/product.js`; `README.md`, `.claude/rules/qa-test-plan.md`, `deploy/check-workspace.sh` | the registers |
 
 Phase 5 is done when `cd pustaka && go run . check ./docs` and `deploy/check-workspace.sh` pass. Counts, from 1,183 Go tests, 1,351 cases, 152 decision entries and 80 rules: 8 Go tests are new in GAOS, and 10 cases, so **1,191 Go tests, 1,361 cases, 153 entries, 81 rules**.
 
-BR-81: "GAOS sends an agent's repository change to a forge only on an administrator's click, only the files the administrator was shown, only to a new `gaos/issue-` branch, never into a repository with workflows that the operator has not allowed, and never merges it."
+BR-81: "GAOS sends an agent's repository change to a forge only on an administrator's click, only the files the administrator was shown, only to a new `gaos/issue-` branch, never into a repository with a CI file, and never merges it."
 
 ## 6. Tests and rollout
 
@@ -344,10 +346,10 @@ BR-81: "GAOS sends an agent's repository change to a forge only on an administra
 |---|---|---|
 | TC-1361 | `TestAHostileCheckoutRunsNothing` and the tests beside it, workspace repository | hostile config (fsmonitor, filter, hook path, pager), `.gitattributes` and `.git/info/exclude` run nothing and hide nothing, with a control that runs; hashes equal `git hash-object`; an ignored folder of 30,000 files costs nothing; symlink, hard link, nested `.git`, pipe, each limit and code; git is killed at the deadline; the lock is free during the read |
 | TC-1362 | `TestTheChangeIsWhatDiffersFromThePinnedCommit` | new, changed, deleted, mode change, ignored, tracked although ignored, submodule, unchanged symlink, too large and truncated trees, content that changed between two reads; two requests share one read, a click reads anew; an answer over 1 MiB |
-| TC-1363 | `TestAnUnsafeChangeIsRefusedWhole` | every row of the table in §3.3, one path for each entry in the two letter cases; a workflow on each of the three commits, with and without the setting; a public repository; `token = getToken()` passes, a quoted secret and each known shape do not; an old secret line does not refuse, a new one does, and its text is in no answer or log |
+| TC-1363 | `TestAnUnsafeChangeIsRefusedWhole` | every row of the table in §3.3, one path for each entry in the two letter cases; a CI file of each kind on each of the three commits, an unreadable branch or list; a public repository; a deletion for each path rule; `token = getToken()` passes, a quoted secret and each known shape do not; an old secret line does not refuse, a new one does, and its text is in no answer or log |
 | TC-1364 | `TestAClickOpensOnePullRequest` | the requests and their order against a fake GitHub; `draft: false`, base, reviewer; the card stays in Review; the event names who clicked |
 | TC-1365 | `TestTwoClicksOpenOnePullRequest` | at the same time, one after the other; a restart in the middle shows **Try again** after 2 minutes, stops polling and continues |
-| TC-1366 | `TestTryAgainContinues` | a failure at each step, an answer lost after GitHub did the work, and a record that cannot be stored: no step is done twice and nothing is written to GitHub after a failed store; a rework gets the `-r2` branch, or finds the open pull request; a lost record finds it too; between two tries the repository is withdrawn, unlinked, the card moves or runs, or a workflow appears: nothing more is written; withdrawn during `POST pulls`: the number is recorded all the same; closed and run again: a new round; the reviewer request alone works on a Done card |
+| TC-1366 | `TestTryAgainContinues` | a failure at each step, an answer lost after GitHub did the work, and a record that cannot be stored: no step is done twice and nothing is written to GitHub after a failed store; a rework gets the `-r2` branch, or finds the open pull request; a lost record finds it too; between two tries the repository is withdrawn, unlinked, the card moves or runs, a CI file appears, or the repository becomes public: nothing more is written; withdrawn during `POST pulls`: the number is recorded all the same; closed and run again: a new round; the reviewer request alone works on a Done card |
 | TC-1367 | `TestABranchThatIsNotOursIsLeftAlone` | another commit, the default and source branch, the prefix; every row of the two tables in §3.4; the writer offers no update, delete or close; a tree that reads back different stops before the branch |
 | TC-1368 | `TestWhoMayOpenAPullRequest` | signed out, read-only, not an admin, cross-site, replay, another product's card, not in Review, reviewer missing, invalid, or equal to the author; each row of §2 and their order; a sheet open from Working to Review gets the section; the receipt has no new field |
 | TC-1369 | `TestThePullRequestBodyUsesTheTemplate` | places and letter cases, both languages, the bracket line, no heading, no template, no box ticked, no footer; `Closes` and `Refs`; a hostile title |
@@ -363,7 +365,7 @@ BR-81: "GAOS sends an agent's repository change to a forge only on an administra
 - **The worker runs `git diff` with a cleaned config.** Rejected: safe only while the list of dangerous settings is complete.
 - **The worker keeps a second, clean clone.** Rejected: another copy to keep, for what one GitHub request answers.
 - **Create the branch at the pinned commit, then push.** Rejected for now: one more write and one more state, two pushes for CI, and an empty branch when the second fails. It is the next choice if GitHub refuses to link a branch at a new commit.
-- **Show the diff before the click.** Not now. The repository is private, CI does not run unless the operator allowed it, nothing is merged by the click, and GitHub shows a diff better.
+- **Show the diff before the click.** Not now. The repository is private, it has no CI, nothing is merged by the click, and GitHub shows a diff better.
 - **Read the workflows and judge which would run the code with secrets**, as the auto-fix does. Rejected: see §3.3. Every event, filter, permission and runner it does not know would be a hole.
 
 ## 8. Limits and non-goals
@@ -372,9 +374,10 @@ BR-81: "GAOS sends an agent's repository change to a forge only on an administra
 - L2. When the source branch moved on and conflicts, GitHub says so on the pull request. GAOS does not rebase.
 - L3. A secret in a shape no detector knows is not found.
 - L4. The secret rule can still refuse harmless code, such as a quoted test value of 12 characters given to a name with "token" in it. The operator then makes the pull request by hand.
-- L5. CI outside GitHub Actions that follows pushes is not seen. The operator should enable only repositories where that is acceptable.
+- L5. CI that is set up outside the repository and follows pushes, such as a Jenkins job without a `Jenkinsfile`, is not seen. The operator should enable only repositories where that is acceptable.
 - L6. An ordinary job of the same worker could change a waiting checkout (OQ-47). The click then publishes what the section showed, which is no longer only the card's own work.
 - N1. No merge, and the card does not move when the pull request is merged.
 - N2. A change made after the pull request was opened is not added to it. While it is open, the card gets no second one.
 - N3. GitHub only. No new event type, task status or schema statement.
 - N4. No automatic opening.
+- N5. No repository with CI (§3.3). That is the next step if the operator wants it.
