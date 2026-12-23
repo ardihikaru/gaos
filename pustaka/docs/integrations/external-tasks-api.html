@@ -162,7 +162,7 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
 
   <p><code>updatedAt</code> is when the card last changed, in unix seconds. <code>viewUrl</code> is a read-only link
   to the card, minted on every answer and valid for 30 days: anyone holding it sees the card, its column and
-  <em>Terakhir diperbarui (WIB)</em>, and can change nothing. It is a path under <code>/app</code> unless the operator has set the public URL,
+  <em>Terakhir diperbarui</em>, and can change nothing. It is a path under <code>/app</code> unless the operator has set the public URL,
   and it is empty when the signing key is not configured. The card carries <code>source:api</code>,
   <code>source:policy</code> and a <code>severity:*</code> label and is never dispatched to an agent; with the
   policy-sync worker on (below) a worker finishes it, otherwise a person moves it. A policy card counts against neither <code>GAOS_API_MAX_OPEN</code> nor <code>GAOS_API_DAILY</code>; a client may open
@@ -201,7 +201,7 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
     </tbody>
   </table>
   <p>A <code>401</code>, a <code>403</code> or a build that reports <code>failed</code> ends the card <code>failed</code> (<code>policy-sync-deploy</code>); a network error, a 5xx or a build still running after 4 minutes puts it back in <code>ready</code> and only the deploy is repeated. The hook&rsquo;s answer is <code>{"id","sha","state","startedAt","finishedAt"}</code>; no redirect is followed and the token is never written to an event or a log.</p>
-  <p><strong>The journey page.</strong> The read-only link of a policy card shows a &ldquo;Perjalanan tugas&rdquo; stepper: entered the backlog, claimed by the worker, each pull request opened and merged, deploy triggered and finished, done, each with its WIB time and the wait since the step before. While the card is open the page polls <code>GET /ro/&lt;token&gt;/timeline</code> (the same token, GET only, no cookie; it carries times, repository names and pull request numbers only).</p>
+  <p><strong>The journey page.</strong> The read-only link of a policy card shows a &ldquo;Perjalanan tugas&rdquo; stepper: entered the backlog, claimed by the worker, each pull request opened and merged, deploy triggered and finished, done, each with its time (ISO 8601, in the deployment&rsquo;s zone) and the wait since the step before. While the card is open the page polls <code>GET /ro/&lt;token&gt;/timeline</code> (the same token, GET only, no cookie; it carries times, repository names and pull request numbers only).</p>
 
   <p><strong>Failure modes.</strong> A network error, a 5xx, a 429 or a merge conflict puts the card back in <code>ready</code>
   and it is tried again after 60 and then 300 seconds, twice at most; then it is <code>failed</code>. A parity-gate refusal,

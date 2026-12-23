@@ -1,7 +1,7 @@
 # One time format and zone on every page, and when an AI review finished
 
 Status: **Approved** by the operator on 2026-12-23, revision 2, after one round (`reviews/iso-local-times-triage-1.md`). Line references: `main` at v0.117.0 (0f24c48); paths are under `dashboard/` unless they say otherwise.
-Numbers claimed: D-160, TC-1429 to TC-1434 (D-158, D-159 and TC-1399 to TC-1428 belong to two open branches). The version is the next free one at the merge. All are taken again at the last rebase.
+Numbers claimed: D-160, TC-1429 to TC-1434 (D-158, D-159 and TC-1399 to TC-1428 belong to two open branches). v0.120.0.
 
 **Terms**
 

@@ -416,11 +416,11 @@ func (w *waNotifier) record(ok bool) {
 	defer w.mu.Unlock()
 	if ok {
 		w.sent++
-		w.last = "accepted · " + time.Now().UTC().Format(time.RFC3339)
+		w.last = "accepted · " + pageTime(time.Now().Unix())
 		return
 	}
 	w.fail++
-	w.last = "failed · " + time.Now().UTC().Format(time.RFC3339)
+	w.last = "failed · " + pageTime(time.Now().Unix())
 }
 
 // basicAuth is the credential's encoding.

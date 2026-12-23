@@ -115,6 +115,7 @@ file on this host). Setting a client up is the operator's job:
 
    | Variable | Default | Meaning |
    |---|---|---|
+   | `GAOS_TIME_ZONE` | `Asia/Jakarta` | the zone of every time on a page, an IANA name (D-160); set it in the dashboard's env file |
    | `GAOS_API_MAX_OPEN` | 5 | unfinished cards per client |
    | `GAOS_API_DAILY` | 20 | cards a client may create per UTC day |
    | `GAOS_API_AUTORUN_PRODUCTS` | empty (off) | products whose API and bundle cards start without an operator under `GAOS_RUNNER=manual` |

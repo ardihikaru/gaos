@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-eight entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-nine entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,14 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-160">
+        <td>D-160</td><td>2026-12-23</td>
+        <td><strong>Every page writes a time in one form and one zone, and the Result section says when the AI review finished.</strong>
+        Context: pages mixed UTC and WIB in several forms, and nothing said when a review of a repository card&rsquo;s pull request finished (the operator, 2026-12-23). Decision: (1) An absolute time on a page is ISO 8601 with seconds and offset, <code>2026-12-23T14:23:08+07:00</code>. (2) The zone belongs to the deployment and not to the browser: <code>GAOS_TIME_ZONE</code>, an IANA name, Asia/Jakarta when empty. A name that is not known is logged and ignored, because how a time looks must not stop GAOS. (3) The Result section shows when the AI review finished and how long it took from sending to answer, which includes a wait at ai-manager. It says nothing when the times are not known. (4) Stored times, logs and the daily caps stay in UTC; pages show the caps&rsquo; reset in the page&rsquo;s zone.
+        Consequence: the <code>time</code> field of <code>GET /ro/{token}/timeline</code> takes the new form. Rejected: the browser&rsquo;s zone, a zone per user, a fixed offset as the setting.
+        Evidence: <code>docs/designs/iso-local-times.md</code>, its five review reports and their triage; the operator approved it on 2026-12-23.</td>
+        <td><a href="qa-test-plan.html#go-page-time">TC-1429 to TC-1434</a></td>
       </tr>
       <tr id="d-159">
         <td>D-159</td><td>2026-12-23</td>

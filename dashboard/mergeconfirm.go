@@ -136,20 +136,7 @@ func (s *server) confirmLookupFailed(w http.ResponseWriter, err error) {
 	s.rend.Render(w, http.StatusServiceUnavailable, "confirm-frag", ConfirmFrag{State: "replay"})
 }
 
-// confirmZone is how a person reads a time on the page.
-var confirmZone = func() *time.Location {
-	if l, err := time.LoadLocation("Asia/Jakarta"); err == nil {
-		return l
-	}
-	return time.FixedZone("WIB", 7*3600)
-}()
-
-func confirmTime(sec int64) string {
-	if sec <= 0 {
-		return ""
-	}
-	return time.Unix(sec, 0).In(confirmZone).Format("2 Jan 2006, 15:04 MST")
-}
+func confirmTime(sec int64) string { return pageTime(sec) }
 
 // confirmFragOf is §5.5's fragment for a row in a state.
 func (s *server) confirmFragOf(ctx context.Context, row PullRequest, st ConfirmState) ConfirmFrag {

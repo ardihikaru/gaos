@@ -177,14 +177,14 @@ func (s *server) apiReadOnlyLinkCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 type roViewData struct {
-	Kind       string
-	ProductID  string
-	TargetID   string
-	Title      string
-	Status     string
-	Meta       [][2]string
-	Body       string
-	ExpiresAt  string
+	Kind      string
+	ProductID string
+	TargetID  string
+	Title     string
+	Status    string
+	Meta      [][2]string
+	Body      string
+	ExpiresAt string
 	// Timeline is the "Perjalanan tugas" stepper of a policy task card; nil for every other item.
 	Timeline *roTimeline
 }
@@ -294,7 +294,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
   </dl>
   {{with .Timeline}}{{template "tl" .}}{{end}}
   {{if .Body}}<pre>{{.Body}}</pre>{{end}}
-  <p class="foot">Read-only snapshot link. Expires {{.ExpiresAt}} UTC. No write actions are available on this page.</p>
+  <p class="foot">Read-only snapshot link. Expires {{.ExpiresAt}}. No write actions are available on this page.</p>
 </main>
 <script>
 (function(){
@@ -328,18 +328,12 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
 </body>
 </html>`))
 
-// wibStamp formats unix seconds as Western Indonesia Time. A fixed zone, so the image needs no
-// tzdata for it.
-func wibStamp(at int64) string {
-	return time.Unix(at, 0).In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02 15:04") + " WIB"
-}
-
 func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, error) {
 	v := roViewData{
 		Kind:      p.Kind,
 		ProductID: p.ProductID,
 		TargetID:  p.TargetID,
-		ExpiresAt: time.Unix(p.Exp, 0).UTC().Format("2006-01-02 15:04"),
+		ExpiresAt: pageTime(p.Exp),
 	}
 	switch p.Kind {
 	case "defect":
@@ -436,7 +430,7 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 			v.Meta = append(v.Meta, [2]string{"Labels", strings.Join(card.Labels, ", ")})
 		}
 		if card.UpdatedAt > 0 {
-			v.Meta = append(v.Meta, [2]string{"Terakhir diperbarui (WIB)", wibStamp(card.UpdatedAt)})
+			v.Meta = append(v.Meta, [2]string{"Terakhir diperbarui", pageTime(card.UpdatedAt)})
 		}
 		if hasLabel(card.Labels, LabelSourcePolicy) {
 			if steps, terr := s.store.PolicyTimeline(ctx, p.ProductID, p.TargetID); terr == nil {

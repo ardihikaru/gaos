@@ -217,7 +217,7 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 	for _, n := range ns {
 		row := NoticeRow{Seq: n.Seq, Product: name(n.ProductID), Kind: n.Kind, Tone: noticeTone(n.Kind), Text: n.Text, Ago: noticeAgo(n.At, now)}
 		if n.At > 0 {
-			row.At = time.Unix(n.At, 0).UTC().Format(time.RFC3339)
+			row.At = pageTime(n.At)
 		}
 		if n.Card != "" {
 			row.CardHref = "c/" + url.PathEscape(n.Card)

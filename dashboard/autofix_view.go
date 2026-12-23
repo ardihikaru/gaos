@@ -437,12 +437,7 @@ func afLine(s string, max int) string {
 	return clipEllipsis(strings.Join(strings.Fields(afText(s, max*4)), " "), max)
 }
 
-func afClock(at int64) string {
-	if at <= 0 {
-		return ""
-	}
-	return time.Unix(at, 0).UTC().Format("2006-01-02 15:04 UTC")
-}
+func afClock(at int64) string { return pageTime(at) }
 
 func tokenKindLabel(kind string) string {
 	if kind == "" {
@@ -655,10 +650,10 @@ func (s *server) autoFixPage(ctx context.Context, q url.Values, now time.Time, a
 				}
 				held++
 			case job == defectJobFix && ap.Fix.Full:
-				w.Why = fmt.Sprintf("Fix cap %d/%d until 00:00 UTC", ap.Fix.Used, ap.Fix.Cap)
+				w.Why = fmt.Sprintf("Fix cap %d/%d until %s", ap.Fix.Used, ap.Fix.Cap, capResets(autoFixNow()))
 				held++
 			case job == defectJobTriage && ap.Triage.Full:
-				w.Why = fmt.Sprintf("Triage cap %d/%d until 00:00 UTC", ap.Triage.Used, ap.Triage.Cap)
+				w.Why = fmt.Sprintf("Triage cap %d/%d until %s", ap.Triage.Used, ap.Triage.Cap, capResets(autoFixNow()))
 				held++
 			case live != "" && live != t.ID:
 				w.Why = "Waiting for the live turn on " + afLine(live, 24)
@@ -1083,8 +1078,8 @@ func (s *server) afDrawer(ctx context.Context, fx FixPR, d Defect, pr Product, a
 		dr.FilesNote = "The stored reply could not be read, so line counts are not shown."
 	}
 	dr.Caps = []AFLimit{
-		afLimit("Fix dispatches today", fixM.Used, fixM.Cap, "resets 00:00 UTC"),
-		afLimit("Triage dispatches today", trgM.Used, trgM.Cap, "resets 00:00 UTC"),
+		afLimit("Fix dispatches today", fixM.Used, fixM.Cap, "resets at "+capResets(autoFixNow())),
+		afLimit("Triage dispatches today", trgM.Used, trgM.Cap, "resets at "+capResets(autoFixNow())),
 	}
 
 	// the timeline: this record's events, oldest first

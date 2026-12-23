@@ -180,8 +180,10 @@ var funcs = template.FuncMap{
 	"sendBackURL": sendBackURL,
 	// kib is a byte count in whole KiB, rounded up, for the send-back sheet.
 	"kib": func(n int) int { return (n + 1023) / 1024 },
-	// since is a unix time as RFC 3339 UTC, for a <time datetime> live.js ticks.
-	"since": func(sec int64) string { return time.Unix(sec, 0).UTC().Format(time.RFC3339) },
+	// since is a unix time in the page's form, for a <time datetime> live.js ticks.
+	"since": pageTime,
+	// capResets is when the daily caps start again (D-160).
+	"capResets": func() string { return capResets(autoFixNow()) },
 	// styleWidth exists so a template can size a bar without the caller having
 	// to build a template.CSS. It is the only func that produces CSS, and it
 	// takes a number, so there is nothing to inject.

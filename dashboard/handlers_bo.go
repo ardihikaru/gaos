@@ -766,9 +766,9 @@ func expiryAt(exp int64, now time.Time) (rel, iso string, urgent bool) {
 	t := time.Unix(exp, 0).UTC()
 	left := t.Sub(now)
 	if left <= 0 {
-		return "expires now", t.Format(time.RFC3339), true
+		return "expires now", pageTime(exp), true
 	}
-	return "expires in " + relSpan(left), t.Format(time.RFC3339), left < urgentBefore
+	return "expires in " + relSpan(left), pageTime(exp), left < urgentBefore
 }
 
 // needsCount is the topbar chip's number. Signed out it is zero: the count is
@@ -798,7 +798,7 @@ func waitingFor(asked int64, now time.Time) (rel, iso, abs string) {
 	if d < 0 {
 		d = 0
 	}
-	return "waiting " + relSpan(d), t.Format(time.RFC3339), "Asked " + t.Format("Mon 2 Jan 2006, 15:04 UTC")
+	return "waiting " + relSpan(d), pageTime(asked), "Asked " + pageTime(asked)
 }
 
 // splitLead is a question's first non-blank line and whatever follows it.
@@ -944,7 +944,7 @@ func (s *server) recentRows(r *http.Request, filter string, name func(string) st
 			if d < 0 {
 				d = 0
 			}
-			row.WhenISO, row.When = t.Format(time.RFC3339), relSpan(d)+" ago"
+			row.WhenISO, row.When = pageTime(a.AnsweredAt), relSpan(d)+" ago"
 		}
 		out = append(out, row)
 	}

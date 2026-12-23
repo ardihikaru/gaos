@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"html"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestPolicyEventPlanReplayAndView(t *testing.T) {
 	if rec.Code != 200 || got.TaskID != first.TaskID || got.Created {
 		t.Fatalf("GET answered %d %s", rec.Code, rec.Body)
 	}
-	// The link is signed for this card, opens signed-out, and says when it last changed in WIB.
+	// The link is signed for this card, opens signed-out, and says when it last changed.
 	if !strings.HasPrefix(got.ViewURL, "/app/ro/v1.") {
 		t.Fatalf("viewUrl = %q, want a /app/ro/ link", got.ViewURL)
 	}
@@ -72,10 +73,10 @@ func TestPolicyEventPlanReplayAndView(t *testing.T) {
 	}
 	vw := httptest.NewRecorder()
 	srv.routes().ServeHTTP(vw, httptest.NewRequest("GET", "/ro/"+tok, nil))
-	body := vw.Body.String()
-	if vw.Code != 200 || !strings.Contains(body, "Terakhir diperbarui (WIB)") || !strings.Contains(body, " WIB") ||
+	body := html.UnescapeString(vw.Body.String())
+	if vw.Code != 200 || !strings.Contains(body, "Terakhir diperbarui") || !strings.Contains(body, "+07:00") ||
 		!strings.Contains(body, "Kebijakan GO-209") {
-		t.Errorf("the read-only page must show the card and its WIB time, got %d", vw.Code)
+		t.Errorf("the read-only page must show the card and its time, got %d", vw.Code)
 	}
 }
 

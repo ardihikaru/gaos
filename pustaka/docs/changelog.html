@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-120-0">v0.120.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>When the AI review finished.</strong> The Result section of a repository card says when the review of its pull request finished and how long it took, and when a running one started. The Attempts table has a <em>Finished</em> column (<a href="product/decision-log.html#d-160">D-160</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>One time format on every page:</strong> <code>2026-12-23T14:23:08+07:00</code>, in Asia/Jakarta whatever the browser&rsquo;s zone. Set <code>GAOS_TIME_ZONE</code> to an IANA name for another zone (<a href="infra/environments.html">Environments</a>). The daily caps still turn at 00:00 UTC.</li>
+        <li><span class="chg change">Changed</span> The <code>time</code> field of a read-only link&rsquo;s <code>timeline</code> answer has the same form; it no longer ends in <code>WIB</code>.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-119-0">v0.119.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Ask for another AI review with a label.</strong> Push the fix, then add <code>#1-re-review</code> on GitHub; <code>#2-re-review</code> asks for the third and last one. When every earlier point is fixed and nothing of medium or worse is left, GAOS dismisses its own old <em>Request changes</em> review. It never approves (<a href="integrations/pull-requests.html#re-review">how to</a>, <a href="product/decision-log.html#d-158">D-158</a>).</li>

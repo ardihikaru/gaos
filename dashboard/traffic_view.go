@@ -405,7 +405,7 @@ func trafficBytes(n int64) string {
 	return strconv.FormatInt(n>>20, 10) + " MiB"
 }
 
-func trafficAbs(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05 UTC") }
+func trafficAbs(t time.Time) string { return pageTime(t.Unix()) }
 
 func trafficAgo(t, now time.Time) string { return relSpan(now.Sub(t)) + " ago" }
 
