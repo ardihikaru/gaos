@@ -45,7 +45,8 @@ var prKindLabels = map[string]string{"fix": "Auto-fix", PRKindReview: "Review", 
 // PRFilter is the page's narrowing, validated against what exists.
 type PRFilter struct {
 	Product, State, Kind, Review, Open string
-	Page                               int // 0 = the first page (D-097)
+	Labels                             labelChoice // D-158
+	Page                               int         // 0 = the first page (D-097)
 }
 
 // with is the same filter on another row and page: every link of the page is built from it, so that none
@@ -98,7 +99,10 @@ type PRRow struct {
 	Review                  *ReviewAction // Review now, on an open pull request the agent has not reviewed
 	ReviewText, ReviewClass string        // the agent review chip; "" prints none
 	reviewed, person        bool          // for the review filter
-	CanResync               bool          // an auto-fix admin, a template-listed product, a review row that still names no code
+	Labels                  LabelChips    // the GitHub labels (D-158)
+	WaitText                string        // why the re-review a label asks for has no card yet; "" when none is asked for
+	labels                  []string
+	CanResync               bool // an auto-fix admin, a template-listed product, a review row that still names no code
 }
 
 // PRTaskLink is a task in the drawer.
@@ -151,6 +155,8 @@ type PRPage struct {
 	KindOpts  []AFOpt
 	RevOpts   []AFOpt
 	RevNotes  []string
+	Labels    LabelFilter // D-158
+	Legend    LabelLegend
 	ProdOpts  []AFOpt
 	Groups    []PRGroup
 	RowsTotal int
@@ -181,6 +187,9 @@ func prHref(f PRFilter, suffix ...string) string {
 	}
 	if f.Review != "" {
 		v.Set("review", f.Review)
+	}
+	if f.Labels != "" {
+		v["label"] = f.Labels.names()
 	}
 	if f.Open != "" {
 		v.Set("open", f.Open)
@@ -260,6 +269,7 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 			f.Review = k.Value
 		}
 	}
+	f.Labels = labelChoiceOf(q["label"]).offered(nil)
 	f.Open = q.Get("open")
 	f.Page = pageParam(q.Get("page"))
 	p.GitHub = s.afGitHub(now)
@@ -296,13 +306,24 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		for _, fx := range fixes {
 			byFix[fx.ID] = fx
 		}
-		outcomes := outcomesOf(cards)
+		outcomes, rounds := outcomesOf(cards), roundsOf(cards)
 		review := func(row *PRRow) {
 			o := outcomes[prRefKey(row.Repo, row.Number)]
 			row.reviewed, row.person = o.Posted, o.Person
 			if o.Latest != nil || (row.Kind == PRKindReview && !row.Waiting) {
 				row.ReviewText, row.ReviewClass = o.chip()
 			}
+		}
+		// The labels, and the round one of them asks for that has no card yet (D-158). A row GAOS no longer
+		// reads waits for nothing.
+		labelled := func(row *PRRow, names []string) {
+			row.labels, row.Labels = names, labelChips(names)
+			ref := prRefKey(row.Repo, row.Number)
+			round := askedRound(names, func(r int) bool { return rounds[ref][r] })
+			if round == 0 || row.Kind == PRKindQA || rowState(*row) != PRStateOpen || row.Follow != "" {
+				return
+			}
+			row.WaitText = reReviewWaitText(s.store.RequestedReviewWait(ctx, pr.ID, row.Repo, row.Number, round, containsFold(names, LabelAIAssisted)))
 		}
 		link := func(row *PRRow, taskID string) {
 			if taskID == "" {
@@ -347,6 +368,7 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				}
 			}
 			review(&row)
+			labelled(&row, fixRowLabels(fx, byDefect[fx.DefectKey]))
 			row.Href = prHref(f.with(row.Key, 0))
 			row.Open = f.Open == row.Key
 			if row.Open {
@@ -383,6 +405,7 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				row.Follow = "not followed since " + afClock(pq.CheckedAt)
 			}
 			review(&row)
+			labelled(&row, pq.Labels)
 			row.Href = prHref(f.with(row.Key, 0))
 			row.Open = f.Open == row.Key
 			if row.Open {
@@ -404,6 +427,7 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		p.StateTabs = append(p.StateTabs, AFTab{Value: t.Value, Label: t.Label, Href: prHref(g), Count: counts[t.Value], On: f.State == t.Value})
 	}
 	var shown []PRRow
+	rule := newLabelRule(f.Labels)
 	for _, row := range all {
 		if f.State != "all" && prBucket(rowState(row)) != f.State {
 			continue
@@ -426,7 +450,9 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				continue
 			}
 		}
-		shown = append(shown, row)
+		if rule.take(row.labels) {
+			shown = append(shown, row)
+		}
 	}
 	sort.SliceStable(shown, func(i, j int) bool { return shown[i].At > shown[j].At })
 	p.RowsTotal = len(shown)
@@ -443,6 +469,12 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		f.Page = 0
 	}
 	p.Filter = f
+	p.Labels = newLabelFilter(f.Labels, nil, rule.n, func(c labelChoice) (string, string) {
+		g := f
+		g.Labels, g.Open, g.Page = c, "", 0
+		return prHref(g), prPageHref(g)
+	})
+	p.Legend = LabelLegend{GitHub: aiLegend()}
 	p.PollURL = prHref(f, "/live")
 	shown = sliceFor(shown, p.Pager)
 	for i := range shown {
@@ -572,6 +604,9 @@ func prDrawerOf(row PRRow, productID string, opened, checked int64, d Defect, by
 	dr.Facts = append(dr.Facts, PRFact{"Kind", row.KindLabel})
 	if row.ReviewText != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Agent review", row.ReviewText})
+	}
+	if row.WaitText != "" {
+		dr.Facts = append(dr.Facts, PRFact{"Re-review", "Waiting. " + row.WaitText})
 	}
 	if row.Head != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Branch", row.Head})

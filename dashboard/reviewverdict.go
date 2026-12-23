@@ -70,6 +70,53 @@ func reviewVerdict(raw prReview, posted string, sorted *sortedReview, pc prConte
 	return verdictClean
 }
 
+// reviewClears reports whether a re-review found nothing of medium or worse, by the AI's own text and not
+// only by the severity it names (D-158, BR-83). In doubt it does not clear.
+func reviewClears(raw prReview, posted string, sorted *sortedReview) bool {
+	small := func(sev string) bool { return sev == "none" || sev == "low" }
+	if !small(raw.Severity) || !small(posted) || hidesFinding(raw.Body) {
+		return false
+	}
+	preamble, items := reviewItems(raw.Body)
+	tagged := true
+	for _, it := range items {
+		tagged = tagged && small(headSeverity(it))
+	}
+	switch {
+	case raw.Severity == "none" && saysFinding(raw.Body):
+		return false
+	case raw.Severity == "low" && (len(items) == 0 || !tagged || saysFinding(strings.Join(preamble, "\n"))):
+		return false
+	case sorted != nil && (len(sorted.Gaps) > 0 || sorted.Injection || sorted.Dropped > 0 && !tagged):
+		return false
+	}
+	return true
+}
+
+// hidesFinding looks, outside code blocks, for a severity of medium or worse and the injection finding. A code
+// block that never ends could hide the rest.
+func hidesFinding(body string) bool {
+	in := false
+	for _, l := range strings.Split(body, "\n") {
+		if fenceLineRe.MatchString(l) {
+			in = !in
+			continue
+		}
+		if in {
+			continue
+		}
+		for _, m := range alertTag.FindAllStringSubmatch(l, -1) {
+			if prSeverityRank(strings.ToLower(m[1])) >= prSeverityRank("medium") {
+				return true
+			}
+		}
+		if hasLabel(citationsIn(l), citeInjection) {
+			return true
+		}
+	}
+	return in
+}
+
 // saysFinding looks for the marks of a finding anywhere outside code blocks, in whatever form.
 func saysFinding(body string) bool {
 	in := false

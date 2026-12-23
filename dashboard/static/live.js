@@ -60,7 +60,8 @@
   // refresh waits until the operator lets go.
   // An open sub-menu in the bar counts too: the refresh would replace the
   // panel under the pointer (docs/designs/top-bar-menu.md §4.6).
-  function menuOpen() { return !!document.querySelector("#boSheet .bo-pop:popover-open"); }
+  // So does the label checklist: its choice is not sent until it closes (D-158).
+  function menuOpen() { return !!document.querySelector("#boSheet .bo-pop:popover-open, #labelPop:popover-open"); }
   function busy() {
     if (document.querySelector(".modal-back:not([hidden])") || menuOpen()) return true;
     var a = document.activeElement;
@@ -141,7 +142,7 @@
 
      The search text travels in a header and never in a URL: the search box
      has no name, so nothing can serialise it, and a URL is what gets logged. */
-  var BOARD_KEYS = ["view", "role", "story", "label", "repo", "wf", "waiting", "empty", "sort", "dir"];
+  var BOARD_KEYS = ["view", "role", "story", "label", "repo", "severity", "wf", "waiting", "empty", "sort", "dir"];
   function boardForm() { return document.getElementById("boardFilters"); }
   function onBoard() {
     var m = main();
@@ -156,7 +157,7 @@
     var form = boardForm();
     if (!form) return "";
     var p = new URLSearchParams(), fd = new FormData(form);
-    BOARD_KEYS.forEach(function (k) { var v = fd.get(k); if (v !== null) p.set(k, v); });
+    BOARD_KEYS.forEach(function (k) { fd.getAll(k).forEach(function (v) { p.append(k, v); }); }); // label repeats
     var table = document.getElementById("boardTable");
     if (table) {
       // The table's page (D-097) travels on every Board request -- a refresh,
@@ -200,6 +201,12 @@
       var sp = new URLSearchParams(state);
       sp.delete("page");
       state = sp.toString();
+      // Its answer is the whole board as it stands, so a refresh that was waiting is not needed -- and
+      // would replace this request, and with it the new address. Should it fail, the refresh is owed.
+      boardOwed = boardOwed || boardPending || !!boardTimer;
+      boardPending = false;
+      clearTimeout(boardTimer);
+      boardTimer = null;
     }
     e.detail.headers["X-Board-State"] = state;
     var q = boardSearch();
@@ -207,8 +214,22 @@
     if (q && !(elt && elt.closest && elt.closest("[data-board-reset]"))) e.detail.headers["X-Board-Search"] = q;
     if (refreshing && elt === boardForm()) {
       refreshing = false;
+      boardOwed = false;
       e.detail.headers["X-GAOS-Refresh"] = "1";
     }
+  });
+  // A failed refresh owes nothing, so this never repeats itself.
+  var boardOwed = false;
+  document.body.addEventListener("htmx:afterRequest", function (e) {
+    var st = e.detail.xhr ? e.detail.xhr.status : 0;
+    if (e.detail.elt === boardForm() && st >= 200 && st < 300) boardOwed = false;
+  });
+  ["htmx:sendError", "htmx:responseError", "htmx:timeout"].forEach(function (n) {
+    document.body.addEventListener(n, function (e) {
+      if (!boardOwed || !e.detail || e.detail.elt !== boardForm()) return;
+      boardOwed = false;
+      boardDirty();
+    });
   });
 
   // A refresh waits while the operator is in the middle of something the

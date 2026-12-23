@@ -418,6 +418,11 @@ func (w *repoPRWork) after() error {
 		if err := w.gh.addLabel(w.ctx, repo, n); err != nil {
 			return err
 		}
+		// D-158: the issue gets it too. The pull request's own label is the one that counts, so a refusal here
+		// stops nothing.
+		if err := w.gh.addLabel(w.ctx, repo, w.c.Entry.Issue); err != nil {
+			log.Printf("repository pull request: the issue of %s#%d got no label: %s", repo, n, errClass(err))
+		}
 		w.pr.Step = stepReviewer
 	}
 	if w.pr.Step == stepReviewer {

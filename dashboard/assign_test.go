@@ -334,8 +334,8 @@ func TestCardSourceLabels(t *testing.T) {
 		t.Error("an operator set a source label")
 	}
 	// It is a facet, so the board's label filter offers it.
-	p, err := st.BoardPage(ctx, "p-1", BoardQuery{Label: LabelSourceAPI}, BoardWindow{})
-	if err != nil || p.Query.Label != LabelSourceAPI || p.Matched != 1 {
-		t.Errorf("the label filter source:api kept %q and matched %d, err %v; want the one API card", p.Query.Label, p.Matched, err)
+	p, err := st.BoardPage(ctx, "p-1", BoardQuery{Labels: LabelSourceAPI}, BoardWindow{})
+	if err != nil || p.Query.Labels != LabelSourceAPI || p.Matched != 1 {
+		t.Errorf("the label filter source:api kept %q and matched %d, err %v; want the one API card", p.Query.Labels, p.Matched, err)
 	}
 }

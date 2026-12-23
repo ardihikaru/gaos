@@ -225,7 +225,7 @@ func (s *server) startOwnReview(ctx context.Context, productID, repo string, n i
 	owner, name := splitRepo(repo)
 	d := s.newReviewDeskAt(ctx, true, false)
 	o := d.review(productID, repo, n)
-	if o.Posted {
+	if o.reviewed() {
 		return nil
 	}
 	if o.Latest != nil {
@@ -525,6 +525,7 @@ func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRe
 			if _, err := f.st.HoldReview(ctx, productID, card.ID, reasonReviewPosted+" (found on the forge)"); err != nil {
 				f.logf("prflow: review now: %s could not be recorded as posted: %T", card.ID, err)
 			}
+			f.tellBlockStays(ctx, productID, row, card)
 			return reviewToast{"The review of " + ref + " was already posted.", "already posted"}, nil
 		}
 	}
@@ -532,7 +533,7 @@ func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRe
 	// scheduler may be starting it, and its review is pinned to the head in the cache.
 	_, cached := f.ctx.get(card.DedupKey)
 	if card.Status == StatusFailed || card.Status == StatusBlocked || !cached {
-		pc, ok := f.readContext(ctx, owner, repo, row.Number, pr, card.Role)
+		pc, ok := f.readContext(ctx, card.DedupKey, owner, repo, row.Number, pr, card.Role)
 		if !ok && f.waitsForPolicy(ctx, owner, repo, policyDownFor) {
 			return reviewToast{}, &reviewRefusal{http.StatusFailedDependency, catalogUnreadable}
 		}

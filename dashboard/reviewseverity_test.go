@@ -129,12 +129,12 @@ func TestReviewEventBySeverityAndAuthor(t *testing.T) {
 		if fp.events[0] != tc.event || c.Status != tc.status || (tc.reason != "" && c.BlockReason != tc.reason) {
 			t.Errorf("%s: event %s status %s reason %q; want %s %s %q", tc.sev, fp.events[0], c.Status, c.BlockReason, tc.event, tc.status, tc.reason)
 		}
-		// D-112: the hidden marker ends every body; the dismissal line comes just before it.
-		if tc.event == ghEventRequestChanges && !strings.Contains(fp.posted[0], "a maintainer dismisses this review.\n\n<!-- gaos-review ") {
-			t.Errorf("%s: the body lacks the dismissal line", tc.sev)
+		// D-112: the hidden marker ends every body; the re-review line comes just before it.
+		if tc.event == ghEventRequestChanges && !strings.Contains(fp.posted[0], "to have it reviewed again.\n\n<!-- gaos-review ") {
+			t.Errorf("%s: the body lacks the re-review line", tc.sev)
 		}
-		if tc.event == ghEventComment && strings.Contains(fp.posted[0], "dismisses this review") {
-			t.Errorf("%s: a comment carries the dismissal line", tc.sev)
+		if tc.event == ghEventComment && strings.Contains(fp.posted[0], "reviewed again") {
+			t.Errorf("%s: a comment carries the re-review line", tc.sev)
 		}
 	}
 	// Own pull request, unknown author, unknown own login, no reader: comment only.
@@ -230,7 +230,7 @@ func TestBoardSeverityFilterSortAndMediumPlus(t *testing.T) {
 	if q := page(BoardQuery{Severity: "spicy"}).Query; q.Severity != "" {
 		t.Errorf("an unknown severity stayed: %q", q.Severity)
 	}
-	if e := (BoardQuery{Label: "e2e:automation", Severity: severityMediumPlus}).Encode(); !strings.Contains(e, "severity=medium%2B") {
+	if e := (BoardQuery{Labels: "e2e:automation", Severity: severityMediumPlus}).Encode(); !strings.Contains(e, "severity=medium%2B") {
 		t.Errorf("encoded %q", e)
 	}
 	// Severity sorts worst first by default; a card with none is last both ways.

@@ -534,16 +534,7 @@ func (w *ghWriter) createPR(ctx context.Context, owner, repo, title, head, base,
 // addLabels creates the labels that are missing, then puts them on the pull request.
 func (w *ghWriter) addLabels(ctx context.Context, owner, repo string, number int, labels []string) error {
 	for _, l := range labels {
-		var probe struct{}
-		err := w.c.get(ctx, w.repoURL(owner, repo)+"/labels/"+url.PathEscape(l), &probe)
-		var ge *ghError
-		if errors.As(err, &ge) && ge.Status == 404 {
-			err = w.post(ctx, w.repoURL(owner, repo)+"/labels", map[string]string{"name": l, "color": "ededed"}, nil)
-			if errors.As(err, &ge) && ge.Status == 422 {
-				err = nil // created meanwhile
-			}
-		}
-		if err != nil {
+		if err := w.c.ensureLabel(ctx, owner, repo, l); err != nil {
 			return err
 		}
 	}

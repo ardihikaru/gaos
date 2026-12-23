@@ -22,6 +22,7 @@ func (s *ArcadeStore) writePullRequest(ctx context.Context, tx *ArcadeTx, p Pull
 		"mergeNote": p.MergeNote, "mergeCode": p.MergeCode, "confirmHash": p.ConfirmHash,
 		"confirmPerson": p.ConfirmPerson, "confirmExpires": p.ConfirmExpires, "confirmUsedAt": p.ConfirmUsedAt,
 		"confirmOutcome": p.ConfirmOutcome, "confirmTask": p.ConfirmTask,
+		"labels": refsJSON(p.Labels), "labelsSeen": refsJSON(p.LabelsSeen), // D-158, schema/33
 	})
 }
 
@@ -66,13 +67,15 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 		CUsedAt   int64  `json:"confirmUsedAt"`
 		COutcome  string `json:"confirmOutcome"`
 		CTask     string `json:"confirmTask"`
+		Labels    string `json:"labels"`
+		LblSeen   string `json:"labelsSeen"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, repo, number, kind, state, title, author, headRef, baseRef, taskId,
 		        qaJob, qaCase, qaLink, openedAt, checkedAt, taskCode, links, bundleKey, bundledAt,
 		        alerted, templateSeen, qaSha, qaNote, finalAt, capSkippedAt,
 		        mergeNote, mergeCode, confirmHash, confirmPerson, confirmExpires, confirmUsedAt,
-		        confirmOutcome, confirmTask
+		        confirmOutcome, confirmTask, labels, labelsSeen
 		 FROM PullRequest WHERE tenantId = :t ORDER BY id`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -89,6 +92,12 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 			ConfirmExpires: r.CExpires, ConfirmUsedAt: r.CUsedAt, ConfirmOutcome: r.COutcome, ConfirmTask: r.CTask})
 		if r.Links != "" {
 			_ = json.Unmarshal([]byte(r.Links), &out[len(out)-1].Links)
+		}
+		if r.Labels != "" {
+			_ = json.Unmarshal([]byte(r.Labels), &out[len(out)-1].Labels)
+		}
+		if r.LblSeen != "" {
+			_ = json.Unmarshal([]byte(r.LblSeen), &out[len(out)-1].LabelsSeen)
 		}
 	}
 	return out, nil

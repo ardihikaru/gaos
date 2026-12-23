@@ -143,8 +143,10 @@ LC_ALL=C sort -u repos.txt | LC_ALL=C comm -23 - org-names.txt</pre>
   </table>
   <p>Branch protection still applies to the bot: it cannot push to a protected branch or merge past a required
   review. One thing to know: a <em>Request changes</em> review from an account with Write access blocks the merge
-  when the branch requires approving reviews, until the bot&rsquo;s review is dismissed or a later GAOS review
-  replaces it. That is the point of the review, and it is new only for pull requests the person who owned the old
+  when the branch requires approving reviews, until the bot&rsquo;s review is dismissed. After a clean
+  <a href="pull-requests.html#re-review">re-review</a> GAOS dismisses it itself, which needs Write; where branch
+  protection restricts who may dismiss reviews, name the bot there, or a maintainer does it. Never make the bot an
+  administrator for this. That is the point of the review, and it is new only for pull requests the person who owned the old
   token opened (see <a href="#why">why</a>).</p>
 
   <h2 id="tokens">The two tokens</h2>
@@ -153,7 +155,7 @@ LC_ALL=C sort -u repos.txt | LC_ALL=C comm -23 - org-names.txt</pre>
   <table class="tbl">
     <thead><tr><th>File on the host (mode 600)</th><th>Setting</th><th>What GAOS does with it</th></tr></thead>
     <tbody>
-      <tr><td><code>deploy/stacks/prod.pr-github-token</code></td><td><code>GAOS_GITHUB_TOKEN_FILE</code></td><td>Reads pull requests, their files and checks; posts the review; posts the &ldquo;draft fix&rdquo; comment. Traced as <code>github</code>.</td></tr>
+      <tr><td><code>deploy/stacks/prod.pr-github-token</code></td><td><code>GAOS_GITHUB_TOKEN_FILE</code></td><td>Reads pull requests, their files and checks; posts the review; adds the <a href="pull-requests.html#ai-labels">AI labels</a>; dismisses its own review after a clean re-review; posts the &ldquo;draft fix&rdquo; comment. Traced as <code>github</code>.</td></tr>
       <tr><td><code>deploy/stacks/prod.pr-github-write-token</code></td><td><code>GAOS_GITHUB_WRITE_TOKEN_FILE</code></td><td>The auto-fix: blobs, trees, commits, branches, draft pull requests, labels, comments, closing a replaced pull request. Traced as <code>github-write</code>.</td></tr>
     </tbody>
   </table>

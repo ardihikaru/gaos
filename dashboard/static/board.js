@@ -200,6 +200,39 @@ function severityChip(card) {
   return el;
 }
 
+// labelChips are the GitHub labels of the card's pull request (D-158), in the colours the server sends:
+// three, then "+n" with the names of the rest.
+const LABELS_SHOWN = 3;
+function labelChips(card) {
+  const all = card.prLabels || [];
+  if (!all.length) return null;
+  const row = document.createElement("div");
+  row.className = "lb-row";
+  for (const l of all.slice(0, LABELS_SHOWN)) {
+    const el = document.createElement("span");
+    el.className = "lb";
+    el.style.background = "#" + l.color;
+    el.style.color = "#" + l.ink;
+    el.textContent = l.name;
+    row.append(el);
+  }
+  const rest = all.slice(LABELS_SHOWN).map((l) => l.name).join(", ");
+  if (rest) {
+    const more = document.createElement("span");
+    more.className = "lb-more mono";
+    more.title = rest;
+    const n = document.createElement("span");
+    n.setAttribute("aria-hidden", "true");
+    n.textContent = "+" + (all.length - LABELS_SHOWN);
+    const sr = document.createElement("span");
+    sr.className = "sr-only";
+    sr.textContent = "and " + rest;
+    more.append(n, sr);
+    row.append(more);
+  }
+  return row;
+}
+
 // ---- the card's repository (D-139) ---------------------------------------
 // card.repo is derived by the server: name is the repository the change lands
 // in, about the one the card is about when that differs. The chip is quiet when
@@ -456,6 +489,8 @@ function cardFace(product, card, ctx) {
   if (badge) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(badge);
   const rc = repoChip(card);
   if (rc) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(rc);
+  const lc = labelChips(card);
+  if (lc) (face.querySelector(".sfb-card-content") || face).append(lc);
   if (card.repo && card.repo.branch) {
     const meta = face.querySelector(".sfb-card-content") || face;
     const branch = document.createElement("span");

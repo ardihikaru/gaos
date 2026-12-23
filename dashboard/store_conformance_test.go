@@ -181,6 +181,98 @@ var storeContract = []storeCase{
 	{"ADefectReportRoundTrips", caseDefectReportRoundTrips},
 	{"NoticesRoundTrip", caseNoticesRoundTrip},           // D-128
 	{"TheMergeWriteBackStateRoundTrips", caseMergeState}, // D-132
+	{"ARequestedReviewRoundTrips", caseRequestedReview},  // D-158
+}
+
+// caseRequestedReview: the labels of a pull request, the round one of them asks for and the held card it
+// replaces are the same in both stores, and after a restart (D-158).
+func caseRequestedReview(t *testing.T, s Store) {
+	ctx := context.Background()
+	ms, err := s.Masters(ctx)
+	if err != nil || len(ms) == 0 || len(ms[0].Repos) == 0 {
+		t.Fatalf("fixture: masters %v", err)
+	}
+	pid, entry := ms[0].ID, ms[0].Repos[0]
+	owner, repo, _ := ghOwnerRepo(entry)
+	key := pullRequestKey(pid, entry, 58)
+	if _, err := s.SetAssigned(ctx, pid, []string{"a-10"}, true, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := s.PlanPullRequestCards(ctx, pid, PREvent{Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: 58}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertPullRequest(ctx, PullRequest{ProductID: pid, Repo: entry, Number: 58, Kind: PRKindReview}); err != nil {
+		t.Fatal(err)
+	}
+	card := func(round int) TaskRecord {
+		cards, err := s.PRCards(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cards {
+			if r, ok := reviewRound(&c); ok && r == round && prCardRef(&c) == prRefKey(entry, 58) {
+				return c
+			}
+		}
+		return TaskRecord{}
+	}
+	// The state a serious review leaves its card in.
+	mem, _ := s.(*MemStore)
+	hold := func() (Result, error) {
+		mem.mu.Lock()
+		defer mem.mu.Unlock()
+		c := mem.taskByIDLocked(mem.taskByDedupKeyLocked(entry + "#58:" + prJobReviewer).ID)
+		c.BlockReason = reasonChangesRequested
+		var evs []Event
+		for _, to := range statusPath(c.Status, StatusReview) {
+			ev, _ := mem.moveTaskLocked(c.ID, to, "test")
+			evs = append(evs, ev)
+		}
+		return Result{NewEvents: evs, Floor: mem.floor()}, nil
+	}
+	if a, ok := s.(*ArcadeStore); ok {
+		mem = a.proj
+		_, err = a.mutate(ctx, hold)
+	} else {
+		_, err = hold()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.NoteAddedLabels(ctx, pid, key, []string{LabelAIInitialReview}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AdvancePullRequest(ctx, pid, key, PRFields{State: PRStateOpen, CheckedAt: 1, Labels: []string{LabelReReview1}, LabelsRead: true}); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := s.PlanRequestedReview(ctx, pid, owner, repo, 58, 2, false)
+	if err != nil || id == "" || id != card(2).ID {
+		t.Fatalf("round 2 was planned as %q (%v)", id, err)
+	}
+	if _, err := s.FinishReReviewed(ctx, pid, entry, 58, 2); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		rows, err := s.PullRequests(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if r.Key == key && (strings.Join(r.Labels, ",") != LabelReReview1 || strings.Join(r.LabelsSeen, ",") != LabelAIInitialReview+","+LabelReReview1) {
+				t.Errorf("%s: the labels are %v, seen %v", when, r.Labels, r.LabelsSeen)
+			}
+		}
+		if c := card(1); c.Status != StatusDone || c.BlockReason != reasonChangesRequested+"; "+reasonReReviewed || card(2).ID != id {
+			t.Errorf("%s: the old card is %s, %q; round 2 is %q", when, c.Status, c.BlockReason, card(2).ID)
+		}
+	}
+	check("before a restart")
+	if a, ok := s.(*ArcadeStore); ok {
+		if s, err = NewArcadeStoreFor(ctx, a.arc, 1, a.tenant); err != nil {
+			t.Fatal(err)
+		}
+		check("after a restart")
+	}
 }
 
 // caseMergeState: the merge mark, the compare-and-set patch, the confirmation lookup and its one

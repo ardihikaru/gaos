@@ -21,7 +21,15 @@ import (
 // only the gaos/fix- draft a retarget replaced (D-108, closeSuperseded).
 
 // The labels every auto-fix pull request carries.
-var fixPRLabels = []string{"ai-assisted", "defect-auto-fix"}
+var fixPRLabels = []string{LabelAIAssisted, "defect-auto-fix"}
+
+// fixLabelsOf are the labels of one fix: a unit defect's also names its worker, on GitHub (D-158).
+func fixLabelsOf(d Defect, owner, repo string) []string {
+	if d.Kind == DefectKindUnit && forgeOf(owner, repo) == forgeGitHub {
+		return append(fixPRLabels[:len(fixPRLabels):len(fixPRLabels)], LabelAIUnitTestWorker)
+	}
+	return fixPRLabels
+}
 
 var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 
@@ -451,7 +459,7 @@ func (p *defectFixer) run(ctx context.Context, t TaskRecord, d Defect, af AutoFi
 		}
 		p.linkRetarget(ctx, owner, repo, d, rec)
 	}
-	if err := w.addLabels(ctx, owner, repo, rec.Number, fixPRLabels); err != nil {
+	if err := w.addLabels(ctx, owner, repo, rec.Number, fixLabelsOf(d, owner, repo)); err != nil {
 		p.logf("autofix: the labels of %s#%d could not be set: %s", rec.Repo, rec.Number, ghErrorClass(err))
 	}
 	if _, err := p.st.OpenFixPR(ctx, d.ProductID, t.ID, rec); err != nil {

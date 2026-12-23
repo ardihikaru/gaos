@@ -143,6 +143,10 @@ CREATE PROPERTY GaosEdge.createdBy STRING;</pre>
   people GAOS reads from the platform live in memory only and are in no event
   (<a href="../product/brd.html#rules-gateway">BR-63</a>).</p>
 
+  <p><strong>v0.119.0 adds no event and no type</strong> (<a href="../product/decision-log.html#d-158">D-158</a>):
+  <code>PullRequest</code> gains <code>labels</code> (the labels of AI work now on it, only the six listed names) and
+  <code>labelsSeen</code> (those ever on it, so that GAOS does not put back one a person took off).</p>
+
   <p><strong>v0.52.0 adds six events and two types</strong> (<a href="../product/decision-log.html#d-091">D-091</a>):
   <code>DefectReported</code> (a defect of a case was recorded, by its key and kind, never its text),
   <code>DefectTriaged</code> (the verdict and, for a downgrade, its code), <code>DefectStateChanged</code> (a defect moved

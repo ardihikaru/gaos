@@ -58,6 +58,9 @@ type BoardCard struct {
 	// Chips the labels without it, for the templates. JSON keeps Labels whole.
 	Severity string   `json:"severity,omitempty"`
 	Chips    []string `json:"-"`
+	// PRLabels are the GitHub labels of the card's pull request (D-158, labelfilter.go). Set by BoardPage and
+	// BoardCard only.
+	PRLabels LabelChips `json:"prLabels,omitempty"`
 	// Vendor is where the card's next turn goes under the product's policy
 	// (M16): claude or antigravity.
 	Vendor string `json:"vendor"`

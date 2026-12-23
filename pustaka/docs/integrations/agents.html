@@ -116,9 +116,9 @@
   <p>On GitHub a finding whose line the diff shows is a comment on that line; the review&rsquo;s text is then a summary
   (<a href="pr-agents.html#on-the-line">on the line</a>).</p>
   <p>GAOS never approves. It requests changes only when it knows the pull request's author and the account that posts
-  the review, and they differ; otherwise it comments. GAOS reviews a pull request once and never dismisses its own
-  review, so a request-changes body ends with: <em>&ldquo;GAOS reviews once. When these points are addressed, a
-  maintainer dismisses this review.&rdquo;</em> On a pull request whose author is an agent (<code>ai-assisted</code>, or
+  the review, and they differ; otherwise it comments. After a fix, the label
+  <code>#1-re-review</code> or <code>#2-re-review</code> asks for <a href="pull-requests.html#re-review">another
+  review</a>, at most three in all, and a clean one lets GAOS dismiss its own old block. On a pull request whose author is an agent (<code>ai-assisted</code>, or
   opened by GAOS) it only comments, and reviews again after each revision: see
   <a href="pr-agents.html#revision-loop">the revision loop</a> (<a href="../product/decision-log.html#d-112">D-112</a>).</p>
   <div class="adm warn">

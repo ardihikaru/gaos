@@ -46,7 +46,7 @@ func TestReviewOutcomeOfAPullRequestsCards(t *testing.T) {
 		"a question":                {cs{rvCard("1", first, StatusAwaitingInput, "", auto)}, "waiting for an answer", "st-warn", false, true, false, false},
 		"manual":                    {cs{rvCard("1", first, StatusReady, "", manual)}, "a person reviews", "", false, false, false, false},
 		"rounds count as numbers":   {cs{rvCard("1", tenth, StatusFailed, "", auto), rvCard("1", second, StatusReady, "", auto)}, "review failed", "st-bad", false, false, false, true},
-		"the newest posted counts":  {cs{rvCard("1", second, StatusDone, "review posted", LabelSeverityLow), rvCard("1", first, StatusDone, "review posted", high), rvCard("1", tenth, StatusRunning, "", auto)}, "reviewed · low", "st-ok", true, false, false, false},
+		"the newest posted counts":  {cs{rvCard("1", second, StatusDone, "review posted", LabelSeverityLow), rvCard("1", first, StatusDone, "review posted", high), rvCard("1", tenth, StatusRunning, "", auto)}, "reviewing again", "", true, false, false, false},
 		"a review at merge is last": {cs{rvCard("1", atMerge, StatusDone, "review posted (merged)", LabelSeverityNone), rvCard("1", tenth, StatusFailed, "", auto)}, "reviewed · none", "st-ok", true, false, false, false},
 	} {
 		o := outcomesOf(c.cards)["loop/laundry-api#1"]

@@ -666,7 +666,11 @@ func openCatalogPROpts(ctx context.Context, w catalogWriter, repos []string, e a
 		return "", class(err)
 	}
 	if n, _, found, _ := w.findPR(ctx, owner, repo, branch); found {
-		_ = w.addLabels(ctx, owner, repo, n, []string{"gaos-catalog"})
+		labels := []string{"gaos-catalog"}
+		if forgeOf(owner, repo) == forgeGitHub {
+			labels = append(labels, LabelAIAutomationWorker) // D-158
+		}
+		_ = w.addLabels(ctx, owner, repo, n, labels)
 	}
 	return u, nil
 }
