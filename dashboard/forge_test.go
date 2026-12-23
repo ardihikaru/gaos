@@ -318,6 +318,27 @@ func TestPrimitivesOnlyInRevision(t *testing.T) {
 	}
 }
 
+// TC-1389 (D-156, BR-82): a pull request is merged by a policy card's own client and by mergePull, nothing else.
+func TestOnlyTwoPlacesMerge(t *testing.T) {
+	calls := 0
+	for p, f := range goFiles(t) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "pulls/%d/merge") && p != "githubissuepr.go" && p != "policysync_git.go" {
+				t.Errorf("%s names GitHub's merge call", p)
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "mergePull" {
+				if calls++; p != "repository_pr_watch.go" {
+					t.Errorf("%s calls mergePull; only a click on Merge may (sendMerge)", p)
+				}
+			}
+			return true
+		})
+	}
+	if calls != 1 {
+		t.Errorf("mergePull is called in %d places", calls)
+	}
+}
+
 // TC-962: the fixer writes and reads through fw and rd, and falls back to its GitHub writer.
 func TestDefectFixerFallsBackToGh(t *testing.T) {
 	if (&defectFixer{}).writer() != nil || (&defectFixer{}).reader() != nil {

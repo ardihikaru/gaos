@@ -35,6 +35,9 @@ type fakeIssueGH struct {
 	bend  bool   // the stored tree differs from what was sent
 	on    func(call string)
 	cut   bool // trees answer truncated
+	// D-156: the reviews a pull request has, and what a merge does ("" merges).
+	reviews []ghReviewRead
+	labels  map[int][]string
 }
 
 const (
@@ -159,6 +162,33 @@ func (g *fakeIssueGH) answer(method, path string, q url.Values, in map[string]an
 			}
 		}
 		return 200, out
+	case method == "GET" && strings.HasSuffix(path, "/reviews"):
+		return 200, g.reviews
+	case method == "GET" && strings.HasPrefix(path, "labels/"):
+		return 200, map[string]any{"name": id}
+	case method == "POST" && strings.HasSuffix(path, "/labels"):
+		n := atoiDefault(strings.Split(path, "/")[1], 0)
+		if g.labels == nil {
+			g.labels = map[int][]string{}
+		}
+		for _, x := range in["labels"].([]any) {
+			g.labels[n] = append(g.labels[n], x.(string))
+		}
+		return 200, []any{}
+	case method == "PUT" && strings.HasSuffix(path, "/merge"):
+		for i := range g.pulls {
+			if p := &g.pulls[i]; itoa(p.Number) == strings.Split(path, "/")[1] {
+				switch {
+				case p.Merged:
+					return 405, nil
+				case str("sha") != p.Head.SHA:
+					return 409, nil
+				}
+				p.Merged, p.State, p.MergeCommitSHA, p.MergedBy.Login = true, "closed", fakeHead, "octo-writer"
+				return 200, map[string]any{"merged": true, "sha": fakeHead}
+			}
+		}
+		return 404, nil
 	case method == "GET" && strings.HasPrefix(path, "pulls/"):
 		for _, p := range g.pulls {
 			if itoa(p.Number) == id {
@@ -221,6 +251,8 @@ func (g *fakeIssueGH) answer(method, path string, q url.Values, in map[string]an
 		p.Number, p.State, p.Title, p.Body = 100+len(g.pulls), "open", str("title"), str("body")
 		p.Head.Ref, p.Base.Ref, p.User.Login = str("head"), str("base"), "octo-writer"
 		p.Head.SHA = g.refs[p.Head.Ref]
+		can := true
+		p.Head.Repo.FullName, p.Base.Repo.FullName, p.Mergeable, p.MergeableState = "o/r", "o/r", &can, "clean"
 		g.pulls = append(g.pulls, p)
 		return 201, map[string]any{"number": p.Number}
 	case strings.HasSuffix(path, "/requested_reviewers"):

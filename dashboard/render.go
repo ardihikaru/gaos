@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"crypto/sha256"
 	"embed"
@@ -167,6 +168,9 @@ var funcs = template.FuncMap{
 	"confPct":   func(v float64) int { return int(v*100 + 0.5) },
 	// timingURL path-escapes both ids, as the answer sheet's URL does (D-081).
 	"timingURL": timingURL,
+	"mergeCard": func(product, card, label string) map[string]string {
+		return map[string]string{"ID": card, "Label": cmp.Or(label, card), "URL": timingURL(product, card)}
+	},
 	// pagehref is the page address of a fragment address (D-094): what an
 	// <a hx-get> carries in href, so a new tab opens a page and not a fragment.
 	"pagehref": pageHref,

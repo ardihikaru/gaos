@@ -1,6 +1,6 @@
 # A clean AI review puts a card in Merge OK, and a click merges it
 
-Status: **In Review**, revision 3 (2026-12-23), after two rounds (`reviews/merge-ok-triage-1.md`, `-triage-2.md`). Line references: `main` at v0.115.0 (2708a7f); paths are under `dashboard/` unless they say otherwise.
+Status: **Approved** by the operator on 2026-12-23, revision 3, after two rounds (`reviews/merge-ok-triage-1.md`, `-triage-2.md`). Line references: `main` at v0.115.0 (2708a7f); paths are under `dashboard/` unless they say otherwise.
 Security lens: applies (a write token gains two calls, one of them a merge; a model's verdict becomes a precondition of a write).
 Numbers claimed: D-156, BR-82, TC-1375 to TC-1390, v0.116.0. They are taken again at the last rebase.
 
@@ -111,7 +111,7 @@ A verdict is final for that commit. **There is no "review again"**: another run 
 
 ### 3.4 When a card is in Merge OK
 
-All of these, on one read of GitHub with the review token:
+All of these, on one read of GitHub with the issue token, so the review token's quota stays for the reviews:
 
 1. The card is in REVIEW, no run is going on, and the pull request holds the files of its latest attempt (`Attempt` not 0).
 2. The pull request is open and no draft; its head repository, head branch and base are the card's.
@@ -122,7 +122,7 @@ All of these, on one read of GitHub with the review token:
 
 **The watch** is one call at the end of `fixPRPoller.Pass` (`fixprpoll.go:202`), which runs every 30 s and already stops in a replay. It looks at repository cards in REVIEW with an open pull request, and at any record whose `merge` step was interrupted; it skips a record that is busy. Each is read every 60 s in the first hour after the pull request was opened or reviewed, then every 5 minutes; at most 10 a pass, longest unread first, with the poller's own backoff per card. That is at most 1,200 reads an hour. The reviews are listed only when conditions 1 to 5 hold and the pull request's `updated_at` is new. Opening the sheet makes the same read for display, at most once in 30 s per card, and **writes nothing**, because read-only accounts and replays open it too; it only marks the card as due.
 
-It writes only a change: `OK: <head>` or empty; `Merged: {At, By, Commit}`. "Not known" changes nothing, so a card can stay in Merge OK while GitHub is down; §3.5 checks again. The store method refuses it in a replay. The record gets a counter, `Rev`, raised by every write; each write, the watch's and a click's, names the `Rev` it read and is refused when another came first. A click's work then reads the record again and applies its own step to it. A stored `Merged` is never removed.
+It writes only a change: `OK: <head>` or empty; `Merged: {At, By, Commit}`. "Not known" changes nothing, so a card can stay in Merge OK while GitHub is down; §3.5 checks again. The store method refuses it in a replay. There is no revision counter: every change is made under the store's lock from what is stored at that moment (`patchRepositoryPR`), a busy record belongs to its click, and a step's own write keeps `Review`, `OK` and `Merged` of the same commit. A stored `Merged` is never removed.
 
 **Merged** is always recorded, with `By` = the person who clicked only when GitHub's `merged_by` is the issue token's account and the `merge` step was stored; otherwise as merged on GitHub. In the same transaction the card goes to DONE with the rule `pr-merged`, if it is still in REVIEW and holds that attempt. A card that ran again stays. The store method builds the moved task and both events, saves them, and only then changes memory, as `insertRepositoryBatch` does (`store_arcade_repository_task.go:99`); today's batch write takes one event.
 
@@ -186,7 +186,7 @@ Each phase builds and passes `go vet ./... && go test ./...` in `dashboard/`.
 | 4 Merge and page | `githubissuepr.go`, `repository_pr_run.go`, `handlers_repository_pr.go`, `main.go`, `templates/needs.html`, `templates/backoffice.html`, `static/board.js`, `static/app.css` | 7 to 9, 14, 15 |
 | 5 Registers | `pustaka/docs/product/`: `brd.html`, `decision-log.html`, `qa-test-plan.html` with its counts, the changelog; D-155's settled fact (the direct branch link works) | `pustaka check` |
 
-New tests: `repository_pr_merge_test.go`, `repository_pr_watch_test.go`; changed: `repository_pr_test.go`, `handlers_repository_pr_test.go`, `prreview_test.go`, `board_refusals_test.go`, `forge_test.go`, `auth_test.go`. No setting, token permission, schema, event type, status, worker or ai-manager change. An older GAOS drops the record's new fields; the watch finds them again.
+New tests: `repository_pr_merge_test.go`, `reviewverdict_test.go`; changed: `repository_pr_test.go`, `handlers_repository_pr_test.go`, `prreview_test.go`, `board_refusals_test.go`, `forge_test.go`, `auth_test.go`. No setting, token permission, schema, event type, status, worker or ai-manager change. An older GAOS drops the record's new fields; the watch finds them again.
 
 ## 6. Security
 

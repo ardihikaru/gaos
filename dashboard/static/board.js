@@ -119,6 +119,24 @@ function timelineButton(product, card) {
   return b;
 }
 
+// Merge… on a card in Merge OK (D-156): it opens the same sheet, at the Result section, where the click
+// that merges is.
+function mergeButton(product, card) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn card-merge";
+  b.id = "mg-" + card.id;
+  b.textContent = "Merge…";
+  b.setAttribute("aria-label", "Merge the pull request of " + (card.label || card.id));
+  b.setAttribute("aria-haspopup", "dialog");
+  b.dataset.timingOpen = "ui/timing/" + encodeURIComponent(product) + "/" + encodeURIComponent(card.id);
+  b.dataset.timingAt = "result";
+  b.addEventListener("keydown", (ev) => {
+    if (["Enter", " ", "F2", "Delete", "Backspace"].includes(ev.key)) ev.stopPropagation();
+  });
+  return b;
+}
+
 // The card's conversation (D-082): how many attempts it has; opens the
 // conversation sheet. Shown only while the conversation is active -- an
 // archived one is read from the Archive page. textContent only.
@@ -455,6 +473,7 @@ function cardFace(product, card, ctx) {
       link.addEventListener("click", (event) => event.stopPropagation());
       meta.append(link);
     }
+    if (card.column === "merge-ok") meta.append(mergeButton(product, card));
     if (card.repo.receiptURL) {
       const receipt = document.createElement("button");
       receipt.type = "button";
@@ -580,7 +599,8 @@ function menuItems(card, doc) {
   const r = doc.refusals || {};
   const label = (col) => ((doc.columns || []).find((c) => c.id === col) || {}).label || col;
   const cols = (r.targets || []).filter((c) => c !== card.column);
-  const why = (col) => (card.trimmed && card.trimmed[col]) || ((r.byStatus || {})[card.status] || {})[col] || NO_REASON;
+  const key = card.column === "merge-ok" ? "MERGE-OK" : card.status; // D-156: the column's own refusals
+  const why = (col) => (card.trimmed && card.trimmed[col]) || ((r.byStatus || {})[key] || {})[col] || NO_REASON;
   const mk = (col, text, danger) => ({
     col, text, danger, enabled: (card.moves || []).includes(col), why: why(col),
   });

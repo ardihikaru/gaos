@@ -34,7 +34,11 @@ type repositoryPRs struct {
 	tenant   string
 	reads    changeReads
 	pulls    pullStates
-	wg       sync.WaitGroup // the background work, for tests
+	// start starts the AI review of a pull request (server.startOwnReview); nil starts none.
+	start func(ctx context.Context, productID, repo string, n int, actor string) error
+	dueMu sync.Mutex
+	due   map[string]watchDue
+	wg    sync.WaitGroup // the background work, for tests
 }
 
 // repositoryReviewerFromEnv reads the reviewer's GitHub login. why says what is wrong with it.
@@ -101,6 +105,7 @@ func (d *repositoryPRs) claim(ctx context.Context, c repositoryCard, seen, actor
 	if err != nil {
 		return err
 	}
+	next.FailText = ""
 	next.State, next.Fail, next.Claim, next.Author, next.Reviewer = repoPRWorking, "", randomRepositoryRequest(), author, d.reviewer
 	if next.By == "" {
 		next.By = actor
@@ -139,10 +144,14 @@ func (d *repositoryPRs) plan(ctx context.Context, c repositoryCard, old *reposit
 		return repositoryPR{Step: stepCheck, Round: 1, Attempt: c.Attempt}, nil
 	}
 	next := *old
+	if seen == seenReview && old.Number > 0 {
+		next.Step = stepLabel // a pull request from before D-156 has no label yet
+	}
 	if old.Number > 0 {
-		state, err := d.pulls.read(ctx, d.gh, c.Entry.Repository, old.Number, true)
+		f, err := d.pulls.read(ctx, d.gh, c, true)
+		state := f.State
 		switch {
-		case old.Step == stepReviewer && (err != nil || state == "open"):
+		case afterPull(next.Step) && (err != nil || state == "open"):
 			return next, nil
 		case err != nil:
 			return next, reject("GitHub could not be asked about pull request #" + itoa(old.Number) + ". Try again.")
@@ -234,9 +243,11 @@ func (d *repositoryPRs) work(ctx context.Context, c repositoryCard, pr repositor
 		w.pr.Step = ""
 	} else {
 		w.pr.Fail = failCode(err)
-		if w.pr.Number > 0 {
-			w.pr.Step = stepReviewer // the pull request exists; only the review is missing
-		} else {
+		var own *repoPRError
+		if errors.As(err, &own) && own.Code == codeNotStarted {
+			w.pr.FailText = own.Text
+		}
+		if w.pr.Number < 1 {
 			w.pr.State = repoPRFailed
 		}
 		log.Printf("repository pull request %s: stopped at %s: %s", c.Entry.Card, w.pr.Step, w.pr.Fail)
@@ -252,7 +263,7 @@ func (w *repoPRWork) steps(seen string) error {
 			return err
 		}
 		if adopted {
-			return w.review()
+			return w.after()
 		}
 	}
 	if w.pr.Step == stepBranch || w.pr.Step == stepCommit {
@@ -273,7 +284,7 @@ func (w *repoPRWork) steps(seen string) error {
 			return err
 		}
 	}
-	if w.pr.Step != stepReviewer {
+	if !afterPull(w.pr.Step) {
 		if err := w.enter(stepPull); err != nil {
 			return err
 		}
@@ -284,7 +295,7 @@ func (w *repoPRWork) steps(seen string) error {
 		if ok {
 			w.pr.Number = found.Number
 			if found.State == "open" {
-				w.pr.Step = stepReviewer
+				w.pr.Step = stepLabel
 			}
 			if err := w.record(); err != nil {
 				return err
@@ -292,7 +303,7 @@ func (w *repoPRWork) steps(seen string) error {
 			if found.State != "open" {
 				return nil // the page says that it was closed
 			}
-			return w.review()
+			return w.after()
 		}
 		body, err := w.body(repo, issue)
 		if err != nil {
@@ -301,12 +312,12 @@ func (w *repoPRWork) steps(seen string) error {
 		if w.pr.Number, err = w.gh.openPull(w.ctx, repo, repositoryPRTitle(title), w.pr.Branch, w.c.Entry.Branch, body); err != nil {
 			return err
 		}
-		w.pr.Step = stepReviewer // with the number, so a stop here still asks for the review
+		w.pr.Step = stepLabel // with the number, so a stop here still asks for the review
 		if err := w.record(); err != nil {
 			return err
 		}
 	}
-	return w.review()
+	return w.after()
 }
 
 // check looks for a pull request that is open already, reads the files again and makes the commit.
@@ -334,7 +345,7 @@ func (w *repoPRWork) check(seen string) (adopted bool, err error) {
 			if old := w.c.Entry.PR; old != nil && old.Branch == name {
 				w.pr.Attempt, w.pr.Files, w.pr.Digest, w.pr.Link = old.Attempt, old.Files, old.Digest, old.Link
 			}
-			w.pr.Step = stepReviewer
+			w.pr.Step = stepLabel
 			return true, w.record()
 		}
 		if w.pr.Branch == "" && i+2 > w.pr.Round { // a closed one of a lost record: go past its branch
@@ -355,7 +366,7 @@ func (w *repoPRWork) check(seen string) (adopted bool, err error) {
 	}
 	w.pr.Branch, w.pr.Digest, w.pr.Files, w.pr.Link = repositoryPRBranch(issue, title, w.pr.Round), c.Digest, nil, ""
 	for _, f := range c.Files {
-		w.pr.Files = append(w.pr.Files, repositoryPRFile{f.Kind, f.Path})
+		w.pr.Files = append(w.pr.Files, repositoryPRFile{Kind: f.Kind, Path: f.Path, Mode: f.Kind == changeChanged && c.base[f.Path].Mode != f.Mode})
 	}
 	if err := w.enter(stepCommit); err != nil {
 		return false, err
@@ -396,12 +407,49 @@ func (w *repoPRWork) body(repo string, issue int) (string, error) {
 	return repositoryPRBody(string(template), def == w.c.Entry.Branch, issue, w.pr.Files), nil
 }
 
-func (w *repoPRWork) review() error {
-	if err := w.enter(stepReviewer); err != nil {
+// after does what follows the pull request, from the record's step on: the label, the reviewer, and the AI
+// review, which GAOS starts itself. Doing one of them twice changes nothing.
+func (w *repoPRWork) after() error {
+	repo, n := w.c.Entry.Repository, w.pr.Number
+	if w.pr.Step == stepLabel {
+		if err := w.enter(stepLabel); err != nil {
+			return err
+		}
+		if err := w.gh.addLabel(w.ctx, repo, n); err != nil {
+			return err
+		}
+		w.pr.Step = stepReviewer
+	}
+	if w.pr.Step == stepReviewer {
+		if err := w.enter(stepReviewer); err != nil {
+			return err
+		}
+		if err := w.gh.askReview(w.ctx, repo, n, w.pr.Reviewer); err != nil {
+			return err
+		}
+		w.pr.Step = stepStart
+	}
+	if err := w.enter(stepStart); err != nil {
 		return err
 	}
-	return w.gh.askReview(w.ctx, w.c.Entry.Repository, w.pr.Number, w.pr.Reviewer)
+	if w.start == nil {
+		return nil
+	}
+	// A time of its own, which begins with the step that was just stored.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(w.ctx), repoPRBudget)
+	defer cancel()
+	if err := w.start(ctx, w.c.Batch.Product, repo, n, w.pr.actor()); err != nil {
+		return &repoPRError{Code: codeNotStarted, Text: firstN(err.Error(), 300)}
+	}
+	return nil
 }
+
+const (
+	// codeNotStarted is a review that did not start; the record keeps the reason in words.
+	codeNotStarted = "review-not-started"
+	// seenReview, in place of a digest, is a click on Review now.
+	seenReview = "review"
+)
 
 // ---------------------------------------------------------------- the kept results
 
@@ -511,43 +559,4 @@ func (r *changeReads) leave() {
 	r.running--
 	close(r.free)
 	r.free = make(chan struct{})
-}
-
-// pullStates keeps a pull request's state on GitHub for 30 s.
-type pullStates struct {
-	mu   sync.Mutex
-	kept map[string]pullState
-}
-
-type pullState struct {
-	state string
-	at    time.Time
-}
-
-func (p *pullStates) read(ctx context.Context, gh *issuePRWriter, repo string, n int, fresh bool) (string, error) {
-	key := repo + "#" + itoa(n)
-	p.mu.Lock()
-	got, ok := p.kept[key]
-	p.mu.Unlock()
-	if ok && !fresh && time.Since(got.at) < 30*time.Second {
-		return got.state, nil
-	}
-	owner, name := splitRepo(repo)
-	state, err := gh.w.prState(ctx, owner, name, n)
-	if err != nil {
-		return "", ghFail(err)
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.kept == nil || len(p.kept) > 500 {
-		p.kept = map[string]pullState{}
-	}
-	p.kept[key] = pullState{state, time.Now()}
-	return state, nil
-}
-
-func (p *pullStates) forget(repo string, n int) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.kept, repo+"#"+itoa(n))
 }

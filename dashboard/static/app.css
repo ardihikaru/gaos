@@ -1397,6 +1397,9 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .board-col-label{color:var(--ink-3)}
 .board-col[data-col="needs-you"] .board-col-label,
 .sfb-column[data-column-id="needs-you"] .sfb-column-title{color:var(--ask)}
+.board-col[data-col="merge-ok"] .board-col-label,
+.sfb-column[data-column-id="merge-ok"] .sfb-column-title{color:var(--done)}
+.card-merge{align-self:flex-start;margin-top:6px}
 .board-card.is-needs-you,.sfb-card.is-needs-you{box-shadow:inset 3px 0 0 var(--ask)}
 .needs-badge{
   display:inline-flex;align-items:center;gap:5px;margin:0 0 5px;padding:1px 8px;

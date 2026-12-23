@@ -623,6 +623,7 @@
     {{with .Qa}}{{template "qa-badge" .}}{{end}}
     {{template "repo-chip" .}}
     {{template "repository-task-card" .}}
+    {{if eq .Column "merge-ok"}}{{template "merge-button" (mergeCard $id .ID .Label)}}{{end}}
     {{$card := .ID}}
     {{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}
     {{with .Reason}}<div class="mono card-reason">blocked: {{.}}</div>{{end}}
@@ -687,7 +688,7 @@
       <td class="mono">{{if eq .Severity "none"}}<span class="tm-line" title="Review severity: none">none</span>{{else if .Severity}}<span class="card-labels"><span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span></span>{{end}}</td>
       <td class="mono">{{.Role}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</td>
       <td>{{with .Chips}}<span class="mono card-labels">{{range .}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</span>{{end}}</td>
-      <td>{{template "repo-chip" .}} {{template "repository-task-card" .}}</td>
+      <td>{{template "repo-chip" .}} {{template "repository-task-card" .}}{{if eq .Column "merge-ok"}} {{template "merge-button" (mergeCard $id .ID .Label)}}{{end}}</td>
       <td class="mono">{{if .Story}}{{.Story}}{{else}}Plan{{end}}</td>
       <td class="mono cell-id" title="{{.Workflow}}">{{.Workflow}}</td>
       <td>{{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}</td>

@@ -477,6 +477,9 @@ type prContext struct {
 	KnownGaps  string
 	// Lines are the new-side lines the diff shows, by path: where an inline comment may go (D-148).
 	Lines map[string]map[int]bool
+	// Whole says that Diff is the whole change; Moved that the pull request changed, or could not be read
+	// again, while its files were read (D-156).
+	Whole, Moved bool
 }
 
 // prContextCache holds the fetched context until the card is dispatched. It is
@@ -610,6 +613,10 @@ type prReviewer struct {
 	// product's default recipient, never to the author (D-152). Nil: no sorting, no line.
 	policyFor func(ctx context.Context, owner, repo, role string) (*policyFacts, error)
 	tell      func(ctx context.Context, t TaskRecord, kind, text string)
+
+	// keep stores the verdict of a repository card's pull request, before the post, and answers the one that
+	// is stored (D-156); found is false for every other pull request.
+	keep func(ctx context.Context, productID, ref, card, reply string, v repoPRVerdict) (stored repoPRVerdict, found bool, err error)
 
 	mu   sync.Mutex
 	busy map[string]bool // the cards whose post is in flight (D-112 §4.6)
@@ -826,8 +833,10 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	// D-152: with a catalog, only findings that cite a policy of it go on. gapped says a serious finding was
 	// taken off, gapLost that GAOS could not keep one.
 	gapped, gapLost := false, false
+	raw, sortedUp := prReview{Severity: rv.Severity, Body: stripMarkers(rv.Body)}, (*sortedReview)(nil)
 	if facts != nil {
-		sorted := sortReview(prReview{Severity: rv.Severity, Body: stripMarkers(rv.Body)}, facts.IDs, prReviewLang())
+		sorted := sortReview(raw, facts.IDs, prReviewLang())
+		sortedUp = &sorted
 		for _, g := range sorted.Gaps {
 			for _, text := range g.texts() {
 				if screenBody(text) {
@@ -926,6 +935,9 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	if mergedReview {
 		reason = reasonReviewPosted + " (" + reasonMergedReview + ")"
 	}
+	if agent {
+		tail += p.verdictLine(ctx, t, owner+"/"+repo, n, reply, raw, rv.Severity, sortedUp)
+	}
 	tail += reviewMarker(t.ID, rv.Severity)
 	if haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID) {
 		reason += " (found on GitHub)"
@@ -1002,6 +1014,30 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 		end(StatusDone, reason)
 	}
 	p.notifyIf(ctx, t, "review", rv.Severity, "review posted")
+}
+
+// verdictLine judges the review, stores the verdict where it belongs to a repository card, and answers the
+// line that says it was clean, or "".
+func (p *prReviewer) verdictLine(ctx context.Context, t TaskRecord, repo string, n int, reply string, raw prReview, posted string, sorted *sortedReview) string {
+	var pc prContext
+	if p.cache != nil {
+		pc, _ = p.cache.get(t.DedupKey)
+	}
+	v := repoPRVerdict{Card: t.ID, Commit: pc.HeadSHA, Verdict: reviewVerdict(raw, posted, sorted, pc)}
+	if p.keep != nil {
+		stored, found, err := p.keep(ctx, t.DeskID, aiPRRef(repo, n), t.ID, reply, v)
+		if err != nil {
+			p.logf("prreview: the verdict of %s could not be stored: %s", t.ID, errClass(err))
+			return ""
+		}
+		if found {
+			v = stored
+		}
+	}
+	if v.Verdict != verdictClean || v.Commit == "" {
+		return ""
+	}
+	return cleanLine(prReviewLang(), v.Commit)
 }
 
 // resumeReviews is the boot sweep (D-112 §4.6, G1): a pr-reviewer card left in

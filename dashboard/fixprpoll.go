@@ -142,6 +142,7 @@ type fixPRPoller struct {
 	// of the re-syncs of the last minute (at most resyncPerMinute).
 	busy    map[string]bool
 	resyncs []time.Time
+	own     *repositoryPRs // D-156; nil when repository tasks are off
 }
 
 // bundleGH is the GitHub source of the bundle pass: nil when there is none.
@@ -261,6 +262,7 @@ func (p *fixPRPoller) Pass(ctx context.Context) {
 		products = append(products, d.ID)
 	}
 	p.mergeSweep(ctx, products, now)
+	p.own.watch(ctx, now) // D-156: the pull requests of repository cards
 	p.bundlePass(ctx, now)
 	p.plannerPass(ctx) // D-111 §7.3: the planners' contexts, after the bundles'
 	// The unit checks (D-105 §5.1): every fourth pass, 2 minutes at the 30 s tick.

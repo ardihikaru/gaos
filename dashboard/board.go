@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -154,6 +155,7 @@ const (
 	ColWorking  = "working"
 	ColNeedsYou = "needs-you"
 	ColReview   = "review"
+	ColMergeOK  = "merge-ok"
 	ColBlocked  = "blocked"
 	ColFailed   = "failed"
 	ColDone     = "done"
@@ -169,6 +171,9 @@ var boardColumns = []BoardColumn{
 	// M15: an agent that asked the operator a question waits here (BR-44).
 	{ID: ColNeedsYou, Label: "Needs you", Statuses: []string{StatusAwaitingInput}},
 	{ID: ColReview, Label: "Review", Statuses: []string{StatusReview}},
+	// D-156: no status of its own. A card in REVIEW whose pull request's AI review was clean is shown here
+	// (mergeOKLocked); everything that speaks of a status goes on saying review.
+	{ID: ColMergeOK, Label: "Merge OK", Statuses: []string{}},
 	{ID: ColBlocked, Label: "Blocked", Statuses: []string{StatusBlocked, StatusDeferred}},
 	{ID: ColFailed, Label: "Failed", Statuses: []string{StatusFailed}},
 	{ID: ColDone, Label: "Done", Statuses: []string{StatusDone}},
@@ -230,6 +235,8 @@ const (
 func legalMove(t TaskRecord, to string) (string, string) {
 	from := columnOf(t.Status)
 	switch {
+	case to == ColMergeOK:
+		return "", whyIntoMergeOK
 	case t.Status == StatusDeferred || (to == ColBlocked && from != ColBlocked):
 		return "", "the budget guard and the runner own blocked and deferred work; a card cannot be dropped there"
 	case to == ColNeedsYou:
@@ -258,6 +265,40 @@ func legalMove(t TaskRecord, to string) (string, string) {
 	return "", fmt.Sprintf("a card cannot move from %s to %s", from, to)
 }
 
+// The sentences of Merge OK (D-156, docs/designs/merge-ok.md §2).
+const (
+	whyIntoMergeOK  = "GAOS puts a card here when the AI review of its pull request found no issues."
+	whyDoneMergeOK  = "Merge the pull request; the card then moves to Done by itself."
+	whyBackMergeOK  = "GAOS moves it back when the pull request can no longer be merged."
+	whyOrderMergeOK = "Cards in Merge OK cannot be reordered."
+	whyMerging      = "The pull request is being merged."
+	// refusalMergeOK is the key of the column's own refusals in the client's document, beside the statuses.
+	refusalMergeOK = "MERGE-OK"
+)
+
+// legalMergeOK is legalMove for a card in Merge OK: from there it runs again or is canceled.
+func legalMergeOK(t TaskRecord, to string) (string, string) {
+	switch to {
+	case ColMergeOK:
+		return "", whyOrderMergeOK
+	case ColReview:
+		return "", whyBackMergeOK
+	case ColDone:
+		return "", whyDoneMergeOK
+	}
+	return legalMove(t, to)
+}
+
+// intoMergeOK shows a card in the column.
+func (c *BoardCard) intoMergeOK(t TaskRecord) {
+	c.Column, c.Moves = ColMergeOK, nil
+	for _, col := range boardColumns {
+		if a, _ := legalMergeOK(t, col.ID); a != "" {
+			c.Moves = append(c.Moves, col.ID)
+		}
+	}
+}
+
 func legalMoves(t TaskRecord) []string {
 	var out []string
 	for _, c := range boardColumns {
@@ -279,7 +320,7 @@ func (s *MemStore) Board(ctx context.Context, productID string) (Board, error) {
 	if m == nil {
 		return Board{}, ErrNotFound
 	}
-	b := boardOf(productID, m, s.tasks)
+	b := boardOf(productID, m, s.tasks, s.mergeOKLocked(productID))
 	if prof, ok := s.defaultAIProfileLocked(); ok {
 		prov := prof.PrimaryProvider()
 		for i := range b.Cards {
@@ -301,7 +342,9 @@ func (s *MemStore) Board(ctx context.Context, productID string) (Board, error) {
 // and the product's tasks are the cards. The live board passes the store's
 // tasks and the task fold's test passes the folded ones (TC-308), so the two
 // are compared through one function rather than two that could drift apart.
-func boardOf(productID string, m *Master, tasks []TaskRecord) Board {
+//
+// mergeOK are the cards of that column; a replay has none.
+func boardOf(productID string, m *Master, tasks []TaskRecord, mergeOK map[string]bool) Board {
 	// Cards is never nil: a product with no tasks answers "cards": [], not
 	// null, which a client board iterating it would fall over on.
 	b := Board{ProductID: productID, Columns: boardColumns, Cards: []BoardCard{}}
@@ -317,6 +360,9 @@ func boardOf(productID string, m *Master, tasks []TaskRecord) Board {
 			Status: t.Status, Role: t.Role, Rank: t.Rank, Labels: t.Labels,
 			Severity: severityOf(t.Labels), Chips: withoutSeverity(t.Labels),
 			Vendor: m.Vendors.VendorFor(t.Role), Moves: legalMoves(t)})
+		if mergeOK[t.ID] {
+			b.Cards[len(b.Cards)-1].intoMergeOK(t)
+		}
 	}
 	order := map[string]int{}
 	for i, c := range boardColumns {
@@ -369,6 +415,16 @@ func (s *MemStore) MoveCard(ctx context.Context, productID, taskID string, mv Ca
 	if mv.Row != "" && mv.Row != laneOf(t) {
 		s.mu.Unlock()
 		return Result{}, reject("a card's lane is its story, which is a fact of the plan; it cannot be moved to another lane")
+	}
+	if s.mergingLocked(t) {
+		s.mu.Unlock()
+		return Result{}, reject(whyMerging)
+	}
+	if s.mergeOKLocked(productID)[t.ID] {
+		if a, why := legalMergeOK(t, cmp.Or(mv.Column, ColMergeOK)); a == "" {
+			s.mu.Unlock()
+			return Result{}, reject(why)
+		}
 	}
 	if mv.Column == "" || mv.Column == columnOf(t.Status) {
 		defer s.mu.Unlock()
@@ -770,6 +826,12 @@ func boardRefusals() boardRefusalDoc {
 				}
 				doc.ByStatus[s][c] = why
 			}
+		}
+	}
+	doc.ByStatus[refusalMergeOK] = map[string]string{}
+	for _, c := range doc.Targets {
+		if a, why := legalMergeOK(TaskRecord{Status: StatusReview}, c); a == "" {
+			doc.ByStatus[refusalMergeOK][c] = why
 		}
 	}
 	return doc
