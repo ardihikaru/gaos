@@ -162,6 +162,8 @@ type Store interface {
 	AIProgress(ctx context.Context, productID, taskID string) (AIProgress, error)
 	// PolicyTimeline is a policy card's journey, folded from its events (policy_timeline.go).
 	PolicyTimeline(ctx context.Context, productID, taskID string) ([]TimelineStep, error)
+	// PolicyCards are every product's policy cards, the newest first (policyevidence.go).
+	PolicyCards(ctx context.Context) ([]PolicyCard, error)
 
 	// A card's conversation, its archive and its prune (D-082,
 	// docs/designs/conversations.md). Conversation and ArchivedConversations

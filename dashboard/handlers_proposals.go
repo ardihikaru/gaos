@@ -43,6 +43,8 @@ type ProposalsPage struct {
 type ProposalRow struct {
 	ID, Title, Product, Kind, Severity, Status, StatusLabel, Last, LastTitle, Href string
 	Seen                                                                           int
+	Policy                                                                         string        // an added proposal's policy id
+	Card                                                                           *EvidenceCard // the newest card that counts, for the list
 }
 
 // ProposalPlace is one stored occurrence.
@@ -61,6 +63,7 @@ type ProposalDetail struct {
 	CanApprove, CanAdd, CanDismiss, CanReopen            bool
 	IDHint                                               string
 	Number                                               *ProposalNumber // nil once it is added or dismissed
+	Evidence                                             *ProposalEvidence
 }
 
 // ProposalNumber is the Policy number block (D-157, docs/designs/policy-numbers.md §2).
@@ -192,6 +195,9 @@ func (s *server) buildProposals(r *http.Request, bo *BOView, products []Product,
 					idx, why = s.policyNumbers.index(r.Context(), pp.Kind, false, policyIndexPageWait)
 				}
 				p.Open = proposalDetail(pp, names[pp.ProductID], f, now)
+				if pp.Status == proposalAdded {
+					p.Open.Evidence = s.proposalEvidence(r.Context(), pp, names, p.Admin && !ss.ReadOnly, now)
+				}
 				p.Open.number(pp, all, idx, policyIndexProblem(why, pp.Kind, s.policyNumbers.repo(pp.Kind)), now)
 				return
 			}
@@ -227,8 +233,19 @@ func (s *server) buildProposals(r *http.Request, bo *BOView, products []Product,
 		f.Page = 0
 	}
 	p.Filter = f
+	var cards []PolicyCard
+	if slices.ContainsFunc(shown, func(pp PolicyProposal) bool { return pp.Status == proposalAdded }) {
+		cards, _ = s.store.PolicyCards(r.Context())
+	}
 	for _, pp := range sliceFor(shown, p.Pager) {
-		p.Rows = append(p.Rows, proposalRow(pp, names[pp.ProductID], f, now))
+		row := proposalRow(pp, names[pp.ProductID], f, now)
+		if pp.Status == proposalAdded {
+			row.Policy = pp.PolicyID
+			if c := countingCard(cards, pp); c != nil {
+				row.Card = evidenceCard(*c, pp, names, now)
+			}
+		}
+		p.Rows = append(p.Rows, row)
 	}
 	switch {
 	case len(all) == 0:

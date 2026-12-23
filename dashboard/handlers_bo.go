@@ -1052,6 +1052,7 @@ func (s *server) handleTimingSheet(w http.ResponseWriter, r *http.Request) {
 	v, _ := s.newView(r)
 	v.Timing = buildTimingView(name, title, ct)
 	v.Timing.Live = buildLiveView(id, taskID, ai)
+	s.policySheet(r.Context(), id, taskID, v.Timing.Live, v.Timing)
 	v.Timing.Result = s.resultPlace(id, taskID, false)
 	s.rend.Render(w, http.StatusOK, "timing-modal", v)
 }
@@ -1077,10 +1078,14 @@ func (s *server) handleTimingLive(w http.ResponseWriter, r *http.Request) {
 	var out timingRefresh
 	if err == nil {
 		out.Live = buildLiveView(id, taskID, ai)
+		policy := s.policySheet(r.Context(), id, taskID, out.Live, nil)
 		if r.URL.Query().Get("seen") != out.Live.Seen {
 			var ct CardTiming
 			if ct, err = s.store.CardTiming(r.Context(), id, taskID); err == nil {
 				out.Rest = buildTimingView("", "", ct)
+				if policy {
+					out.Rest.withoutAI()
+				}
 				out.Rest.Live, out.Rest.OOB = out.Live, true
 				out.Rest.Result = s.resultPlace(id, taskID, true) // the card moved: read its result again
 			}

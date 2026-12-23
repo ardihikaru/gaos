@@ -2028,7 +2028,7 @@
         <tr class="af-r">
           <td>{{template "proposal-sev" .Severity}}</td>
           <td class="af-defect"><a href="{{pagehref .Href}}" hx-get="{{.Href}}" hx-target="#sink" hx-swap="innerHTML" title="{{.Title}}"><span class="af-t">{{.Title}}</span><span class="af-ref mono">{{.ID}}</span></a><span class="pp-meta">{{.Product}} &middot; {{.Kind}}</span></td>
-          <td><span class="chip">{{.StatusLabel}}</span></td>
+          <td><span class="chip">{{.StatusLabel}}</span>{{if .Policy}} <span class="mono">{{.Policy}}</span>{{end}}{{with .Card}}<span class="pp-ev-row"><span class="pp-meta">Card</span> <span class="chip {{.Class}}">{{.Status}}</span> {{template "evidence-info" .}}</span>{{end}}</td>
           <td class="r mono">{{num .Seen}}</td>
           <td class="af-age mono"><span title="{{.LastTitle}}">{{.Last}}</span></td>
         </tr>
@@ -2068,6 +2068,7 @@
   {{if .Example}}<div class="af-ba pp-ex"><figure><figcaption>Suggested fix</figcaption><pre>{{.Example}}</pre></figure></div>{{end}}
 </div>
 {{if .Number}}{{template "proposal-number" $}}{{end}}
+{{with .Evidence}}{{template "proposal-evidence" .}}{{end}}
 {{if $.Admin}}
 <div class="block pp-act">
   <h4>Decide</h4>
@@ -2130,6 +2131,32 @@
   <button type="button" class="btn" data-copy="ppDev">Copy the text</button>
 </div>
 {{end}}
+{{end}}
+
+{{define "evidence-info"}}<button type="button" class="info-btn" id="ev-{{.ID}}" data-timing-open="{{timingURL .ProductID .ID}}" title="Timeline" aria-label="Timeline of {{.Title}}" aria-haspopup="dialog">i</button>{{end}}
+
+{{/* D-159: what proves an added proposal (docs/designs/policy-evidence.md §2). */}}
+{{define "proposal-evidence"}}
+<div class="block pp-ev">
+  <h4>Evidence</h4>
+  <dl class="af-facts">
+    <div><dt>Published policy</dt><dd>
+      {{if .Published}}<b class="mono">{{.PolicyID}}</b> {{.Title}}{{if .FileURL}} &middot; <a class="mono" href="{{.FileURL}}" target="_blank" rel="noopener noreferrer">{{.File}}<span class="sr-only"> (opens the policy repository)</span></a>{{end}}
+      {{else if .Problem}}{{.Problem}}
+      {{else}}{{.Repo}} does not list {{.PolicyID}}.{{end}}
+      {{if .Read}}<span class="pp-meta">Read {{.Read}}.</span>{{end}}</dd></div>
+    <div><dt>Policy cards</dt><dd>
+      {{if .Cards}}<ul class="pp-places">
+        {{range .Cards}}<li>
+          <p class="pp-tags"><span class="chip {{.Class}}">{{.Status}}</span> <span class="pp-ev-title">{{.Title}}</span> {{template "evidence-info" .}}</p>
+          <div class="pp-tags"><span class="pp-meta">{{.Product}} &middot; sent by {{.Client}}{{if .Ago}} &middot; changed {{.Ago}}{{end}}{{if .Older}} &middot; older than this proposal{{end}}</span>
+            <a href="c/{{.ID}}">Open the card</a>
+            {{if .ViewPost}}<form method="post" action="{{.ViewPost}}" target="_blank" rel="noopener">{{/* noreferrer would send Origin: null, which the gate refuses */}}<input type="hidden" name="card" value="{{.ID}}"><button type="submit" class="pp-link" title="Makes a link that shows this card without signing in, for 7 days">Read-only page</button></form>{{end}}</div>
+        </li>{{end}}
+      </ul>{{if .More}}<p class="pp-meta">{{num .More}} more not shown.</p>{{end}}
+      {{else}}{{.None}}{{end}}</dd></div>
+  </dl>
+</div>
 {{end}}
 
 {{/* D-157: the series and the next free number, read from the policy repository (docs/designs/policy-numbers.md §2). */}}

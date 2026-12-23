@@ -64,7 +64,11 @@ func roDelta(sec int64) string {
 
 func roSpan(sec int64) string { return strings.TrimPrefix(roDelta(sec), "+") }
 
-// expectedAhead lists the steps still to come on a card that has not closed, as muted placeholders.
+// roAheadWords are the read-only page's words for expectedAhead.
+var roAheadWords = map[string]string{"claimed": "Diklaim worker", "pr-policy": "PR repositori kebijakan",
+	"pr-docs": "PR repositori dokumentasi", "deploy-done": "Deploy selesai", "done": "Selesai"}
+
+// expectedAhead lists the kinds of the steps still to come on a card that has not closed.
 func expectedAhead(steps []TimelineStep) []string {
 	claimed, merged, deployStart, deployDone := false, 0, false, false
 	for _, st := range steps {
@@ -81,18 +85,18 @@ func expectedAhead(steps []TimelineStep) []string {
 	}
 	var out []string
 	if !claimed {
-		out = append(out, "Diklaim worker")
+		out = append(out, "claimed")
 	}
 	if merged < 1 {
-		out = append(out, "PR repositori kebijakan")
+		out = append(out, "pr-policy")
 	}
 	if merged < 2 {
-		out = append(out, "PR repositori dokumentasi")
+		out = append(out, "pr-docs")
 	}
 	if deployStart && !deployDone {
-		out = append(out, "Deploy selesai")
+		out = append(out, "deploy-done")
 	}
-	return append(out, "Selesai")
+	return append(out, "done")
 }
 
 // buildROTimeline lays the steps out for the page; status is the card's status now.
@@ -119,7 +123,7 @@ func buildROTimeline(steps []TimelineStep, status string) roTimeline {
 			if k == 0 {
 				st = "active"
 			}
-			tl.Steps = append(tl.Steps, roStep{Index: len(tl.Steps), Label: l, Kind: "expected", State: st, Column: "", Time: "", Delta: ""})
+			tl.Steps = append(tl.Steps, roStep{Index: len(tl.Steps), Label: roAheadWords[l], Kind: "expected", State: st, Column: "", Time: "", Delta: ""})
 		}
 	}
 	tl.Total = len(tl.Steps)
