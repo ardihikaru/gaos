@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -584,7 +585,12 @@ type ObservedFile struct {
 // render, an agent, a skill, a command -- is an instruction GAOS did not write,
 // and a rule it did render that is missing is drift too. Pure; "" is no drift,
 // and so is a reply that reported no context, which leaves nothing to judge.
-func observedDrift(v BlueprintVersion, o *ObservedContext) string {
+//
+// checkout is the workspace of a repository task, "" for any other turn. Such a turn runs in the
+// checkout below the workspace, so the worker calls the workspace's CLAUDE.md a parent's and lists
+// the checkout's rules, not the workspace's. That one parent file is GAOS's own when it is in that
+// workspace and has the size GAOS wrote; the rules are left to the digest, which covers them.
+func observedDrift(v BlueprintVersion, o *ObservedContext, checkout string) string {
 	if o == nil {
 		return ""
 	}
@@ -599,7 +605,11 @@ func observedDrift(v BlueprintVersion, o *ObservedContext) string {
 	}
 	sawIndex := false
 	for _, f := range o.ClaudeMD {
-		if f.Kind != "project" {
+		own := f.Kind == "project"
+		if checkout != "" {
+			own = f.Kind == "parent" && path.Base(f.Path) == "CLAUDE.md" && path.Base(path.Dir(f.Path)) == checkout
+		}
+		if !own {
 			return fmt.Sprintf("the worker loaded %s (%s), an instruction file the Blueprint did not write", f.Path, f.Kind)
 		}
 		sawIndex = true
@@ -623,7 +633,7 @@ func observedDrift(v BlueprintVersion, o *ObservedContext) string {
 			missing = append(missing, r)
 		}
 	}
-	if len(missing) > 0 {
+	if len(missing) > 0 && checkout == "" {
 		sort.Strings(missing)
 		return fmt.Sprintf("the worker did not load the rule(s) %s that Blueprint version %d wrote", strings.Join(missing, ", "), v.N)
 	}
@@ -648,9 +658,13 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 	s.mu.RLock()
 	gw, isGateway := s.adapter.(WorkspaceGateway)
 	pin, vendor := 0, VendorClaude
+	repositoryTask := "" // the repository card the run was of, "" for any other
 	for _, r := range s.runs {
 		if r.ID == runID {
 			pin, vendor = r.BlueprintVersion, runVendor(r)
+			if t := s.taskByIDLocked(r.TaskID); t != nil && strings.HasPrefix(t.DedupKey, repositoryTaskPrefix) {
+				repositoryTask = t.ID
+			}
 		}
 	}
 	worker := "" // the light worker it ran on (D-149)
@@ -693,7 +707,11 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 		}
 	}
 	if why == "" {
-		why = observedDrift(v, att.Observed)
+		checkout := ""
+		if repositoryTask != "" {
+			checkout = wsID
+		}
+		why = observedDrift(v, att.Observed, checkout)
 	}
 	if why == "" {
 		return
@@ -715,6 +733,10 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 		e := s.emit(WorkspaceProvisioned, deskID, text, KindWarn, EventPayload{Reason: why, Rule: RuleObservedDrift, Version: v.N, Digest: digest})
 		s.mu.Unlock()
 		s.publish(e)
+		return
+	}
+	if repositoryTask != "" {
+		s.repositoryTaskDrifted(deskID, repositoryTask, runID, wsID, why, digest, v.N)
 		return
 	}
 	reason := why + "; the next dispatch is refused until the Blueprint is synced (BR-39)"
@@ -743,4 +765,27 @@ func (s *MemStore) checkAfterTurn(ctx context.Context, deskID, runID string, att
 	e = s.emit(DispatchRefused, deskID, reason, KindFail, EventPayload{Reason: reason, Rule: RuleObservedDrift, Version: v.N, Digest: digest})
 	s.mu.Unlock()
 	s.publish(e)
+}
+
+// repositoryTaskDrifted records drift in a repository task's own workspace. No other card uses that
+// folder and every turn of the card writes the Blueprint into it again, so the product stays open
+// (D-154). A card that would run again waits for the operator; one with a delivered outcome keeps it.
+func (s *MemStore) repositoryTaskDrifted(deskID, taskID, runID, wsID, why, digest string, version int) {
+	text := fmt.Sprintf("run %s of %s changed its instructions in its own workspace %s: %s", runID, taskID, wsID, why)
+	s.mu.Lock()
+	var ev []Event
+	if t := s.taskByIDLocked(taskID); t != nil && t.Status == StatusReady {
+		if m, ok := s.moveTaskLocked(taskID, StatusBlocked, MoveRefused); ok {
+			text += "; the card is blocked, and may run again once it is unblocked"
+			t.BlockReason = why
+			ev = append(ev, m)
+		}
+	}
+	if i := s.deskIdxByID(deskID); i >= 0 {
+		s.log(&s.desks[i], "blueprint: "+text, "y")
+	}
+	ev = append(ev, s.emit(WorkspaceProvisioned, deskID, text, KindWarn, EventPayload{Reason: why, Rule: RuleObservedDrift, Version: version, Digest: digest}))
+	s.mu.Unlock()
+	log.Printf("blueprint: %s", capRunes(text, 400))
+	s.publish(ev...)
 }

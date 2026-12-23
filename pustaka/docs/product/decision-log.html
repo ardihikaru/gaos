@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,12 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-154">
+        <td>D-154</td><td>2026-12-23</td>
+        <td><strong>Drift in a repository task&rsquo;s own workspace holds that card, not the product.</strong>
+        Context: a repository task runs in a checkout below its workspace, so the worker reports the workspace&rsquo;s <code>CLAUDE.md</code> as one from a parent folder. GAOS read its own file as drift and refused every dispatch of the product until a sync, three times on one product. Decision: (1) For such a turn that one parent file is the Blueprint&rsquo;s when it is in the task&rsquo;s own workspace and has the size GAOS wrote; the rules are checked by the workspace&rsquo;s digest, because the worker lists the checkout&rsquo;s. (2) Any other instruction is still drift, a repository&rsquo;s own <code>CLAUDE.md</code> or <code>.claude</code> among them. It is reported as a warning; a card that would run again is blocked until the operator unblocks it, and a delivered outcome is kept. (3) The product stays open: no other card uses that folder, and every turn of the card writes the Blueprint into it again and checks the digest first. The operator approved this on 2026-12-23. Amends <a href="brd.html#rules-gateway">BR-39</a>.</td>
+        <td><a href="qa-test-plan.html#go-repository-drift">TC-1361, TC-1362</a></td>
       </tr>
       <tr id="d-153">
         <td>D-153</td><td>2026-12-23</td>
