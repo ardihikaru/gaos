@@ -3,6 +3,7 @@ package main
 import (
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // One pager for every list the back office pages (docs/designs/board-and-list-ux.md,
@@ -121,6 +122,24 @@ func productPageAt(id, slug, tab string) func(n int) (string, string) {
 			href += "?" + q
 		}
 		return get, href
+	}
+}
+
+// searchPageAt keeps a search text in the pager's addresses, so page 2 is page 2 of what was found.
+func searchPageAt(at func(n int) (string, string), query string) func(n int) (string, string) {
+	if query == "" {
+		return at
+	}
+	add := func(h string) string {
+		sep := "?"
+		if strings.Contains(h, "?") {
+			sep = "&"
+		}
+		return h + sep + "q=" + url.QueryEscape(query)
+	}
+	return func(n int) (string, string) {
+		get, href := at(n)
+		return add(get), add(href)
 	}
 }
 
