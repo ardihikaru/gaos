@@ -1,6 +1,6 @@
 # A repository card opens its own pull request, on a click
 
-Status: **In Review**, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
+Status: **Approved** by the operator on 2026-12-23, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
 Security lens: applies (a write token, a new worker route, a new back-office action, agent-written content leaving GAOS).
 Numbers claimed: D-154, BR-81, TC-1361 to TC-1370, v0.115.0. They are taken again at the last rebase.
 
