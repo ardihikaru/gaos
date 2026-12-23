@@ -444,14 +444,16 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 		// stream was copied on every product request for that count.
 		d.TimelineN, _ = s.store.EventCount(r.Context(), m.ID)
 		if tab == "timeline" {
+			var words []string
+			d.TimelineQuery, words = timelineSearch(r.URL.Query().Get("q"))
 			if evs, err := s.store.Events(r.Context()); err == nil {
 				for i := len(evs) - 1; i >= 0; i-- {
-					if evs[i].DeskID == m.ID {
+					if evs[i].DeskID == m.ID && eventMatches(evs[i], words) {
 						d.Timeline = append(d.Timeline, evs[i])
 					}
 				}
 			}
-			d.Pager = paginate(len(d.Timeline), pageParam(r.URL.Query().Get("page")), tablePageSize, productPageAt(m.ID, d.Slug, "timeline"))
+			d.Pager = paginate(len(d.Timeline), pageParam(r.URL.Query().Get("page")), tablePageSize, searchPageAt(productPageAt(m.ID, d.Slug, "timeline"), d.TimelineQuery))
 			d.Pager.Label = "Timeline pages"
 			d.Timeline = sliceFor(d.Timeline, d.Pager)
 		}

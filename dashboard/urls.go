@@ -284,7 +284,9 @@ func (s *server) address(bo *BOView, products []Product, productID string) {
 		// The Timeline's and the QA table's page (D-097), clamped, and only
 		// when it is not the first.
 		switch {
-		case section == "timeline" && bo.Detail.Pager.Page > 1:
+		// A page of a search is not written: the search text never is, and the number alone would
+		// open another page.
+		case section == "timeline" && bo.Detail.Pager.Page > 1 && bo.Detail.TimelineQuery == "":
 			bo.Href += "?" + pageQ("page", bo.Detail.Pager.Page)
 		case section == "qa" && bo.Detail.QA != nil && bo.Detail.QA.Pager.Page > 1:
 			bo.Href += "?" + pageQ("page", bo.Detail.QA.Pager.Page)

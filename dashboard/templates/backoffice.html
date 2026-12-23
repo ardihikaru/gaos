@@ -734,6 +734,17 @@
   <h4>Timeline — what happened to this product, newest first</h4>
   <p style="margin:0 0 8px;font-size:13px;color:var(--ink-3)">Every event GAOS wrote for this product: the record, the
   Blueprint, its workspace, and each turn. The stream is append-only (BR-04); nothing here can be edited.</p>
+  {{if .TimelineN}}
+  {{/* The Contacts search's form and field (.ct-search): it filters as you type and "/" jumps to it. */}}
+  <form class="af-form ct-filter" method="get" action="p/{{.Slug}}/timeline" hx-get="products/{{.ID}}?tab=timeline" hx-trigger="submit, input changed delay:300ms from:#tlSearch" hx-sync="this:replace" hx-target="#sink" hx-swap="innerHTML" role="search" aria-label="Search the Timeline">
+    <label class="ct-search"><span class="sr-only">Search number, event or text</span>
+      <svg class="ct-search-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input type="search" id="tlSearch" name="q" value="{{.TimelineQuery}}" placeholder="Search number, event or text" maxlength="80" autocomplete="off" spellcheck="false" enterkeyhint="search" data-page-search>
+      <kbd class="ct-search-kbd" aria-hidden="true">/</kbd></label>
+    <noscript><button class="btn" type="submit">Search</button></noscript>
+    {{if .TimelineQuery}}<a class="af-reset" href="p/{{.Slug}}/timeline" hx-get="products/{{.ID}}?tab=timeline" hx-target="#sink" hx-swap="innerHTML">Clear search</a>{{end}}
+  </form>
+  {{end}}
   {{if .Timeline}}
   <table style="width:100%;border-collapse:collapse;font-size:12px">
     <thead><tr style="text-align:left;color:var(--ink-3)"><th style="padding:4px 8px">#</th><th style="padding:4px 8px">Event</th><th style="padding:4px 8px">What</th></tr></thead>
@@ -742,12 +753,14 @@
     <tr class="ev-row {{.Kind}}" style="border-top:1px solid var(--line)">
       <td class="mono" style="padding:4px 8px;color:var(--ink-3)">{{.Seq}}</td>
       <td class="mono" style="padding:4px 8px">{{.Type}}</td>
-      <td style="padding:4px 8px">{{.Text}}</td>
+      <td style="padding:4px 8px;overflow-wrap:anywhere">{{.Text}}</td>
     </tr>
     {{end}}
     </tbody>
   </table>
   {{template "pager" .Pager}}
+  {{else if .TimelineQuery}}
+    <p style="margin:0;font-size:13px;color:var(--ink-3);overflow-wrap:anywhere">No events match &ldquo;{{.TimelineQuery}}&rdquo;.</p>
   {{else}}
     <p style="margin:0;font-size:13px;color:var(--ink-3)">Nothing has happened to this product yet.</p>
   {{end}}
