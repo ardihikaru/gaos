@@ -244,14 +244,14 @@
 <section class="tm-live" id="tmLive-{{.Key}}" aria-labelledby="tmLiveH-{{.Key}}"{{if .OOB}} hx-swap-oob="true"{{end}}{{if .URL}}
   hx-get="{{.URL}}" hx-target="#sink" hx-swap="innerHTML" hx-sync="this:drop" hx-request='{"timeout":10000}'
   hx-trigger="every {{.Every}}s [!document.hidden &amp;&amp; !document.getElementById('timingModal').hidden]"{{end}}>
-  <div class="tm-live-head"><h4 class="tm-h" id="tmLiveH-{{.Key}}">AI progress</h4>{{if .Heading}}<span class="tm-live-who mono">{{.Heading}}</span>{{end}}</div>
+  <div class="tm-live-head"><h4 class="tm-h" id="tmLiveH-{{.Key}}">{{or .Title "AI progress"}}</h4>{{if .Heading}}<span class="tm-live-who mono">{{.Heading}}</span>{{end}}</div>
   {{if .Text}}<p class="tm-live-text">{{.Text}}</p>{{end}}
   {{if .Rows}}
   <ol class="tm-prog">
     {{range .Rows}}
     <li class="tm-prog-row is-{{.Mark}}"{{if eq .Mark "now"}} aria-current="step"{{end}}>
       <span class="tm-prog-mark" aria-hidden="true">{{.Glyph}}</span>
-      <span class="tm-prog-words"><span class="sr-only">{{.Say}} </span>{{.Words}}{{if .Label}} <span class="tm-prog-label mono">{{.Label}}</span>{{end}}</span>
+      <span class="tm-prog-words"><span class="sr-only">{{.Say}} </span>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Words}}</a>{{else}}{{.Words}}{{end}}{{if .Label}} <span class="tm-prog-label mono">{{.Label}}</span>{{end}}</span>
       {{if .Time}}<span class="tm-prog-time mono">{{.Time}}</span>{{end}}
     </li>
     {{end}}
@@ -287,6 +287,7 @@
   </ol>
   {{else}}<p class="tm-line">No status change is recorded for this card.</p>{{end}}
 
+  {{if not .Policy}}
   <h4 class="tm-h">Attempts</h4>
   {{if .Attempts}}
   <div class="tm-scroll"><table class="tm-runs">
@@ -295,6 +296,7 @@
   </table></div>
   {{if .Cost}}<p class="tm-line mono">Cost {{.Cost}}</p>{{end}}
   {{else}}<p class="tm-line">No attempt has run yet.</p>{{end}}
+  {{end}}
 
   {{if .Workflow}}<p class="tm-line mono tm-wf">{{.Workflow}}</p>{{end}}
 </div>

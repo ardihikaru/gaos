@@ -918,6 +918,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /proposals", s.handleProposalAdd) // D-152
 	handle("POST /proposals/{id}/{action}", s.handleProposalDecide)
 	handle("POST /proposals/{id}/sync", s.handleProposalSync)   // D-157
+	handle("POST /proposals/{id}/view", s.handleProposalView)   // D-159
 	handle("GET /ui/notices/bell", s.handleNoticesBell)         // D-128: the bell, for the live channel
 	handle("POST /ui/notices/seen", s.handleNoticesSeen)        // D-128: the page was shown
 	handle("GET /ui/needs", s.handleNeeds)                      // the chip and the nav count

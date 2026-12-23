@@ -729,6 +729,7 @@ type TimingView struct {
 	Cost                                   string
 	Live                                   *LiveView
 	Result                                 *ResultView // a repository card's changed files and pull request (D-155)
+	Policy                                 bool        // a policy card: no AI runs on it (D-159)
 	OOB                                    bool        // sent by a refresh, not inside the sheet
 }
 
@@ -822,6 +823,7 @@ type LiveView struct {
 	Every         int    // seconds
 	Status        string
 	Seen          string // the token the next refresh carries
+	Title         string // of the section; "" is AI progress
 	Heading, Text string
 	Rows          []LiveRow
 	Notes         []string
@@ -833,6 +835,7 @@ type LiveView struct {
 // LiveRow is one step. Mark is done, now, next, failed or unknown.
 type LiveRow struct {
 	Mark, Words, Time, Label string
+	URL                      string // the words' link, "" when there is none
 }
 
 // Glyph is the step's sign and Say its meaning in words, for who does not see the sign. An unknown

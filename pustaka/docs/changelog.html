@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-118-0">v0.118.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>An added policy proposal shows its evidence:</strong> the published policy with a link to its file, and the cards that carried a change of it into the repositories, each with its timeline behind the <em>i</em> button. The list of added proposals shows the policy id and the newest card. An auto-fix admin can open a card&rsquo;s read-only page, whose link works for 7 days (<a href="product/decision-log.html#d-159">D-159</a>).</li>
+        <li><span class="chg fix">Fixed</span> The timeline of a policy card shows the worker&rsquo;s steps, such as each pull request and the documentation deploy. It used to say that the AI had not started, although no AI works on such a card.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-117-0">v0.117.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>A policy proposal suggests its series and gets the next free policy number.</strong> <em>Sync</em> reads the policy repository and saves the number; approving saves it too. If the number is published meanwhile, the page asks whether it is this policy. Set <code>GAOS_POLICY_REPOS</code> for the frontend and automation policies; the backend uses <code>GAOS_POLICY_SYNC_GITHUB_REPO</code> when it has no entry. The review token must be able to read those repositories (<a href="product/decision-log.html#d-157">D-157</a>).</li>

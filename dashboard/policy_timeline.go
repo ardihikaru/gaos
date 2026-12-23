@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,9 @@ type TimelineStep struct {
 	Status string `json:"status"` // the card's status at that moment
 	Column string `json:"column"` // its board column (backlog ready working review done ...)
 	Detail string `json:"detail,omitempty"`
+	// Repo and Number name a step's pull request; Number is 0 when the repository had the change already.
+	Repo   string `json:"-"`
+	Number int    `json:"-"`
 }
 
 // apiMilestones are the unix times a poller can wait on; 0 means not yet.
@@ -95,10 +99,16 @@ func buildPolicyTimeline(t TaskRecord, evs []Event) []TimelineStep {
 					if k == "pr-merged" {
 						merged[strings.Fields(strings.TrimPrefix(l, "PR "))[0]] = true
 					}
-					add(TimelineStep{At: e.At, Kind: k, Label: l, Status: e.Payload.To, Detail: d})
+					st := TimelineStep{At: e.At, Kind: k, Label: l, Status: e.Payload.To, Detail: d}
+					if k == "pr-opened" || k == "pr-merged" {
+						f := strings.Fields(l) // PR owner/repo #n ...
+						st.Repo = f[1]
+						st.Number, _ = strconv.Atoi(strings.TrimPrefix(f[2], "#"))
+					}
+					add(st)
 				} else if m := rePTLApplied.FindStringSubmatch(e.Payload.Reason); m != nil && !merged[m[1]] {
 					merged[m[1]] = true
-					add(TimelineStep{At: e.At, Kind: "pr-merged", Label: "PR " + m[1] + " sudah diterapkan", Status: e.Payload.To})
+					add(TimelineStep{At: e.At, Kind: "pr-merged", Label: "PR " + m[1] + " sudah diterapkan", Status: e.Payload.To, Repo: m[1]})
 				}
 				continue
 			}

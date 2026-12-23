@@ -235,14 +235,14 @@ func (s *MemStore) PolicyCardGet(ctx context.Context, productID, externalID, cli
 	return t.Clone(), at, nil
 }
 
-// policyViewURL mints the read-only link of a card; "" when the signing key is not configured.
-func (s *server) policyViewURL(productID, taskID string) string {
+// policyViewURL mints the read-only link of a card for some hours; "" when the signing key is not configured.
+func (s *server) policyViewURL(productID, taskID string, hours int) string {
 	key, ok := s.readonlyKey()
 	if !ok {
 		return ""
 	}
 	tok, err := signROToken(key, roTokenPayload{ProductID: productID, Kind: "task", TargetID: taskID,
-		Exp: time.Now().UTC().Add(roMaxTTL * time.Hour).Unix()})
+		Exp: time.Now().UTC().Add(time.Duration(hours) * time.Hour).Unix()})
 	if err != nil {
 		return ""
 	}
@@ -251,7 +251,7 @@ func (s *server) policyViewURL(productID, taskID string) string {
 
 func (s *server) policyAnswer(ctx context.Context, productID string, t TaskRecord, created bool, at int64) apiPolicyOut {
 	out := apiPolicyOut{TaskID: t.ID, Created: created, Status: t.Status, Column: strings.ToLower(columnOf(t.Status)),
-		UpdatedAt: at, ViewURL: s.policyViewURL(productID, t.ID)}
+		UpdatedAt: at, ViewURL: s.policyViewURL(productID, t.ID, roMaxTTL)}
 	if steps, err := s.store.PolicyTimeline(ctx, productID, t.ID); err == nil {
 		out.Milestones = milestonesOf(steps)
 	}

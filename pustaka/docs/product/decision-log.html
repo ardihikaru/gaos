@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-six entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-seven entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,14 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-159">
+        <td>D-159</td><td>2026-12-23</td>
+        <td><strong>An added policy proposal shows its evidence: the published policy and the cards that synced it.</strong>
+        Context: the page only said &ldquo;Published as&rdquo;, and nothing led to the card that did the work (2026-12-23). Decision: (1) GAOS looks the policy up in its repository&rsquo;s index, and reads the index again before it says that a policy is missing. (2) It finds the policy cards by the policy&rsquo;s exact id each time and stores no link. Every card names its product and the client that sent it; the list counts only a card of the proposal&rsquo;s own product that is not older than the proposal. (3) The timeline of a policy card shows the worker&rsquo;s steps, and no text there speaks of an AI. (4) An auto-fix admin can make a read-only link of such a card for 7 days, only by a click; it is logged.
+        Known limit: a card exists only when the documentation portal reports a change of severity or verifiers, and only for backend policies; the page says so. Rejected: storing the card on the proposal, because a card can arrive later; making the link while the page is shown.
+        Evidence: <code>docs/designs/policy-evidence.md</code>, its two review reports and their triage. Extends <a href="#d-152">D-152</a> and <a href="#d-157">D-157</a>. The number D-158 is reserved by a change that is not merged yet.</td>
+        <td><a href="qa-test-plan.html#go-policy-evidence">TC-1423 to TC-1428</a></td>
       </tr>
       <tr id="d-157">
         <td>D-157</td><td>2026-12-23</td>

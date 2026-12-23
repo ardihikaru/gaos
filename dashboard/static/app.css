@@ -2668,6 +2668,12 @@ details.kind-guide > summary:focus-visible{outline:2px solid var(--brass);outlin
 .pp-num .pp-meta{margin:6px 0 0}
 .pp-row--first{margin:0 0 14px;padding:0;border:0}
 .pp-act .pp-row + .pp-sync{margin-top:0}
+.pp-ev form{margin:0}
+.pp-ev .af-facts dd{overflow-wrap:anywhere}
+.pp-ev-title{min-width:0;overflow-wrap:anywhere}
+.pp-ev-row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.pp-link{padding:4px 0;border:0;background:none;color:var(--run);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.pp-link:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .pp-where{margin-top:10px}
 .pp-where a{color:var(--run);overflow-wrap:anywhere}
 .pp-places{list-style:none;margin:0;padding:0}

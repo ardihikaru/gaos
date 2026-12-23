@@ -128,6 +128,7 @@ var storeContract = []storeCase{
 	{"TheQaToolsInboxItemsRoundTrip", caseExternalInbox},
 	{"ReadyReportsTheStoreIsUsable", caseReady},
 	{"PolicyProposalsRoundTrip", casePolicyProposals}, // D-152
+	{"PolicyCardsReadBack", casePolicyCards},          // D-159
 	{"SnapshotHasOneDeskPerSeedProduct", caseSnapshotShape},
 	{"SnapshotDoesNotAliasTheLiveFloor", caseSnapshotNoAlias},
 	{"DeskOutOfRangeIsNotFound", caseDeskOutOfRange},

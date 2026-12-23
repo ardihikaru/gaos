@@ -48,6 +48,10 @@ func (s *ArcadeStore) BoardCard(ctx context.Context, id, taskID string) (BoardCa
 func (s *ArcadeStore) EventCount(ctx context.Context, id string) (int, error) {
 	return s.proj.EventCount(ctx, id)
 }
+func (s *ArcadeStore) PolicyCards(ctx context.Context) ([]PolicyCard, error) {
+	return s.proj.PolicyCards(ctx)
+}
+
 func (s *ArcadeStore) PolicyTimeline(ctx context.Context, id, taskID string) ([]TimelineStep, error) {
 	return s.proj.PolicyTimeline(ctx, id, taskID)
 }
