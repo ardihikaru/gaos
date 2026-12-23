@@ -128,7 +128,7 @@ func foldedBoard(s *MemStore, desk string, events []Event) (Board, Board) {
 	// and the send-back state, and the moves it removes. The fold does not
 	// rebuild a BlockReason, so the card is compared without them and with the
 	// moves the folded task's own table gives.
-	folded := boardOf(desk, m, foldTasks(events, desk))
+	folded := boardOf(desk, m, foldTasks(events, desk), nil)
 	moves := map[string][]string{}
 	for _, c := range folded.Cards {
 		moves[c.ID] = c.Moves

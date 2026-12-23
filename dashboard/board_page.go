@@ -417,11 +417,15 @@ func (q BoardQuery) clean(f BoardFacets) BoardQuery {
 }
 
 // cardOf is a task as a card, undecorated.
-func cardOf(t *TaskRecord, m *Master, last lastChange) BoardCard {
-	return BoardCard{ID: t.ID, Label: t.Title, Column: columnOf(t.Status), Status: t.Status, Role: t.Role,
+func cardOf(t *TaskRecord, m *Master, last lastChange, mergeOK map[string]bool) BoardCard {
+	c := BoardCard{ID: t.ID, Label: t.Title, Column: columnOf(t.Status), Status: t.Status, Role: t.Role,
 		Rank: t.Rank, Labels: t.Labels, Severity: severityOf(t.Labels), Chips: withoutSeverity(t.Labels),
 		Vendor: m.Vendors.VendorFor(t.Role), Moves: legalMoves(*t),
 		Story: t.Story, Workflow: t.WorkflowID, Updated: last.Seq, UpdatedAt: last.At}
+	if mergeOK[t.ID] {
+		c.intoMergeOK(*t)
+	}
+	return c
 }
 
 // decorateCardsLocked puts on a set of cards what Board puts on all of them:
@@ -519,10 +523,13 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 	text := strings.ToLower(w.Text)
 
 	// 3. Filter into the columns' buckets, on the task's own fields.
-	buckets := map[string][]*TaskRecord{}
+	buckets, mergeOK := map[string][]*TaskRecord{}, s.mergeOKLocked(productID)
 	for _, t := range tasks {
 		if q.matches(t, text, ix.work(t).name) {
 			col := columnOf(t.Status)
+			if mergeOK[t.ID] {
+				col = ColMergeOK
+			}
 			buckets[col] = append(buckets[col], t)
 			p.Matched++
 		}
@@ -573,7 +580,7 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 		rows = rows[lo:hi]
 		byID := make(map[string]*TaskRecord, len(rows))
 		for _, t := range rows {
-			kept = append(kept, cardOf(t, m, last[t.ID]))
+			kept = append(kept, cardOf(t, m, last[t.ID], mergeOK))
 			byID[t.ID] = t
 		}
 		s.decorateCardsLocked(kept, byID, m, productID, ix)
@@ -595,7 +602,7 @@ func (s *MemStore) BoardPage(ctx context.Context, productID string, q BoardQuery
 		b = b[:min(n, boardMaxShown, len(b))]
 		from := len(kept)
 		for _, t := range b {
-			kept = append(kept, cardOf(t, m, s.lastChangeOf(last, t)))
+			kept = append(kept, cardOf(t, m, s.lastChangeOf(last, t), mergeOK))
 			byID[t.ID] = t
 		}
 		spans[c.ID] = span{from, len(kept)}
@@ -685,7 +692,7 @@ func (s *MemStore) BoardCard(ctx context.Context, productID, taskID string) (Boa
 	}
 	byID := map[string]*TaskRecord{t.ID: t}
 	last := s.lastChangesLocked([]*TaskRecord{t})
-	cards := []BoardCard{cardOf(t, m, last[t.ID])}
+	cards := []BoardCard{cardOf(t, m, last[t.ID], s.mergeOKLocked(productID))}
 	cards[0].Row = laneOf(*t) // one card is still a card of the unpaged board
 	s.decorateCardsLocked(cards, byID, m, productID, nil)
 	return cards[0], nil

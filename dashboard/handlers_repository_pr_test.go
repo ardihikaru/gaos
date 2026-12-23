@@ -121,7 +121,7 @@ func TestWhoMayOpenAPullRequest(t *testing.T) {
 	put := func(pr *repositoryPR) { e.edit(func(_ *TaskRecord, b *repositoryTaskEntry) { b.PR = pr }) }
 	now, old := time.Now().Unix(), time.Now().Unix()-repoPRStale
 	base := repositoryPR{State: repoPRWorking, Step: stepBranch, Claim: "c", At: now, Attempt: 1, Round: 1, Digest: "dd", Branch: prRef,
-		Files: []repositoryPRFile{{changeNew, "of-the-commit.go"}}, Commit: fakeHead, Author: "octo-writer", Reviewer: "octo-reviewer"}
+		Files: []repositoryPRFile{{Kind: changeNew, Path: "of-the-commit.go"}}, Commit: fakeHead, Author: "octo-writer", Reviewer: "octo-reviewer"}
 	row := func(name string, f func(*repositoryPR), want ...string) {
 		t.Helper()
 		pr := base
@@ -141,8 +141,8 @@ func TestWhoMayOpenAPullRequest(t *testing.T) {
 	}, "The files changed since you looked", "Open pull request")
 	e.gh.pulls = []ghPR{{Number: 100, State: "open"}}
 	opened := func(p *repositoryPR) { p.State, p.Step, p.Number, p.Link = repoPROpen, "", 100, "linked" }
-	row("open", opened, "https://github.com/o/r/pull/100", "is open.", "linked to issue #7", "!btn-primary")
-	row("review missing", func(p *repositoryPR) { opened(p); p.Step, p.Fail = stepReviewer, "reviewer-refused" }, "did not accept octo-reviewer", "Ask for the review again")
+	row("open", opened, "https://github.com/o/r/pull/100", "is open.", "linked to issue #7", "commits that GAOS did not make", "!btn-primary")
+	row("review missing", func(p *repositoryPR) { opened(p); p.Step, p.Fail = stepReviewer, "reviewer-refused" }, "did not accept octo-reviewer", "Stopped while asking for the review.", "Try again")
 	row("later attempt", func(p *repositoryPR) { opened(p); p.Attempt = 9 }, "Later changes are not in it.")
 	e.gh.fail["GET pulls/100"] = 502
 	row("GitHub is away", opened, "was opened. GitHub could not be read now.")

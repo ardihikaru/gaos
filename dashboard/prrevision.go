@@ -102,7 +102,13 @@ func revisionMarker(id string) string {
 // stripMarkers removes every GAOS marker-shaped string from a body, so an agent
 // (or the diff it read) cannot plant one.
 func stripMarkers(body string) string {
-	return strings.TrimSpace(anyGAOSMarkerRe.ReplaceAllString(body, ""))
+	for { // taking one out can join the two halves of another
+		next := anyGAOSMarkerRe.ReplaceAllString(body, "")
+		if next == body {
+			return strings.TrimSpace(body)
+		}
+		body = next
+	}
 }
 
 // parseReviewMarker reads the LAST review marker of a body. The caller honours it

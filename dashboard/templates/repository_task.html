@@ -62,3 +62,6 @@
 {{with .ReceiptURL}}<button type="button" class="btn repository-task-receipt" hx-get="{{.}}" hx-target="#sink">Receipt</button>{{end}}
 {{end}}{{end}}
 {{end}}
+
+{{/* Merge… on a card in Merge OK (D-156): it opens the timing sheet at the Result section. */}}
+{{define "merge-button"}}<button type="button" class="btn card-merge" id="mg-{{.ID}}" data-timing-open="{{.URL}}" data-timing-at="result" aria-label="Merge the pull request of {{.Label}}" aria-haspopup="dialog">Merge&hellip;</button>{{end}}

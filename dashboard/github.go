@@ -61,6 +61,12 @@ type ghPR struct {
 	// ChangedFiles is GitHub's count of the files the pull request changes: a
 	// review fix compares it with the listing, so a truncated list is refused.
 	ChangedFiles int `json:"changed_files"`
+	// Mergeable is nil while GitHub works it out; UpdatedAt and MergedBy as GitHub gives them (D-156).
+	Mergeable      *bool  `json:"mergeable"`
+	MergeableState string `json:"mergeable_state"`
+	MergedBy       struct {
+		Login string `json:"login"`
+	} `json:"merged_by"`
 	// MergeCommitSHA and MergedAt name a merged pull request's merge commit and
 	// when it merged (D-105 §3): the unit check is read on that commit.
 	MergeCommitSHA string     `json:"merge_commit_sha"`
@@ -83,6 +89,7 @@ type ghPR struct {
 // ghFile is one changed file.
 type ghFile struct {
 	Filename  string `json:"filename"`
+	SHA       string `json:"sha"`
 	Status    string `json:"status"`
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
@@ -499,18 +506,25 @@ const ghDiffMax = 256 << 10
 
 // renderDiff joins the changed files into one text the agent can read.
 func renderDiff(files []ghFile) string {
+	text, _ := renderDiffN(files)
+	return text
+}
+
+// renderDiffN is renderDiff and how many files it wrote before the limit.
+func renderDiffN(files []ghFile) (text string, rendered int) {
 	var sb strings.Builder
 	for _, f := range files {
 		if sb.Len() > ghDiffMax {
 			break
 		}
+		rendered++
 		sb.WriteString("--- " + f.Filename + " (" + f.Status + ")\n")
 		if f.Patch != "" {
 			sb.WriteString(f.Patch)
 			sb.WriteString("\n")
 		}
 	}
-	return sb.String()
+	return sb.String(), rendered
 }
 
 // ---------------------------------------------------------------- unit checks (D-105 §5)

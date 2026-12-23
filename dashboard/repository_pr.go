@@ -18,6 +18,11 @@ const (
 	stepBranch   = "branch"
 	stepPull     = "pull"
 	stepReviewer = "reviewer"
+	// D-156 (docs/designs/merge-ok.md §3.6): label and start follow the pull request too; merge is a click
+	// of its own.
+	stepLabel = "label"
+	stepStart = "start"
+	stepMerge = "merge"
 
 	repoPRMaxRounds = 5
 	// repoPRStale is when a "working" record means that GAOS stopped in the middle.
@@ -44,11 +49,43 @@ type repositoryPR struct {
 	Number   int                `json:"number,omitempty"`
 	Author   string             `json:"author,omitempty"`
 	Reviewer string             `json:"reviewer,omitempty"`
+
+	// D-156. FailText is a reason in words, for the codes that have no sentence of their own. Review, OK
+	// and Merged belong to the commit: a step's write never changes them (writeRepositoryPR).
+	FailText string         `json:"failText,omitempty"`
+	Review   *repoPRVerdict `json:"review,omitempty"`
+	OK       string         `json:"ok,omitempty"`      // the commit that is in Merge OK
+	MergeBy  string         `json:"mergeBy,omitempty"` // alias of who clicked Merge last
+	MergeAs  string         `json:"mergeAs,omitempty"` // the account GAOS merged with
+	Merged   *repoPRMerged  `json:"merged,omitempty"`
+}
+
+// repoPRVerdict is what the AI review of a commit came to. Reply tells a new run of the same card from a
+// post that is tried again.
+type repoPRVerdict struct {
+	Card    string `json:"card"`
+	Commit  string `json:"commit"`
+	Verdict string `json:"verdict"`
+	Reply   string `json:"reply,omitempty"`
+}
+
+// repoPRMerged is the merge. By is "" when it was done on GitHub.
+type repoPRMerged struct {
+	At     int64  `json:"at"`
+	By     string `json:"by,omitempty"`
+	Login  string `json:"login,omitempty"`
+	Commit string `json:"commit,omitempty"`
+}
+
+// afterPull reports a step that follows the pull request and needs nothing of the card.
+func afterPull(step string) bool {
+	return step == stepLabel || step == stepReviewer || step == stepStart
 }
 
 type repositoryPRFile struct {
 	Kind string `json:"kind"`
 	Path string `json:"path"`
+	Mode bool   `json:"mode,omitempty"` // the file's mode changed, which GitHub's list does not show
 }
 
 // busy reports a click whose work is still going on.
@@ -66,7 +103,7 @@ func (p *repositoryPR) reason() string {
 
 // branchBegun reports that a branch of this round may exist on GitHub.
 func (p *repositoryPR) branchBegun() bool {
-	return p.Number > 0 || p.Step == stepBranch || p.Step == stepPull || p.Step == stepReviewer
+	return p.Number > 0 || p.Step == stepBranch || p.Step == stepPull || afterPull(p.Step)
 }
 
 func (p *repositoryPR) actor() string {
@@ -93,8 +130,19 @@ func repositoryPREvent(batch repositoryTaskBatch, card string, p repositoryPR, s
 	if p.Commit != "" {
 		text += ", commit " + firstN(p.Commit, 7) + ", files " + firstN(p.Digest, 12)
 	}
+	rule, actor := "pr-"+p.State, p.actor()
+	switch {
+	case p.Merged != nil:
+		text, rule, actor = "Repository pull request: #"+itoa(p.Number)+" merged on GitHub", RulePRMerged, p.Merged.By
+		if actor != "" {
+			text = "Repository pull request: #" + itoa(p.Number) + " merged by " + actor
+		}
+		text += ", commit " + firstN(p.Commit, 7)
+	case p.Step == stepMerge:
+		actor = p.MergeBy
+	}
 	return Event{Seq: seq, Type: RepositoryIssueState, DeskID: batch.Product, Text: text, Kind: KindInfo, T: clock, At: at,
-		Payload: EventPayload{Task: card, Rule: "pr-" + p.State, Version: p.Number, Actor: p.actor()}}
+		Payload: EventPayload{Task: card, Rule: rule, Version: p.Number, Actor: actor}}
 }
 
 // ---------------------------------------------------------------- the sentences
@@ -102,6 +150,7 @@ func repositoryPREvent(batch repositoryTaskBatch, card string, p repositoryPR, s
 var repoPRStepText = map[string]string{
 	stepCheck: "checking the files", stepCommit: "creating the commit", stepBranch: "creating the branch",
 	stepPull: "opening the pull request", stepReviewer: "asking for the review",
+	stepLabel: "adding the label", stepStart: "starting the AI review", stepMerge: "merging",
 }
 
 // repoPRSentence is the reason an operator reads (§3.6).

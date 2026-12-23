@@ -214,11 +214,19 @@
     {{range .Files}}<li class="tm-file{{if .Refused}} is-refused{{end}}"><span class="tm-file-sign mono" aria-hidden="true">{{.Sign}}</span><span class="tm-file-path mono" dir="ltr">{{.Path}}</span><span class="tm-file-kind">{{.Kind}}</span>{{if .Refused}}<span class="tm-file-why">{{.Refused}}</span>{{end}}</li>{{end}}
   </ul>
   {{end}}
+  {{with .FilesURL}}<p class="tm-live-text"><a href="{{.}}" target="_blank" rel="noopener">Read the files on GitHub</a></p>{{end}}
   {{range .After}}<p class="tm-live-text">{{.}}</p>{{end}}
+  {{range .Last}}<p class="tm-live-text tm-result-more">{{.}}</p>{{end}}
+  {{with .CardURL}}<p class="tm-live-text"><a href="{{.}}">Open the review card</a></p>{{end}}
+  {{if .Merge}}
+  <div class="tm-result-act">
+    <button type="button" class="btn btn-primary" hx-post="{{.MergeURL}}" hx-vals='{"head":"{{.Head}}"}' hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'>{{.Merge}}</button>
+  </div>
+  {{end}}
   {{if .Button}}
   <div class="tm-result-act">
     {{if .Again}}<button type="button" class="btn" hx-get="{{.URL}}&amp;again=1" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'>{{.Button}}</button>
-    {{else}}<button type="button" class="btn btn-primary" hx-post="{{.PostURL}}" hx-vals='{"seen":"{{.Seen}}"}' hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'{{if .Disabled}} disabled{{end}}>{{.Button}}</button>{{end}}
+    {{else}}<button type="button" class="btn{{if not .Merge}} btn-primary{{end}}" hx-post="{{.PostURL}}" hx-vals='{"seen":"{{.Seen}}"}' hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this" hx-request='{"timeout":30000}'{{if .Disabled}} disabled{{end}}>{{.Button}}</button>{{end}}
   </div>
   {{end}}
   <p class="tm-result-lost tm-live-text" hidden>GAOS did not answer. <button type="button" class="btn" hx-get="{{.URL}}" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="this">Read again</button></p>

@@ -316,6 +316,55 @@ func (p *issuePRWriter) branchAt(ctx context.Context, b branchPlan) (bool, error
 	return found, nil
 }
 
+// pullFacts reads one pull request.
+func (p *issuePRWriter) pullFacts(ctx context.Context, repo string, n int) (pullFacts, error) {
+	owner, name := splitRepo(repo)
+	pr, err := p.w.c.pullRequest(ctx, owner, name, n)
+	if err != nil {
+		return pullFacts{}, ghFail(err)
+	}
+	f := pullFacts{PR: pr, State: "open"}
+	switch {
+	case pr.Merged:
+		f.State = FixPRMerged
+	case pr.State == "closed":
+		f.State = FixPRClosed
+	}
+	return f, nil
+}
+
+// addLabel marks the pull request as an AI's.
+func (p *issuePRWriter) addLabel(ctx context.Context, repo string, n int) error {
+	owner, name := splitRepo(repo)
+	if err := p.w.addLabels(ctx, owner, name, n, []string{LabelAIAssisted}); err != nil {
+		return ghFail(err)
+	}
+	return nil
+}
+
+// mergePull merges a branch GAOS made, only while its head is the given commit: GitHub refuses any other.
+// It is the one merge that the issue token is used for (BR-82).
+func (p *issuePRWriter) mergePull(ctx context.Context, repo string, n int, branch, head string) error {
+	if !strings.HasPrefix(branch, issueRefPrefix) || !repositoryCommit.MatchString(head) || n < 1 {
+		return &repoPRError{Code: "merge-refused", Text: "GAOS merges only a commit it made."}
+	}
+	body, err := json.Marshal(map[string]string{"merge_method": "merge", "sha": head})
+	if err != nil {
+		return err
+	}
+	_, err = p.w.c.do(ctx, http.MethodPut, fmt.Sprintf("%s/pulls/%d/merge", p.url(repo), n), body)
+	var ge *ghError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &ge) && ge.Status == 405:
+		return &repoPRError{Code: "merge-refused", Text: "GitHub refused the merge: a conflict, or this repository does not allow merge commits."}
+	case errors.As(err, &ge) && ge.Status == 409:
+		return &repoPRError{Code: "merge-refused", Text: whySentence(whyCommits, "", "")}
+	}
+	return ghFail(err)
+}
+
 // issuePRBranchWait is the pause between two looks at a branch that should exist.
 var issuePRBranchWait = time.Second
 

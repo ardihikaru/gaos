@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and fifty-four entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and fifty-five entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,14 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-156">
+        <td>D-156</td><td>2026-12-23</td>
+        <td><strong>A clean AI review puts a repository card in Merge OK, and a person merges it from there.</strong>
+        Context: the operator wants the AI&rsquo;s pull requests marked, reviewed at once, and shown when they are ready to merge (2026-12-23). Decision: (1) After it opens the pull request GAOS adds the label <code>ai-assisted</code>, asks the reviewer and starts the AI review itself, without waiting for the forge&rsquo;s event. (2) A review is clean only when nothing speaks against it: severity none, no finding, place or policy in its text, and the AI saw the whole change of exactly that commit. A clean review says &ldquo;No issues found&rdquo;. (3) The tenth column, Merge OK, has no status of its own: the card stays in REVIEW and is shown there while the review is clean, the head is the commit GAOS made, GitHub allows the merge and nobody asks for changes. (4) An auto-fix admin merges with one click, with a merge commit that GitHub refuses for any other head, or anybody merges on GitHub. Either way the card goes to Done and the timeline says who.
+        Accepted risk: text in a change could make the AI call it clean; that alone merges nothing. Known limit: a commit that somebody else adds means the merge is done on GitHub. Rejected: a merge without a person; a marker on GitHub as the proof, because anybody can write one; a new task status.
+        Evidence: <code>docs/designs/merge-ok.md</code>, its review reports and their triage; the operator approved it on 2026-12-23. Adds <a href="brd.html#rules-gateway">BR-82</a> and amends BR-56, BR-61, BR-62, BR-69, BR-81 and D-155.</td>
+        <td><a href="qa-test-plan.html#go-merge-ok">TC-1375 to TC-1390</a></td>
       </tr>
       <tr id="d-155">
         <td>D-155</td><td>2026-12-23</td>

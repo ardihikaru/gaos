@@ -24,6 +24,12 @@ type ResultView struct {
 	Button, Seen      string
 	Disabled, Again   bool   // Again: the button only reads
 	Say               string // for the live region, when the state is new to the page
+
+	// D-156: what the review and the merge say, below the rest, and the Merge button. Head is the commit
+	// the operator is shown; CardURL the review card that a person must look at.
+	Merge, MergeURL, Head string
+	Last                  []string
+	FilesURL, CardURL     string
 }
 
 type ResultFile struct{ Sign, Path, Kind, Refused string }
@@ -58,7 +64,8 @@ func (s *server) resultPlace(productID, taskID string, oob bool) *ResultView {
 func newResultView(productID, taskID string) *ResultView {
 	tail := url.PathEscape(productID) + "/" + url.PathEscape(taskID)
 	return &ResultView{Key: liveKey(productID, taskID), URL: "ui/repository-result/" + tail + "?was=",
-		PostURL: "products/" + url.PathEscape(productID) + "/board/cards/" + url.PathEscape(taskID) + "/pull-request"}
+		MergeURL: "products/" + url.PathEscape(productID) + "/board/cards/" + url.PathEscape(taskID) + "/merge",
+		PostURL:  "products/" + url.PathEscape(productID) + "/board/cards/" + url.PathEscape(taskID) + "/pull-request"}
 }
 
 // resultState is what the section shows, by the first row of §2 that fits.
@@ -68,6 +75,9 @@ type resultState struct {
 	now   int64
 	setUp bool
 	who   string // the reviewer
+
+	review reviewOutcome // the AI review of the pull request
+	waits  bool          // it waits for room on the board
 }
 
 func (st resultState) act(v *ResultView, label string) {
@@ -83,19 +93,28 @@ func (st resultState) act(v *ResultView, label string) {
 
 // recorded shows the rows that need only the record and the pull request's state on GitHub ("" when it
 // could not be read). done is false when the change must be read.
-func (st resultState) recorded(v *ResultView, state string) (done bool) {
-	pr, repo := st.c.Entry.PR, st.c.Entry.Repository
+func (st resultState) recorded(v *ResultView, facts pullFacts) (done bool) {
+	pr, repo, state := st.c.Entry.PR, st.c.Entry.Repository, facts.State
 	if pr == nil {
 		return !st.c.Review
 	}
 	busy := pr.busy(st.now)
 	why := repoPRSentence(pr.reason(), repo, pr.Branch, pr.Reviewer)
+	if pr.State != repoPRWorking && pr.FailText != "" {
+		why = pr.FailText
+	}
+	if pr.Merged != nil {
+		state = FixPRMerged
+	}
 	if pr.Number > 0 {
 		link := func(says string) { v.PullURL, v.Pull, v.PullSays = repositoryPullURL(repo, pr.Number), pr.Number, says }
 		reran := pr.Attempt != st.c.Attempt
 		switch {
 		case state == FixPRMerged:
 			link("was merged.")
+			if pr.Merged != nil && pr.Merged.By != "" {
+				link("was merged by " + pr.Merged.By + ".")
+			}
 			return true
 		case state == FixPRClosed && reran && st.c.Review && !busy:
 			link("was closed.")
@@ -117,36 +136,46 @@ func (st resultState) recorded(v *ResultView, state string) (done bool) {
 		case reran:
 			v.After = append(v.After, "It holds the files of attempt "+itoa(pr.Attempt)+". Later changes are not in it.")
 		}
-		if pr.Step == stepReviewer {
-			if busy {
-				v.After = append(v.After, "Asking for the review…")
-				v.Poll, v.Load = true, true
-				v.Disabled = true
-			} else {
-				v.After = append(v.After, "The review was not asked for. "+why)
-			}
-			st.act(v, "Ask for the review again")
+		for _, f := range pr.Files {
+			v.Files = append(v.Files, resultFile(f.Kind, f.Path, ""))
 		}
+		if len(pr.Files) > 0 {
+			v.FilesURL = repositoryPullURL(repo, pr.Number) + "/files"
+		}
+		switch {
+		case busy:
+			v.After = append(v.After, upperFirst(repoPRStepText[pr.Step])+"…")
+			v.Poll, v.Load, v.Disabled = true, true, true
+			if afterPull(pr.Step) {
+				st.act(v, "Try again")
+			}
+			return true
+		case afterPull(pr.Step):
+			v.After = append(v.After, stopped(pr.Step, why))
+			v.Seen = seenReview
+			st.act(v, "Try again")
+		}
+		st.merging(v, facts)
 		return true
 	}
 	for _, f := range pr.Files {
 		v.Files = append(v.Files, resultFile(f.Kind, f.Path, ""))
 	}
-	stopped := "Stopped while " + repoPRStepText[pr.Step] + ". " + why
+	halt := stopped(pr.Step, why)
 	switch {
 	case busy:
 		v.Before = append(v.Before, "Opening the pull request: "+repoPRStepText[pr.Step]+"…")
 		v.Poll, v.Load, v.Disabled = true, true, true
 		st.act(v, "Open pull request")
 	case !st.c.Review:
-		v.Before, v.Files = append(v.Before, stopped+" Move the card back to Review to continue."), nil
+		v.Before, v.Files = append(v.Before, halt+" Move the card back to Review to continue."), nil
 	case pr.Commit != "" && pr.Attempt == st.c.Attempt:
-		v.Before, v.Seen = append(v.Before, stopped), pr.Digest
+		v.Before, v.Seen = append(v.Before, halt), pr.Digest
 		st.act(v, "Try again")
 	default:
 		v.Files = nil
 		if pr.State != repoPROpen && pr.Attempt == st.c.Attempt {
-			v.Before = append(v.Before, stopped)
+			v.Before = append(v.Before, halt)
 		}
 		if pr.branchBegun() && pr.Attempt != st.c.Attempt {
 			v.Before = append(v.Before, "The earlier branch "+pr.Branch+" is still on GitHub.")
@@ -154,6 +183,92 @@ func (st resultState) recorded(v *ResultView, state string) (done bool) {
 		return false
 	}
 	return true
+}
+
+func stopped(step, why string) string { return "Stopped while " + repoPRStepText[step] + ". " + why }
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// merging says how far an open pull request is from its merge: the rows 4 to 11 of
+// docs/designs/merge-ok.md §2. The first that fits decides.
+func (st resultState) merging(v *ResultView, facts pullFacts) {
+	pr, base := st.c.Entry.PR, st.c.Entry.Branch
+	say := func(lines ...string) { v.Last = append(v.Last, lines...) }
+	why := mergeWhy(st.c, facts)
+	switch why {
+	case whyGone, whyCard, whyRerun:
+		return // GitHub could not be read, the card is not in Review, or the lines above said it
+	case whyAdopted:
+		say("Merge it on GitHub.")
+		return
+	case whyCommits:
+		say(whySentence(why, base, ""))
+		return
+	}
+	if o := st.review; !o.Posted {
+		switch {
+		case o.Latest == nil && st.waits:
+			say("The review waits for room on the board.")
+		case o.Latest == nil, !o.Held && (o.Latest.Status == StatusFailed || o.Latest.Status == StatusBlocked):
+			text := "The AI has not reviewed this pull request."
+			if o.Latest != nil && o.Latest.BlockReason != "" {
+				text += " Its card " + o.Latest.ID + " stopped: " + o.Latest.BlockReason + "."
+			}
+			say(text)
+			if v.Button == "" {
+				if st.act(v, "Review now"); v.Button != "" {
+					v.Seen = seenReview
+					say("Review now is one paid AI run.")
+				}
+			}
+		case o.Held, o.Person, o.Latest.Status == StatusCanceled, !labelsAllowDispatch(o.Latest.Labels):
+			say("A person must look at the review.")
+			v.CardURL = "c/" + url.PathEscape(o.Latest.ID)
+		case o.Latest.Status == StatusPending, o.Latest.Status == StatusReady, o.Latest.Status == StatusDeferred:
+			say("The AI review has not started yet.")
+		default:
+			say("The AI is reviewing this pull request.")
+		}
+		return
+	}
+	if why == whyVerdict {
+		verdict := ""
+		if pr.Review != nil && pr.Review.Commit == pr.Commit {
+			verdict = pr.Review.Verdict
+		}
+		if verdict == verdictClean {
+			verdict = ""
+		}
+		say(verdictSentence(verdict, st.review.Severity) + " Read it on GitHub. You can merge it there.")
+		return
+	}
+	say("The AI found no issues in commit " + firstN(pr.Commit, 7) + ".")
+	if pr.FailText != "" && !afterPull(pr.Step) {
+		say("The merge was stopped. " + pr.FailText)
+	}
+	if why != "" {
+		if s := whySentence(why, base, facts.PR.Base.Ref); s != pr.FailText {
+			say(s)
+		}
+		return
+	}
+	closes := "closes issue #" + itoa(st.c.Entry.Issue) + "."
+	if strings.Contains(facts.PR.Body, "Closes #"+itoa(st.c.Entry.Issue)) {
+		closes = " and " + closes
+	} else {
+		closes = ". Issue #" + itoa(st.c.Entry.Issue) + " must be closed by hand."
+	}
+	say("Look at the files yourself, then merge.", "Merging adds a merge commit to "+base+closes+" The branch stays.")
+	if !st.admin {
+		say("Your account cannot merge pull requests.")
+		return
+	}
+	v.Merge, v.Head = "Merge into "+base, pr.Commit
 }
 
 func (st resultState) issueSays(pr *repositoryPR) string {
@@ -238,6 +353,7 @@ func (st resultState) changed(v *ResultView, c repositoryChange, err error) {
 	} else {
 		says += " Issue " + issue + " must be closed by hand, because " + base + " is not the default branch."
 	}
+	says += " GAOS then starts one paid AI review."
 	v.After = append(v.After, says, "GAOS has checked the files for known secrets, but nobody has read them.")
 	v.Seen = c.Digest
 	st.act(v, "Open pull request")
@@ -251,11 +367,19 @@ func (s *server) result(r *http.Request, c repositoryCard, again bool) *ResultVi
 	st := resultState{c: c, admin: requestAdmin(r) && !ss.ReadOnly && !replay, now: time.Now().Unix(), setUp: d.reviewer != "", who: d.reviewer}
 	v := newResultView(c.Batch.Product, c.Entry.Card)
 	v.Shown = c.Review || c.Entry.PR != nil
-	state := ""
+	var facts pullFacts
 	if pr := c.Entry.PR; pr != nil && pr.Number > 0 {
-		state, _ = d.pulls.read(r.Context(), d.gh, c.Entry.Repository, pr.Number, again)
+		facts, _ = d.pulls.read(r.Context(), d.gh, c, false)
+		if facts.State != "" && (facts.State != "open" || (mergeWhy(c, facts) == "") != (pr.OK != "")) {
+			d.dueNow(c.Entry.Card) // the sheet writes nothing; the watch looks soon
+		}
+		desk := s.newReviewDeskAt(r.Context(), st.admin, replay)
+		st.review = desk.review(c.Batch.Product, c.Entry.Repository, pr.Number)
+		owner, name := splitRepo(c.Entry.Repository)
+		row, _ := desk.row(c.Batch.Product, owner, name, pr.Number)
+		st.waits = row.CapSkippedAt > 0
 	}
-	if !st.recorded(v, state) {
+	if !st.recorded(v, facts) {
 		change, err := d.change(r.Context(), c, false, again)
 		st.changed(v, change, err)
 	}
@@ -266,7 +390,7 @@ func (s *server) result(r *http.Request, c repositoryCard, again bool) *ResultVi
 	if len(v.Files) > 0 && !v.Poll {
 		words = append(words, itoa(len(v.Files))+" changed file"+pluralS(len(v.Files))+".")
 	}
-	say := strings.TrimSpace(strings.Join(append(words, v.After...), " "))
+	say := strings.TrimSpace(strings.Join(append(append(words, v.After...), v.Last...), " "))
 	was := shortHash(say, 8)
 	if r.URL.Query().Get("was") != was {
 		v.Say = say
@@ -309,6 +433,21 @@ func (s *server) renderResult(w http.ResponseWriter, r *http.Request, c reposito
 // handleRepositoryPR is POST /products/{id}/board/cards/{taskId}/pull-request, with the digest of the
 // files the operator was shown in the form field seen. It answers once the click is stored.
 func (s *server) handleRepositoryPR(w http.ResponseWriter, r *http.Request) {
+	s.repositoryClick(w, r, "open a pull request", func(c repositoryCard, actor string) error {
+		return s.repositoryPRs.claim(r.Context(), c, r.PostFormValue("seen"), actor)
+	})
+}
+
+// handleRepositoryMerge is POST /products/{id}/board/cards/{taskId}/merge, with the commit the operator was
+// shown in the form field head (D-156, BR-82).
+func (s *server) handleRepositoryMerge(w http.ResponseWriter, r *http.Request) {
+	s.repositoryClick(w, r, "merge a pull request", func(c repositoryCard, actor string) error {
+		return s.repositoryPRs.claimMerge(r.Context(), c, r.PostFormValue("head"), actor)
+	})
+}
+
+// repositoryClick checks who clicks and what for, stores the click and shows where it is.
+func (s *server) repositoryClick(w http.ResponseWriter, r *http.Request, what string, claim func(repositoryCard, string) error) {
 	ss, ok := sessionOf(r)
 	switch {
 	case !ok || ss.Email == "":
@@ -318,7 +457,7 @@ func (s *server) handleRepositoryPR(w http.ResponseWriter, r *http.Request) {
 		s.failStatus(w, r, reject(msgReadOnly), http.StatusForbidden)
 		return
 	case !autoFixAdmin(ss.Email):
-		s.failStatus(w, r, reject("Only accounts on the auto-fix admin list can open a pull request."), http.StatusForbidden)
+		s.failStatus(w, r, reject("Only accounts on the auto-fix admin list can "+what+"."), http.StatusForbidden)
 		return
 	}
 	if _, replay := s.mut(r).(readOnly); replay {
@@ -334,7 +473,7 @@ func (s *server) handleRepositoryPR(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := s.repositoryPRs.claim(r.Context(), c, r.PostFormValue("seen"), actorAlias(ss.Email))
+	err := claim(c, actorAlias(ss.Email))
 	switch {
 	case errors.Is(err, errRepoPRBusy), err == nil: // another click won, or this one: show where it is
 	case errors.Is(err, ErrRejected):

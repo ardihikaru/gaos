@@ -250,11 +250,13 @@
   // A card's timing sheet (D-081): the same trigger bookkeeping as the answer
   // sheet, so focus goes back to the chip on close. showAnswer opens it too --
   // it has no form, and showAnswer's form steps find nothing and pass.
+  var openAt = ""; // "result": the sheet was asked for by a card's Merge… button (D-156)
   function openTiming(t, byKey) {
     if (!window.htmx) return;
     var card = t.closest("[data-card-id],[data-card]");
     trigger = { id: t.id || "", row: null, card: card ? (card.dataset.cardId || card.dataset.card) : null };
     openedByKey = byKey;
+    openAt = t.dataset.timingAt || "";
     htmx.ajax("GET", t.dataset.timingOpen || t.dataset.sheetOpen, { target: "#sink", swap: "innerHTML" });
   }
 
@@ -606,6 +608,14 @@
     if (!target || !target.id) return;
 
     if (target.id === "answerModal" || target.id === "timingModal" || target.id === "conversationModal" || target.id === "sendBackModal") showAnswer(target);
+
+    // The Result section loads after the sheet: show it once it has something to act on.
+    if (openAt === "result" && target.id.indexOf("tmResult-") === 0 && target.querySelector(".tm-result-act, .tm-result-more")) {
+      openAt = "";
+      var head = target.querySelector(".tm-h");
+      if (head) head.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    }
 
     if (target.id === "toast") {
       clearTimeout(toastTimer);

@@ -953,10 +953,14 @@ func (f *prFlow) readContext(ctx context.Context, owner, repo string, n int, pr 
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
 		return prContext{}, false
 	}
+	diff, rendered := renderDiffN(files)
 	pc := prContext{
-		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: renderDiff(files), HeadSHA: pr.Head.SHA,
-		Lines: diffLines(files),
+		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: diff, HeadSHA: pr.Head.SHA,
+		Lines: diffLines(files), Whole: diffWhole(files, rendered, pr.ChangedFiles),
 	}
+	// The files name no commit: only a pull request that is the same afterwards says which one they show.
+	now, err := f.gh.pullRequest(ctx, owner, repo, n)
+	pc.Moved = err != nil || now.Head.SHA != pr.Head.SHA || now.Base.Ref != pr.Base.Ref || now.ChangedFiles != pr.ChangedFiles
 	// D-136, D-143: the catalog follows the repository, then the card's final role (policyKindFor).
 	facts, err := f.policyFacts(ctx, owner, repo, role)
 	if err != nil {

@@ -674,6 +674,11 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		go fx.resumeFixPRs(ctx)
 		poller := newFixPRPollerForges(store, fg)
 		srv.fixPoll = poller
+		poller.own = srv.repositoryPRs
+		if arc, ok := store.(*ArcadeStore); ok && srv.repositoryPRs != nil {
+			rv.keep = arc.keepVerdict
+			srv.repositoryPRs.start = srv.startOwnReview
+		}
 		if fg != nil {
 			rv.gh = fg
 			rv.rd = fg            // D-102: the fresh read before posting, and the review fix's reads
@@ -880,6 +885,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/board/cards/{taskId}/send-back", s.handleSendBack)        // D-084
 	handle("POST /products/{id}/board/cards/{taskId}/label", s.handleSetLabel)            // D-088
 	handle("POST /products/{id}/board/cards/{taskId}/pull-request", s.handleRepositoryPR) // D-155
+	handle("POST /products/{id}/board/cards/{taskId}/merge", s.handleRepositoryMerge)     // D-156
 	handle("POST /products/{id}/third-party", s.handleSaveThirdParty)                     // D-104
 	handle("POST /products/{id}/autofix", s.handleSaveAutoFix)                            // D-091
 	handle("POST /products/{id}/repos", s.handleRepoLink)                                 // D-127

@@ -108,7 +108,7 @@ func (e *prEnv) heal() {
 	e.gh.fail, e.gh.lose, e.gh.on = map[string]int{}, map[string]bool{}, nil
 }
 
-const prAllWrites = "git/trees git/commits graphql pulls pulls/100/requested_reviewers"
+const prAllWrites = "git/trees git/commits graphql pulls issues/100/labels pulls/100/requested_reviewers"
 
 // TC-1366.
 func TestAClickOpensOnePullRequest(t *testing.T) {
@@ -529,7 +529,7 @@ func TestReadsOfOneCardAreShared(t *testing.T) {
 
 // TC-1371.
 func TestThePullRequestBodyUsesTheTemplate(t *testing.T) {
-	files := []repositoryPRFile{{changeNew, "a_test.go"}, {changeDeleted, "b.go"}}
+	files := []repositoryPRFile{{Kind: changeNew, Path: "a_test.go"}, {Kind: changeDeleted, Path: "b.go"}}
 	id := repositoryPRBody("## Deskripsi\n(masukkan di sini)\n\n## Cek\n- [ ] Tes lulus\n", true, 251, files)
 	want := "## Deskripsi\n\nCloses #251\n\nPerubahan ini dibuat oleh agen AI dari issue #251. GAOS tidak melakukan build dan tidak menjalankan tesnya.\n\n- `a_test.go` (baru)\n- `b.go` (dihapus)\n\n## Cek\n- [ ] Tes lulus\n"
 	if id != want {

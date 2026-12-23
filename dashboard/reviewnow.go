@@ -58,9 +58,13 @@ type reviewDesk struct {
 }
 
 func (s *server) newReviewDesk(r *http.Request, admin bool) *reviewDesk {
-	d := &reviewDesk{s: s, ctx: r.Context(), admin: admin,
+	_, replay := s.mut(r).(readOnly)
+	return s.newReviewDeskAt(r.Context(), admin, replay)
+}
+
+func (s *server) newReviewDeskAt(ctx context.Context, admin, replay bool) *reviewDesk {
+	d := &reviewDesk{s: s, ctx: ctx, admin: admin, replay: replay,
 		rows: map[string][]PullRequest{}, outcomes: map[string]map[string]reviewOutcome{}}
-	_, d.replay = s.mut(r).(readOnly)
 	d.masters, _ = s.store.Masters(d.ctx)
 	if sw, err := s.store.AISwitch(d.ctx); err == nil {
 		d.aiOn = sw.On
@@ -209,6 +213,55 @@ func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.startReviewOf(w, r, id, view, row, email, false)
+}
+
+// startOwnReview starts the AI review of a pull request GAOS opened itself (D-156), without waiting for the
+// forge's event. A review that exists already, or waits for room, is as good as started; an error is the
+// reason the operator reads.
+func (s *server) startOwnReview(ctx context.Context, productID, repo string, n int, actor string) error {
+	if s.flow == nil {
+		return errors.New("Reading pull requests is not configured.")
+	}
+	owner, name := splitRepo(repo)
+	d := s.newReviewDeskAt(ctx, true, false)
+	o := d.review(productID, repo, n)
+	if o.Posted {
+		return nil
+	}
+	if o.Latest != nil {
+		switch o.Latest.Status {
+		case StatusDispatched, StatusRunning, StatusReview, StatusAwaitingInput, StatusDone:
+			return nil
+		}
+	}
+	row, found := d.row(productID, owner, name, n)
+	if !found {
+		row = PullRequest{Repo: repo, Number: n, Kind: PRKindReview, State: PRStateOpen}
+	}
+	if no := s.reviewPrechecks(d, productID, row, true); no != nil {
+		return errors.New(no.Msg)
+	}
+	key := strings.ToLower(aiPRRef(repo, n))
+	if no := s.flow.takeReview(key, time.Now()); no != nil {
+		return errors.New(no.Msg)
+	}
+	defer s.flow.releaseReview(key)
+	if !found {
+		var no *reviewRefusal
+		if row, no = s.flow.canonicalRow(ctx, row); no != nil {
+			return errors.New(no.Msg)
+		}
+	}
+	toast, no := s.flow.reviewNow(ctx, productID, row, actor)
+	if no != nil {
+		return errors.New(no.Msg)
+	}
+	s.flow.logf("prflow: own review of %s: %s", aiPRRef(repo, n), toast.outcome)
+	switch toast.outcome {
+	case "started", "already posted", "waits for room", "planned, not started":
+		return nil
+	}
+	return errors.New(toast.text)
 }
 
 // startReviewOf claims one pull request, starts its review and answers the operator. canonical makes the
