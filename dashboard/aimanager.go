@@ -247,32 +247,79 @@ func (c *AIMClient) Submit(ctx context.Context, requestID string, r ChatRequest)
 	return statusError(status, body)
 }
 
+// What ai-manager calls a turn that has not finished.
+const (
+	aimPending    = "pending"
+	aimProcessing = "processing"
+)
+
+// TurnProgress is what ai-manager says about a turn that has not finished (D-153).
+type TurnProgress struct {
+	Status    string // aimPending or aimProcessing; "" when it did not say
+	CreatedAt int64  // unix seconds; 0 = not said
+	StartedAt int64
+	HeardAt   int64 // GAOS's clock, when this was heard
+	Failed    bool  // it then answered that the turn failed
+}
+
+// progressFrom reads a 202's body. What cannot be read stays empty and is never an error: a turn
+// must not fail because of its progress.
+func progressFrom(body []byte) TurnProgress {
+	var b struct {
+		Status    string `json:"status"`
+		CreatedAt string `json:"created_at"`
+		StartedAt string `json:"started_at"`
+	}
+	if json.Unmarshal(body, &b) != nil {
+		b.Status, b.CreatedAt, b.StartedAt = "", "", ""
+	}
+	at := func(s string) int64 {
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil || t.Unix() < 0 {
+			return 0
+		}
+		return t.Unix()
+	}
+	p := TurnProgress{CreatedAt: at(b.CreatedAt), StartedAt: at(b.StartedAt), HeardAt: time.Now().Unix()}
+	if b.Status == aimPending || b.Status == aimProcessing {
+		p.Status = b.Status
+	}
+	return p
+}
+
 // Result polls a submitted turn once. done=false while it is still running.
 func (c *AIMClient) Result(ctx context.Context, requestID string) (ChatReply, bool, error) {
+	r, _, done, err := c.poll(ctx, requestID)
+	return r, done, err
+}
+
+// poll is Result, with what ai-manager says about a turn that is still running.
+func (c *AIMClient) poll(ctx context.Context, requestID string) (ChatReply, TurnProgress, bool, error) {
+	none := TurnProgress{}
 	status, body, err := c.do(ctx, http.MethodGet, "/v1/requests/"+url.PathEscape(requestID)+"/result", "", nil)
 	if err != nil {
-		return ChatReply{}, false, err
+		return ChatReply{}, none, false, err
 	}
 	switch status {
 	case http.StatusAccepted:
-		return ChatReply{}, false, nil
+		return ChatReply{}, progressFrom(body), false, nil
 	case http.StatusOK:
 		var r ChatReply
 		if json.Unmarshal(body, &r) != nil {
-			return ChatReply{}, true, fmt.Errorf("%w: the result is not a chat reply", ErrGatewayTransient)
+			return ChatReply{}, none, true, fmt.Errorf("%w: the result is not a chat reply", ErrGatewayTransient)
 		}
-		return r, true, nil
+		return r, none, true, nil
 	case http.StatusNotFound:
 		// D-150: "nothing of it runs" is ai-manager's to say. A proxy with no backend answers 404 too.
 		var e struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(body, &e) != nil || e.Error == "" {
-			return ChatReply{}, false, fmt.Errorf("%w %d", errProxyAnswered, status)
+			return ChatReply{}, none, false, fmt.Errorf("%w %d", errProxyAnswered, status)
 		}
-		return ChatReply{}, true, ErrRequestUnknown
+		return ChatReply{}, none, true, ErrRequestUnknown
 	}
-	return ChatReply{}, true, statusError(status, body)
+	return ChatReply{}, none, true, statusError(status, body)
 }
 
 // statusError maps a status to its typed error, keeping ai-manager's own

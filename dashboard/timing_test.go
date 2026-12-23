@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -380,5 +382,328 @@ func TestALeftDoneSegmentIsBookedAsBlocked(t *testing.T) {
 	}
 	if c.LeadSeconds != 5510-1000 || partitionSum(c) != c.LeadSeconds {
 		t.Errorf("lead %d, buckets sum %d; both must be %d", c.LeadSeconds, partitionSum(c), 5510-1000)
+	}
+}
+
+// ---------- D-153: where the AI turn is, docs/designs/card-live-timeline.md ----------
+
+// told is a section in one line: every row's mark, words, time and label, then its other texts.
+func told(v *LiveView) string {
+	var b strings.Builder
+	b.WriteString(v.Heading)
+	for _, r := range v.Rows {
+		fmt.Fprintf(&b, "|%s %s;%s;%s", r.Mark, r.Words, r.Time, r.Label)
+	}
+	for _, s := range append(append([]string{v.Text}, v.Notes...), v.Last) {
+		if s != "" {
+			b.WriteString("|" + s)
+		}
+	}
+	return b.String()
+}
+
+const (
+	aiNextAll = "|next Waiting for a free slot;;|next AI is working;;|next Finished;;"
+	aiOther   = "This attempt ended without a result. ai-manager may have refused it, stopped it or never received it."
+	aiGateway = "ai-manager reported an error for this attempt, or it ran past the time limit."
+)
+
+func TestTheTimelineSaysWhereTheAIIs(t *testing.T) {
+	const now, start = int64(1_800_000_000), int64(1_800_000_000 - 100)
+	sent := "|done Sent to ai-manager;" + absTime(start) + ";"
+	end := absTime(now - 10)
+	open := TaskRunRecord{ID: "r-2", TaskID: "t-1", DeskID: tmDesk, Attempt: 2, Provider: "claude-ardi", Status: RunStatusRunning, StartedAt: start}
+	ended := open
+	ended.Status, ended.EndedAt = RunStatusExited, now-10
+	with := func(r TaskRunRecord, status, signature string) *TaskRunRecord {
+		r.Status, r.FailureSignature = status, signature
+		return &r
+	}
+	pending := TurnProgress{Status: aimPending, CreatedAt: start + 1, HeardAt: now - 2}
+	working := TurnProgress{Status: aimProcessing, CreatedAt: start + 1, StartedAt: start + 6, HeardAt: now - 2}
+	none := TurnProgress{}
+	broke := working
+	broke.Failed = true
+	quiet, silent := pending, TurnProgress{HeardAt: now - 1}
+	quiet.HeardAt = now - 40
+	at := func(created, started int64) TurnProgress {
+		return TurnProgress{Status: aimProcessing, CreatedAt: created, StartedAt: started, HeardAt: now}
+	}
+
+	for _, c := range []struct {
+		name, status, mode string
+		run                *TaskRunRecord
+		pr                 TurnProgress
+		step               int
+		want               string
+	}{
+		{"decided on, no run yet", StatusDispatched, RunnerManual, nil, none, 0, "New attempt|now Starting;;" + aiNextAll},
+		{"a retry whose run is not recorded yet", StatusDispatched, RunnerManual, &ended, working, 0, "New attempt|now Starting;;" + aiNextAll},
+		{"never started, Ready, the operator starts it", StatusReady, RunnerManual, nil, none, 0, "|The AI has not started. Move the card to Working to start it."},
+		{"never started, Ready, the runner starts it", StatusReady, RunnerOn, nil, none, 0, "|The AI has not started."},
+		{"never started, Backlog", StatusPending, RunnerManual, nil, none, 0, "|The AI has not started."},
+		{"nothing heard yet", StatusRunning, RunnerManual, &open, none, 0, "Attempt 2 · claude-ardi|now Contacting ai-manager;;" + aiNextAll},
+		{"pending", StatusRunning, RunnerManual, &open, pending, 0, "Attempt 2 · claude-ardi" + sent +
+			"|now Waiting for a free slot;1m 39s;pending|next AI is working;;|next Finished;;|Last update from ai-manager 2s ago"},
+		{"processing", StatusRunning, RunnerManual, &open, working, 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;5s;|now AI is working;1m 34s;processing|next Finished;;|Last update from ai-manager 2s ago"},
+		{"processing on the second provider", StatusRunning, RunnerManual, &open, working, 1, "Attempt 2 · backup provider 1" + sent +
+			"|done Waited for a free slot;5s;|now AI is working;1m 34s;processing|next Finished;;|Last update from ai-manager 2s ago"},
+		{"an answer that did not say", StatusRunning, RunnerManual, &open, silent, 0, "Attempt 2 · claude-ardi" + sent +
+			"|now ai-manager has the task;;|next AI is working;;|next Finished;;|Last update from ai-manager 1s ago"},
+		{"ai-manager gone quiet", StatusRunning, RunnerManual, &open, quiet, 0, "Attempt 2 · claude-ardi" + sent +
+			"|now Waiting for a free slot;1m 39s;pending|next AI is working;;|next Finished;;|No update from ai-manager for 40s. The task may still be running."},
+		{"an open run on a card that is not being worked on", StatusReady, RunnerManual, &open, working, 0,
+			"Attempt 2 · claude-ardi|unknown Not confirmed: sent to ai-manager;;|failed GAOS has no result for this attempt;;"},
+		{"answered", StatusReview, RunnerManual, &ended, working, 1, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;5s;|done AI worked;1m 24s;|done The AI answered;" + end + ";completed"},
+		{"answered, last heard waiting", StatusReview, RunnerManual, &ended, pending, 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;;|done The AI answered;" + end + ";completed"},
+		{"answered before a restart", StatusReview, RunnerManual, &ended, none, 0, "Attempt 2 · claude-ardi" + sent + "|done The AI answered;" + end + ";completed"},
+		{"asked", StatusAwaitingInput, RunnerManual, &ended, none, 0, "Attempt 2 · claude-ardi" + sent + "|done The AI asked you a question;" + end + ";completed"},
+		{"unsaved", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigTurnUnsaved), working, 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;5s;|done AI worked;1m 24s;|failed The AI answered, but its session was not saved.;" + end + ";completed"},
+		{"no handoff", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigHandoffMissing), none, 0, "Attempt 2 · claude-ardi" + sent +
+			"|failed The AI answered, but without the result GAOS needs.;" + end + ";completed"},
+		{"the gateway failed after the AI was seen working", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigGatewayFailed), broke, 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;5s;|unknown Last seen working;;|failed " + aiToldFailed + ";" + end + ";failed"},
+		{"GAOS stopped watching", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigGatewayFailed), working, 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;5s;|unknown Last seen working;;|failed " + aiGateway + ";" + end + ";"},
+		{"the gateway refused it", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigGatewayFailed), none, 0, "Attempt 2 · claude-ardi" + sent +
+			"|failed " + aiGateway + ";" + end + ";"},
+		{"the session is gone", StatusFailed, RunnerManual, with(ended, RunStatusExited, SigSessionLost), none, 0, "Attempt 2 · claude-ardi" + sent +
+			"|failed The AI's earlier session is gone.;" + end + ";"},
+		{"an unknown request", StatusReady, RunnerManual, with(ended, RunStatusOrphaned, SigRequestLost), none, 0, "Attempt 2 · claude-ardi" +
+			"|unknown Not confirmed: sent to ai-manager;;|failed ai-manager does not know this request, so nothing of it runs.;" + end + ";"},
+		{"an old killed run", StatusReady, RunnerManual, with(ended, RunStatusKilled, ""), none, 0, "Attempt 2 · claude-ardi" +
+			"|unknown Not confirmed: sent to ai-manager;;|failed " + aiOther + ";" + end + ";"},
+		{"a signature nobody listed", StatusFailed, RunnerManual, with(ended, RunStatusExited, "raw-SECRET"), pending, 0, "Attempt 2 · claude-ardi" + sent +
+			"|unknown Last seen waiting for a free slot;;|failed " + aiOther + ";" + end + ";"},
+		{"no times", StatusRunning, RunnerManual, &open, at(0, 0), 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;;|now AI is working;;processing|next Finished;;|Last update from ai-manager 0s ago"},
+		{"a start in the far future", StatusRunning, RunnerManual, &open, at(start, now+3600), 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;;|now AI is working;;processing|next Finished;;|Last update from ai-manager 0s ago"},
+		{"times from before the attempt", StatusRunning, RunnerManual, &open, at(start-900, start-800), 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;;|now AI is working;;processing|next Finished;;|Last update from ai-manager 0s ago"},
+		{"a clock a little ahead", StatusRunning, RunnerManual, &open, at(now+5, now+3), 0, "Attempt 2 · claude-ardi" + sent +
+			"|done Waited for a free slot;0s;|now AI is working;0s;processing|next Finished;;|Last update from ai-manager 0s ago"},
+	} {
+		p := aiProgress(tmTask("t-1", c.status), c.run, c.pr, c.step, c.pr != none, now, c.mode)
+		if got := told(buildLiveView(tmDesk, "t-1", p)); got != c.want {
+			t.Errorf("%s reads\n  %s\nwant\n  %s", c.name, got, c.want)
+		}
+	}
+	for _, c := range []struct{ reason, want string }{
+		{"", "The card is blocked."}, {ReasonReviewFailed, "The card is blocked. The reason is on the card."},
+	} {
+		task := tmTask("t-1", StatusBlocked)
+		task.BlockReason = c.reason
+		v := buildLiveView(tmDesk, "t-1", aiProgress(task, &ended, none, 0, false, now, RunnerManual))
+		if len(v.Notes) != 1 || v.Notes[0] != c.want {
+			t.Errorf("a blocked card with the reason %q is told %q; want %q", c.reason, v.Notes, c.want)
+		}
+	}
+
+	// Real turns, because a hand-made record can hold what no turn leaves behind.
+	for _, c := range []struct {
+		name string
+		set  func(f *fakeAIM, ad *AIMAdapter, task string)
+		want string
+	}{
+		{"never sent", func(f *fakeAIM, ad *AIMAdapter, _ string) {
+			ad.Client.Base, ad.Deadline = "http://127.0.0.1:1", 300*time.Millisecond
+		},
+			"|unknown Not confirmed: sent to ai-manager;;|failed " + aiOther},
+		{"refused", func(f *fakeAIM, ad *AIMAdapter, _ string) { f.submit = http.StatusForbidden },
+			"|unknown Not confirmed: sent to ai-manager;;|failed " + aiOther},
+		{"out of quota after it was seen working", func(f *fakeAIM, ad *AIMAdapter, _ string) { f.pending, f.status = 1, http.StatusTooManyRequests },
+			"|unknown Last seen working;;|failed " + aiToldFailed},
+		{"watched for too long", func(f *fakeAIM, ad *AIMAdapter, _ string) { f.pending, ad.Deadline = 1<<30, 60*time.Millisecond },
+			"|unknown Last seen working;;|failed " + aiGateway},
+		{"blocked by the AI itself", func(f *fakeAIM, ad *AIMAdapter, task string) {
+			f.pending = 1
+			f.reply = chatReply(strings.Replace(handoffBlock(task, runIDFor(task, 1)), "status: complete", "status: blocked", 1), "0.1", "")
+		}, "completed|The card is blocked."},
+	} {
+		_, s, desk := plannedProduct(t)
+		f, ad := newFakeAIM(t)
+		id := productTasks(s, desk)[0].ID
+		f.progress = saysProgress("processing", time.Now().Unix(), time.Now().Unix())
+		c.set(f, ad, id)
+		s.SetAdapter(ad)
+		setStatus(s, id, StatusDispatched)
+		_, _ = s.superviseRun(context.Background(), ad, desk, clearedFor(t, s, desk, id, 1), 1)
+		p, err := s.AIProgress(context.Background(), desk, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := told(buildLiveView(desk, id, p)); !strings.Contains(got, c.want) {
+			t.Errorf("a turn %s reads\n  %s\nwant in it\n  %s", c.name, got, c.want)
+		}
+	}
+
+	g := gateFixtureNew(t)
+	designID, reviewID := g.taskOfKind(t, TaskKindDesign), g.taskOfKind(t, TaskKindReview)
+	g.finish(t, designID, designID+"-a1", designReply(designID, designID+"-a1", "# The design"))
+	g.finish(t, reviewID, reviewID+"-a1", "I could not form a judgement.\n\n"+fence+HandoffFence+"\n"+handoffExample(reviewID, reviewID+"-a1", "qa")+"\n"+fence+"\n")
+	rec := g.taskRecord(t, reviewID)
+	if p, _ := g.s.AIProgress(context.Background(), rec.DeskID, reviewID); !strings.HasSuffix(told(buildLiveView(rec.DeskID, reviewID, p)), "The card is blocked. The reason is on the card.") {
+		t.Errorf("a review GAOS could not read is told %s; want a blocked card with its reason", told(buildLiveView(rec.DeskID, reviewID, p)))
+	}
+
+	s, _, ad, desk := turnStore(t)
+	run := runIDFor("t-1", 1)
+	s.mu.Lock()
+	s.tasks = append(s.tasks, TaskRecord{ID: "t-1", DeskID: desk, Status: StatusRunning}, TaskRecord{ID: "t-1", DeskID: "p-other", Status: StatusReady})
+	s.runs = append(s.runs, TaskRunRecord{ID: run, TaskID: "t-1", DeskID: desk, Attempt: 1, Status: RunStatusRunning,
+		Invocation: ad.Mode(), RequestID: ad.RequestIDFor(run), StartedAt: time.Now().Unix()})
+	s.mu.Unlock()
+	if _, err := s.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waitForRun(t, s, run, RunStatusOrphaned)
+	if p, _ := s.AIProgress(context.Background(), desk, "t-1"); p.Why != aiWhyUnknown {
+		t.Errorf("a request ai-manager does not know reads %+v; want the reason %q", p, aiWhyUnknown)
+	}
+	if p, _ := s.AIProgress(context.Background(), "p-other", "t-1"); p.State != aiNone {
+		t.Errorf("a card of another product with the same task id reads %+v; want no attempt", p)
+	}
+}
+
+func TestTheLiveTimelineFollowsTheCard(t *testing.T) {
+	srv, s, desk := plannedProduct(t)
+	_, ad := newFakeAIM(t)
+	s.SetAdapter(ad)
+	id := productTasks(s, desk)[0].ID
+	path := "/ui/timing/" + desk + "/" + id
+	live := func(seen string) *httptest.ResponseRecorder {
+		return do(t, srv, "GET", path+"/live?seen="+url.QueryEscape(seen), nil, boCookies()...)
+	}
+	addRun := func(attempt int, status, signature string) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		r := TaskRunRecord{ID: runIDFor(id, attempt), TaskID: id, DeskID: desk, Attempt: attempt, Status: status, Provider: "claude",
+			StartedAt: time.Now().Unix() - 90, SessionID: "sess-SECRET", RequestID: "req-SECRET", LogRef: "log-SECRET", Workspace: "ws-SECRET"}
+		if status == RunStatusExited {
+			r.EndedAt, r.FailureSignature = time.Now().Unix(), signature
+		}
+		for i := range s.runs {
+			if s.runs[i].ID == r.ID {
+				s.runs[i] = r
+				return
+			}
+		}
+		s.runs = append(s.runs, r)
+	}
+	const fast, slow = `hx-trigger="every 3s [`, `hx-trigger="every 15s [`
+
+	setStatus(s, id, StatusReady)
+	sheet := do(t, srv, "GET", path, nil, boCookies()...)
+	body := sheet.Body.String()
+	if sheet.Code != 200 || !strings.Contains(body, slow) || !strings.Contains(body, "The AI has not started.") || !strings.Contains(body, `role="status"`) {
+		t.Fatalf("the sheet of a Ready card answered %d without the slow refresh, the words or the live region:\n%s", sheet.Code, body)
+	}
+	if n := strings.Count(body, `hx-swap-oob`); n != 1 {
+		t.Fatalf("the sheet carries %d out-of-band elements; want one, the dialog: a nested one would be taken out of it", n)
+	}
+	// Ready, Working, Ready, Working: the open sheet follows, and the rest comes once per change.
+	seen := "READY.0.none"
+	step := func(name, trigger, words string) {
+		t.Helper()
+		w := live(seen)
+		b := w.Body.String()
+		if w.Code != 200 || !strings.Contains(b, trigger) || !strings.Contains(b, words) || !strings.Contains(b, `id="tmRest-`) || !strings.Contains(b, `id="tmStatus-`) ||
+			!strings.Contains(b, `hx-swap-oob="innerHTML"`) {
+			t.Fatalf("%s: a refresh carrying %q answered %d; want %q, %q, the rest of the sheet and what to announce, in\n%s", name, seen, w.Code, trigger, words, b)
+		}
+		m := regexp.MustCompile(`\?seen=([A-Z_]+\.\d+\.[a-z]+)"`).FindStringSubmatch(b)
+		if m == nil {
+			t.Fatalf("%s: the section names no token for its next refresh:\n%s", name, b)
+		}
+		seen = m[1]
+		w = live(seen)
+		if b = w.Body.String(); !strings.Contains(b, `id="tmLive-`) || strings.Contains(b, `id="tmRest-`) || strings.Contains(b, `id="tmSay-`) {
+			t.Fatalf("%s: nothing changed since %q; want the section alone, got\n%s", name, seen, b)
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: the refresh may be cached", name)
+		}
+	}
+	setStatus(s, id, StatusRunning)
+	addRun(1, RunStatusRunning, "")
+	step("started", fast, "Contacting ai-manager")
+	ad.progress.put(ad.RequestIDFor(runIDFor(id, 1)), TurnProgress{Status: aimPending, HeardAt: time.Now().Unix()})
+	step("waiting", fast, "Waiting for a free slot")
+	ad.progress.put(ad.RequestIDFor(runIDFor(id, 1)), TurnProgress{Status: aimProcessing, HeardAt: time.Now().Unix()})
+	step("working", fast, "AI is working")
+	if b := live("").Body.String(); !strings.Contains(b, "in progress") || strings.Contains(b, "so far") {
+		t.Fatalf("an open attempt is counted twice on the sheet:\n%s", b)
+	}
+	addRun(1, RunStatusExited, SigGatewayFailed)
+	setStatus(s, id, StatusReady)
+	step("put back", slow, aiGateway)
+	setStatus(s, id, StatusRunning)
+	addRun(2, RunStatusRunning, "")
+	step("started again", fast, "Attempt 2")
+	addRun(2, RunStatusExited, "raw-SECRET")
+
+	for _, odd := range []string{"", "x", `"><script>SECRET</script>`, "SECRET\r\nX-A: b", strings.Repeat("SECRET", 500)} {
+		b := live(odd).Body.String()
+		if !strings.Contains(b, `id="tmRest-`) || strings.Contains(b, "SECRET") {
+			t.Errorf("the token %.40q: want the whole sheet and the token nowhere in it, got\n%s", odd, b)
+		}
+	}
+	setStatus(s, id, StatusDone)
+	for name, w := range map[string]*httptest.ResponseRecorder{"refresh": live(seen), "sheet": do(t, srv, "GET", path, nil, boCookies()...)} {
+		if b := w.Body.String(); strings.Contains(b, "hx-get") || strings.Contains(b, "hx-trigger") || strings.Contains(b, "SECRET") {
+			t.Errorf("the %s of a finished card still asks for itself, or carries an id or a stored error:\n%s", name, b)
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("the %s may be cached", name)
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "/products/"+desk+"/board/cards/"+id+"/timing", nil)
+	for _, c := range boCookies() {
+		r.AddCookie(c)
+	}
+	js := httptest.NewRecorder()
+	srv.routes().ServeHTTP(js, r)
+	if b := js.Body.String(); js.Code != 200 || strings.Contains(b, "SECRET") || strings.Contains(strings.ToLower(b), "heard") || strings.Contains(b, `"state"`) {
+		t.Errorf("the JSON timing route answered %d %s; its document does not change", js.Code, b)
+	}
+
+	gone := do(t, srv, "GET", "/ui/timing/"+desk+"/wf-404-t-1/live?seen=x", nil, boCookies()...)
+	if b := gone.Body.String(); gone.Code != http.StatusNotFound || !strings.Contains(b, "This card is no longer on the board.") ||
+		!strings.Contains(b, `id="tmLive-`+liveKey(desk, "wf-404-t-1")+`"`) || strings.Contains(b, "hx-get") {
+		t.Errorf("a card that is gone answered %d; want 404 and its section, asking no more:\n%s", gone.Code, b)
+	}
+	if out := do(t, srv, "GET", path+"/live", nil); out.Code != http.StatusUnauthorized || strings.Contains(out.Body.String(), "tmLive") || strings.Contains(out.Body.String(), id) {
+		t.Errorf("signed out, a refresh answered %d %s; want 401 and nothing of the card", out.Code, out.Body.String())
+	}
+}
+
+func TestEveryCardOpensItsTimeline(t *testing.T) {
+	srv, s, desk := plannedProduct(t)
+	id := productTasks(s, desk)[0].ID
+	s.mu.Lock()
+	for i := range s.tasks {
+		if s.tasks[i].ID == id {
+			s.tasks[i].Title = `Umur "<b>pasien</b>" 年齢`
+		}
+	}
+	s.mu.Unlock()
+	button := func(id string) string {
+		return `<button type="button" class="info-btn card-info" id="ti-` + id + `" data-timing-open="ui/timing/` + desk + `/` + id + `"`
+	}
+	for name, q := range map[string]string{"board": "?tab=board", "table": "?tab=board&view=table"} {
+		b := do(t, srv, "GET", "/products/"+desk+q, nil, boCookies()...).Body.String()
+		for _, task := range productTasks(s, desk) {
+			if !strings.Contains(b, button(task.ID)) {
+				t.Errorf("the %s has no timeline button on %s", name, task.ID)
+			}
+		}
+		if !strings.Contains(b, `aria-label="Timeline of Umur &#34;&lt;b&gt;pasien&lt;/b&gt;&#34; 年齢" aria-haspopup="dialog"`) {
+			t.Errorf("the %s's button does not name its card, or its title is not escaped", name)
+		}
 	}
 }

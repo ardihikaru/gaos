@@ -1025,6 +1025,13 @@ func (s *server) handleTimingSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, taskID := r.PathValue("id"), r.PathValue("taskId")
+	w.Header().Set("Cache-Control", "no-store")
+	// Read first, as in handleTimingLive.
+	ai, err := s.store.AIProgress(r.Context(), id, taskID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ct, err := s.store.CardTiming(r.Context(), id, taskID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -1044,7 +1051,50 @@ func (s *server) handleTimingSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	v, _ := s.newView(r)
 	v.Timing = buildTimingView(name, title, ct)
+	v.Timing.Live = buildLiveView(id, taskID, ai)
 	s.rend.Render(w, http.StatusOK, "timing-modal", v)
+}
+
+// timingRefresh is one answer to an open timing sheet: its AI progress, and the rest only when the
+// card moved since the sheet last heard.
+type timingRefresh struct {
+	Live *LiveView
+	Rest *TimingView
+}
+
+// handleTimingLive is GET /ui/timing/{id}/{taskId}/live, what an open sheet asks every few seconds
+// (D-153). It reads one card, builds no page view, and calls nothing outside. The progress is read
+// before the timing: a card that moves in between shows newer data under an older token, and the
+// next refresh corrects it. The token it is given is only compared.
+func (s *server) handleTimingLive(w http.ResponseWriter, r *http.Request) {
+	if !s.requireBO(w, r) {
+		return
+	}
+	id, taskID := r.PathValue("id"), r.PathValue("taskId")
+	w.Header().Set("Cache-Control", "no-store")
+	ai, err := s.store.AIProgress(r.Context(), id, taskID)
+	var out timingRefresh
+	if err == nil {
+		out.Live = buildLiveView(id, taskID, ai)
+		if r.URL.Query().Get("seen") != out.Live.Seen {
+			var ct CardTiming
+			if ct, err = s.store.CardTiming(r.Context(), id, taskID); err == nil {
+				out.Rest = buildTimingView("", "", ct)
+				out.Rest.Live, out.Rest.OOB = out.Live, true
+			}
+		}
+	}
+	status := http.StatusOK
+	switch {
+	case errors.Is(err, ErrNotFound):
+		status = http.StatusNotFound
+		out = timingRefresh{Live: &LiveView{Key: liveKey(id, taskID), Text: "This card is no longer on the board."}}
+	case err != nil:
+		http.Error(w, "the card could not be read", http.StatusInternalServerError)
+		return
+	}
+	out.Live.OOB = true
+	s.rend.Render(w, status, "timing-refresh", out)
 }
 
 // handleExternalSheet is GET /ui/answer-ext/{id}/{externalId}: the answer sheet

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TC-1354
+// TC-1360: the Timeline tab's search.
 func TestTheTimelineIsSearched(t *testing.T) {
 	srv, st := newTestServer(t)
 	slug := slugOfProduct(t, st, "p-1")
