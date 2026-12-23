@@ -80,6 +80,7 @@ func TestACredentialInTheSliceRefusesTheDispatch(t *testing.T) {
 		{"aws-access-key-id", "AWS_ID = AKIAIOSFODNN7EXAMPLE\n"},
 		{"private-key-block", "-----BEGIN RSA PRIVATE KEY-----\nMIIE...\n"},
 		{"github-token", "token: ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"},
+		{"github-fine-grained-token", "token: github_pat_11AAAAAAA0aaaaaaaaaaaa_AAAAAAAAAAAAAAAAAAAAAAAAAAAA\n"},
 		{"env-assignment", "DATABASE_PASSWORD=hunter2hunter2\n"},
 		{"jwt", "auth = eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk\n"},
 		{"basic-auth-url", "repo = https://ci:s3cr3tpassword@git.example.com/x.git\n"},

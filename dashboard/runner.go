@@ -689,7 +689,7 @@ func (s *MemStore) clearOnce(ctx context.Context, d Dispatch, attempt int, noSes
 		batch, entry, _ := s.repositoryEntryLocked(*task)
 		repositoryAdapter = s.adapter.(*AIMAdapter)
 		pkt.RepositorySource = repositorySource{entry.Repository, entry.Branch, entry.Commit}
-		pkt.WorkspaceID = workspaceID(repositoryAdapter.Tenant, d.DeskID, "-task-"+shortHash(task.ID, 16))
+		pkt.WorkspaceID = repositoryWorkspace(repositoryAdapter.Tenant, d.DeskID, task.ID)
 		pkt.Vendor, pkt.Model = repositoryProvider(), ""
 		if master := s.masterPtr(d.DeskID); master != nil {
 			repositoryBlueprint, _ = master.Blueprint.Latest()

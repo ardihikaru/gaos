@@ -2,7 +2,7 @@
 
 Status: **Approved** by the operator on 2026-12-23, revision 4 (2026-12-23), after three rounds (`reviews/repository-task-pr-triage-1.md`, `-triage-2.md`, `-triage-3.md`). Line references: `main` at v0.114.0 (e734bd3).
 Security lens: applies (a write token, a new worker route, a new back-office action, agent-written content leaving GAOS).
-Numbers claimed: D-154, BR-81, TC-1361 to TC-1370, v0.115.0. They are taken again at the last rebase.
+Numbers claimed: D-155, BR-81, TC-1363 to TC-1372, v0.115.0. They are taken again at the last rebase.
 
 **Terms**
 
@@ -285,7 +285,7 @@ The receipt route answers with the raw entries as JSON (`dashboard/handlers_repo
 
 | Threat | Answer |
 |---|---|
-| The agent plants a program in `.git/config`, a hook, a filter or an fsmonitor | No git command uses the checkout's `.git` (§3.1). TC-1361 plants one of each and checks that none ran, and that a plain `git status` does run it |
+| The agent plants a program in `.git/config`, a hook, a filter or an fsmonitor | No git command uses the checkout's `.git` (§3.1). TC-1363 plants one of each and checks that none ran, and that a plain `git status` does run it |
 | The agent plants a link to a secret of the worker | `os.Root` does not leave the folder, symlinks are not followed, hard links are refused |
 | **The agent's code runs in CI before anyone has read it** | Refused for a repository with any CI file, checked before both writes that start CI, on every try. A CI system that leaves no file in the repository is not seen (L5) |
 | The agent's reply names another branch, repository or issue | None is read from the reply. All come from GAOS's record |
@@ -296,7 +296,7 @@ The receipt route answers with the raw entries as JSON (`dashboard/handlers_repo
 | Someone else's branch is overwritten | A branch is only created, never moved, forced or deleted; the writer has no method for it |
 | A person mistakes this for a tested change | The body says that GAOS built and tested nothing |
 
-**The token.** The issue token gains Contents: write and Pull requests: write. A leak is therefore worse than before: it could push to any unprotected branch of the repositories in the token's list, the source branch included, merge pull requests where the rules allow it, and GAOS's guards do not bind a thief. It stays a file only the dashboard reads. `deploy/README.md` says to limit the token to the enabled repositories, to give it an expiry date, never to give it Workflows or Administration, and to protect the source branches where the GitHub plan allows it. The operator chose one token for the issue and the pull request; a second token of the same account would limit a leak of one file but not of the dashboard, which reads both. D-154 records this as an accepted risk.
+**The token.** The issue token gains Contents: write and Pull requests: write. A leak is therefore worse than before: it could push to any unprotected branch of the repositories in the token's list, the source branch included, merge pull requests where the rules allow it, and GAOS's guards do not bind a thief. It stays a file only the dashboard reads. `deploy/README.md` says to limit the token to the enabled repositories, to give it an expiry date, never to give it Workflows or Administration, and to protect the source branches where the GitHub plan allows it. The operator chose one token for the issue and the pull request; a second token of the same account would limit a leak of one file but not of the dashboard, which reads both. D-155 records this as an accepted risk.
 
 After a change of ai-manager's admin key, older checkouts answer `bad-grant`; the section says "The worker refused GAOS's key for this checkout. Run the card again."
 
@@ -307,7 +307,7 @@ After a change of ai-manager's admin key, older checkouts answer `bad-grant`; th
 | File | Change |
 |---|---|
 | `apps/ai-cli-common/workspace/checkout.go`, `checkout_list.go` (new) | reading and hashing; listing with the clean Git folder |
-| `apps/ai-cli-common/workspace/checkout_test.go`, `checkout_hostile_test.go` (new) | TC-1361 |
+| `apps/ai-cli-common/workspace/checkout_test.go`, `checkout_hostile_test.go` (new) | TC-1363 |
 | `apps/ai-cli-common/workspace/git_source.go` | the grant check becomes a function shared with `JobPath` |
 | `apps/ai-cli-common/httpapi/handlers_checkout.go`, `handlers_checkout_test.go` (new) | the handler and its error codes |
 | `apps/ai-claude-cli/internal/server/server.go`, `adminauth.go` and its test | the route, bearer only |
@@ -320,16 +320,16 @@ Done when `go vet ./... && go test ./...` pass in the three apps, and after the 
 
 | Phase | File | Change |
 |---|---|---|
-| 2 | `dashboard/repository_change.go`, `repository_change_test.go` (new) | the comparison, the rules, the digest, the kept result; TC-1362, TC-1363 |
+| 2 | `dashboard/repository_change.go`, `repository_change_test.go` (new) | the comparison, the rules, the digest, the kept result; TC-1364, TC-1365 |
 | 2 | `dashboard/aimanager_admin.go` | the checkout call, with an 8 MiB answer limit instead of 1 MiB |
 | 2 | `dashboard/repository_dispatch.go`, `runner.go` | the shared workspace id, vendor and grant |
 | 2 | `dashboard/egress.go`, `egress_test.go` | the fine-grained token shape, asserted in the existing detector test |
 | 2 | `dashboard/githubissuepr.go` (new), `github.go`, `githubissues.go` | the narrow writer and its reads; the larger limit for a tree; the setting; the branch name |
-| 3 | `dashboard/repository_pr.go`, `repository_pr_test.go` (new) | the record, the steps, the sentences, the body; TC-1364 to TC-1367, TC-1369 |
+| 3 | `dashboard/repository_pr.go`, `repository_pr_test.go` (new) | the record, the steps, the sentences, the body; TC-1366 to TC-1369, TC-1371 |
 | 3 | `dashboard/githubissuepr.go` | the writes |
 | 3 | `dashboard/repository_task.go`, `store_arcade_repository_task.go` | the `PR` field; the two operations |
 | 3 | `dashboard/traffic.go`, `traffic_test.go` | what follows `heads` is traced as `{ref}`, as BR-66 asks; today a branch name can be stored. Asserted in the existing path test |
-| 4 | `dashboard/handlers_repository_pr.go`, `handlers_repository_pr_test.go` (new) | the two routes and the view; TC-1368 |
+| 4 | `dashboard/handlers_repository_pr.go`, `handlers_repository_pr_test.go` (new) | the two routes and the view; TC-1370 |
 | 4 | `dashboard/main.go`, `auth_test.go`, `handlers_repository_task.go` | the routes, the receipt without the field |
 | 4 | `dashboard/timing.go`, `handlers_bo.go`, `templates/needs.html`, `static/app.css`, `static/app.js` | the section in the sheet and in its refresh; focus |
 | 4 | `dashboard/cardrepo.go`, `templates/repository_task.html`, `static/board.js` | the card's link |
@@ -344,16 +344,16 @@ BR-81: "GAOS sends an agent's repository change to a forge only on an administra
 
 | Case | Test | Asserts |
 |---|---|---|
-| TC-1361 | `TestAHostileCheckoutRunsNothing` and the tests beside it, workspace repository | hostile config (fsmonitor, filter, hook path, pager), `.gitattributes` and `.git/info/exclude` run nothing and hide nothing, with a control that runs; hashes equal `git hash-object`; an ignored folder of 30,000 files costs nothing; symlink, hard link, nested `.git`, pipe, each limit and code; git is killed at the deadline; the lock is free during the read |
-| TC-1362 | `TestTheChangeIsWhatDiffersFromThePinnedCommit` | new, changed, deleted, mode change, ignored, tracked although ignored, submodule, unchanged symlink, too large and truncated trees, content that changed between two reads; two requests share one read, a click reads anew; an answer over 1 MiB |
-| TC-1363 | `TestAnUnsafeChangeIsRefusedWhole` | every row of the table in §3.3, one path for each entry in the two letter cases; a CI file of each kind on each of the three commits, an unreadable branch or list; a public repository; a deletion for each path rule; `token = getToken()` passes, a quoted secret and each known shape do not; an old secret line does not refuse, a new one does, and its text is in no answer or log |
-| TC-1364 | `TestAClickOpensOnePullRequest` | the requests and their order against a fake GitHub; `draft: false`, base, reviewer; the card stays in Review; the event names who clicked |
-| TC-1365 | `TestTwoClicksOpenOnePullRequest` | at the same time, one after the other; a restart in the middle shows **Try again** after 2 minutes, stops polling and continues |
-| TC-1366 | `TestTryAgainContinues` | a failure at each step, an answer lost after GitHub did the work, and a record that cannot be stored: no step is done twice and nothing is written to GitHub after a failed store; a rework gets the `-r2` branch, or finds the open pull request; a lost record finds it too; between two tries the repository is withdrawn, unlinked, the card moves or runs, a CI file appears, or the repository becomes public: nothing more is written; withdrawn during `POST pulls`: the number is recorded all the same; closed and run again: a new round; the reviewer request alone works on a Done card |
-| TC-1367 | `TestABranchThatIsNotOursIsLeftAlone` | another commit, the default and source branch, the prefix; every row of the two tables in §3.4; the writer offers no update, delete or close; a tree that reads back different stops before the branch |
-| TC-1368 | `TestWhoMayOpenAPullRequest` | signed out, read-only, not an admin, cross-site, replay, another product's card, not in Review, reviewer missing, invalid, or equal to the author; each row of §2 and their order; a sheet open from Working to Review gets the section; the receipt has no new field |
-| TC-1369 | `TestThePullRequestBodyUsesTheTemplate` | places and letter cases, both languages, the bracket line, no heading, no template, no box ticked, no footer; `Closes` and `Refs`; a hostile title |
-| TC-1370 | manual, in a browser | each state of §2 in both themes, 360 px, keyboard only, a screen reader hears one message per change, long and non-Latin titles, 50 long paths |
+| TC-1363 | `TestAHostileCheckoutRunsNothing` and the tests beside it, workspace repository | hostile config (fsmonitor, filter, hook path, pager), `.gitattributes` and `.git/info/exclude` run nothing and hide nothing, with a control that runs; hashes equal `git hash-object`; an ignored folder of 30,000 files costs nothing; symlink, hard link, nested `.git`, pipe, each limit and code; git is killed at the deadline; the lock is free during the read |
+| TC-1364 | `TestTheChangeIsWhatDiffersFromThePinnedCommit` | new, changed, deleted, mode change, ignored, tracked although ignored, submodule, unchanged symlink, too large and truncated trees, content that changed between two reads; two requests share one read, a click reads anew; an answer over 1 MiB |
+| TC-1365 | `TestAnUnsafeChangeIsRefusedWhole` | every row of the table in §3.3, one path for each entry in the two letter cases; a CI file of each kind on each of the three commits, an unreadable branch or list; a public repository; a deletion for each path rule; `token = getToken()` passes, a quoted secret and each known shape do not; an old secret line does not refuse, a new one does, and its text is in no answer or log |
+| TC-1366 | `TestAClickOpensOnePullRequest` | the requests and their order against a fake GitHub; `draft: false`, base, reviewer; the card stays in Review; the event names who clicked |
+| TC-1367 | `TestTwoClicksOpenOnePullRequest` | at the same time, one after the other; a restart in the middle shows **Try again** after 2 minutes, stops polling and continues |
+| TC-1368 | `TestTryAgainContinues` | a failure at each step, an answer lost after GitHub did the work, and a record that cannot be stored: no step is done twice and nothing is written to GitHub after a failed store; a rework gets the `-r2` branch, or finds the open pull request; a lost record finds it too; between two tries the repository is withdrawn, unlinked, the card moves or runs, a CI file appears, or the repository becomes public: nothing more is written; withdrawn during `POST pulls`: the number is recorded all the same; closed and run again: a new round; the reviewer request alone works on a Done card |
+| TC-1369 | `TestABranchThatIsNotOursIsLeftAlone` | another commit, the default and source branch, the prefix; every row of the two tables in §3.4; the writer offers no update, delete or close; a tree that reads back different stops before the branch |
+| TC-1370 | `TestWhoMayOpenAPullRequest` | signed out, read-only, not an admin, cross-site, replay, another product's card, not in Review, reviewer missing, invalid, or equal to the author; each row of §2 and their order; a sheet open from Working to Review gets the section; the receipt has no new field |
+| TC-1371 | `TestThePullRequestBodyUsesTheTemplate` | places and letter cases, both languages, the bracket line, no heading, no template, no box ticked, no footer; `Closes` and `Refs`; a hostile title |
+| TC-1372 | manual, in a browser | each state of §2 in both themes, 360 px, keyboard only, a screen reader hears one message per change, long and non-Latin titles, 50 long paths |
 
 **Order:** (1) phase 1 on the workers and ai-manager. (2) The issue token gets Contents: write and Pull requests: write. (3) GAOS, with `GAOS_REPOSITORY_PR_REVIEWER` set. (4) The live check. Going back to an older GAOS is safe, but it **drops the new field when it next writes that record**. After that, the check step finds an open pull request by its branch name; a branch without a pull request stops with "already exists".
 

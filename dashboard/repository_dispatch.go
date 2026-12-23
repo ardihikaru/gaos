@@ -44,9 +44,19 @@ func (s *MemStore) canStartRepositoryTaskLocked(productID, taskID string) error 
 	return nil
 }
 
+// repositoryWorkspace is the workspace a repository card's checkout lives in: the dispatch creates
+// it, and the pull request of the card reads it (D-155).
+func repositoryWorkspace(tenant, productID, taskID string) string {
+	return workspaceID(tenant, productID, "-task-"+shortHash(taskID, 16))
+}
+
 func repositoryGrant(cl *AIMClient, p Packet) string {
+	return repositoryGrantFor(cl, p.WorkspaceID, p.RepositorySource.Commit)
+}
+
+func repositoryGrantFor(cl *AIMClient, workspace, commit string) string {
 	mac := hmac.New(sha256.New, []byte(cl.Creds.AdminKey))
-	_, _ = mac.Write([]byte("gaos-repository-workspace\x00" + p.WorkspaceID + "\x00" + p.RepositorySource.Commit))
+	_, _ = mac.Write([]byte("gaos-repository-workspace\x00" + workspace + "\x00" + commit))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 

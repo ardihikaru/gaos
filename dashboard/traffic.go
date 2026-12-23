@@ -417,7 +417,7 @@ func trafficPath(basePath, p string) string {
 				break
 			}
 			switch seg {
-			case "branches":
+			case "branches", "heads": // git/ref/heads/<branch> (D-155): a branch name can hold a title
 				segs = append(segs, seg, "{ref}")
 			case "contents":
 				segs = append(segs, seg, "{path}")

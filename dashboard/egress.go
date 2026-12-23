@@ -373,7 +373,7 @@ var detectors = []detector{
 	{"anthropic-key", ClassCredentials, regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_\-]{16,}`)},
 	{"openai-key", ClassCredentials, regexp.MustCompile(`\bsk-(?:proj-)?[A-Za-z0-9]{20,}`)},
 	{"aws-access-key-id", ClassCredentials, regexp.MustCompile(`\b(?:AKIA|ASIA|AGPA|AIDA)[0-9A-Z]{16}\b`)},
-	{"github-token", ClassCredentials, regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}\b`)},
+	{"github-token", ClassCredentials, regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{36,}`)},
 	// The GitLab credential family (D-114): personal/project, deploy, trigger, runner, job,
 	// feed, feature-flag, OAuth, incoming-mail, agent and service-account tokens, and the
 	// legacy runner registration prefix.

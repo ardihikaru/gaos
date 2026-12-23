@@ -44,6 +44,11 @@ var ErrNotProvisioned = fmt.Errorf("ai-manager: the workspace is not provisioned
 var ErrPoolDisagrees = fmt.Errorf("ai-manager: the pool's copies of the workspace disagree (409)")
 
 func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	return c.adminUpTo(ctx, method, path, body, 1<<20)
+}
+
+// adminUpTo is admin with its own limit on the answer. A longer answer is cut at the limit.
+func (c *AIMClient) adminUpTo(ctx context.Context, method, path string, body any, limit int64) (int, []byte, error) {
 	// D-133: while the switch is off only a workspace's file list is read, which the drift check
 	// of a turn already running needs (BR-39).
 	if file, _, _ := strings.Cut(path, "?"); !c.switchedOn() && !(method == http.MethodGet && strings.HasPrefix(file, "/admin/workspaces/") && strings.HasSuffix(file, "/files")) {
@@ -75,7 +80,7 @@ func (c *AIMClient) admin(ctx context.Context, method, path string, body any) (i
 		return 0, nil, noAnswer(reached(), method, path)
 	}
 	defer resp.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, limit))
 	return resp.StatusCode, out, nil
 }
 

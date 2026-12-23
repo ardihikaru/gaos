@@ -157,6 +157,7 @@ func TestOutboundPathIsTemplated(t *testing.T) {
 		{"https://wa.example/inst-Kq7xTzLm", "/inst-Kq7xTzLmX/send", "{other}"},
 		{"https://api.github.com", "/repos/acme/route-api/pulls/12/files", "/repos/acme/route-api/pulls/{n}/files"},
 		{"https://api.github.com", "/repos/acme/route-api/branches/feature/jane-ticket-12", "/repos/acme/route-api/branches/{ref}"},
+		{"https://api.github.com", "/repos/acme/route-api/git/ref/heads/gaos/issue-9-jane-price", "/repos/acme/route-api/git/ref/heads/{ref}"},
 		{"https://api.github.com", "/repos/acme/route-api/contents/internal/billing/rates.go", "/repos/acme/route-api/contents/{path}"},
 		{"https://api.github.com", "/repos/acme/route-api/contents/.github/workflows", "/repos/acme/route-api/contents/{path}"},
 		{"https://api.github.com", "/repos/acme/route-api/commits/" + hex40, "/repos/acme/route-api/commits/{id}"},
