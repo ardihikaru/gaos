@@ -47,8 +47,8 @@ every check identical are exempt.
    <tr data-tags="short keywords for the filter, incl. positive|negative"><td>TC-0nn</td><td>the script or package</td><td>Positive|Negative</td><td>one sentence, what is being asserted</td><td>Implemented|Not implemented|Retired</td></tr>
    ```
 
-   IDs are sequential and never reused. **The highest in use is `TC-1527`;
-   next free number is `TC-1528`.** `TC-995`…`TC-1003` are still reserved by
+   IDs are sequential and never reused. **The highest in use is `TC-1530`;
+   next free number is `TC-1531`.** `TC-995`…`TC-1003` are still reserved by
    `docs/designs/gitlab-forge.md`; `check-workspace.sh` counts them as reserved. If a case is retired, strike the row, set its
    Status to `Retired` and say why on the row, naming the case that replaces it
    — do not delete it and do not renumber anything after it. `TC-076` is the
@@ -71,7 +71,7 @@ every check identical are exempt.
      `t.Fatalf` / `t.Errorf` message — same rule, read it from the file.
 
 3. **The counts, which must agree.** Changing the number of cases means
-   changing all four or none. They are currently all "one thousand five hundred and eighteen", so
+   changing all four or none. They are currently all "one thousand five hundred and twenty-one", so
    `grep -rn "six hundred and" pustaka/docs/product/qa-test-plan.html pustaka/docs/assets/toc/product.js`
    finds every one. Retired rows still count: the register is every ID ever
    issued, and `TC-076` is one of the eight hundred and twenty-nine. Older
@@ -80,12 +80,12 @@ every check identical are exempt.
    - the lede in `pustaka/docs/product/qa-test-plan.html`
    - the register intro on the same page ("All one thousand one hundred and thirty cases…")
    - the `qa-test-plan` `desc` in `pustaka/docs/assets/toc/product.js`
-   - the same two numbers, hard-coded, in `deploy/check-workspace.sh` (the `Go test count` message and its numeric `1337`, and the two `prose_check "QA case count…"` lines) and, as figures, in `README.md` (version, Go tests, registered cases)
+   - the same two numbers, hard-coded, in `deploy/check-workspace.sh` (the `Go test count` message and its numeric `1340`, and the two `prose_check "QA case count…"` lines) and, as figures, in `README.md` (version, Go tests, registered cases)
    - that entry's `register` section `text` in the same file — which also carries
-     the Go unit-test count, currently "one thousand three hundred and thirty-seven"
+     the Go unit-test count, currently "one thousand three hundred and forty"
 
    The same pages carry four more counts that move together with the registers:
-   "Eighty-four rules" in `pustaka/docs/product/brd.html`, "One hundred and seventy-six entries"
+   "Eighty-four rules" in `pustaka/docs/product/brd.html`, "One hundred and seventy-seven entries"
    in `pustaka/docs/product/decision-log.html`, and "Forty-seven decisions" and
    "All forty-seven in one place" in `pustaka/docs/product/open-questions.html`.
    The published ToC mirrors all of them in `pustaka/docs/assets/toc/product.js`.
@@ -144,7 +144,7 @@ grep -oE '<td>TC-0[0-9][0-9]</td><td>[^<]*' pustaka/docs/product/qa-test-plan.ht
 | Unsatisfiable task | Not implemented | TC-048, TC-049 |
 | Second run | Not implemented | TC-052, TC-053 |
 
-**1518 rows in total. 1312 Go tests in `dashboard/` and 25 in `pustaka/`** — 1337 Go tests,
+**1521 rows in total. 1315 Go tests in `dashboard/` and 25 in `pustaka/`** — 1340 Go tests,
 and **one register row per `func Test…`**, because that is the unit `go test
 -run` can select. A new top-level `func Test…` always gets its own row. The
 store conformance suite is the exception: it is one `func Test…` per
