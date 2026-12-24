@@ -33,9 +33,9 @@ The dialog, its three choices, the count and its check, and who may use it stay.
 
 "The event stream is append-only and never updated. It is the only type whose retention policy differs from everything else. One exception: a person's clean-up of the Notifications page deletes the notices it names, and the clean-up itself stays as an event (D-175)."
 
-**What stays stored, off the page** (`noticeIsRecord`, `bell_clear.go`):
+**What stays stored, off the page** (`noticeHoldsLogs`, `bell_clear.go`):
 
-- A change of the AI switch (`aimswitch.go:182`), of an AI profile (`aiprofiles.go:532`) or of a policy proposal (`policyproposals.go:174`). The notice is the only event of that change (BR-02), and every account that may write can clean up, so a delete would let a person erase the trace of their own change.
+- *(Until v0.134.0. The operator then ruled that these go too, D-177.)* A change of the AI switch (`aimswitch.go:182`), of an AI profile (`aiprofiles.go:532`) or of a policy proposal (`policyproposals.go:174`). The notice is the only event of that change (BR-02), and every account that may write can clean up, so a delete would let a person erase the trace of their own change.
 - A notice that carries a desk's log lines. The fold appends them (`fold.go:465`), and a stored snapshot may hold them, so without the notice a replay from a snapshot and one from genesis would differ (BR-21). `emit` (`store_mem.go`) gives a notice no log lines any more, so only old ones do.
 
 ## 4. How it works

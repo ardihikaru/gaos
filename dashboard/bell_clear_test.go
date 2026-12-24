@@ -339,21 +339,21 @@ func TestAClearDeletesTheNotices(t *testing.T) {
 
 	// The last ten days first, then everything: the second clear reaches less far.
 	r, err := st.ClearNotices(ctx, NoticeClear{From: now - 10*clearDayS, Upto: top, Count: 5}, "ops@example.test")
-	if want := []int{q[2], q[3]}; err != nil || !reflect.DeepEqual(r.NoticeDeletes, want) {
+	if want := []int{q[2], q[3], sw.Seq, pol.Seq}; err != nil || !reflect.DeepEqual(r.NoticeDeletes, want) {
 		t.Fatalf("the first clear deletes %v, %v; want %v", r.NoticeDeletes, err, want)
 	}
 	if r, err = st.ClearNotices(ctx, NoticeClear{Upto: top, Count: 2}, "ops@example.test"); err != nil || !reflect.DeepEqual(r.NoticeDeletes, []int{q[0], q[1]}) {
 		t.Fatalf("the second clear deletes %v, %v; want %v", r.NoticeDeletes, err, []int{q[0], q[1]})
 	}
-	if got, want := seqsOf(st, NoticeRaised), []int{sw.Seq, pol.Seq, old}; !reflect.DeepEqual(got, want) {
-		t.Errorf("the stream keeps the notices %v, want the records %v", got, want)
+	if got, want := seqsOf(st, NoticeRaised), []int{old}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the stream keeps the notices %v, want only the one with log lines %v", got, want)
 	}
 	if got := listed(t, st); got != "" {
 		t.Errorf("the page still lists %q", got)
 	}
 	var want []int
 	for _, n := range before {
-		if n < q[0] || n > q[3] {
+		if n < q[0] || n > pol.Seq {
 			want = append(want, n)
 		}
 	}
@@ -448,9 +448,9 @@ func TestTheDatabaseDeletesWhatAClearNames(t *testing.T) {
 	if _, err := s.ClearNotices(ctx, NoticeClear{Upto: q[2], Count: 4}, "ops@example.test"); err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("[begin INSERT DELETE [%d %d %d] commit]", q[0], q[1], q[2])
+	want := fmt.Sprintf("[begin INSERT DELETE [%d %d %d %d] commit]", q[0], q[1], q[1]+1, q[2])
 	if got := fmt.Sprint(take()); got != want {
-		t.Errorf("a clear sent %s, want %s: one transaction, and no record among them", got, want)
+		t.Errorf("a clear sent %s, want %s: one transaction, every kind of notice", got, want)
 	}
 
 	// A write that waits: nothing is deleted, in memory either, and nobody is told so.

@@ -104,18 +104,11 @@ func (s *MemStore) LastNoticeClear(ctx context.Context) (NoticeCleared, bool, er
 	return NoticeCleared{At: e.At, By: e.Payload.Actor, Count: e.Payload.Cleared.Count}, true, nil
 }
 
-// noticeIsRecord says whether a cleared notice stays stored, off the page. Some changes
-// have no other event (BR-02): who set the AI switch, an AI profile or a policy proposal.
-// And a snapshot may hold the log lines an old notice carried, so a replay needs it (BR-21).
-func noticeIsRecord(e Event) bool {
-	switch e.Payload.Rule {
-	case noticeAISwitch, noticeAIProfile, kindPolicyProposal:
-		return true
-	}
-	return len(e.Payload.Logs) > 0
-}
+// noticeHoldsLogs: such a cleared notice stays stored, off the page. A snapshot may hold the
+// log lines it carried, so a replay needs it (BR-21). None is written since v0.132.0.
+func noticeHoldsLogs(e Event) bool { return len(e.Payload.Logs) > 0 }
 
-// purgeNoticesLocked takes every cleared notice that is no record out of the stream and
+// purgeNoticesLocked takes every cleared notice out of the stream, but for noticeHoldsLogs, and
 // answers their seqs. The stream becomes a new slice and the indexes, which hold positions,
 // are built again. Caller holds s.mu.
 func (s *MemStore) purgeNoticesLocked() (gone []int) {
@@ -127,7 +120,7 @@ func (s *MemStore) purgeNoticesLocked() (gone []int) {
 			continue
 		}
 		e := s.events[i]
-		if noticeIsRecord(e) {
+		if noticeHoldsLogs(e) {
 			continue
 		}
 		drop[i] = true
