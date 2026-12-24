@@ -447,43 +447,66 @@ func TestABranchThatIsNotOursIsLeftAlone(t *testing.T) {
 	}
 }
 
-// TC-1364, the kept reads.
+// joining tells when changeReads.get waits for a read: it asks for Done only once it has one.
+type joining struct {
+	context.Context
+	once   sync.Once
+	joined chan struct{}
+}
+
+func (j *joining) Done() <-chan struct{} {
+	j.once.Do(func() { close(j.joined) })
+	return j.Context.Done()
+}
+
+// TC-1374, the kept reads. Each step waits for what the one before it caused, never for a while.
 func TestReadsOfOneCardAreShared(t *testing.T) {
 	var r changeReads
 	var mu sync.Mutex
-	reads, open := 0, make(chan struct{})
-	read := func(context.Context) (repositoryChange, error) {
-		mu.Lock()
-		reads++
-		n := reads
-		mu.Unlock()
-		<-open
-		return repositoryChange{Digest: itoa(n)}, nil
-	}
+	var reads []string // the card of each read, in the order they began
+	open := make(chan struct{})
 	got := make(chan string, 4)
-	ask := func(key string, click bool) {
-		c, _ := r.get(t.Context(), key, click, false, read)
-		got <- c.Digest
+	ask := func(key string, click bool) { // returns once the request waits for its read
+		ctx, gate := &joining{Context: t.Context(), joined: make(chan struct{})}, open
+		go func() {
+			c, _ := r.get(ctx, key, click, false, func(context.Context) (repositoryChange, error) {
+				mu.Lock()
+				reads = append(reads, key)
+				n := len(reads)
+				mu.Unlock()
+				<-gate
+				return repositoryChange{Digest: itoa(n)}, nil
+			})
+			got <- c.Digest
+		}()
+		<-ctx.joined
 	}
-	started := func(n int) {
+	until := func(what string, ok func() bool) {
 		t.Helper()
-		for i := 0; i < 500; i++ {
-			mu.Lock()
-			ok := reads == n
-			mu.Unlock()
-			if ok {
-				return
+		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s did not happen", what)
 			}
-			time.Sleep(2 * time.Millisecond)
 		}
-		t.Fatalf("%d reads began, want %d", reads, n)
 	}
-	go ask("a", false)
-	started(1)
-	go ask("a", false)
-	go ask("a", true)
-	time.Sleep(20 * time.Millisecond)
-	started(1)
+	began := func(want string) {
+		t.Helper()
+		have := ""
+		until("a read", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			have = strings.Join(reads, " ")
+			return len(have) >= len(want)
+		})
+		if have != want {
+			t.Fatalf("the reads began as %q, want %q", have, want)
+		}
+	}
+	ask("a", false)
+	began("a")
+	ask("a", false)
+	ask("a", true)
+	began("a")
 	close(open)
 	all := map[string]int{}
 	for i := 0; i < 3; i++ {
@@ -492,38 +515,32 @@ func TestReadsOfOneCardAreShared(t *testing.T) {
 	if all["1"] != 2 || all["2"] != 1 {
 		t.Fatalf("the answers were %v; two readers share one read, and a click reads anew", all)
 	}
-	go ask("a", false)
+	ask("a", false)
 	if d := <-got; d != "2" {
 		t.Fatalf("a kept result gave %q", d)
 	}
 
-	// Two at once; a click passes a read that waits.
+	// Two at once; a click passes the reads that wait, before and after it. Only one place is freed:
+	// with two, the click and a reader would begin together and their order would say nothing.
 	open = make(chan struct{})
-	go ask("b", false)
-	started(3)
-	go ask("c", false)
-	started(4)
-	go ask("d", false)
-	time.Sleep(20 * time.Millisecond)
-	go ask("e", true)
-	time.Sleep(20 * time.Millisecond)
-	started(4)
-	var order []string
-	r.mu.Lock()
-	waiting := r.clicks
-	r.mu.Unlock()
-	if waiting != 1 {
-		t.Fatalf("%d clicks wait, want 1", waiting)
-	}
+	ask("b", false)
+	began("a a b")
+	ask("c", false)
+	began("a a b c")
+	ask("d", false)
+	ask("e", true)
+	until("a waiting click", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.clicks == 1
+	})
+	ask("f", false)
+	began("a a b c")
+	open <- struct{}{}
+	began("a a b c e")
 	close(open)
-	for i := 0; i < 4; i++ {
-		order = append(order, <-got)
-	}
-	r.mu.Lock()
-	click, reader := r.kept["e"].change.Digest, r.kept["d"].change.Digest
-	r.mu.Unlock()
-	if click != "5" || reader != "6" {
-		t.Fatalf("the click was read %s and the waiting reader %s (%v)", click, reader, order)
+	for i := 0; i < 5; i++ {
+		<-got
 	}
 }
 
