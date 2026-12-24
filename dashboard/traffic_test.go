@@ -1026,3 +1026,24 @@ func TestOutboundURLsRefuseTheTrafficStore(t *testing.T) {
 		t.Errorf("a Brain Town URL on the traffic store's host answered %q, want refused: %s", c.why, reason)
 	}
 }
+
+// TC-1526
+func TestTheFrontServerIsPerInstance(t *testing.T) {
+	was := edgeHop
+	defer func() { edgeHop = was }()
+	for _, c := range []struct{ env, last, want string }{
+		{"", "10.10.0.1", "edge"},
+		{"", "10.11.0.1", "direct"},
+		{"10.11.0.1", "10.11.0.1", "edge"},
+		{"10.11.0.1", "10.10.0.1", "direct"},
+		{"not an address", "10.10.0.1", "direct"},
+		{"not an address", "not an address", "direct"},
+	} {
+		edgeHop = edgeHopOf(c.env)
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("X-Forwarded-For", "203.0.113.9, "+c.last)
+		if got := trafficVia(r); got != c.want {
+			t.Errorf("with GAOS_EDGE_IP %q a request from %s is %q, want %q", c.env, c.last, got, c.want)
+		}
+	}
+}

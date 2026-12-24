@@ -55,7 +55,7 @@ deploy/
 │   ├── traefik.yml        static config, LOCAL stack
 │   └── dynamic.yml        the routing table — SHARED BY ALL THREE STACKS
 ├── stacks/
-│   ├── traefik.yml        static config, tunnelled tiers (adds trustedIPs)
+│   ├── traefik.yml        static config, tunnelled dev tier (prod: flags in compose.prod.yaml)
 │   ├── compose.dev.yaml
 │   ├── compose.prod.yaml
 │   ├── dashboard.env.example

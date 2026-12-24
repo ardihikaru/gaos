@@ -111,6 +111,25 @@ if [ "$(grep -cE '^[[:space:]]*- "[0-9./]+"' deploy/stacks/traefik.yml)" = 1 ] &
 else
   bad "traefik trusts forwarded headers from the edge (10.10.0.1/32) only"
 fi
+# D-176 (TC-1527): prod's Traefik takes its one trusted address from the instance.
+if [ "$(grep -c "forwardedHeaders.trustedIPs" $PROD)" = 1 ] \
+   && grep -qE '^[[:space:]]+- --entryPoints\.web\.forwardedHeaders\.trustedIPs=\$\{GAOS_EDGE_IP:-10\.10\.0\.1\}/32$' $PROD \
+   && ! grep -qE 'forwardedHeaders\.insecure|proxyProtocol|\./traefik\.yml:' $PROD; then
+  ok "prod's traefik trusts the instance's front server only (GAOS_EDGE_IP, default 10.10.0.1)"
+else
+  bad "prod's traefik trusts the instance's front server only (GAOS_EDGE_IP, default 10.10.0.1)"
+fi
+has   $PROD 'GAOS_EDGE_IP: "${GAOS_EDGE_IP:-10.10.0.1}"' "prod's dashboard gets the same front server"
+EDGE_GUARD=$(awk '/^# EDGE GUARD/{f=1} f{print} /^# END EDGE GUARD/{exit}' deploy/rebuild-restart.sh)
+edge_guard() { # edge_guard <tunnel> <edge> [service]: ok or refused
+  if env -i TUNNEL="$1" GAOS_EDGE_IP="$2" SERVICE="${3:-}" ENVIRON=prod ACTION=deploy bash -c "ok() { :; }; bad() { :; }; $EDGE_GUARD" >/dev/null 2>&1; then echo ok; else echo refused; fi
+}
+got="$(edge_guard 10.10.0.2 '') $(edge_guard 10.9.9.9 10.11.0.1) $(edge_guard 10.9.9.9 '') $(edge_guard 10.10.0.2 0.0.0.0/0) $(edge_guard 10.10.0.2 '10.10.0.1/32,10.0.0.0/8') $(edge_guard 10.10.0.2 10.10.0.999) $(edge_guard 10.9.9.9 '' dashboard) $(edge_guard 10.9.9.9 '' docs)"
+if [ -n "$EDGE_GUARD" ] && [ "$got" = "ok ok refused refused refused refused refused ok" ]; then
+  ok "a deploy refuses a missing front server and anything but one address"
+else
+  bad "the front-server guard answered '$got', want 'ok ok refused refused refused refused refused ok'"
+fi
 hasnt deploy/stacks/traefik.yml '"10.10.0.0/24"' "traefik does not trust the whole tunnel"
 hasnt deploy/stacks/traefik.yml '"10.10.0.2/32"' "traefik does not trust the first GAOS VM"
 hasnt deploy/stacks/traefik.yml '"10.10.0.9/32"' "traefik does not trust the second GAOS VM"
@@ -182,8 +201,8 @@ if inblock dashboard 'networks: [internal, traffic]' \
 else
   bad "prod's dashboard joins the traffic network and reaches Redis by address, with the shared password file"
 fi
-edge_go="$(grep -oE '^const edgeHop = "[0-9.]+"' dashboard/traffic.go | grep -oE '[0-9.]+')"
-edge_traefik="$(grep -E '^[[:space:]]*- "[0-9./]+"' deploy/stacks/traefik.yml | grep -oE '[0-9./]+')"
+edge_go="$(grep -oE '^const edgeHopDefault = "[0-9.]+"' dashboard/traffic.go | grep -oE '[0-9.]+')"
+edge_traefik="$(sed -nE 's/.*trustedIPs=\$\{GAOS_EDGE_IP:-([0-9.]+)\}(\/32)$/\1\2/p' $PROD)"
 if [ -n "$edge_go" ] && [ "$edge_go/32" = "$edge_traefik" ]; then
   ok "the dashboard's edge hop is the one address Traefik trusts"
 else

@@ -34,11 +34,23 @@ import (
 
 // The store's subnet and the edge hop. trafficSubnet is the traffic network of
 // deploy/stacks/compose.prod.yaml; GAOS_REDIS_ADDR must be an address inside
-// it. edgeHop is the one entry of Traefik's trust list (deploy/stacks/traefik.yml),
-// which check-stacks.sh asserts equal.
+// it. edgeHop is the one address Traefik trusts: the instance's front server, GAOS_EDGE_IP in
+// deploy/stacks/compose.prod.yaml, whose default check-stacks.sh asserts equal.
 var trafficSubnet = netip.MustParsePrefix("172.30.40.0/29")
 
-const edgeHop = "10.10.0.1"
+const edgeHopDefault = "10.10.0.1"
+
+var edgeHop = edgeHopOf(os.Getenv("GAOS_EDGE_IP"))
+
+// edgeHopOf is the front server's address. One that cannot be read is no address: no request
+// is then called "edge", which a page shows, where the default would be a guess.
+func edgeHopOf(v string) netip.Addr {
+	if v == "" {
+		v = edgeHopDefault
+	}
+	a, _ := parseSourceAddr(v)
+	return a
+}
 
 // The constants of §5 and §9. The caps and the window are not settings.
 const (
@@ -547,7 +559,7 @@ func trafficVia(r *http.Request) string {
 		return "direct"
 	}
 	hops := strings.Split(strings.Join(xff, ","), ",")
-	if a, ok := parseSourceAddr(hops[len(hops)-1]); ok && a == netip.MustParseAddr(edgeHop) {
+	if a, ok := parseSourceAddr(hops[len(hops)-1]); ok && a == edgeHop {
 		return "edge"
 	}
 	return "direct"

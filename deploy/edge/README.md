@@ -157,8 +157,8 @@ docker compose -f deploy/stacks/compose.prod.yaml logs --tail 1 traefik
 
 The first field of the access-log line is `ClientHost`. It **must** read
 `203.0.113.9`. If it shows `10.10.0.1`, the header was discarded and
-`deploy/stacks/traefik.yml`'s trust list is wrong. Since v0.68.0 that list is
-this box alone, `10.10.0.1/32` (D-106): a request that reaches a VM's Traefik
+the trust list is wrong: `GAOS_EDGE_IP` in `deploy/stacks/compose.prod.yaml` (D-176).
+Since v0.68.0 that list is this box alone, `10.10.0.1/32` by default (D-106): a request that reaches a VM's Traefik
 from any other tunnel peer is logged with that peer's own address, and so is
 any `X-Real-IP` it sends. This box also limits the two Basic machine routes
 (`/api/v1/products/*/staging` and `*/unit-results`) to 1 r/s per client, burst
@@ -183,7 +183,7 @@ recommended.
 
 **Not part of any automated deploy; host state outside the repository.** Since
 v0.68.0 Traefik trusts forwarded headers (`X-Forwarded-For`, `X-Real-IP`) from
-the edge alone, `10.10.0.1/32` (`deploy/stacks/traefik.yml`; `check-stacks.sh`
+the edge alone, `GAOS_EDGE_IP` (`deploy/stacks/compose.prod.yaml`; `check-stacks.sh`
 asserts the single entry). The two Basic machine routes (the staging callback
 and the unit results) key their failure lock on that address, so no tunnel
 peer can pick another caller's bucket. Traefik is still *reachable* from every

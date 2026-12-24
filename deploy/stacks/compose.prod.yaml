@@ -52,8 +52,21 @@ services:
       # GAOS_TUNNEL_IP defaults to 10.10.0.2 (vm-rnd-ardi). A second instance on
       # another VM sets it to that VM's own wg address (rnd-v3-vpn: 10.10.0.9).
       - "${GAOS_TUNNEL_IP:-10.10.0.2}:18301:80"
+    # The static configuration is flags, not traefik.yml: Traefik fills no variable into that
+    # file, and the front server differs per instance (D-176). traefik.yml is dev's, and says
+    # why each setting is as it is. TRUST ONE ADDRESS: the one the instance's front server
+    # connects from. Any other peer could name a caller's address (D-106), and a wrong one
+    # turns every visitor into that server, which looks healthy.
+    command:
+      - --api.dashboard=false
+      - --api.insecure=false
+      - --entryPoints.web.address=:80
+      - --entryPoints.web.forwardedHeaders.trustedIPs=${GAOS_EDGE_IP:-10.10.0.1}/32
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --providers.file.watch=true
+      - --log.level=INFO
+      - --accessLog=true
     volumes:
-      - ./traefik.yml:/etc/traefik/traefik.yml:ro
       - ../traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
     networks: [internal]
 
@@ -78,6 +91,8 @@ services:
     env_file: [./prod.dashboard.env]
     environment:
       GAOS_ADDR: ":8080"
+      # The address Traefik trusts (above): the Traffic page calls a request from it "edge".
+      GAOS_EDGE_IP: "${GAOS_EDGE_IP:-10.10.0.1}"
       # THE DATABASE IS ON clinodb, NOT ON THIS HOST (2026-11-02). One shared
       # ArcadeDB 26.7.2 (shared-infra on clinodb), reached over WireGuard through
       # gaos-arcade-bridge, which publishes on 10.10.0.5 only -- deploy/clinodb/.

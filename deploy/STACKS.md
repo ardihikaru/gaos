@@ -289,7 +289,8 @@ The first access-log field is `ClientHost`. It **must** read `203.0.113.9`. If i
 shows `10.10.0.1`, the header was discarded and the trust list is wrong.
 
 **The trust list is the edge alone (v0.68.0, D-106).** `trustedIPs` is
-`10.10.0.1/32`, not the tunnel `/24`: the Basic machine routes key their
+`GAOS_EDGE_IP` (default `10.10.0.1`; an instance with another front server sets its own,
+D-176), not the tunnel `/24`: the Basic machine routes key their
 failure lock on `X-Real-IP`, and a trusted tunnel peer could set it. Re-run the
 check above after any change to the list; `check-stacks.sh` refuses any other
 entry. The **host firewall** that closes the published port `18301` to every

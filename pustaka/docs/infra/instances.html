@@ -50,7 +50,7 @@
       <tr><td>QA tool</td><td>no</td><td>Its own instance and port.</td></tr>
       <tr><td>WhatsApp gateway</td><td>yes</td><td>Its own pinned group and <code>GAOS_WA_PRODUCTS</code>.</td></tr>
       <tr><td>Back office</td><td>no</td><td>Its own <code>GAOS_BO_LABEL</code>, users file and session key.</td></tr>
-      <tr><td>Edge vhost, certificate, tunnel port</td><td>no</td><td>One each (<a href="neighbours.html">Living beside other products</a>).</td></tr>
+      <tr><td>Edge vhost, certificate, tunnel port</td><td>no</td><td>One each; <code>GAOS_EDGE_IP</code> names the front server the instance trusts (<a href="neighbours.html">Living beside other products</a>).</td></tr>
       <tr><td>Secret and instance files</td><td>no</td><td><code>deploy/stacks/prod.*</code> and <code>deploy/local/instances/*.env</code> live on their VM and are never copied to another.</td></tr>
     </tbody>
   </table>
