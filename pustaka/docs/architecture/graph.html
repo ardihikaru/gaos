@@ -131,6 +131,10 @@ CREATE PROPERTY GaosEdge.createdBy STRING;</pre>
     </tbody>
   </table>
 
+  <p><strong>v0.130.0 adds one event and no type</strong> (<a href="../product/decision-log.html#d-173">D-173</a>):
+  <code>NoticesCleared</code> (which notices the Notifications page and the bell no longer show: a time range, a last seq, the count
+  and the actor&rsquo;s alias). The <code>NoticeRaised</code> events stay.</p>
+
   <p><strong>v0.86.0 adds one event and no type</strong> (<a href="../product/decision-log.html#d-128">D-128</a>):
   <code>NoticeRaised</code> (a line the notifier would send, kept whether or not WhatsApp is on: the cleaned, screened
   text, the notice kind, the card and the pull request; never a destination). It feeds the bell and the Notifications

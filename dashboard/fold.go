@@ -439,7 +439,7 @@ func reduce(st FloorState, e Event) FloorState {
 		d.Cost = p.Cost
 
 	case KnowledgeExtracted, KnowledgeInjected, KnowledgeReused,
-		PullRequestOpened, PullRequestMerged, StagingDeployed, ContactNotified, TaskLabeled, NoticeRaised,
+		PullRequestOpened, PullRequestMerged, StagingDeployed, ContactNotified, TaskLabeled, NoticeRaised, NoticesCleared,
 		DefectReported, DefectTriaged, DefectStateChanged, FixPROpened, FixPRStateChanged, AutoFixConfigured, ThirdPartyConfigured,
 		ProductCreated, RecordUpdated, ReadinessEvaluate, ReadinessDropped, BlueprintPublished,
 		WorkspaceProvisioned, BlueprintSynced, SessionOpened, SessionLost, TaskMoved, TaskReordered,

@@ -187,7 +187,7 @@
     } else {
       finishClose(back);
     }
-    if (id === "answerModal" || id === "timingModal" || id === "conversationModal" || id === "sendBackModal" || id === "aiProfileModal") returnFocus();
+    if (id === "answerModal" || id === "timingModal" || id === "conversationModal" || id === "sendBackModal" || id === "aiProfileModal" || id === "clearNoticesModal") returnFocus();
   }
   function finishClose(back) {
     back.hidden = true;
@@ -255,7 +255,7 @@
     var mod = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘↵" : "Ctrl ↵";
     back.querySelectorAll("[data-mod-enter]").forEach(function (k) { k.textContent = mod; });
     syncAnswer();
-    var first = back.querySelector('input[name="choice"]:checked');
+    var first = back.querySelector('input[name="choice"]:checked, #noticesClearForm input[name="mode"]:checked');
     if (first && first.value === "4") first = back.querySelector("#answerOwn");
     (first || back.querySelector(".modal")).focus();
   }
@@ -319,7 +319,7 @@
 
   var submittedByKey = false;
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('#answerForm button[type="submit"]')) submittedByKey = e.detail === 0;
+    if (e.target.closest && e.target.closest('#answerForm button[type="submit"], #ncGo')) submittedByKey = e.detail === 0;
   }, true);
 
   /* The dialog's keyboard: Esc closes, Tab stays inside, 1-4 pick, Cmd/Ctrl+Enter
@@ -557,6 +557,81 @@
     document.body.addEventListener(n, busyEnd);
   });
 
+  /* ---------- the clean-up dialog (D-173) ----------
+     The count on the button is the confirmation, so the button is on only while the line above it is
+     the server's count for the values on screen: every change turns it off, and the next line decides.
+     This block stays below the busy guard: busyEnd re-enables the button, and the line has the last word. */
+  var ncStale = false; // a value changed and its count has not arrived
+  function ncSync() {
+    var go = document.getElementById("ncGo"), line = document.getElementById("ncLine");
+    if (!go || !line) return;
+    go.textContent = line.dataset.label;
+    line.parentNode.setAttribute("aria-busy", ncStale ? "true" : "false");
+    if (!go.form.hasAttribute("data-busy")) go.disabled = ncStale || !(Number(line.dataset.n) > 0);
+  }
+  function ncCounted() { ncStale = false; ncSync(); }
+  function ncFailed(text) {
+    var line = document.getElementById("ncLine");
+    if (!line) return;
+    line.firstChild.nodeValue = text; // the sentence; the hidden field "expect" follows it
+    line.className = "is-bad";
+    line.dataset.n = "0";
+    line.dataset.label = "Clear notifications";
+    ncCounted();
+  }
+  // Only the chosen row's controls are Tab stops: Tab on the way to the buttons must not change the choice.
+  function ncChoose(row) {
+    row.querySelector('input[name="mode"]').checked = true;
+    row.parentNode.querySelectorAll(".nc-ctl input, .nc-ctl select").forEach(function (c) {
+      if (row.contains(c)) c.removeAttribute("tabindex"); else c.setAttribute("tabindex", "-1");
+    });
+  }
+  function ncRow(e) { return e.target.closest ? e.target.closest("#noticesClearForm .nc-row") : null; }
+  document.addEventListener("input", function (e) {
+    var row = ncRow(e);
+    if (!row) return;
+    ncChoose(row);
+    ncStale = true;
+    // An answer for the old values may be on its way, and would turn the button on again.
+    if (window.htmx) htmx.trigger("#ncCount", "htmx:abort");
+    ncSync();
+  }, true);
+  document.addEventListener("focusin", function (e) {
+    var row = ncRow(e), r = row && row.querySelector('input[name="mode"]');
+    if (!r || r.checked || e.target === r) return;
+    r.checked = true;
+    r.dispatchEvent(new Event("input", { bubbles: true })); // the row is new, so is the count
+  });
+  document.body.addEventListener("htmx:afterRequest", function (e) {
+    var el = e.detail && e.detail.elt, st = e.detail && e.detail.xhr ? e.detail.xhr.status : 0;
+    if (!el || (el.id !== "ncCount" && el.id !== "noticesClearForm")) return;
+    if (st === 401) { // the sign-in sheet came with the answer and would lie behind the dialog
+      trigger = null;
+      closeModal("clearNoticesModal", true);
+      var u = document.getElementById("loginUser");
+      if (u) u.focus();
+      return;
+    }
+    if (el.id === "ncCount") {
+      if (st >= 400) ncFailed("The count could not be read. Change a value to try again.");
+      return;
+    }
+    if (st >= 200 && st < 300) {
+      document.getElementById("ncGo").disabled = true; // no second press while the dialog fades out
+      closeModal("clearNoticesModal", submittedByKey);
+    } else if (st >= 500) ncNotSent(e);
+    else ncSync(); // a refusal: the dialog stays, the toast says why
+    submittedByKey = false;
+  });
+  // No answer at all. An aborted count is neither of these two: a newer one follows it.
+  function ncNotSent(e) {
+    var id = e.detail && e.detail.elt && e.detail.elt.id;
+    if (id === "ncCount") ncFailed("The count could not be read. Change a value to try again.");
+    if (id === "noticesClearForm") ncFailed("No answer from the server, so this may not have been done. Change a value to count again.");
+  }
+  document.body.addEventListener("htmx:timeout", ncNotSent);
+  document.body.addEventListener("htmx:sendError", ncNotSent);
+
   // Repository kind control (design repo-kind-guide). Leaving Backend only costs the repository
   // its backend reviewer and its coding policy, so that one change asks first. Capture phase on
   // the document: it runs before htmx's own listener on the form, and on cancel the event stops
@@ -601,7 +676,8 @@
   function afterSwap(target) {
     if (!target || !target.id) return;
 
-    if (target.id === "answerModal" || target.id === "timingModal" || target.id === "conversationModal" || target.id === "sendBackModal") showAnswer(target);
+    if (target.id === "answerModal" || target.id === "timingModal" || target.id === "conversationModal" || target.id === "sendBackModal" || target.id === "clearNoticesModal") showAnswer(target);
+    if (target.id === "ncLine") ncCounted();
 
     // The Result section loads after the sheet: show it once it has something to act on.
     if (openAt === "result" && target.id.indexOf("tmResult-") === 0 && target.querySelector(".tm-result-act, .tm-result-more")) {

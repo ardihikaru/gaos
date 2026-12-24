@@ -51,7 +51,7 @@ func sseName(t EventType) string {
 	case TaskMoved, TaskReordered, RunStarted, RunExited, TaskDispatched,
 		ConversationArchived, ConversationPruned: // D-082: the card's chip changes
 		return "task"
-	case NoticeRaised: // D-128: the bell
+	case NoticeRaised, NoticesCleared: // D-128, D-173: the bell
 		return "notice"
 	}
 	return "event"

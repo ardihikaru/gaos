@@ -122,12 +122,15 @@ func expireNoticeMark(w http.ResponseWriter) {
 
 // NoticesView is the Notifications page.
 type NoticesView struct {
-	New     []NoticeRow // newer than the mark, newest first
-	Earlier []NoticeRow
-	Total   int // every notice on the stream
-	Shown   int
-	Highest int // the newest seq on the page: what "seen" posts
-	Dropped int // notices not recorded today (repeats, the cap, a full queue, the store)
+	New         []NoticeRow // newer than the mark, newest first
+	Earlier     []NoticeRow
+	Total       int // every notice on the stream
+	Shown       int
+	Highest     int    // the newest seq on the page: what "seen" posts
+	CanClear    bool   // a writing account, and something to clear (D-173)
+	Emptied     bool   // no notice is listed, though some were raised
+	LastCleared string // who cleared last, or ""
+	Dropped     int    // notices not recorded today (repeats, the cap, a full queue, the store)
 }
 
 // NoticeRow is one notice as the page prints it.
@@ -204,9 +207,15 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 	if err != nil {
 		return
 	}
-	mark, _, _ := s.noticeMark(r)
+	mark, highest, _ := s.noticeMark(r)
 	v.Total, _, _, _ = s.store.NoticesAfter(r.Context(), 0)
 	v.Shown = len(ns)
+	ss, _ := sessionOf(r)
+	v.CanClear = v.Total > 0 && !ss.ReadOnly
+	v.Emptied = v.Total == 0 && highest > 0
+	if c, ok, err := s.store.LastNoticeClear(r.Context()); err == nil && ok {
+		v.LastCleared = "Last cleared " + pageTime(c.At) + " by " + c.By + ": " + noticesWord(c.Count) + "."
+	}
 	if s.nt != nil {
 		for _, d := range s.nt.guard.Dropped(time.Now()) {
 			v.Dropped += d

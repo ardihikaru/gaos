@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-130-0">v0.130.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Clean up the Notifications page.</strong> <em>Clean up&hellip;</em> opens a dialog that clears the notifications older than 10 days, or another number of days, before or since a date, or all. It counts them before you clear (<a href="product/decision-log.html#d-173">D-173</a>).</li>
+        <li><span class="chg add">Added</span> <strong>One event, <code>NoticesCleared</code>.</strong> A clear is for every account and final. The notices leave the page and the bell; the event stream keeps them, so no database space is freed.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-129-0">v0.129.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>The AI work queue.</strong> The Pull requests page shows which review or unit-test card an AI works on now, on which worker and since when, which ones wait and what for, and how the last ones ended. The round <em>i</em> on a row opens its timeline (<a href="product/decision-log.html#d-172">D-172</a>).</li>

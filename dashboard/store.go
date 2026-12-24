@@ -334,6 +334,11 @@ type Store interface {
 	RaiseNotice(ctx context.Context, productID string, n NoticeIn) (Result, error)
 	Notices(ctx context.Context, limit int) ([]Notice, error)
 	NoticesAfter(ctx context.Context, seq int) (n, highest int, epoch string, err error)
+	// Cleaning up the page (D-173, bell_clear.go). ClearNotices writes nothing and
+	// answers errNoticesChanged when c.Count is not what matches.
+	CountNotices(ctx context.Context, c NoticeClear) (match, total int, err error)
+	LastNoticeClear(ctx context.Context) (NoticeCleared, bool, error)
+	ClearNotices(ctx context.Context, c NoticeClear, actor string) (Result, error)
 	// ResolvePRCard moves a pull-request card to DONE or FAILED with a reason
 	// (D-088): the outcome of the review post or of a QA-tool job.
 	ResolvePRCard(ctx context.Context, productID, taskID, to, reason string) (Result, error)

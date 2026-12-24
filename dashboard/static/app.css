@@ -1236,6 +1236,49 @@ a.mcard{display:block;color:inherit;text-decoration:none;cursor:pointer}
 }
 .is-unread .nr-when{color:var(--ink-2)}
 .nr-dot{width:7px;height:7px;border-radius:50%;background:var(--brass);flex:0 0 7px}
+/* the clean-up dialog (D-173). The count is what the person agrees to, so it is the loudest line.
+   The label's ::before covers its row, so the whole row chooses; the row's controls sit above it. */
+.modal.notices-clear{max-width:460px}
+.nc-form{display:flex;flex-direction:column;min-height:0;flex:1}
+.nc-choices{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:6px}
+.nc-choices legend{padding:0;margin:0 0 8px;font-size:13px;color:var(--ink-2)}
+.nc-row{
+  position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:48px;padding:6px 12px;
+  border:1px solid var(--line);border-radius:var(--r-s);background:var(--panel-2);
+}
+.nc-row:has(input[type="radio"]:checked){border-color:var(--brass);background:var(--panel-3)}
+.nc-row:has(input[type="radio"]:focus-visible){outline:2px solid var(--brass);outline-offset:2px}
+.nc-pick{display:flex;align-items:center;gap:10px;min-height:34px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.nc-pick::before{content:"";position:absolute;inset:0;border-radius:inherit}
+.nc-pick input{margin:0;accent-color:var(--brass)}
+.nc-pick input:focus-visible{outline:0}
+.nc-ctl{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;font-size:13.5px;color:var(--ink-2);pointer-events:none}
+.nc-ctl input,.nc-ctl select{
+  height:34px;min-width:0;padding:0 9px;border:1px solid var(--line);border-radius:var(--r-s);
+  background:var(--panel);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums;pointer-events:auto;
+}
+.nc-ctl input[type="number"]{width:76px}
+/* the browser draws the radios and the calendar icon: in the page's theme, not the system's */
+[data-theme="dark"] .nc-form{color-scheme:dark}
+[data-theme="light"] .nc-form{color-scheme:light}
+/* two lines are kept for the sentence: a longer one moves nothing under it */
+.nc-line{
+  display:flex;align-items:center;min-height:calc(2 * 1.45em);margin:16px 0 8px;
+  font-size:15px;line-height:1.45;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.nc-line[aria-busy="true"]{color:var(--ink-3)}
+.nc-line .is-bad{color:var(--block)}
+.nc-line[aria-busy="true"] .is-bad{color:inherit}
+.nc-note{margin:0;font-size:12px;line-height:1.55;color:var(--ink-3)}
+.nc-form > footer .btn{transition:border-color .15s,color .15s,background .15s,transform 120ms var(--ease-out)}
+.nc-form > footer .btn:active:not([disabled]){transform:scale(.97)}
+#ncGo{min-width:184px;font-variant-numeric:tabular-nums} /* Cancel stays put while the number changes */
+#ncGo[disabled]:not(.is-busy){opacity:.55}
+#ncGo.is-done::before{content:none} /* the dialog closes and the toast answers */
+@media (hover:hover) and (pointer:fine){ .nc-row:hover{border-color:var(--brass-soft)} .nc-row:has(input[type="radio"]:checked):hover{border-color:var(--brass)} }
+@media (pointer:coarse){ .nc-ctl input,.nc-ctl select,.nc-form > footer .btn{min-height:44px} }
+@media (max-width:520px){ #clearNoticesModal{padding:12px} #ncGo{min-width:0} .nc-form > footer .sp{flex:1;flex-wrap:wrap} .nc-form > footer .btn{flex:1 1 auto} }
+@media (prefers-reduced-motion:reduce){ .nc-form > footer .btn:active:not([disabled]){transform:none} }
 .notices-empty{max-width:1040px}
 .notices-empty p{margin:0;font-size:13px;color:var(--ink-3);line-height:1.6;max-width:72ch}
 .notices-empty p + p{margin-top:4px}
@@ -1328,11 +1371,11 @@ details.answer-ctx p{margin:8px 0 0;max-height:30vh;overflow:auto;white-space:pr
 .modal.answer > form{display:flex;flex-direction:column;min-height:0;flex:1}
 /* the footer sits inside the form (the submit must be in it), so the
    .modal > footer rule does not reach it */
-.answer-form > footer{
+.answer-form > footer,.nc-form > footer{
   display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:13px 18px;
   border-top:1px solid var(--line);background:var(--panel-2);
 }
-.answer-form > footer .sp{margin-left:auto;display:flex;gap:8px}
+.answer-form > footer .sp,.nc-form > footer .sp{margin-left:auto;display:flex;gap:8px}
 .answer-hint{min-width:0;flex:1 1 220px;font-size:12px;color:var(--ink-3)}
 .answer-hint.warn{color:var(--block)}
 .kbd-hint{font-family:var(--font-mono);font-size:10px;font-weight:500;opacity:.75;margin-left:6px}

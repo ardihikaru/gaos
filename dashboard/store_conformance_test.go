@@ -371,6 +371,16 @@ func caseNoticesRoundTrip(t *testing.T, s Store) {
 	if _, err := s.RaiseNotice(ctx, "p-404", NoticeIn{Kind: "x", Text: "y"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a notice for an unknown product: %v, want ErrNotFound", err)
 	}
+	// D-173: a clear of the first one only, by its seq.
+	if _, err := s.ClearNotices(ctx, NoticeClear{Upto: ns[1].Seq, Count: 1}, "ops@example.test"); err != nil {
+		t.Fatalf("ClearNotices: %v", err)
+	}
+	if left, _ := s.Notices(ctx, 10); len(left) != 1 || left[0].Seq != ns[0].Seq {
+		t.Errorf("after a clear Notices = %+v, want the newest only", left)
+	}
+	if c, ok, err := s.LastNoticeClear(ctx); err != nil || !ok || c.By != "ops" || c.Count != 1 {
+		t.Errorf("the last clear is %+v, %v, %v; want 1 by ops", c, ok, err)
+	}
 }
 
 func TestStoreConformanceMemory(t *testing.T) {
@@ -1122,6 +1132,7 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"AddDiagram":    func() (Result, error) { return ro.AddDiagram(ctx, "p-1", Diagram{Title: "t", Src: "s"}) },
 		"AddDecision":   func() (Result, error) { return ro.AddDecision(ctx, "p-1", Decision{Title: "t"}) },
 		"Inject":        func() (Result, error) { return ro.Inject(ctx, "p-1") },
+		"ClearNotices":  func() (Result, error) { return ro.ClearNotices(ctx, NoticeClear{Upto: 1, Count: 1}, "x@example.test") }, // D-173
 		"SetRepoLinked": func() (Result, error) { return ro.SetRepoLinked(ctx, "p-1", "acme/x", true, 0, nil, "x@example.test") }, // D-127
 		"SetRepoKind": func() (Result, error) {
 			return ro.SetRepoKind(ctx, "p-1", "acme/x", "be", "x@example.test")

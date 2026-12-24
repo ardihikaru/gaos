@@ -157,6 +157,7 @@ func TestTheAttemptsTableShowsTheEnd(t *testing.T) {
 func TestOnlyPageTimeWritesATime(t *testing.T) {
 	allowed := map[string]string{
 		"pageTime":        "the one form",
+		"clearDay":        "a date field's value",
 		"store_arcade.go": "stored in the database",
 		"braintown.go:At": "sent to Brain Town",
 		"lightworkers.go": "a log line",

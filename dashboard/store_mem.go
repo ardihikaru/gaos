@@ -58,6 +58,8 @@ type MemStore struct {
 	timingIdx   map[string][]int
 	convIdx     []int // D-082: every ConversationArchived / ConversationPruned
 	noticeIdx   []int // D-128: every NoticeRaised
+	noticeLive  []int // D-173: noticeIdx without the cleared ones
+	noticeClear int   // D-173: the newest NoticesCleared, -1 for none
 	timingN     int
 
 	// live is the broker emit publishes to (D-065). Set on the live store
