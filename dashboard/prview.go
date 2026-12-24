@@ -307,11 +307,15 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 			byFix[fx.ID] = fx
 		}
 		outcomes, rounds := outcomesOf(cards), roundsOf(cards)
+		product, _ := s.store.Master(ctx, pr.ID)
 		review := func(row *PRRow) {
 			o := outcomes[prRefKey(row.Repo, row.Number)]
 			row.reviewed, row.person = o.Posted, o.Person
 			if o.Latest != nil || (row.Kind == PRKindReview && !row.Waiting) {
 				row.ReviewText, row.ReviewClass = o.chip()
+				if owner, name, ok := ghOwnerRepo(row.Repo); ok && o.Latest == nil && rowState(*row) == PRStateOpen && reviewOffFor(product, owner, name) {
+					row.ReviewText = "AI review off" // D-165
+				}
 			}
 		}
 		// The labels, and the round one of them asks for that has no card yet (D-158). A row GAOS no longer

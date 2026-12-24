@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-124-0">v0.124.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>AI review on or off, per repository.</strong> In a product&rsquo;s <em>Repositories</em> block an auto-fix admin switches it off for one repository: its new pull requests get no AI review, and everything else goes on. Review now and the re-review labels still work (<a href="product/decision-log.html#d-165">D-165</a>).</li>
+        <li><span class="chg fix">Fixed</span> <strong>A repository&rsquo;s kind goes back to the stored one</strong> on the page when saving it fails.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-123-2">v0.123.2 <time datetime="2026-12-24">2026-12-24</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>An instance with more than 20,000 events starts with all of them.</strong> ArcadeDB returned only the first 20,000 rows, so after a restart new events took numbers that were in use, and the database refused those writes (<code>rejectedChanges</code> in <code>/healthz</code>).</li>

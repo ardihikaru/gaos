@@ -430,7 +430,10 @@ type Master struct {
 	// Release B (D-103): the kind of each repository (lower-cased owner/repo →
 	// be|fe|fullstack; absent = no kind), whether a staging deploy may plan creates,
 	// and whether the QA tool may auto-merge the product's approved specs.
-	RepoKinds      map[string]string
+	RepoKinds map[string]string
+	// ReviewOff holds the linked repositories, lower-case, whose pull requests get no AI review by
+	// themselves (D-165). No entry means the review is on.
+	ReviewOff      map[string]bool
 	StagingCreates bool
 	AutoMergeSpecs bool
 
@@ -668,6 +671,12 @@ func (m Master) Clone() Master {
 	c.Assigned = append([]string(nil), m.Assigned...)
 	c.ThirdParty = append([]ThirdPartyLink(nil), m.ThirdParty...)
 	c.UnitChecks = m.UnitChecks.Clone()
+	if m.ReviewOff != nil {
+		c.ReviewOff = make(map[string]bool, len(m.ReviewOff))
+		for k, v := range m.ReviewOff {
+			c.ReviewOff[k] = v
+		}
+	}
 	if m.RepoKinds != nil {
 		c.RepoKinds = make(map[string]string, len(m.RepoKinds))
 		for k, v := range m.RepoKinds {

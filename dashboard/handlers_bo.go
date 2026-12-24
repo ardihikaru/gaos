@@ -403,8 +403,9 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 		d := &ProductDetail{
 			ID: m.ID, Slug: slugOf(m.ID), Name: name(m.ID), Goal: goal(m.ID), Owner: m.Owner,
 			Repos: repoCountText(len(m.Repos)), RepoAdmin: requestAdmin(r), RepoNotes: repoNotes(m, masters, products),
-			RepoChecks: repoCheckViews(m, time.Now()),
-			RepoKinds:  repoKindViews(m), KindGuide: s.policyGuide(),
+			RepoChecks:    repoCheckViews(m, time.Now()),
+			RepoReviewOff: repoReviewOffViews(m),
+			RepoKinds:     repoKindViews(m), KindGuide: s.policyGuide(),
 			Tab: tab, Master: m, Projection: m.Project(),
 			Coverage: m.Coverage(), CovStyle: pctStyle("width", float64(m.Coverage())),
 			WithTasks: m.StoriesWithTasks(), Readiness: m.Readiness(),

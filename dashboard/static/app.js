@@ -597,7 +597,11 @@
   ["htmx:afterRequest", "htmx:sendError", "htmx:timeout", "htmx:xhr:abort"].forEach(function (n) {
     document.body.addEventListener(n, function (e) {
       var f = e.detail && e.detail.elt;
-      if (f && f.classList && f.classList.contains("kind-control")) f.removeAttribute("aria-busy");
+      if (!f || !f.classList || !f.classList.contains("kind-control")) return;
+      f.removeAttribute("aria-busy");
+      // A choice that was not saved must not stay on the screen (D-165).
+      var st = e.detail.xhr ? e.detail.xhr.status : 0;
+      if (st < 200 || st >= 300) f.reset();
     });
   });
 

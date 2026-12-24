@@ -246,7 +246,9 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// A merge request that was a QA merge request at open and is not one at merge was
 	// never reviewed: it gets a review at merge, comments only (D-116). Its job is not
 	// a reviewer job, so the moot-cancel below leaves it alone.
-	if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
+	reviewOff := reviewOffFor(*m, ev.Org, ev.Repo) // D-165; a person's request goes through
+	dropReview := reviewOff && !ev.Asked
+	if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && !dropReview && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
 		!s.hasReviewRowLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber) {
 		specs = append(specs, prCardSpec{Job: prJobReviewerMerged, Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto},
 			Title: "Review at merge " + ev.Repo + "#" + strconv.Itoa(ev.PRNumber)})
@@ -274,8 +276,13 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	creatorOff := ev.Type == prTypeMerged && !m.UnitTestAgent && !unitDropped && !automationMerge
 	// Which of the cards already exist.
 	var fresh []prCardSpec
+	reviewDropped := false
 	for _, spec := range specs {
 		if (unitDropped || automationMerge || creatorOff) && spec.Job == prJobUnitTest {
+			continue
+		}
+		if dropReview && spec.Job == prJobReviewer {
+			reviewDropped = true
 			continue
 		}
 		if t := s.taskByDedupKeyLocked(ev.Key(spec.Job)); t != nil {
@@ -359,16 +366,26 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	if creatorOff {
 		skipped = joinSkipped(skipped, skippedUnitCreator)
 	}
+	if reviewDropped {
+		skipped = joinSkipped(skipped, skippedRepoReview)
+	}
 	if len(fresh) == 0 && len(events) == 0 {
+		if reviewDropped { // nothing is left to wait for room, and the oldest waiting one goes first
+			rows = withRows(rows, s.clearCapSkippedLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber)...)
+		}
 		return nil, existing, Result{PullRequests: rows, Skipped: skipped}, nil
 	}
 	// D-120 §2.0: the cap refuses an opened pull request or a staging run, never a merge's cards;
 	// an opened one also waits behind the pull requests already waiting for room (no overtaking).
 	capped := len(fresh) > 0 && ev.Type != prTypeMerged && s.openPRCardsLocked(productID) >= prMaxOpen()
-	if len(fresh) > 0 && ev.Type == prTypeOpened && !capped {
+	if len(fresh) > 0 && ev.Type == prTypeOpened && !capped && !(reviewOff && ev.Asked) {
 		capped = s.waitingAheadLocked(productID, ev)
 	}
 	if capped {
+		// D-165: its turn could not tell a person's request from an ordinary event, so it does not wait.
+		if reviewOff && ev.Asked {
+			return nil, existing, Result{}, fmt.Errorf("%w: cap", ErrPRSkipped)
+		}
 		// D-120: an opened pull request the cap refuses is remembered on its row, not dropped;
 		// replanCapped plans it once cards finish.
 		if ev.Type == prTypeOpened {
@@ -639,6 +656,8 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				}
 			}
 		}
+		// D-165: only to save reads; the planner decides again under its lock.
+		noReview := reviewOffFor(m, ev.Org, ev.Repo) && !ev.Asked
 		// D-116: in a repository with an automation directory, a QA merge request
 		// (every changed path inside the directory, no CI file) plans nothing, at open
 		// and again at merge, before any unit watch is planted.
@@ -701,8 +720,10 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				return flowDone
 			}
 			// D-135: the reviewer role follows the changed files; read here, outside the store lock.
-			if out, stop := f.classifyReviewerRole(ctx, m, &ev); stop {
-				return out
+			if !noReview {
+				if out, stop := f.classifyReviewerRole(ctx, m, &ev); stop {
+					return out
+				}
 			}
 		}
 		planned, existing, res, err := f.st.PlanPullRequestCards(ctx, m.ID, ev)
@@ -711,7 +732,7 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		}
 		// D-133: a dropped review card does not drop the pull request's own record; the merge
 		// write-back needs the task code its template names.
-		if err == nil && len(planned) == 0 && strings.Contains(res.Skipped, skipAIOff) {
+		if err == nil && len(planned) == 0 && (strings.Contains(res.Skipped, skipAIOff) || strings.Contains(res.Skipped, skippedRepoReview)) {
 			f.recordTemplate(ctx, m.ID, ev, pr.Body)
 		}
 		switch {
@@ -729,11 +750,11 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 					f.labels.add(ctx, m.ID, ev.Org, ev.Repo, ev.PRNumber, LabelAIInitialReview)
 				}
 			}
-			if ev.Type == prTypeOpened && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
+			if ev.Type == prTypeOpened && !noReview && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContext(ctx, ev, pr, f.cardRole(ctx, m.ID, ev.Key(prJobReviewer)))
 			}
 			// A review planned at merge (D-116) reads the merged pull request's diff.
-			if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
+			if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && !noReview && forgeHas(f.gh, ev.Org+"/"+ev.Repo) && f.ctx != nil {
 				f.fetchContextKey(ctx, ev.Key(prJobReviewerMerged), ev.Org, ev.Repo, ev.PRNumber, mergedPR, "")
 			}
 			f.recordTemplate(ctx, m.ID, ev, pr.Body)

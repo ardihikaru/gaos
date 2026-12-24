@@ -1106,6 +1106,7 @@ func (s *ArcadeStore) writeMaster(ctx context.Context, tx *ArcadeTx, m Master) e
 		kinds = map[string]string{}
 	}
 	props["repoKinds"] = kinds
+	props["reviewOffRepos"] = reviewOffList(m) // D-165, a schema-less document property too
 	// D-114: the pinned GitLab project ids, a schema-less document property.
 	pins := m.GitLabProjects
 	if pins == nil {
@@ -1882,6 +1883,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		AssignSet *bool             `json:"assignedSet"`
 		ThirdPty  json.RawMessage   `json:"thirdParty"`
 		RepoKinds map[string]string `json:"repoKinds"`
+		ReviewOff []string          `json:"reviewOffRepos"`
 		StagingC  *bool             `json:"stagingCreates"`
 		AutoMerge *bool             `json:"autoMergeSpecs"`
 		UnitCheck json.RawMessage   `json:"unitChecks"`
@@ -1952,6 +1954,7 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		if len(r.RepoKinds) > 0 {
 			mr.RepoKinds = r.RepoKinds
 		}
+		mr.ReviewOff = reviewOffSet(r.ReviewOff, mr.Repos)
 		if len(r.GLPins) > 0 {
 			mr.GitLabProjects = r.GLPins
 		}
@@ -2604,6 +2607,6 @@ func arcadeProductSelect() string {
 	return `SELECT id, name, repo, goal, slug, code, owner, priority, stage, repos,
 		        brd, stories, diagrams, decisions, policies, knowledgeSources, workspace, vendorPolicy, qaState, autoFix,
 		        assignedAgents, assignedSet, thirdParty, repoKinds, stagingCreates, autoMergeSpecs, unitChecks,
-		        gitLabProjects, repoChecks, unitTestAgent
+		        gitLabProjects, repoChecks, unitTestAgent, reviewOffRepos
 		 FROM Product WHERE tenantId = :t ORDER BY id`
 }
