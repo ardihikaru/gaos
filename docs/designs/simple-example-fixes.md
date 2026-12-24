@@ -63,6 +63,17 @@ In the English evidence rule (`:290`), "showing the expected fix" becomes "showi
 
 Pass: the tool ends with 0 for both cases with this contract, and a person answers yes for every example fix: no log, branch, helper or abstraction the finding does not need; the same layer; no unknown function without the remark; and no display label under another id in the tool's `other` list. On a failure the wording is changed once and the runs repeated; after a second failure the operator decides. The nine replies cost money, so the operator agrees first.
 
+**Result, 2026-12-24.** Twelve replies, not nine: three more used the old catalog and the old contract. Subagents of the operator's coding session wrote them (Opus 5.6), so the model may differ from the one in production.
+
+| Case, catalog, contract | Display label | Expected findings |
+|---|---|---|
+| A, old, old | 0 of 3 | two of three; the missing doc comment on a not-found contract in 0 of 3 |
+| A, new, old | 0 of 3 | the same |
+| A, new, new | 0 of 3 | the same |
+| B, new, new | - | the nil dereference in 3 of 3 (the key first named the wrong line and was corrected) |
+
+So the pass rule is not met to the letter: the doc comment is missing everywhere, the unchanged setup included, and this change did not cause that. The old setup did not repeat the display-label finding either, so **the runs show no loss, and do not prove that the change prevents the original case**. Every example fix with the new contract was small, kept its layer, and said which signatures to check. The operator agreed to merge when the control missed the doc comment too.
+
 ## 4. Records
 
 In the same commit:
