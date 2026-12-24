@@ -1385,12 +1385,17 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 		if err != nil {
 			return err
 		}
-		if err := s.upsert(ctx, tx, "ContextSlice", rec.Digest, map[string]any{
+		props := map[string]any{
 			"assembledAt": unixStamp(rec.AssembledAt), "tokenCount": rec.TokenCount,
-			"nodeCount": rec.NodeCount, "digest": rec.Digest, "rendered": rec.Rendered,
+			"nodeCount": rec.NodeCount, "digest": rec.Digest,
 			"taskId": rec.TaskID, "deskId": rec.DeskID, "attempt": rec.Attempt,
 			"cites": cites,
-		}); err != nil {
+		}
+		// Empty means loadSlices left it in the graph: never write that over it.
+		if rec.Rendered != "" {
+			props["rendered"] = rec.Rendered
+		}
+		if err := s.upsert(ctx, tx, "ContextSlice", rec.Digest, props); err != nil {
 			return err
 		}
 		for _, c := range rec.Cites {
@@ -1779,11 +1784,57 @@ func (s *ArcadeStore) run(ctx context.Context, tx *ArcadeTx, sql string, params 
 }
 
 // ---------------------------------------------------------------- rebuild
-//
+
+// slicePage is how many slices one start-up query reads.
+const slicePage = 200
+
+// loadSlices reads every frozen slice into m, a page at a time and without
+// `rendered`. That text is most of the database, and nothing in the process
+// reads it back; one query for all of it ran a 2 GB ArcadeDB out of heap on
+// every boot, and the restart loop kept it down.
+func (s *ArcadeStore) loadSlices(ctx context.Context, m *MemStore) error {
+	for after := ""; ; {
+		var rows []struct {
+			ID          string          `json:"id"`
+			TaskID      string          `json:"taskId"`
+			DeskID      string          `json:"deskId"`
+			Attempt     int             `json:"attempt"`
+			AssembledAt string          `json:"assembledAt"`
+			TokenCount  int             `json:"tokenCount"`
+			NodeCount   int             `json:"nodeCount"`
+			Cites       json.RawMessage `json:"cites"`
+		}
+		// The id is the digest, and (tenantId, id) is the index the page walks.
+		if err := s.arc.Query(ctx, fmt.Sprintf(
+			`SELECT id, taskId, deskId, attempt, assembledAt, tokenCount, nodeCount, cites
+			 FROM ContextSlice WHERE tenantId = :t AND id > :lastId ORDER BY id LIMIT %d`, slicePage),
+			map[string]any{"t": s.tenant, "lastId": after}, &rows); err != nil {
+			return err
+		}
+		for _, r := range rows {
+			rec := SliceRecord{
+				Digest: r.ID, TaskID: r.TaskID, DeskID: r.DeskID, Attempt: r.Attempt,
+				AssembledAt: parseStamp(r.AssembledAt), TokenCount: r.TokenCount, NodeCount: r.NodeCount,
+			}
+			// From the property, not from out('USES_CONTEXT'). The edges only exist
+			// for citations whose target vertex does -- see writeRuns -- so reading
+			// them back would silently return a subset of the provenance and call it
+			// the whole of it, which is a worse failure than having none.
+			if err := decodeInto(r.Cites, &rec.Cites); err != nil {
+				return err
+			}
+			m.slices[rec.Digest] = rec
+		}
+		if len(rows) < slicePage {
+			return nil
+		}
+		after = rows[len(rows)-1].ID
+	}
+}
+
 // load is the half of BR-01 that makes the projection legitimate. If this could
 // not put the floor back, the memory above would be a source of truth wearing a
 // cache's clothes.
-
 func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 	var prows []struct {
 		ID   string `json:"id"`
@@ -2109,38 +2160,8 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 	//
 	// Slices first, because a run names one and the projection resolves the
 	// name on read.
-	var slrows []struct {
-		Digest      string          `json:"digest"`
-		TaskID      string          `json:"taskId"`
-		DeskID      string          `json:"deskId"`
-		Attempt     int             `json:"attempt"`
-		AssembledAt string          `json:"assembledAt"`
-		TokenCount  int             `json:"tokenCount"`
-		NodeCount   int             `json:"nodeCount"`
-		Rendered    string          `json:"rendered"`
-		Cites       json.RawMessage `json:"cites"`
-	}
-	if err := s.arc.Query(ctx,
-		`SELECT digest, taskId, deskId, attempt, assembledAt, tokenCount, nodeCount,
-		        rendered, cites
-		 FROM ContextSlice WHERE tenantId = :t ORDER BY digest`,
-		map[string]any{"t": s.tenant}, &slrows); err != nil {
+	if err := s.loadSlices(ctx, m); err != nil {
 		return false, err
-	}
-	for _, r := range slrows {
-		rec := SliceRecord{
-			Digest: r.Digest, TaskID: r.TaskID, DeskID: r.DeskID, Attempt: r.Attempt,
-			AssembledAt: parseStamp(r.AssembledAt), TokenCount: r.TokenCount,
-			NodeCount: r.NodeCount, Rendered: r.Rendered,
-		}
-		// From the property, not from out('USES_CONTEXT'). The edges only exist
-		// for citations whose target vertex does -- see writeRuns -- so reading
-		// them back would silently return a subset of the provenance and call it
-		// the whole of it, which is a worse failure than having none.
-		if err := decodeInto(r.Cites, &rec.Cites); err != nil {
-			return false, err
-		}
-		m.slices[rec.Digest] = rec
 	}
 
 	// The handoff documents, T-064. Filtered by kind rather than read whole:
