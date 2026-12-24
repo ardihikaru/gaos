@@ -2553,6 +2553,7 @@ button.repo-chip[aria-expanded="true"]{color:var(--ink);border-color:var(--ink-3
 .repo-dot.is-be{background:currentColor}
 .repo-dot.is-fe{background:linear-gradient(90deg,transparent 50%,currentColor 50%)}
 .repo-dot.is-fullstack{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.repo-dot.is-automation{background:linear-gradient(0deg,currentColor 50%,transparent 50%)}
 .sfb-card-content .repo-chip,.sfb-card-meta .repo-chip{margin:0}
 /* a grid item defaults to min-width:auto, so one long name would widen the card */
 .sfb-card-content > .sfb-card-meta{min-width:0}
