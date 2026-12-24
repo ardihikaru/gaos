@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand four hundred and twenty-seven cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
+  one thousand four hundred and twenty-eight cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -77,7 +77,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand four hundred and twenty-seven cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand four hundred and twenty-eight cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1512,6 +1512,7 @@
       <tr data-tags="manual browser page time zone d-160 positive implemented"><td>TC-1434</td><td>manual (browser)</td><td>Positive</td><td>In a browser set to another zone the pages show the deployment&rsquo;s zone, in both themes and at 360 px</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test arcadedb boot context slice page memory heap positive negative implemented"><td>TC-1435</td><td>dashboard (go test)</td><td>Positive and negative</td><td>The boot reads the frozen slices in pages, with their citations and without the text each attempt was sent (<code>TestTheBootReadsSlicesInPagesAndLeavesTheirText</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test arcadedb context slice rendered overwrite negative implemented"><td>TC-1436</td><td>dashboard (go test)</td><td>Negative</td><td>Writing a slice that was loaded without its text never overwrites the stored text (<code>TestALoadedSliceNeverOverwritesItsStoredText</code>)</td><td>Implemented</td></tr>
+<tr data-tags="dashboard go test coding policy url token per kind d-162 positive negative implemented"><td>TC-1437</td><td>dashboard (go test)</td><td>Negative</td><td>Each coding-policy kind is read from its own URL with its own token; a kind with no URL is off, a bad token file turns off its own kind only, and the retired GAOS_CODING_POLICY_KINDS is named in the log.</td><td>Implemented</td></tr>
       <tr data-tags="go test unit dashboard ai profile save test button stale model gateway offline positive negative implemented"><td>TC-1222</td><td>dashboard (go test)</td><td>Negative</td><td>Saving an AI profile whose chain names a model the gateway&rsquo;s <code>/v1/providers</code> does not list is refused 422 naming the model and the offered list; a listed model saves; an unreachable gateway does not block a save; the Test button flags a stored step whose model is no longer offered.</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino own vm instance tunnel local d-085 positive implemented"><td>TC-1223</td><td>check-stacks.sh</td><td>Positive</td><td>The post-deploy probes of <code>rebuild-restart.sh</code> run where the stack is: on this machine when <code>GAOS_TUNNEL_IP</code> is set (an instance on its own VM, which has no <code>clino</code>), over <code>ssh clino</code> otherwise, and <code>GAOS_PROBE_VIA</code> overrides either</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino one place unknown value refused negative implemented"><td>TC-1224</td><td>check-stacks.sh</td><td>Negative</td><td>An unknown <code>GAOS_PROBE_VIA</code> is refused by name, and <code>rebuild-restart.sh</code> names <code>ssh &hellip; clino</code> in exactly one command (<code>probe()</code>), so a probe added later cannot skip the choice and report a healthy deploy as failed on an instance&rsquo;s own VM</td><td>Implemented</td></tr>
@@ -5618,7 +5619,7 @@
   <p><strong>TC-1146, negative</strong> (<code>TestNoStrayPRReviewerLiteral</code>): <code>%s:%d compares a role to the legacy reviewer by literal; use isPRReviewerRole: %s</code>.</p>
   <h3 id="go-pr-policy-kinds">The coding policy catalog by kind (TC-1147, TC-1148)</h3>
   <p><a href="decision-log.html#d-136">D-136</a> (v0.94.0, design <code>docs/designs/pr-reviewer-split.md</code> section 10).</p>
-  <p><strong>TC-1147, negative</strong> (<code>TestCodingPolicyClientFetchesFEAndAutoKinds</code>): <code>fe with GAOS_CODING_POLICY_KINDS unset: catalog %v after %d request(s); want nil and none</code>; <code>parsePolicyKinds kept %v; want fe and auto only</code>; <code>an unknown kind made %d request(s); want none</code>; <code>fe catalog %+v; want FE-001</code>; <code>auto catalog %+v; want AUTO-001</code>; <code>the portal was asked for kinds %v; want fe then auto</code>; <code>a tbd answer must be nil, got %+v</code>; <code>an fe catalog with no docs base URL must be nil, got %+v</code>; <code>safePolicyURL(%q) kept an unsafe URL</code>; <code>safePolicyURL kept %q; want the trimmed http URL</code>.</p>
+  <p><strong>TC-1147, negative</strong> (<code>TestCodingPolicyClientFetchesFEAndAutoKinds</code>): <code>fe with no URL: catalog %v after %d request(s); want nil and none</code>; <code>an unknown kind made %d request(s); want none</code>; <code>fe catalog %+v; want FE-001</code>; <code>auto catalog %+v; want AUTO-001</code>; <code>the portal was asked for kinds %v; want fe then auto</code>; <code>a tbd answer must be nil, got %+v</code>; <code>an fe catalog with no docs base URL must be nil, got %+v</code>; <code>safePolicyURL(%q) kept an unsafe URL</code>; <code>safePolicyURL kept %q; want the trimmed http URL</code>.</p>
   <p><strong>TC-1148, positive and negative</strong> (<code>TestPolicyKindFollowsRepoKindThenReviewerRole</code>): <code>policyKindFor(%q, %q) = %q; want %q</code>; <code>an fe card on a fullstack repository got %+v; want the fe catalog, evidence required, the catalog's docs base</code>; <code>role %q on a fullstack repository got a catalog %+v; want none, as before</code>; <code>roles with no catalog still made %d request(s)</code>; <code>the planned card has final role %q; want the legacy reviewer after the re-role</code>; <code>a re-roled card got a catalog %+v on the planning path; want none, as on the warm path</code>.</p>
   <h3 id="go-policy-events">Policy events (TC-1149 &hellip; TC-1151)</h3>
   <p>The tracker card an outside policy catalog opens per policy change (<code>dashboard/api_policy.go</code>, <a href="../integrations/external-tasks-api.html#policy-events">External tasks API</a>).</p>
@@ -5891,6 +5892,9 @@
   <p><strong>TC-1397, positive and negative</strong> (<code>TestThePolicyNumberBlockAndSync</code>, <code>policynumber_test.go</code>): <code>%s misses %q</code>; <code>adding: %d</code>; <code>reading the page wrote: %+v</code>; <code>signed out: %d</code>; <code>not an admin: %d</code>; <code>a reader&#x27;s page</code>; <code>%+v: %d</code>; <code>Sync: %d, %d reads</code>; <code>approving: %d %+v</code>; <code>Sync left a published number by itself</code>; <code>an approved proposal cannot be marked from the block</code>; <code>the next number: %s</code>; <code>approving without GitHub: %d %+v</code>; <code>Sync without GitHub: %d</code>; <code>approving where no repository is set: %d</code>.</p>
   <p><strong>TC-1398, positive and negative</strong> (<code>TestThePolicyRepositoriesSetting</code>, <code>policynumber_test.go</code>): <code>%q, %q: %s, want %s</code>.</p>
 
+  <h3 id="go-policy-url">dashboard &mdash; one coding-policy URL per kind (TC-1437)</h3>
+  <p><a href="decision-log.html#d-162">D-162</a>. The Go test is in <code>codingpolicy_test.go</code>.</p>
+  <p><strong>TC-1437, negative</strong> (<code>TestCodingPolicyKindsUseTheirOwnURLAndToken</code>): <code>fe alone: catalog %+v; want one of kind fe</code>; <code>fe alone: endpoints %v, header %q</code>; <code>tokens %v, auto on %t</code>; <code>the log lacks the retired switch or the disabled kind: %q</code>.</p>
   <h3 id="go-page-time">dashboard &mdash; one time format and zone, and when a review finished (TC-1429 &hellip; TC-1434)</h3>
   <p><a href="decision-log.html#d-160">D-160</a>. The Go tests are in <code>pagetime_test.go</code>. Each failure says one of the messages below.</p>
   <p><strong>TC-1429, negative</strong> (<code>TestThePageZoneSetting</code>): <code>%q gives an offset of %d s, want %d h</code>; <code>%q logged %q</code>; <code>the log repeats the value %q</code>.</p>

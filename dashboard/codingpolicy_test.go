@@ -334,7 +334,7 @@ func feAutoCatalogServer(t *testing.T, requests *atomic.Int32, kinds *[]string) 
 	}))
 }
 
-// TC-1147 (D-136): fe and auto are requested only when the operator lists them, an unknown kind never is.
+// TC-1147 (D-136): fe and auto are requested only when they have a URL, an unknown kind never is.
 func TestCodingPolicyClientFetchesFEAndAutoKinds(t *testing.T) {
 	var n atomic.Int32
 	var kinds []string
@@ -344,12 +344,11 @@ func TestCodingPolicyClientFetchesFEAndAutoKinds(t *testing.T) {
 
 	cli := newCodingPolicyClient(srv.URL, "", nil)
 	if cat := cli.Fetch(ctx, policyKindFE, "acme", "web"); cat != nil || n.Load() != 0 {
-		t.Fatalf("fe with GAOS_CODING_POLICY_KINDS unset: catalog %v after %d request(s); want nil and none", cat, n.Load())
+		t.Fatalf("fe with no URL: catalog %v after %d request(s); want nil and none", cat, n.Load())
 	}
-	cli.kinds = parsePolicyKinds(" FE , auto ,be,qa")
-	if len(cli.kinds) != 2 || !cli.kinds["fe"] || !cli.kinds["auto"] {
-		t.Fatalf("parsePolicyKinds kept %v; want fe and auto only", cli.kinds)
-	}
+	// Give fe and auto their URL; this is what turns them on.
+	cli.setEndpoint(policyKindFE, srv.URL, "")
+	cli.setEndpoint(policyKindAuto, srv.URL, "")
 	if cat := cli.Fetch(ctx, "qa", "acme", "web"); cat != nil || n.Load() != 0 {
 		t.Fatalf("an unknown kind made %d request(s); want none", n.Load())
 	}
@@ -370,8 +369,8 @@ func TestCodingPolicyClientFetchesFEAndAutoKinds(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true,"stack":"fe","status":"active","policies":[{"id":"FE-001","title":"t","status":"active"}]}`))
 	}))
 	defer noBase.Close()
-	c2 := newCodingPolicyClient(noBase.URL, "", nil)
-	c2.kinds = parsePolicyKinds("fe")
+	c2 := newCodingPolicyClient("", "", nil)
+	c2.setEndpoint(policyKindFE, noBase.URL, "")
 	if cat := c2.Fetch(ctx, policyKindFE, "acme", "web"); cat != nil {
 		t.Fatalf("an fe catalog with no docs base URL must be nil, got %+v", cat)
 	}
@@ -417,7 +416,8 @@ func TestPolicyKindFollowsRepoKindThenReviewerRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli := newCodingPolicyClient(srv.URL, "", nil)
-	cli.kinds = parsePolicyKinds("fe,auto")
+	cli.setEndpoint(policyKindFE, srv.URL, "")
+	cli.setEndpoint(policyKindAuto, srv.URL, "")
 	calls := 0
 	f := &prFlow{st: st, gh: countingPR{pr: openPR(), calls: &calls}, ctx: &prContextCache{}, policy: cli, logf: func(string, ...any) {}}
 
@@ -548,7 +548,7 @@ func TestACatalogOfAnotherKindOrWithASecretIsContained(t *testing.T) {
 			`{"id":"FE-002","title":"Plain","summary":"Plain rule","expected_fix":"Plain fix","status":"active"}]}`
 		var log strings.Builder
 		c := newCodingPolicyClient(srv.URL, "", func(f string, a ...any) { fmt.Fprintf(&log, f+"\n", a...) })
-		c.kinds = parsePolicyKinds("fe")
+		c.setEndpoint(policyKindFE, srv.URL, "")
 		return c.Fetch(context.Background(), policyKindFE, "acme", "web"), log.String()
 	}
 	if cat, log := fetch("be"); cat != nil || !strings.Contains(log, "asked for kind fe") {
@@ -632,5 +632,52 @@ func TestReviewContractAsksForScopeAndOneAnchor(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Each kind is read from its own URL with its own token, and fails on its own (policy-url-per-kind).
+func TestCodingPolicyKindsUseTheirOwnURLAndToken(t *testing.T) {
+	// The server records which token each kind arrived with.
+	seen := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k := r.URL.Query().Get("kind")
+		seen[k] = r.Header.Get("Authorization")
+		// No stack and no status: the shape of a policy repository's index.json.
+		_, _ = w.Write([]byte(`{"docs_base_url":"https://docs.example.test","policies":[{"id":"FE-001","title":"t","status":"active"}]}`))
+	}))
+	defer srv.Close()
+	// Start from a clean environment, whatever the runner has set.
+	for _, env := range policyEnvs {
+		t.Setenv(env.url, "")
+		t.Setenv(env.tokenFile, "")
+		t.Setenv(env.token, "")
+	}
+	t.Setenv("GAOS_CODING_POLICY_KINDS", "")
+	// Frontend only, backend URL empty.
+	t.Setenv("GAOS_MINIMAL_CC_POLICY_URL", srv.URL)
+	t.Setenv("GAOS_MINIMAL_CC_POLICY_TOKEN", "fe-tok")
+	ctx := context.Background()
+	c := newCodingPolicyClientFromEnv(nil)
+	if cat := c.Fetch(ctx, policyKindFE, "acme", "web"); cat == nil || cat.Stack != policyKindFE {
+		t.Fatalf("fe alone: catalog %+v; want one of kind fe", cat)
+	}
+	if c.kindEnabled(policyKindBE) || c.kindEnabled(policyKindAuto) || seen["fe"] != "Bearer fe-tok" {
+		t.Fatalf("fe alone: endpoints %v, header %q", c.endpoints, seen["fe"])
+	}
+	// The backend token never goes to the frontend URL, and a bad file turns off its own kind only.
+	t.Setenv("GAOS_CODING_POLICY_URL", srv.URL)
+	t.Setenv("GAOS_CODING_POLICY_TOKEN", "be-tok")
+	t.Setenv("GAOS_AUTOMATION_POLICY_URL", srv.URL)
+	t.Setenv("GAOS_AUTOMATION_POLICY_TOKEN_FILE", t.TempDir())
+	t.Setenv("GAOS_CODING_POLICY_KINDS", "fe")
+	var log strings.Builder
+	c = newCodingPolicyClientFromEnv(func(f string, a ...any) { fmt.Fprintf(&log, f+"\n", a...) })
+	c.Fetch(ctx, policyKindFE, "acme", "web")
+	c.Fetch(ctx, policyKindBE, "acme", "api")
+	if seen["fe"] != "Bearer fe-tok" || seen["be"] != "Bearer be-tok" || c.kindEnabled(policyKindAuto) {
+		t.Fatalf("tokens %v, auto on %t", seen, c.kindEnabled(policyKindAuto))
+	}
+	if !strings.Contains(log.String(), "no longer read") || !strings.Contains(log.String(), "kind auto disabled") {
+		t.Fatalf("the log lacks the retired switch or the disabled kind: %q", log.String())
 	}
 }

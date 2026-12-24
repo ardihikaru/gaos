@@ -15,7 +15,8 @@ import (
 
 // External coding policy catalog client for PR reviewers (docs/designs/pr-coding-policy.md).
 //
-// Opt-in per instance via GAOS_CODING_POLICY_URL. When configured and a pull
+// Opt-in per instance and per kind (docs/designs/policy-url-per-kind.md): each kind has its own URL,
+// GAOS_CODING_POLICY_URL being the backend one. When configured and a pull
 // request targets a backend repository (RepoKindBE), GAOS fetches the active
 // coding policy catalog from the configured documentation endpoint, caches it
 // briefly in memory, and attaches a compact Markdown context part to the
@@ -33,8 +34,8 @@ const (
 )
 
 // The catalog kinds a reviewer can ask for (D-136). be is the repository kind RepoKindBE; fe and auto
-// follow the reviewer role chosen from the changed files (policyKindFor). fe and auto are requested
-// only when the operator lists them in GAOS_CODING_POLICY_KINDS, so turning them on is a choice.
+// follow the reviewer role chosen from the changed files (policyKindFor). A kind is requested only when
+// the operator set its own URL, so turning it on is a choice.
 const (
 	policyKindBE   = RepoKindBE
 	policyKindFE   = "fe"
@@ -80,38 +81,50 @@ type codingPolicyCacheItem struct {
 	fetchedAt time.Time
 }
 
+// policyEndpoint is where one kind's catalog is read, and the only token ever sent there.
+type policyEndpoint struct {
+	url   string // catalog URL
+	token string // optional Bearer token for that URL
+}
+
+// policyEnvs names the environment variables of each kind. A token file wins over a token value.
+var policyEnvs = []struct{ kind, url, tokenFile, token string }{
+	// Backend (Go) policies.
+	{policyKindBE, "GAOS_CODING_POLICY_URL", "GAOS_CODING_POLICY_TOKEN_FILE", "GAOS_CODING_POLICY_TOKEN"},
+	// Frontend (Minimal CC) policies.
+	{policyKindFE, "GAOS_MINIMAL_CC_POLICY_URL", "GAOS_MINIMAL_CC_POLICY_TOKEN_FILE", "GAOS_MINIMAL_CC_POLICY_TOKEN"},
+	// Automation policies.
+	{policyKindAuto, "GAOS_AUTOMATION_POLICY_URL", "GAOS_AUTOMATION_POLICY_TOKEN_FILE", "GAOS_AUTOMATION_POLICY_TOKEN"},
+}
+
 // codingPolicyClient fetches and caches coding policy catalogs over HTTP.
 type codingPolicyClient struct {
-	baseURL  string
-	token    string
-	disabled bool
-	httpCli  *http.Client
-	logf     func(string, ...any)
-	now      func() time.Time
-
-	// kinds are the optional kinds (fe, auto) the operator turned on; be is always on.
-	kinds map[string]bool
+	// endpoints holds one entry per kind that is turned on.
+	endpoints map[string]policyEndpoint
+	httpCli   *http.Client
+	logf      func(string, ...any)
+	now       func() time.Time
 
 	mu    sync.Mutex
 	cache map[string]codingPolicyCacheItem
 	order []string
 }
 
-// kindEnabled reports whether the client may request a catalog of kind: be always, fe and auto only
-// when GAOS_CODING_POLICY_KINDS lists them. Any other kind is never requested.
+// kindEnabled reports whether the client may request a catalog of kind: only a kind with its own URL.
+// It is safe on a nil client.
 func (c *codingPolicyClient) kindEnabled(kind string) bool {
-	return kind == policyKindBE || ((kind == policyKindFE || kind == policyKindAuto) && c.kinds[kind])
+	if c == nil {
+		return false
+	}
+	_, ok := c.endpoints[kind]
+	return ok
 }
 
-// parsePolicyKinds reads GAOS_CODING_POLICY_KINDS: a comma list; only fe and auto count (be is always on).
-func parsePolicyKinds(s string) map[string]bool {
-	out := map[string]bool{}
-	for _, k := range strings.Split(strings.ToLower(s), ",") {
-		if k = strings.TrimSpace(k); k == policyKindFE || k == policyKindAuto {
-			out[k] = true
-		}
+// setEndpoint turns kind on at rawURL; an empty URL leaves the kind off.
+func (c *codingPolicyClient) setEndpoint(kind, rawURL, token string) {
+	if rawURL = strings.TrimSpace(rawURL); rawURL != "" {
+		c.endpoints[kind] = policyEndpoint{url: rawURL, token: strings.TrimSpace(token)}
 	}
-	return out
 }
 
 // safePolicyURL is a catalog URL fit for the packet: one line of an http or https URL with a host and
@@ -134,52 +147,72 @@ func safePolicyURL(s string) string {
 }
 
 // newCodingPolicyClientFromEnv builds a coding policy client from environment
-// variables, or returns nil when GAOS_CODING_POLICY_URL is unset.
+// variables, or returns nil when no kind has a usable URL.
 //
-// If GAOS_CODING_POLICY_TOKEN_FILE is set but unreadable or a directory, the
-// client fails closed (returns nil and logs the error class) rather than
-// silently downgrading to unauthenticated requests.
+// Each kind fails closed on its own: an invalid URL, or a token file that is unreadable or a directory,
+// turns that kind off (and logs the error class) rather than silently downgrading to unauthenticated
+// requests.
 func newCodingPolicyClientFromEnv(logf func(string, ...any)) *codingPolicyClient {
+	// A nil logger is replaced, so the calls below never panic.
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	rawURL := strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_URL"))
-	if rawURL == "" {
+	// The retired switch is named once, so an upgraded instance learns why fe or auto went quiet.
+	if strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_KINDS")) != "" {
+		logf("codingpolicy: GAOS_CODING_POLICY_KINDS is no longer read; set GAOS_MINIMAL_CC_POLICY_URL or GAOS_AUTOMATION_POLICY_URL")
+	}
+	c := newCodingPolicyClient("", "", logf)
+	for _, env := range policyEnvs {
+		// No URL means this kind is off.
+		rawURL := strings.TrimSpace(os.Getenv(env.url))
+		if rawURL == "" {
+			continue
+		}
+		// Only an http or https URL with a host is accepted.
+		u, err := url.Parse(rawURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			logf("codingpolicy: invalid %s; kind %s disabled", env.url, env.kind)
+			continue
+		}
+		token, ok := policyToken(env.tokenFile, env.token)
+		if !ok {
+			logf("codingpolicy: %s unreadable or directory; kind %s disabled", env.tokenFile, env.kind)
+			continue
+		}
+		c.setEndpoint(env.kind, rawURL, token)
+	}
+	if len(c.endpoints) == 0 {
 		return nil
 	}
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		logf("codingpolicy: invalid GAOS_CODING_POLICY_URL; integration disabled")
-		return nil
-	}
-	var token string
-	if tf := strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_TOKEN_FILE")); tf != "" {
-		fi, err := os.Stat(tf)
-		if err != nil || fi.IsDir() {
-			logf("codingpolicy: token file unreadable or directory; integration disabled")
-			return nil
-		}
-		b, err := os.ReadFile(tf)
-		if err != nil {
-			logf("codingpolicy: token file could not be read; integration disabled")
-			return nil
-		}
-		token = strings.TrimSpace(string(b))
-	} else {
-		token = strings.TrimSpace(os.Getenv("GAOS_CODING_POLICY_TOKEN"))
-	}
-	c := newCodingPolicyClient(rawURL, token, logf)
-	c.kinds = parsePolicyKinds(os.Getenv("GAOS_CODING_POLICY_KINDS"))
 	return c
 }
 
+// policyToken reads one kind's token, from the file when fileEnv is set; false means the file failed.
+func policyToken(fileEnv, valueEnv string) (string, bool) {
+	tf := strings.TrimSpace(os.Getenv(fileEnv))
+	if tf == "" {
+		return strings.TrimSpace(os.Getenv(valueEnv)), true
+	}
+	// A directory or a missing file is a configuration error, never an empty token.
+	fi, err := os.Stat(tf)
+	if err != nil || fi.IsDir() {
+		return "", false
+	}
+	b, err := os.ReadFile(tf)
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(b)), true
+}
+
+// newCodingPolicyClient builds a client with the backend kind at baseURL; setEndpoint adds the others.
 func newCodingPolicyClient(baseURL, token string, logf func(string, ...any)) *codingPolicyClient {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	return &codingPolicyClient{
-		baseURL: strings.TrimSpace(baseURL),
-		token:   strings.TrimSpace(token),
+	c := &codingPolicyClient{
+		// Filled by setEndpoint.
+		endpoints: map[string]policyEndpoint{},
 		httpCli: &http.Client{
 			Timeout: codingPolicyTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -190,6 +223,8 @@ func newCodingPolicyClient(baseURL, token string, logf func(string, ...any)) *co
 		now:   time.Now,
 		cache: map[string]codingPolicyCacheItem{},
 	}
+	c.setEndpoint(policyKindBE, baseURL, token)
+	return c
 }
 
 // prReviewLang returns the configured PR review language ("en" default, "id" for Bahasa Indonesia).
@@ -203,8 +238,7 @@ func prReviewLang() string {
 }
 
 // Fetch returns the active coding policy catalog for (kind, owner, repo), or nil
-// when the integration is off, kind is not enabled (be always; fe and auto only when
-// GAOS_CODING_POLICY_KINDS lists them), or the catalog is TBD/empty. A fe or auto catalog
+// when the integration is off, kind has no URL, or the catalog is TBD/empty. A fe or auto catalog
 // with no valid docs base URL is nil: the evidence check needs a host to hold links to.
 func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string) *codingPolicyCatalog {
 	cat, _ := c.Catalog(ctx, kind, owner, repo)
@@ -213,7 +247,7 @@ func (c *codingPolicyClient) Fetch(ctx context.Context, kind, owner, repo string
 
 // Catalog is Fetch that tells "no catalog applies" (nil, nil) from "it could not be read and none is cached".
 func (c *codingPolicyClient) Catalog(ctx context.Context, kind, owner, repo string) (*codingPolicyCatalog, error) {
-	if c == nil || c.disabled || c.baseURL == "" || !c.kindEnabled(kind) {
+	if !c.kindEnabled(kind) {
 		return nil, nil
 	}
 	fullRepo := strings.TrimSpace(repo)
@@ -276,7 +310,9 @@ func (c *codingPolicyClient) putCache(key string, cat *codingPolicyCatalog, at t
 }
 
 func (c *codingPolicyClient) fetchHTTP(ctx context.Context, kind, fullRepo string) (*codingPolicyCatalog, error) {
-	u, err := url.Parse(c.baseURL)
+	// The URL and the token always come from the same kind.
+	ep := c.endpoints[kind]
+	u, err := url.Parse(ep.url)
 	if err != nil {
 		return nil, fmt.Errorf("invalid-url")
 	}
@@ -292,8 +328,8 @@ func (c *codingPolicyClient) fetchHTTP(ctx context.Context, kind, fullRepo strin
 		return nil, fmt.Errorf("request-build")
 	}
 	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if ep.token != "" {
+		req.Header.Set("Authorization", "Bearer "+ep.token)
 	}
 	cli := c.httpCli
 	if cli == nil {
