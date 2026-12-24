@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-127-0">v0.127.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>The automation script builder writes only in the &ldquo;Automation only&rdquo; repository.</strong> If the auto-fix form lists a repository of another kind, no spec is built until an admin sets the kind; the card and the product page say so (<a href="product/decision-log.html#d-170">D-170</a>).</li>
+        <li><span class="chg add">Added</span> <strong>The unit-test builder follows the coding policy.</strong> It gets the changed sources and the policy, and its checked tests become a draft pull request. GAOS does not run them (<a href="product/decision-log.html#d-169">D-169</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>The unit-test creator needs auto-fix on and a fix target.</strong> Elsewhere a merge plans no unit-test card. Both switches stay off by default.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-126-1">v0.126.1 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>Old cards with no repository are canceled on a busy board too.</strong> A pull request in work held them all back. When an old card is itself in work, the log names it (<a href="product/decision-log.html#d-167">D-167</a>).</li>

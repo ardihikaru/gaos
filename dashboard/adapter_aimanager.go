@@ -234,7 +234,7 @@ func RenderPrompt(c Cleared) string {
 	p := c.Packet()
 	kept := p
 	kept.Parts = nil
-	policyKind, hasCodingPolicy, reReview := "", false, false
+	policyKind, hasCodingPolicy, reReview, unitTests := "", false, false, false
 	for _, part := range p.Parts {
 		if part.Kind != KindContract && part.Kind != KindHandoff {
 			kept.Parts = append(kept.Parts, part)
@@ -242,7 +242,11 @@ func RenderPrompt(c Cleared) string {
 				policyKind, hasCodingPolicy = packetPolicyKind(part.Body), true
 			}
 			reReview = reReview || part.Path == earlierPointsPath
+			unitTests = unitTests || part.Path == unitTestsPath
 		}
+	}
+	if unitTests && p.Role == roleUnitTest { // D-169
+		return instructionOf(kept) + "\n" + unitTestsContract(p.TaskID, p.RunID, p.Role, hasCodingPolicy)
 	}
 	return instructionOf(kept) + "\n" + contractsForWith(p.Kind, p.TaskID, p.RunID, p.Role, hasCodingPolicy, policyKind, reReview)
 }

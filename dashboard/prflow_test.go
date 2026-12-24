@@ -326,6 +326,7 @@ func TestAnAutomationRepoMergePlansNoUnitCard(t *testing.T) {
 	m := st.masterPtr("p-1")
 	m.Repos = append(m.Repos, "loop/laundry-auto")
 	m.AutoFix.AutomationRepos = []string{"loop/laundry-auto"}
+	m.AutoFix.TargetRepos = append(m.AutoFix.TargetRepos, "loop/laundry-auto")
 	st.mu.Unlock()
 	planned, _, res, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-auto", 3))
 	if err != nil || len(planned) != 0 || !strings.Contains(res.Skipped, skippedAutomationRepo) {

@@ -158,6 +158,10 @@ type fixPRLister interface {
 // on a gaos/fix- branch, naming this repository, number and head branch. A
 // revision's own record never counts, so removing the label stops the loop.
 func agentAuthored(ctx context.Context, st fixPRLister, productID, owner, repo string, pr ghPR) bool {
+	// D-169: the unit-test builder's drafts are held to its own checks, which a revision would not repeat.
+	if strings.HasPrefix(pr.Head.Ref, unitRefPrefix) {
+		return false
+	}
 	if prHasLabel(pr, LabelAIAssisted) {
 		return true
 	}

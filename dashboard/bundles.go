@@ -260,6 +260,9 @@ func init() {
 		if isPRReviewerRole(t.Role) {
 			return prContextReady(t.DedupKey) // D-112 §4.6: never start a reviewer on an empty packet
 		}
+		if isUnitTestCard(t) {
+			return unitContextReady(t.DedupKey) // D-169
+		}
 		switch t.Role {
 		case "test-planner":
 			_, ok := bundleCtx.get(t.DedupKey)

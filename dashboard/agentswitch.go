@@ -25,6 +25,8 @@ const (
 	// skippedUnitCreator is Result.Skipped's word when a merge planned no unit-test card because
 	// the creator is off.
 	skippedUnitCreator = "unit-test-off"
+	// skippedUnitTarget says that the creator may not write in the repository (D-169).
+	skippedUnitTarget = "unit-test-no-target"
 	// BlockAutoFixOff ends a fixer's card whose reply arrived after auto-fix was switched off.
 	BlockAutoFixOff = "autofix-off"
 	// whyAutoFixOff is fixEligible's answer for the same.
@@ -34,9 +36,11 @@ const (
 )
 
 var (
-	errUnitCreatorOff   = refuse(http.StatusConflict, "agent-off", "the unit-test creator is off for this product")
 	errAgentSwitchAdmin = errors.New("only an auto-fix admin may switch an agent")
 )
+
+// errUnitOff refuses a unit-test request of the tasks API where the creator may not work.
+func errUnitOff(why string) error { return refuse(http.StatusConflict, "agent-off", why) }
 
 // isUnitTestCard reports a card of the pull-request flow's unit-test job, never one a person wrote
 // with that role.
@@ -349,8 +353,10 @@ func afAgents(pr Product, m Master, tokens forgeTokens, f AFFilter, admin bool) 
 		a.UnitTest.Why = "Merged pull requests get no unit-test card."
 	case !roleRuns(m, "unit-test"):
 		a.UnitTest.Why = "On, but no unit-test agent is assigned to this product, so no card is planned."
+	case !m.AutoFix.Enabled:
+		a.UnitTest.Why = "On, but it opens its draft pull requests with auto-fix's permission, and auto-fix is off, so no card is planned."
 	default:
-		a.UnitTest.Why = "A merged pull request gets a unit-test card, except in an automation repository or one watched by Unit tests (CI)."
+		a.UnitTest.Why = "A pull request merged into an auto-fix target gets a draft with unit tests that follow the coding policy, except in an automation repository or one watched by Unit tests (CI)."
 	}
 	return a
 }

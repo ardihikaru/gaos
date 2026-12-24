@@ -731,10 +731,17 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 		prContextReady = func(key string) bool { _, ok := flow.ctx.get(key); return ok }
 		prWarm = flow.warmContexts
+		ub := &unitBuilder{st: store, flow: flow, src: srv.codeSrc, tokens: srv.writeTokens(), notify: nt.Notify, logf: log.Printf} // D-169
+		if fgw != nil {
+			ub.w = fgw
+		}
+		unitContextReady = func(key string) bool { _, ok := ub.get(key); return ok }
+		unitWarm = ub.warm
+		go ub.resume(ctx)
 		prReplan = flow.replanCapped // D-120
 		h.SetPRHooks(
 			func(t TaskRecord) []PacketPart {
-				return append(append(prPacketParts(flow.ctx, t), testPlannerParts(t)...), automationPlannerParts(t)...)
+				return append(append(append(prPacketParts(flow.ctx, t), testPlannerParts(t)...), automationPlannerParts(t)...), ub.parts(t)...)
 			},
 			func(t TaskRecord, reply string) {
 				switch {
@@ -749,7 +756,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 				case t.Role == jobAutomationPlanner:
 					ap.afterRun(context.Background(), t, reply)
 				case t.Role == "unit-test" && t.DedupKey != "" && t.Status == StatusFailed:
-					nt.Notify(context.Background(), t, "unit:failure", "unit tests failed")
+					nt.Notify(context.Background(), t, "unit:failure", "the unit-test builder's turn failed")
+				case isUnitTestCard(&t):
+					ub.afterRun(context.Background(), t, reply)
 				}
 			})
 		// D-112 §4.6, §4.8: the boot sweeps of the review post and of a revision's

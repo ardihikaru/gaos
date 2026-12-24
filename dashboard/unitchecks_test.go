@@ -466,14 +466,16 @@ func TestOtherMergesKeepTodaysUnitCard(t *testing.T) {
 			}
 			continue
 		}
-		if cardByKey(s, other.Key(prJobUnitTest)) == nil || len(unitWatchesOf(t, s, pid)) != 0 {
-			t.Errorf("%s: card %t, %d watches; want the card and none", name, cardByKey(s, other.Key(prJobUnitTest)) != nil,
+		// D-169: the creator writes only in an auto-fix target.
+		if cardByKey(s, other.Key(prJobUnitTest)) != nil || len(unitWatchesOf(t, s, pid)) != 0 {
+			t.Errorf("%s: card %t, %d watches; want neither", name, cardByKey(s, other.Key(prJobUnitTest)) != nil,
 				len(unitWatchesOf(t, s, pid)))
 		}
 	}
 	// Another product keeps its card while one product has unit checks on.
 	s2, _ := unitOnStore(t, UnitChecks{})
 	unitAgentOn(t, s2, "p-2")
+	unitTarget(s2, "p-2", "loop/billing-core")
 	o := PREvent{Kind: "github", Type: prTypeMerged, Org: "loop", Repo: "billing-core", PRNumber: 3}
 	if _, _, res, err := s2.PlanPullRequestCards(ctx, "p-2", o); err != nil || cardByKey(s2, o.Key(prJobUnitTest)) == nil ||
 		strings.Contains(res.Skipped, skippedUnitChecks) {

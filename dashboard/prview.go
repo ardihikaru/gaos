@@ -293,9 +293,6 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		cards, _ := s.store.PRCards(ctx, pr.ID)
 		af, _ := s.store.AutoFixOf(ctx, pr.ID)
 		own := masterRepos(s, ctx, pr.ID)
-		if len(af.AutomationRepos) == 0 {
-			noAutomation = true
-		}
 		byDefect := map[string]Defect{}
 		for _, d := range defects {
 			byDefect[d.Key] = d
@@ -310,6 +307,9 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 		}
 		outcomes, rounds := outcomesOf(cards), roundsOf(cards)
 		product, _ := s.store.Master(ctx, pr.ID)
+		if len(automationRepos(product)) == 0 { // D-170
+			noAutomation = true
+		}
 		review := func(row *PRRow) {
 			o := outcomes[prRefKey(row.Repo, row.Number)]
 			row.reviewed, row.person = o.Posted, o.Person

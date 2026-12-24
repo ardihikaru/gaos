@@ -220,7 +220,7 @@ curl -sS "$GAOS/products/p-2/policy-events/GO-209:3" -H "Authorization: Bearer $
       <tr><td>404</td><td><code>not-found</code></td><td>A product outside your list, or a card you did not ask for.</td></tr>
       <tr><td>409</td><td><code>runner-off</code></td><td>GAOS runs nothing at the moment.</td></tr>
       <tr><td>409</td><td><code>ai-off</code></td><td>The AI manager is switched off. The request was noted and nothing is planned; send it again later.</td></tr>
-      <tr><td>409</td><td><code>agent-off</code></td><td>A <code>unit-test</code> card while the product&rsquo;s unit-test creator is switched off, which is the default. Nothing is planned.</td></tr>
+      <tr><td>409</td><td><code>agent-off</code></td><td>A <code>unit-test</code> card while the product&rsquo;s unit-test creator or auto-fix is switched off, which is the default, or for a repository that is not a fix target. Nothing is planned.</td></tr>
       <tr><td>409</td><td><code>externalId-reused</code></td><td>The same <code>externalId</code> with a different body.</td></tr>
       <tr><td>409</td><td><code>too-many-refs</code></td><td>Eight clients already follow this card.</td></tr>
       <tr><td>409</td><td><code>skipped</code></td><td>A draft, a fork, a stranger's pull request, a review on one not open, or unit tests on one not merged.</td></tr>

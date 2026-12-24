@@ -51,6 +51,56 @@ func automationRepo(m Master, entry string) bool {
 		(m.RepoKinds[strings.ToLower(entry)] == RepoKindAuto || automationOnly(m.AutoFix, entry))
 }
 
+// isAutomationKind reports whether entry is of kind automation (D-170): the stored kind says so,
+// or none is stored and the auto-fix form lists the whole repository as automation.
+func isAutomationKind(m Master, entry string) bool {
+	if automationDir(m.AutoFix, entry) != "" {
+		return false
+	}
+	switch m.RepoKinds[strings.ToLower(entry)] {
+	case RepoKindAuto:
+		return true
+	case "":
+		return automationOnly(m.AutoFix, entry)
+	}
+	return false
+}
+
+const (
+	whyNoAutomationRepo = `no repository of kind "Automation only": set the kind on the product page`
+	whyTwoAutomation    = `more than one repository of kind "Automation only": name one in the auto-fix form`
+)
+
+// automationRepos are the product's automation repositories: the ones the auto-fix form lists, or,
+// when it lists none, the linked repositories whose kind is automation (D-170).
+func automationRepos(m Master) []string {
+	if len(m.AutoFix.AutomationRepos) > 0 {
+		return m.AutoFix.AutomationRepos
+	}
+	var out []string
+	for _, r := range m.Repos {
+		if r = strings.TrimSpace(r); isAutomationKind(m, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// automationTarget is the one repository the automation script builder and the catalog write may use
+// (D-170), or "" and why there is none.
+func automationTarget(m Master) (repo, why string) {
+	rs := automationRepos(m)
+	switch {
+	case len(rs) == 0:
+		return "", whyNoAutomationRepo
+	case len(m.AutoFix.AutomationRepos) == 0 && len(rs) > 1:
+		return "", whyTwoAutomation
+	case automationDir(m.AutoFix, rs[0]) == "" && !isAutomationKind(m, rs[0]):
+		return "", rs[0] + ` is not of kind "Automation only"; set the kind on the product page`
+	}
+	return rs[0], ""
+}
+
 // forRepo is the auto-fix settings as a write to repo sees them: the
 // repository's automation directory joins the forbidden globs (D-116).
 func (a AutoFix) forRepo(repo string) AutoFix {

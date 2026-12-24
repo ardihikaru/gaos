@@ -286,9 +286,7 @@ func (f filesPR) pullFiles(context.Context, string, string, int) ([]ghFile, erro
 func TestTheAutomationKindRoutesEveryPullRequestToTheAutomationReviewer(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
-	if _, err := st.SetUnitTestAgent(ctx, "p-1", true, testEmail); err != nil {
-		t.Fatal(err)
-	}
+	unitAgentOn(t, st, "p-1")
 	merges := func(n int) int {
 		planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", n))
 		if err != nil {

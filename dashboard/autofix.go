@@ -329,6 +329,13 @@ func (readOnly) AutoDispatch(context.Context, string, string) (Result, error) {
 // prWarm fills missing reviewer contexts; main sets it to the flow's warmContexts.
 var prWarm func(ctx context.Context) int
 
+// unitWarm reads the inputs of the waiting unit-test cards (D-169); main sets it, and unitContextReady
+// says whether a card's inputs are there.
+var (
+	unitWarm         func(ctx context.Context)
+	unitContextReady = func(key string) bool { return true }
+)
+
 // prReplan plans the pull requests the card cap refused; main sets it to the flow's replanCapped.
 var prReplan func(ctx context.Context) int
 
@@ -344,6 +351,9 @@ func autoFixLoop(ctx context.Context, st Store, src codeSource) {
 			autoFixPass(ctx, st, src)
 			if prWarm != nil {
 				prWarm(ctx) // D-112 §4.6: reviewer contexts, outside every lock, before the start
+			}
+			if unitWarm != nil {
+				unitWarm(ctx)
 			}
 			if prReplan != nil {
 				prReplan(ctx) // D-120 §2.2: a pull request the card cap refused, once there is room

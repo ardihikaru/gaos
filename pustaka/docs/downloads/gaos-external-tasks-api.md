@@ -107,7 +107,7 @@ Every error is `{"error":"<code>","reason":"<sentence>"}`.
 | 404 | `not-found` | A product outside your list, or a card you did not ask for. |
 | 409 | `runner-off` | GAOS runs nothing at the moment. |
 | 409 | `ai-off` | The AI manager is switched off. The request was noted and nothing is planned; send it again later. |
-| 409 | `agent-off` | A `unit-test` card while the product's unit-test creator is switched off, which is the default. Nothing is planned. |
+| 409 | `agent-off` | A `unit-test` card while the product's unit-test creator or auto-fix is switched off, which is the default, or for a repository that is not a fix target. Nothing is planned. |
 | 409 | `externalId-reused` | The same `externalId` with a different body. |
 | 409 | `too-many-refs` | Eight clients already follow this card. |
 | 409 | `skipped` | A draft, a fork, a stranger's pull request, a review on one not open, or unit tests on one not merged. |

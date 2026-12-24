@@ -127,10 +127,10 @@ func prRefOK(ref string) bool {
 }
 
 // prRepos are the repositories whose pull requests a kind of row may name: the product's own
-// for a review row, the automation repositories for a QA row (design §4.4).
+// for a review row, the automation repositories (D-170) for a QA row (design §4.4).
 func prRepos(m *Master, kind string) []string {
 	if kind == PRKindQA {
-		return m.AutoFix.AutomationRepos
+		return automationRepos(*m)
 	}
 	return m.Repos
 }

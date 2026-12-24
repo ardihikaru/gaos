@@ -630,7 +630,7 @@ func TestThePageOffersAutomationOnlyAndSaysWhatItDoes(t *testing.T) {
 			t.Errorf("the %s does not offer Automation only, or does not show it chosen", name)
 		}
 		text := plainText(page)
-		for _, want := range []string{"The automation reviewer, or the first assigned reviewer", "does not choose where QA specs are written",
+		for _, want := range []string{"The automation reviewer, or the first assigned reviewer", "writes specs and catalog files only in a repository of this kind",
 			"Automation policy available", "GAOS_CODING_POLICY_URL", "GAOS_MINIMAL_CC_POLICY_URL", "GAOS_AUTOMATION_POLICY_URL"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the guide of the %s lacks %q", name, want)

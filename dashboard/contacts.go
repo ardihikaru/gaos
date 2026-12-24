@@ -105,7 +105,7 @@ var notifyKindDocs = []notifyKindDoc{
 	{"bundle:failure", "Tests", "A test plan failed."},
 	{KindAutomationPlanned, "Tests", "The automation planner opened a catalog pull request for review, or could not plan."},
 	{"defect:complex", "Defects", "A defect needs a person: it is too hard to fix automatically."},
-	{"fix:pr", "Defects", "GAOS opened a draft pull request that fixes a defect."},
+	{"fix:pr", "Defects", "GAOS opened a draft pull request: a defect's fix, or unit tests for a merged pull request."},
 }
 
 // notifyKinds is the closed vocabulary of NotifyOn.
