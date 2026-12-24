@@ -242,11 +242,9 @@
     <p title="{{with .Goal}}{{.}} · {{end}}owner {{.Owner}} · {{.Repos}}">{{with .Goal}}{{.}} · {{end}}owner {{.Owner}} · <span class="mono">{{.Repos}}</span></p>
   </div>
   <span class="sp">
-    {{/* Sync shows on the tabs whose content injection writes; the Board has
-         its own New task, so Create workflow is not repeated there
+    {{/* Sync shows on the tabs whose content injection writes
          (docs/designs/board-and-list-ux.md §3.5). */}}
     {{if or (eq .Tab "brd") (eq .Tab "stories") (eq .Tab "diagrams") (eq .Tab "knowledge") (eq .Tab "blueprint")}}<button class="btn" hx-post="products/{{.ID}}/inject?tab={{.Tab}}" hx-target="#sink" hx-swap="innerHTML" title="Projects this record — requirements, stories, criteria, diagrams, decisions and the Blueprint — into the graph database (ArcadeDB). Without one, it records the injection and rescores readiness.">Sync record to graph</button>{{end}}
-    {{if ne .Tab "board"}}<button class="btn btn-primary" hx-get="ui/cw?product={{.ID}}&amp;lock=1" hx-target="#sink" hx-swap="innerHTML">Create workflow</button>{{end}}
   </span>
 </header>
 
@@ -300,6 +298,7 @@
               <option value="be"{{if eq $k "be"}} selected{{end}}>Backend only</option>
               <option value="fe"{{if eq $k "fe"}} selected{{end}}>Frontend only</option>
               <option value="fullstack"{{if eq $k "fullstack"}} selected{{end}}>Frontend and backend</option>
+              <option value="automation"{{if eq $k "automation"}} selected{{end}}>Automation only</option>
             </select>
           </form>{{else}}<div class="kind-control"><span class="kind-chip">{{kindLabel $k}}</span></div>{{end}}
           {{/* D-165: whether its pull requests get an AI review by themselves. */}}
@@ -525,16 +524,14 @@
 <div class="block board-block" id="boardPane" data-product="{{.ProductID}}">
   <div class="board-head">
     <h4>Board — the product's tasks by status</h4>
-    <button class="btn btn-primary" type="button" hx-get="ui/cw?product={{.ProductID}}&amp;lock=1" hx-target="#sink" hx-swap="innerHTML">New task</button>
-    {{if .RepositoryCreate}}<button class="btn" type="button" hx-get="products/{{.ProductID}}/board/repository-task" hx-target="#sink">New repository task</button>{{end}}
-
+    {{if .RepositoryCreate}}<button class="btn btn-primary" type="button" hx-get="products/{{.ProductID}}/board/repository-task" hx-target="#sink">New repository task</button>{{end}}
   </div>
   <section id="repositoryTask" hidden></section>
   {{template "board-help" .}}
   {{template "label-legend" .Legend}}
   <p class="board-lede">A move is a request: the task state machine decides, and a
   refused move changes nothing. Drag a card, or use its buttons — they show only the moves allowed now.</p>
-  {{if eq .Page.All 0}}<p class="board-none">No tasks yet. Press New task to plan this product's stories into tasks.</p>{{end}}
+  {{if eq .Page.All 0}}<p class="board-none">No cards yet. A pull request in a linked repository makes one{{if .RepositoryCreate}}, and so does New repository task{{end}}.</p>{{end}}
   {{template "board-bar" .}}
   {{if .Table}}
     {{template "board-table" .}}
@@ -702,8 +699,8 @@
 <details class="board-help">
   <summary>How the AI picks up tasks</summary>
   <ol>
-    {{/* store_mem.go CreateWorkflow; the gated implement task, :2282-2309 */}}
-    <li><b>Plan.</b> <em>New task</em> turns the stories you pick into tasks. Most start in <b>Backlog</b>; under the design gate an implementation task starts in <b>Blocked</b> until its design is reviewed.</li>
+    {{/* prflow.go PlanPullRequestCards; store_arcade_repository_task.go insertRepositoryBatch (D-167) */}}
+    <li><b>Plan.</b> A pull request in a linked repository makes a card{{if .RepositoryCreate}}, and so does <em>New repository task</em>{{end}}. A new card starts in <b>Backlog</b>.</li>
     {{/* scheduler.go Schedule; board.go legalMove; main.go control loop */}}
     <li><b>Backlog → Ready.</b> {{if or (eq .Runner "off") (eq .Runner "noadapter")}}Nothing is readied on this deployment: tasks stay in Backlog.{{else}}GAOS moves a task to Ready by itself once its prerequisites are done, the product is ready enough, an agent can take it and the budget allows. Until then the card waits in Backlog. You cannot drag Backlog ↔ Ready.{{end}}</li>
     {{/* runner.go RunOnce (on); board.go dispatchNow (manual), D-080 */}}
@@ -1078,6 +1075,7 @@
         <option value="be"{{if eq .Kind "be"}} selected{{end}}>Backend only</option>
         <option value="fe"{{if eq .Kind "fe"}} selected{{end}}>Frontend only</option>
         <option value="fullstack"{{if eq .Kind "fullstack"}} selected{{end}}>Frontend and backend</option>
+        <option value="automation"{{if eq .Kind "automation"}} selected{{end}}>Automation only</option>
       </select>
     </label>
     {{end}}
@@ -1127,8 +1125,12 @@
           <td>Chosen from the changed files, as for No kind.</td>
           <td>Labelled <span class="mono">e2e-kind:fullstack</span>. Every case runs.</td>
           <td>May create browser specs; API specs too when the product has no Backend only repository.</td></tr>
+        <tr><th scope="row">Automation only</th>
+          <td>The automation reviewer, or the first assigned reviewer when it is not assigned, whatever files changed. It is given the automation coding policy when the instance has it, and then a review that cites no policy evidence is not posted.</td>
+          <td>No label. Every case runs.</td>
+          <td>Nothing.</td></tr>
         <tr><th scope="row">No kind</th>
-          <td>Chosen from the changed files; an automation-only repository gets the automation reviewer. The frontend or automation reviewer gets a coding policy only when the instance has a URL for it, the backend reviewer none.</td>
+          <td>Chosen from the changed files; an automation repository of the auto-fix form gets the automation reviewer. The frontend or automation reviewer gets a coding policy only when the instance has a URL for it, the backend reviewer none.</td>
           <td>No label. Every case runs.</td>
           <td>Nothing.</td></tr>
       </tbody>
@@ -1138,11 +1140,11 @@
   <ul>
     <li><b>A Go service</b> (backend, consumers, integrations): <b>Backend only</b>. Every finding of its reviews must then cite a policy; a review without that evidence is not posted.</li>
     <li><b>A web app</b> (React, TypeScript): <b>Frontend only</b>. When this instance has the frontend coding policy, every finding of its reviews must then cite a policy; a review without that evidence is not posted. Its staging deploys may write missing browser specs (with &ldquo;create missing automation&rdquo; on).</li>
-    <li><b>An automation suite</b>: <b>No kind</b>. Backend only would replace the automation reviewer.</li>
+    <li><b>An automation suite</b>: <b>Automation only</b>. Its merges plan no unit-test card, and GAOS writes no review fix in it. This kind does not choose where QA specs are written; the automation repositories of the auto-fix form do. A repository with an automation directory also holds application code, so it cannot take this kind.</li>
     <li><b>PHP, SQL migrations, documents, agent workspaces</b>: <b>No kind</b>.</li>
     <li><b>Not sure</b>: leave <b>No kind</b>; you can change it at any time. Unlinking a repository forgets its kind, so set it again after linking.</li>
   </ul>
-  <p class="kind-instance"><b>On this instance:</b> Backend coding policy <b>{{if .Backend}}available{{else}}off{{end}}</b> &middot; Frontend policy <b>{{if .Frontend}}available{{else}}off{{end}}</b> &middot; Automation policy <b>{{if .Automation}}available{{else}}off{{end}}</b>. Off means not configured or failed to start (see the log). A deployer turns them on (<span class="mono">GAOS_CODING_POLICY_URL</span>, <span class="mono">GAOS_CODING_POLICY_KINDS</span>; <a href="../docs/integrations/pr-agents.html#coding-policy" target="_blank" rel="noopener">docs</a>).</p>
+  <p class="kind-instance"><b>On this instance:</b> Backend coding policy <b>{{if .Backend}}available{{else}}off{{end}}</b> &middot; Frontend policy <b>{{if .Frontend}}available{{else}}off{{end}}</b> &middot; Automation policy <b>{{if .Automation}}available{{else}}off{{end}}</b>. Off means not configured or failed to start (see the log). A deployer turns them on (<span class="mono">GAOS_CODING_POLICY_URL</span>, <span class="mono">GAOS_MINIMAL_CC_POLICY_URL</span>, <span class="mono">GAOS_AUTOMATION_POLICY_URL</span>; <a href="../docs/integrations/pr-agents.html#coding-policy" target="_blank" rel="noopener">docs</a>).</p>
 </div>
 {{end}}
 

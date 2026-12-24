@@ -46,70 +46,25 @@ func TestProductSeedIsIdempotentAndMeetsTheFloor(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("the example seed answered %d: %s", code, body)
 	}
-	wantTasks := 2 + len(product.Epics) + 1
-	if first.Product != "created" || first.Stories != len(product.Modules) || first.Epics != len(product.Epics) || first.Tasks != wantTasks {
-		t.Errorf("first seed = %+v, want created, %d stories, %d epics, %d tasks", first, len(product.Modules), len(product.Epics), wantTasks)
+	if first.Product != "created" || first.Stories != len(product.Modules) || first.Epics != len(product.Epics) || first.Tasks != 0 {
+		t.Errorf("first seed = %+v, want created, %d stories, %d epics and no card", first, len(product.Modules), len(product.Epics))
 	}
 	if first.Score < PlanFloor || first.BlueprintVersion != 1 || first.Policies != len(product.Policies) {
 		t.Errorf("first seed = %+v, want a readiness of at least %d, Blueprint version 1 and %d policies", first, PlanFloor, len(product.Policies))
 	}
 
-	// The gate is NOT cleared and nothing is invented: design and review wait,
-	// epic tasks are gate-blocked, the release task needs a human, none is DONE.
-	board, _ := st.Board(ctx, first.ProductID)
-	byTitle := map[string]BoardCard{}
-	for _, c := range board.Cards {
-		byTitle[c.Label] = c
-		if c.Status == StatusDone || c.Status == StatusRunning || c.Status == StatusDispatched {
-			t.Errorf("%q is %s; the seed must not move or run a task", c.Label, c.Status)
-		}
-	}
-	if byTitle["Design: test strategy and catalog"].Status != StatusPending || byTitle["Review the test strategy"].Status != StatusPending {
-		t.Errorf("design and review must start PENDING: %+v / %+v", byTitle["Design: test strategy and catalog"], byTitle["Review the test strategy"])
-	}
-	blocked, planLane := 0, 0
-	for _, c := range board.Cards {
-		if strings.HasPrefix(c.Label, "Automate: ") {
-			if c.Status != StatusBlocked {
-				t.Errorf("%q is %s, want BLOCKED by the design gate", c.Label, c.Status)
-			}
-			blocked++
-			if c.Row == PlanLane {
-				planLane++
-			}
-		}
-	}
-	if blocked != len(product.Epics) {
-		t.Errorf("%d epic cards, want %d", blocked, len(product.Epics))
-	}
-	if planLane == 0 || planLane == blocked {
-		t.Errorf("%d of %d epic cards are in the Plan lane: only the epic with no module should be", planLane, blocked)
-	}
-	var release *TaskRecord
-	for _, tk := range st.tasksSnapshot(first.ProductID) {
-		if strings.HasPrefix(tk.Title, "Release:") {
-			tk := tk
-			release = &tk
-		}
-	}
-	if release == nil || !release.Gate || len(release.Deps) != len(product.Epics) {
-		t.Errorf("the release task must be gated and wait on every epic: %+v", release)
-	}
-
 	// Operator edits survive a re-run, and a re-run adds nothing.
-	m, _ := st.Master(ctx, first.ProductID)
 	if _, err := st.UpdateBRD(ctx, first.ProductID, BRD{Problem: "An operator rewrote the problem statement on purpose, at length."}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.SavePolicy(ctx, first.ProductID, Policy{Key: "coding", Kind: PolicyCoding, Title: "Edited", Body: "edited by an operator"}); err != nil {
 		t.Fatal(err)
 	}
-	_ = m
 	code, second, body := seedCall(t, srv, raw)
 	if code != 200 {
 		t.Fatalf("the second seed answered %d: %s", code, body)
 	}
-	if second.ProductID != first.ProductID || second.Product != "adopted" || second.Stories != 0 || second.Policies != 0 || second.Tasks != wantTasks {
+	if second.ProductID != first.ProductID || second.Product != "adopted" || second.Stories != 0 || second.Policies != 0 || second.Tasks != 0 {
 		t.Errorf("a re-run must change nothing: %+v", second)
 	}
 	m2, _ := st.Master(ctx, first.ProductID)
@@ -178,7 +133,6 @@ func checkProductSeedRefusals(t *testing.T) {
 		"no name":                        func(p *ProductSeed) { p.Name = " " },
 		"no epics":                       func(p *ProductSeed) { p.Epics = nil },
 		"unknown module":                 func(p *ProductSeed) { p.Epics[0].Module = "D99" },
-		"no plan goal":                   func(p *ProductSeed) { p.Plan.Goal = "" },
 		"a bad epic code":                func(p *ProductSeed) { p.Epics[0].Code = "x" },
 		"a title that cleans to nothing": func(p *ProductSeed) { p.Epics[0].Title = "###" },
 		"two epics, one title":           func(p *ProductSeed) { p.Epics[1].Title = p.Epics[0].Title },
@@ -188,30 +142,6 @@ func checkProductSeedRefusals(t *testing.T) {
 			t.Errorf("%s: answered %d %s, want 400", name, code, body)
 		}
 	}
-	// A below-the-floor record is refused with what is missing, before any workflow.
-	code, _, body := seedCall(t, srv, mk(func(p *ProductSeed) {
-		p.Name = "Thin Probe"
-		p.Repo = "example-org/thin-probe" // D-127: one product per repository
-		p.BRD, p.Modules, p.Diagrams, p.Decisions, p.Policies = SeedBRD{}, nil, nil, nil, nil
-		for i := range p.Epics {
-			p.Epics[i].Module = ""
-		}
-	}))
-	if code != 422 || !strings.Contains(body, "not-ready") {
-		t.Errorf("a thin seed answered %d %s, want 422 not-ready", code, body)
-	}
-	if ps, _ := st.Products(ctx); len(ps) == 0 {
-		t.Fatal("no products")
-	} else {
-		for _, p := range ps {
-			if p.Name == "Thin Probe" {
-				if b, _ := st.Board(ctx, p.ID); len(b.Cards) != 0 {
-					t.Error("a below-the-floor seed planned a workflow anyway")
-				}
-			}
-		}
-	}
-
 	// A run that died partway is repeatable: the marker is written as soon as the
 	// product exists, so the half-made product is recognised as the seed's own.
 	if code, _, body := seedCall(t, srv, mk(func(p *ProductSeed) { p.Name = "Half Done"; p.Policies = nil; p.Epics[0].Module = "D99" })); code != 400 {
@@ -221,21 +151,20 @@ func checkProductSeedRefusals(t *testing.T) {
 	if code, _, body := seedCall(t, srv, half); code != 200 {
 		t.Fatalf("seed: %d %s", code, body)
 	}
-	for _, p := range func() []Product { x, _ := st.Products(ctx); return x }() {
-		if p.Name == "Half Done" {
-			// Simulate the crash: stories and policies exist, the workflow does not.
-			st.mu.Lock()
-			st.tasks = slicesDeleteDesk(st.tasks, p.ID)
-			for i := range st.desks {
-				if st.desks[i].ID == p.ID {
-					st.desks[i].WorkflowID = ""
-				}
+	// Simulate the crash: the product and its marker exist, the stories do not.
+	st.mu.Lock()
+	for i := range st.products {
+		if st.products[i].Name == "Half Done" {
+			m := st.masterPtr(st.products[i].ID)
+			m.Stories, m.Blueprint = nil, Blueprint{}
+			for j := range m.Qa.Modules {
+				m.Qa.Modules[j].Story = ""
 			}
-			st.mu.Unlock()
 		}
 	}
-	if code, out, body := seedCall(t, srv, half); code != 200 || out.Product != "adopted" || out.Tasks == 0 {
-		t.Errorf("re-running a seed that died before its workflow answered %d %+v %s, want 200, adopted, tasks planned", code, out, body)
+	st.mu.Unlock()
+	if code, out, body := seedCall(t, srv, half); code != 200 || out.Product != "adopted" || out.Stories != len(product.Modules) || out.BlueprintVersion != 1 {
+		t.Errorf("re-running a seed that died before its stories answered %d %+v %s, want 200, adopted, the stories and the Blueprint made", code, out, body)
 	}
 
 	// Never adopt silently: a same-named product the seed did not make is a 409.
@@ -360,16 +289,4 @@ func TestTheExampleSeedIsWellFormed(t *testing.T) {
 			t.Errorf("%s trips the secret detector %s", name, hit)
 		}
 	}
-}
-
-// slicesDeleteDesk drops one product's tasks, to simulate a seed that died
-// before its workflow was planned.
-func slicesDeleteDesk(tasks []TaskRecord, deskID string) []TaskRecord {
-	out := tasks[:0:0]
-	for _, t := range tasks {
-		if t.DeskID != deskID {
-			out = append(out, t)
-		}
-	}
-	return out
 }

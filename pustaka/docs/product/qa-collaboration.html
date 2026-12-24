@@ -29,8 +29,8 @@
        data-version-to=""></div>
 
   <h2 id="overview">The idea in one picture</h2>
-  <p>A product such as the sample product exists in both systems. In GAOS it is a product with a board: one card per test
-  epic, each card showing how many of its test cases are automated. In the QA tools it is a product whose test
+  <p>A product such as the sample product exists in both systems. In GAOS it is a product with a board and a QA catalog that
+  shows, per test epic, how many of its test cases are automated. In the QA tools it is a product whose test
   cases are read from its automation repository, and whose scripts run in Playwright. Neither system is the
   whole truth, so each owns the part it is good at and tells the other.</p>
   <div class="flow rv">
@@ -167,11 +167,9 @@
   </ul>
 
   <h2 id="kanban">What you see on the board</h2>
-  <p>The sample product's board has one card per test epic ("Automate: ..."), a design card, a review card and a release
-  card. Each epic card carries a small badge: <em>automated / cases</em> with a bar, and a failing marker if
-  the last run of one of its cases failed. The badge is a live view of the catalog; it is not stored on the
-  task. Cards start in <strong>Blocked</strong> because GAOS's design gate holds all implementation work until a
-  design has been written and reviewed; running those two cards is the first thing to do on a new product.
+  <p>Since v0.125.0 an epic makes no card (<a href="decision-log.html#d-167">D-167</a>). An epic card made before keeps
+  a small badge: <em>automated / cases</em> with a bar, and a failing marker if the last run of one of its cases
+  failed. The badge is a live view of the catalog; it is not stored on the task.
   The <strong>QA</strong> tab next to Board shows the whole catalog: totals, the per-epic table, epics with a
   regression, the cases that need a decision, and the two sync lines.</p>
 

@@ -36,6 +36,16 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-125-0">v0.125.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Kind &ldquo;Automation only&rdquo; for a repository.</strong> Its pull requests always go to the automation reviewer with the automation coding policy (<a href="product/decision-log.html#d-166">D-166</a>).</li>
+        <li><span class="chg remove">Removed</span> <strong>The create-workflow wizard</strong> and the board&rsquo;s <em>New task</em>. Its cards named no repository. Use <em>New repository task</em>. The seed and a new QA epic make no card either (<a href="product/decision-log.html#d-167">D-167</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>The first start cancels old cards with no repository</strong> that never ran and only wait, in every product. This cannot be undone: to keep one, start it before the upgrade. The log lists them.</li>
+        <li><span class="chg fix">Fixed</span> <strong>A pull request marked ready with <code>#1-re-review</code> or <code>#2-re-review</code></strong> is planned for its review at once, not at the next check. It still needs a new commit since the last review.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-124-0">v0.124.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>AI review on or off, per repository.</strong> In a product&rsquo;s <em>Repositories</em> block an auto-fix admin switches it off for one repository: its new pull requests get no AI review, and everything else goes on. Review now and the re-review labels still work (<a href="product/decision-log.html#d-165">D-165</a>).</li>

@@ -180,7 +180,7 @@ func (f *prFlow) classifyReviewerRole(ctx context.Context, m Master, ev *PREvent
 		return flowDone, false
 	}
 	kind := repoKindFor(m, ev.Org, ev.Repo)
-	autoOnly := automationOnly(m.AutoFix, entry)
+	autoOnly := automationRepo(m, entry)
 	if kind == RepoKindBE || kind == RepoKindFE || autoOnly {
 		ev.ReviewerRole = classifyReviewer(nil, kind, "", autoOnly)
 		return flowDone, false

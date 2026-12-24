@@ -328,7 +328,7 @@ func TestSetRepoKindRefusesAnUnlinkedRepositoryABadKindAndAReplay(t *testing.T) 
 	}
 	for _, bad := range []string{"frontend", "FULLSTACK ", "Be", "zzz-kind"} {
 		rr := refusalOf(t, func() error { _, err := st.SetRepoKind(ctx, "p-1", "acme/route-api", bad, testEmail); return err }())
-		if rr.Status != http.StatusUnprocessableEntity || rr.Msg != "A repository kind is be, fe or fullstack." {
+		if rr.Status != http.StatusUnprocessableEntity || rr.Msg != "A repository kind is be, fe, fullstack or automation." {
 			t.Errorf("kind %q: %d %q", bad, rr.Status, rr.Msg)
 		}
 	}
@@ -508,5 +508,136 @@ func TestAFrontendRepositoryKeepsItsReviewerAndPolicy(t *testing.T) {
 	}
 	if got := kindToast("acme/w", "fe", "", KindGuide{}, false, false); !strings.HasSuffix(got, "It no longer always gets the frontend reviewer.") {
 		t.Errorf("leaving fe says %q", got)
+	}
+}
+
+// ---------- D-166: the kind automation ----------
+
+// withAutomationDir names the directory that holds the automation suite of entry, as the auto-fix form does.
+func withAutomationDir(st *MemStore, entry, dir string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	af := &st.masterPtr("p-1").AutoFix
+	af.AutomationRepos, af.AutomationDirs = []string{entry}, map[string]string{strings.ToLower(entry): dir}
+}
+
+// TC-1476
+func TestTheAutomationKindIsSavedValidatedAndSurvivesARestart(t *testing.T) {
+	st := kindStore(t)
+	ctx := context.Background()
+	res, err := st.SetRepoKind(ctx, "p-1", "acme/route-web", RepoKindAuto, testEmail)
+	if err != nil {
+		t.Fatalf("the per-row setter refused automation: %v", err)
+	}
+	if len(res.NewEvents) != 1 || !strings.Contains(res.NewEvents[0].Text, "kind of Acme/Route-Web no kind → automation only by ") {
+		t.Errorf("the event of the automation kind reads %+v", res.NewEvents)
+	}
+	if _, err := st.SetRepoKinds(ctx, "p-1", map[string]string{"acme/route-api": RepoKindAuto, "acme/route-web": RepoKindAuto}, true, false, testEmail); err != nil {
+		t.Fatalf("the bulk setter refused automation: %v", err)
+	}
+	if m := masterOf(t, st, "p-1"); m.RepoKinds["acme/route-api"] != "automation" || m.RepoKinds["acme/route-web"] != "automation" {
+		t.Errorf("the automation kind was stored as %v", m.RepoKinds)
+	}
+
+	// Another value is refused by both, and the text names the four kinds.
+	for _, bad := range []string{"auto", "Automation", "qa"} {
+		if _, err := st.SetRepoKinds(ctx, "p-1", map[string]string{"acme/route-api": bad}, false, false, testEmail); !errors.Is(err, ErrRejected) ||
+			err.Error() != "a repository kind is be, fe, fullstack or automation" {
+			t.Errorf("the bulk setter answered kind %q with %v", bad, err)
+		}
+		_, err := st.SetRepoKind(ctx, "p-1", "acme/route-api", bad, testEmail)
+		if rr := refusalOf(t, err); rr.Status != http.StatusUnprocessableEntity || rr.Msg != "A repository kind is be, fe, fullstack or automation." {
+			t.Errorf("the per-row setter answered kind %q with %d %q", bad, rr.Status, rr.Msg)
+		}
+	}
+
+	// A repository with an automation directory also holds application code: both setters refuse.
+	mono := kindStore(t)
+	withAutomationDir(mono, "acme/route-api", "e2e")
+	const why = "acme/route-api has an automation directory, so it also holds application code. Choose another kind."
+	_, err = mono.SetRepoKind(ctx, "p-1", "ACME/Route-API", RepoKindAuto, testEmail)
+	if rr := refusalOf(t, err); rr.Status != http.StatusUnprocessableEntity || rr.Msg != why {
+		t.Errorf("the per-row setter answered a monorepo with %d %q", rr.Status, rr.Msg)
+	}
+	if _, err := mono.SetRepoKinds(ctx, "p-1", map[string]string{"acme/route-api": RepoKindAuto}, false, false, testEmail); !errors.Is(err, ErrRejected) || err.Error() != why {
+		t.Errorf("the bulk setter answered a monorepo with %v", err)
+	}
+	if m := masterOf(t, mono, "p-1"); m.RepoKinds != nil {
+		t.Errorf("a refused automation kind was stored: %v", m.RepoKinds)
+	}
+	// A directory added after the kind does not block the save of the other rows.
+	withAutomationDir(st, "acme/route-api", "e2e")
+	if _, err := st.SetRepoKinds(ctx, "p-1", map[string]string{"acme/route-api": RepoKindAuto, "acme/route-web": RepoKindFE}, false, false, testEmail); err != nil {
+		t.Errorf("a stored automation kind blocked the save of another row: %v", err)
+	}
+
+	t.Run("restart", func(t *testing.T) {
+		arc := arcadeTestTarget(t)
+		const tenant = "conf-repo-kind-automation"
+		first := newArcadeTestStore(t, arc, tenant)
+		if _, err := first.SetRepoKind(ctx, "p-1", "loop/laundry-web", RepoKindAuto, testEmail); err != nil {
+			t.Fatal(err)
+		}
+		second, err := NewArcadeStoreFor(ctx, arc, 1, tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := masterOf(t, second, "p-1"); m.RepoKinds["loop/laundry-web"] != RepoKindAuto {
+			t.Errorf("the automation kind did not survive a reopen: %v", m.RepoKinds)
+		}
+	})
+}
+
+// TC-1478
+func TestThePageOffersAutomationOnlyAndSaysWhatItDoes(t *testing.T) {
+	e := newRepoEnv(t, true)
+	ctx := context.Background()
+	for _, r := range []string{"acme/route-tests", "acme/route-mono"} {
+		if _, err := e.st.SetRepoLinked(ctx, "p-1", r, true, 0, nil, testEmail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withAutomationDir(e.st, "acme/route-mono", "e2e")
+
+	// The route's toast, with the automation policy off and on.
+	const off = "acme/route-tests: Automation only. Its pull requests go to the automation reviewer; this instance has no automation coding policy to attach. Its staging runs cover every case."
+	const on = "acme/route-tests: Automation only. Its pull requests go to the automation reviewer with the automation coding policy. Its staging runs cover every case."
+	if c, b := e.postKind(t, "acme/route-tests", RepoKindAuto); c != 200 || !strings.Contains(b, off) {
+		t.Errorf("the toast without the policy: %d, want %q", c, off)
+	}
+	if c, b := e.postKind(t, "acme/route-tests", ""); c != 200 || !strings.Contains(b, "It no longer always gets the automation reviewer.") {
+		t.Errorf("leaving the automation kind does not say what is lost: %d", c)
+	}
+	pol := newCodingPolicyClient("", "", nil)
+	pol.setEndpoint(policyKindAuto, "http://policy.invalid/x", "")
+	e.srv.flow = &prFlow{policy: pol}
+	if c, b := e.postKind(t, "acme/route-tests", RepoKindAuto); c != 200 || !strings.Contains(b, on) {
+		t.Errorf("the toast with the policy: %d, want %q", c, on)
+	}
+	if c, b := e.postKind(t, "acme/route-mono", RepoKindAuto); c != 422 || !strings.Contains(b, "acme/route-mono has an automation directory, so it also holds application code. Choose another kind.") {
+		t.Errorf("a repository with an automation directory answered %d", c)
+	}
+
+	// Both selects offer the kind and show it chosen; the guide explains it.
+	const chosen = `<option value="automation" selected>Automation only</option>`
+	for name, path := range map[string]string{"product page": "/products/p-1?tab=brd", "agents page": "/ui/bo/agents?product=p-1"} {
+		rec := do(t, e.srv, "GET", path, nil, boCookies()...)
+		if rec.Code != 200 {
+			t.Fatalf("the %s answered %d", name, rec.Code)
+		}
+		page := rec.Body.String()
+		if !strings.Contains(page, chosen) || !strings.Contains(page, `<option value="automation">Automation only</option>`) {
+			t.Errorf("the %s does not offer Automation only, or does not show it chosen", name)
+		}
+		text := plainText(page)
+		for _, want := range []string{"The automation reviewer, or the first assigned reviewer", "does not choose where QA specs are written",
+			"Automation policy available", "GAOS_CODING_POLICY_URL", "GAOS_MINIMAL_CC_POLICY_URL", "GAOS_AUTOMATION_POLICY_URL"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the guide of the %s lacks %q", name, want)
+			}
+		}
+		if strings.Contains(text, "GAOS_CODING_POLICY_KINDS") {
+			t.Errorf("the guide of the %s names the retired GAOS_CODING_POLICY_KINDS", name)
+		}
 	}
 }

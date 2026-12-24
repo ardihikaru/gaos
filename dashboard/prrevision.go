@@ -236,7 +236,7 @@ func (s *MemStore) revisionRefusalLocked(m *Master, repo string, n int, now int6
 		return ReviseUnassigned
 	case !af.Enabled:
 		return ReviseAutoFixOff
-	case !containsFold(af.TargetRepos, repo) || automationOnly(af, repo):
+	case !containsFold(af.TargetRepos, repo) || automationRepo(*m, repo):
 		return ReviseNotTarget
 	}
 	planned := 0

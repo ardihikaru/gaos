@@ -154,18 +154,17 @@ func staticFingerprint(fsys fs.FS, root string) string {
 }
 
 var funcs = template.FuncMap{
-	"asset":     func(name string) string { return "static/" + name + "?v=" + staticV },
-	"money":     func(v float64) string { return fmt.Sprintf("$%.2f", v) },
-	"pct":       func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
-	"seq":       RenderSequence,
-	"roleShort": roleShort,
-	"lines":     func(v []string) string { return strings.Join(v, "\n") },
-	"join":      func(sep string, v []string) string { return strings.Join(v, sep) },
-	"add":       func(a, b int) int { return a + b },
-	"pluralS":   pluralS,
-	"num":       thousands,
-	"clip":      clip,
-	"confPct":   func(v float64) int { return int(v*100 + 0.5) },
+	"asset":   func(name string) string { return "static/" + name + "?v=" + staticV },
+	"money":   func(v float64) string { return fmt.Sprintf("$%.2f", v) },
+	"pct":     func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+	"seq":     RenderSequence,
+	"lines":   func(v []string) string { return strings.Join(v, "\n") },
+	"join":    func(sep string, v []string) string { return strings.Join(v, sep) },
+	"add":     func(a, b int) int { return a + b },
+	"pluralS": pluralS,
+	"num":     thousands,
+	"clip":    clip,
+	"confPct": func(v float64) int { return int(v*100 + 0.5) },
 	// timingURL path-escapes both ids, as the answer sheet's URL does (D-081).
 	"timingURL": timingURL,
 	"mergeCard": func(product, card, label string) map[string]string {
@@ -242,6 +241,28 @@ func thousands(n int) string {
 		s = "-" + s
 	}
 	return s
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var b [20]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		b[i] = '-'
+	}
+	return string(b[i:])
 }
 
 func pluralS(n int) string {

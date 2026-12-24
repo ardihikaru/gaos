@@ -65,6 +65,37 @@ func TestALabelPlansOneReview(t *testing.T) {
 	}
 }
 
+// TC-1475 (D-158): a pull request marked ready, or opened again, with a re-review label is weighed at once and
+// not at the next poll. The event plans one card, and none without a label, a new commit or a ready pull request.
+func TestAReadyPullRequestIsReviewedAgain(t *testing.T) {
+	for name, c := range map[string]struct {
+		set  func(e *askEnv)
+		want bool
+	}{
+		"ready, with a new commit": {func(e *askEnv) { e.push(2); e.ask("dev", LabelReReview1) }, true},
+		"no label":                 {func(e *askEnv) { e.push(2) }, false},
+		"no new commit":            {func(e *askEnv) { e.ask("dev", LabelReReview1) }, false},
+		"the second label alone":   {func(e *askEnv) { e.push(2); e.ask("dev", LabelReReview2) }, false},
+		"a draft again":            {func(e *askEnv) { e.push(2); e.ask("dev", LabelReReview1); e.pr.Draft = true }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := blocked(t, replyMedium)
+			c.set(e)
+			e.event(prTypeOpened, "")
+			e.event(prTypeOpened, "")
+			n := 0
+			for _, k := range productTasks(e.st, "p-1") {
+				if strings.HasSuffix(k.DedupKey, "-r2") || strings.HasSuffix(k.DedupKey, "-r3") {
+					n++
+				}
+			}
+			if want := map[bool]int{true: 1}[c.want]; n != want {
+				t.Errorf("%d re-review cards, want %d: %v", n, want, e.logs)
+			}
+		})
+	}
+}
+
 // TC-1406 (D-158): every reason a requested review waits, and that waiting writes nothing.
 func TestARequestedReviewWaits(t *testing.T) {
 	for name, c := range map[string]struct {

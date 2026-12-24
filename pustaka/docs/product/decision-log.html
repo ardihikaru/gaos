@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-four entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-six entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,21 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-167">
+        <td>D-167</td><td>2026-12-25</td>
+        <td><strong>GAOS makes no card without a repository.</strong>
+        Context: the backlog filled with cards such as &ldquo;Design the objective&rdquo;. One fixed template of the create-workflow wizard planned them, eight or more at a time, never asked for a repository, and under a manual runner nothing starts them. Decision (the operator&rsquo;s): (1) the wizard, its routes and its buttons are removed; <em>New repository task</em>, a pull request and the other keyed sources make the cards. (2) The start cancels the old cards with no repository that never ran and only wait; a card held for a person, a card that ran and a workflow with work in progress stay. (3) The product seed and a new epic of the QA catalog make no card (<code>no-repository</code>). (4) A product has its desk from its creation, because its pull requests plan their cards on it. (5) A policy card shows the policy repository.
+        Exception: a QA card of a product that lists no automation repository still says <em>No repo</em>. Accepted: a cancel cannot be undone; no script checks a real turn any more (TC-303). Rejected: asking for a repository in the wizard, because its fixed cards are not wanted. Amends <a href="brd.html#rules-qa-sync">BR-54</a>, <a href="#d-076">D-076</a> and <a href="#d-097">D-097</a>.
+        Evidence: <code>dashboard/norepo.go</code>, <code>docs/designs/automation-kind-and-repo-cards.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-automation-kind">TC-1479 &hellip; TC-1484</a></td>
+      </tr>
+      <tr id="d-166">
+        <td>D-166</td><td>2026-12-25</td>
+        <td><strong>A repository can be of kind <code>automation</code>.</strong>
+        Context: an automation suite had no kind, so a pull request with one SQL or Python file went to the backend reviewer and got no policy. Decision: the kind sends every pull request to the automation reviewer with the automation catalog of <code>GAOS_AUTOMATION_POLICY_URL</code>. Everywhere else it counts as a repository listed in the auto-fix form: no unit-test card, unit watch, review fix or revision round. It is refused for a repository with an automation directory, which also holds application code. The QA tool&rsquo;s label vocabulary does not change. Amends <a href="#d-103">D-103</a>, <a href="#d-121">D-121</a> and <a href="#d-143">D-143</a>.
+        Evidence: <code>automationRepo</code> in <code>dashboard/monorepo.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-automation-kind">TC-1476 &hellip; TC-1478</a></td>
       </tr>
       <tr id="d-165">
         <td>D-165</td><td>2026-12-24</td>

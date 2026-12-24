@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -417,9 +418,8 @@ func TestArcadeStoreRebuildsTheFloorFromTheGraph(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
-	// D-072 / design §4.12: a product with a workflow gets one BLOCKED card for
-	// a new epic the QA tools name, and the card, its edge and its block reason
-	// must be in the graph, not only in memory.
+	// A workflow's cards, its gate-BLOCKED one with its reason, and a new epic of
+	// the QA tools (no card, D-167) must be in the graph, not only in memory.
 	if _, err := first.AddStory(ctx, qaPID, Story{Pri: "must", Role: "qa", Want: "w", So: "s", AC: []string{"a", "b"}}); err != nil {
 		t.Fatalf("add story: %v", err)
 	}
@@ -432,10 +432,10 @@ func TestArcadeStoreRebuildsTheFloorFromTheGraph(t *testing.T) {
 	}
 	cc := qaCase("TC-NEW-001")
 	cc.Epic = "NEW"
-	if cout, _, err := first.QaCreate(ctx, qaPID, QaCreateIn{Cases: []QaCase{cc}}); err != nil || cout.CardsAdded != 1 {
-		t.Fatalf("QaCreate of a new epic: %+v err=%v, want one card", cout, err)
+	if cout, _, err := first.QaCreate(ctx, qaPID, QaCreateIn{Cases: []QaCase{cc}}); err != nil || cout.EpicsAdded != 1 || cout.CardsAdded != 0 {
+		t.Fatalf("QaCreate of a new epic: %+v err=%v, want one epic and no card", cout, err)
 	}
-	// The workflow above seated a desk the first snapshot did not have.
+	// The workflow above moved the desk the first snapshot had.
 	if before, err = first.Snapshot(ctx); err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
@@ -501,15 +501,15 @@ func TestArcadeStoreRebuildsTheFloorFromTheGraph(t *testing.T) {
 	}
 	cards := 0
 	for _, c := range bd.Cards {
-		if c.Label == "Automate: NEW" {
+		if c.Label == "Build" {
 			cards++
 			if c.Status != StatusBlocked {
-				t.Errorf("the QA card came back %s, want BLOCKED", c.Status)
+				t.Errorf("the gated card came back %s, want BLOCKED", c.Status)
 			}
 		}
 	}
 	if cards != 1 {
-		t.Errorf("%d QA cards after reopen, want 1: the card never reached the graph", cards)
+		t.Errorf("%d gated cards after reopen, want 1: the card never reached the graph", cards)
 	}
 	qm, err := second.Master(ctx, qaPID)
 	if err != nil || qm.Qa.CatHead != 3 || len(qm.Qa.Epics) != 2 {
@@ -659,7 +659,8 @@ func TestFoldSurvivesTheGraphRoundTrip(t *testing.T) {
 	tenant := "conf-foldtrip"
 
 	first := newArcadeTestStore(t, arc, tenant)
-	if _, err := first.CreateProduct(ctx, ProductDraft{Name: "Fold Trip", Owner: "ardi"}); err != nil {
+	made, err := first.CreateProduct(ctx, ProductDraft{Name: "Fold Trip", Owner: "ardi"})
+	if err != nil {
 		t.Fatalf("create product: %v", err)
 	}
 	f, _ := first.Snapshot(ctx)
@@ -701,6 +702,8 @@ func TestFoldSurvivesTheGraphRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot after reopen: %v", err)
 	}
+	// The created product's desk is seated with no event (seatDeskLocked), so the fold does not have it.
+	live.Desks = slices.DeleteFunc(live.Desks, func(d Desk) bool { return d.ID == made.Master.ID })
 	if len(folded.Desks) != len(live.Desks) {
 		t.Fatalf("the reloaded stream folds to %d desks, the graph reports %d",
 			len(folded.Desks), len(live.Desks))
@@ -1406,7 +1409,7 @@ func caseReplayPastEnd(t *testing.T, s Store) {
 
 // casePlanIsPure guards the property store.go states in a comment: "PlanWorkflow
 // is pure: it reads the master and returns a task graph without writing
-// anything, so the wizard can preview a plan the user may discard."
+// anything."
 func casePlanIsPure(t *testing.T, s Store) {
 	ctx := context.Background()
 	id := firstMasterID(t, s)
@@ -1417,7 +1420,7 @@ func casePlanIsPure(t *testing.T, s Store) {
 		t.Fatalf("PlanWorkflow: %v", err)
 	}
 	if len(plan) == 0 {
-		t.Fatal("PlanWorkflow produced no tasks; the wizard has nothing to preview")
+		t.Fatal("PlanWorkflow produced no tasks")
 	}
 	after, _ := s.Events(ctx)
 	if len(after) != len(before) {
