@@ -118,7 +118,7 @@ no draft, the card cap.
    empty `DedupKey`, so every such card is an old one. It cancels, with rule `no-repository`, a card with an empty
    `DedupKey` that has no run and no attempt, and is PENDING, READY or DEFERRED, or BLOCKED with the reason
    `ReasonDesignUnreviewed` or `ReasonQaEpicAdded`. Every other BLOCKED card (an egress refusal, an expired
-   question) waits for a person and stays. A workflow with a card in DISPATCHED, RUNNING, AWAITING_INPUT or REVIEW
+   question) waits for a person and stays. A workflow with such a card (empty `DedupKey`; before v0.126.1 any card) in DISPATCHED, RUNNING, AWAITING_INPUT or REVIEW
    is left whole and is named in the log. It depends on no setting, so it runs at every start and finds nothing
    after the first. `main.go` calls it after the load and **before** `Reconcile` (`main.go:380`), not while parked, and logs the ids.
    The event is the existing `TaskMoved`. The Result carries `Floor`, or ArcadeDB would not write the task rows
