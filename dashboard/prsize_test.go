@@ -166,8 +166,15 @@ func TestAnOpenedPullRequestIsFlaggedBySize(t *testing.T) {
 	e := newAskEnv(t)
 	e.fail["GET pulls/42/files"] = 502
 	ev := PREvent{Kind: "github", Type: prTypeOpened, Org: "loop", Repo: "laundry-api", PRNumber: 42}
-	if out := e.flow.handle(t.Context(), ev); out != flowRetry || jobsOf(t, e.st) != "" {
-		t.Errorf("a failed read answered %v and planned %q; want a retry and nothing planned", out, jobsOf(t, e.st))
+	e.pr.ChangedFiles = 40
+	if out := e.flow.handle(t.Context(), ev); out != flowDone || e.card(1) != nil || !e.row().SizeSkipped {
+		t.Errorf("a failed read answered %v and planned %q; want the totals, and the review kept for the poll", out, jobsOf(t, e.st))
+	}
+	delete(e.fail, "GET pulls/42/files")
+	e.files, e.pr.ChangedFiles = linesOf(5), 1
+	e.pass()
+	if e.card(1) == nil || e.onForge() != LabelAIInitialReview {
+		t.Errorf("after the listing came back: labels %q, reviewer card %t", e.onForge(), e.card(1) != nil)
 	}
 }
 
@@ -200,6 +207,19 @@ func TestThePollFollowsTheSize(t *testing.T) {
 	e.pass()
 	if got := e.onForge(); !strings.Contains(got, LabelHugePR) || strings.Contains(got, LabelBigPR) || e.card(1).Status == StatusCanceled || e.row().SizeSkipped {
 		t.Errorf("after it grew: labels %q, card %s", got, e.card(1).Status)
+	}
+
+	e = openedAt(t, linesOf(1500))
+	e.st.mu.Lock() // closed, then reopened
+	c := e.st.pullRequests[pullRequestKey("p-1", "loop/laundry-api", 42)]
+	c.State, c.FinalAt = PRStateClosed, 1
+	e.st.pullRequests[c.Key] = c
+	e.st.mu.Unlock()
+	e.event(prTypeOpened, "")
+	e.resized(2, linesOf(5))
+	e.pass()
+	if e.row().State != PRStateOpen || e.row().FinalAt != 0 || e.card(1) == nil {
+		t.Errorf("a reopened one is %s, reviewer card %t; want it open and reviewed once it is split", e.row().State, e.card(1) != nil)
 	}
 
 	e = openedAt(t, linesOf(5))

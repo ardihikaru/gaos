@@ -739,8 +739,9 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 			// D-168: the size first, whoever reviews it.
 			if !ev.Draft {
 				if ev.Size, err = f.measure(ctx, ev.Org, ev.Repo, ev.PRNumber, pr); err != nil {
-					f.logf("prflow: size read %s; retrying", ghErrorClass(err))
-					return flowRetry
+					f.logf("prflow: size read %s; the totals for now", ghErrorClass(err))
+					ev.Size = sizeByTotals(pr)
+					ev.Size.Of = sizeProvisional
 				}
 				noReview = noReview || (ev.Size.huge() && !ev.Asked)
 			}

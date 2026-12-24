@@ -147,6 +147,17 @@ func listingMayPass(err error) bool {
 	return !errors.As(err, &syn) && !errors.As(err, &typ) && lookupTransient(err)
 }
 
+// sizeByTotals is the size without a listing: it leaves nothing out.
+func sizeByTotals(pr ghPR) prSize {
+	z := prSize{Lines: pr.Additions + pr.Deletions, Files: pr.ChangedFiles, Of: sizeMark(pr.Head.SHA, pr.Base.Ref)}
+	z.Class = sizeClass(z.Lines, z.Files)
+	return z
+}
+
+// sizeProvisional is the mark of a size taken by the totals because the listing failed for a moment. It matches no
+// head, so the next poll measures again.
+const sizeProvisional = "provisional"
+
 // measure is the size of a pull request that was just read. A listing the forge will not give is replaced by the
 // pull request's own totals, which leave nothing out; an error is one to try again.
 func (f *prFlow) measure(ctx context.Context, owner, repo string, n int, pr ghPR) (prSize, error) {
@@ -157,8 +168,7 @@ func (f *prFlow) measure(ctx context.Context, owner, repo string, n int, pr ghPR
 	case listingMayPass(err):
 		return prSize{}, err
 	}
-	z := prSize{Lines: pr.Additions + pr.Deletions, Files: pr.ChangedFiles, Of: sizeMark(pr.Head.SHA, pr.Base.Ref)}
-	z.Class = sizeClass(z.Lines, z.Files)
+	z := sizeByTotals(pr)
 	f.logf("prflow: size of %s measured by its totals: %s", aiPRRef(owner+"/"+repo, n), ghErrorClass(err))
 	return z, nil
 }
@@ -304,11 +314,14 @@ func (s *MemStore) sizeRowLocked(row *PullRequest, ev PREvent) bool {
 		return false
 	}
 	skipped := ev.Size.huge() && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil
-	if row.measured() == ev.Size && row.SizeSkipped == skipped {
+	if row.measured() == ev.Size && row.SizeSkipped == skipped && row.State != PRStateClosed {
 		return false
 	}
 	row.setSize(ev.Size)
 	row.SizeSkipped = skipped
+	if row.State == PRStateClosed { // reopened: the poll must follow it again
+		row.State, row.FinalAt = PRStateOpen, 0
+	}
 	s.pullRequests[row.Key] = *row
 	return true
 }

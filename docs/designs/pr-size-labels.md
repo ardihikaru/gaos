@@ -188,7 +188,7 @@ Go tests, one register row each, from TC-1485 to TC-1493, and one manual row, TC
 2. `countsForSize`: every rule, with a counter-example each.
 3. `measure`: which failures are tried again, and which use the totals (a cut answer, GitLab's 301 files).
 4. Opened: huge is labelled, not reviewed, keeps its QA card and row; big is labelled and reviewed; normal has no size label. The same
-   for a repository that is off. A transient read retries the event.
+   for a repository that is off. A transient read at open uses the totals under a provisional mark; the next poll measures again (changed after the code review: a retry could lose the event).
 5. Polls: shrinking swaps the label and plans the review once, waits while the AI switch is off, and after a failed read; growing
    swaps the label only; a row from before is never touched.
 6. The labels follow the measured size whatever a person does, and no other name can be removed.
