@@ -60,7 +60,6 @@ type View struct {
 	Toast string
 
 	BO *BOView
-	CW *CWView
 	// BoardLive is set when a mutation made on the Board is answered with the
 	// Board's changed columns instead of the whole sheet (D-095).
 	BoardLive *BoardView
@@ -147,7 +146,7 @@ type ProductDetail struct {
 	// RepoChecks is the verified state of each linked entry, keyed by the entry as stored in
 	// Master.Repos, so the template's index finds it (D-139, cardrepo.go).
 	RepoChecks map[string]RepoCheckView
-	// RepoKinds is the kind of each linked entry ("be", "fe", "fullstack" or ""), keyed by the entry as stored,
+	// RepoKinds is the kind of each linked entry ("be", "fe", "fullstack", "automation" or ""), keyed by the entry as stored,
 	// like RepoChecks; KindGuide is what this instance can do with each coding-policy catalog (D-140).
 	RepoKinds map[string]string
 	// RepoReviewOff says, keyed alike, which linked entries get no AI review by themselves (D-165).
@@ -550,63 +549,6 @@ type AnswerOption struct {
 	Recommended bool
 	Checked     bool
 }
-
-// ---------- create workflow ----------
-
-type PickView struct {
-	ID       string
-	Name     string
-	Stories  int
-	Coverage int
-	Selected bool
-}
-
-type StoryPick struct {
-	Story
-	Selected bool
-}
-
-type CWView struct {
-	Draft     WorkflowDraft
-	Picks     []PickView
-	Stories   []StoryPick
-	Master    *Master
-	Plan      []PlanTask
-	PlanGates int
-	PlanDeps  int
-	Hint      string
-	NextLabel string
-	Goal      string
-	Steps     []CWStep
-	// Locked is set when the wizard was opened from a product (lock=1) and that
-	// product exists: step 1 shows it instead of the picker. Presentation
-	// only -- lock and product are the client's values (design §3.6, OQ-37).
-	Locked     bool
-	LockedName string
-}
-
-type CWStep struct {
-	Label string
-	Class string
-}
-
-func cwSteps(step int) []CWStep {
-	labels := []string{"1 Objective", "2 Scope", "3 Plan"}
-	out := make([]CWStep, len(labels))
-	for i, l := range labels {
-		cls := ""
-		switch {
-		case step == i+1:
-			cls = "on"
-		case step > i+1:
-			cls = "done"
-		}
-		out[i] = CWStep{Label: l, Class: cls}
-	}
-	return out
-}
-
-func roleShort(key string) string { return roles[key].Short }
 
 // BrainTownRow is the Brain Town feed on the Integrations view (D-086). State, host and
 // counts only: no token, no URL path, no title.

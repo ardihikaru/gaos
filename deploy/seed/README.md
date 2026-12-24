@@ -2,11 +2,11 @@
 
 `POST /api/v1/seed/product` (admin token, `dashboard/seed.go`) builds a product
 in one call: the product, its BRD, one user story per module, decisions,
-diagrams, Blueprint policies and knowledge sources, a published Blueprint, and a
-workflow with one *Automate* card per test epic behind the design gate. The test
-catalog then goes in through `POST /api/v1/products/{id}/qa/catalog`. The seed
-is generic and idempotent: a second run changes nothing, and it never clears the
-design gate (D-074).
+diagrams, Blueprint policies and knowledge sources, a published Blueprint and the
+test epics. The test catalog then goes in through
+`POST /api/v1/products/{id}/qa/catalog`. The seed is generic and idempotent: a
+second run changes nothing (D-074). It adds no card: every card works in a
+repository, and a pull request in a linked one makes it (D-167).
 
 `seed.sh` does both calls and checks the result:
 
@@ -28,7 +28,7 @@ over http to a loopback or private address, and never follows a redirect.
 ## `example/` — an invented product
 
 *Sample Shop* is a fictional web shop: 3 modules, 8 features, 4 epics (one with no
-module, so it lands in the Plan lane), 12 cases (9 planned, 5 of them
+module), 12 cases (9 planned, 5 of them
 implemented; one blocked, one manual-only, one won't-do). Nothing in it describes
 a real system. `dashboard/seed_test.go` seeds it in every test run.
 
@@ -49,12 +49,12 @@ Every field of `ProductSeed` (`dashboard/seed.go`):
 | `decisions` | list | `{id, title, confidence}` |
 | `policies` | list | `{key, kind, title, body, order}` — the Blueprint policies |
 | `sources` | list | `{url, ref, purpose, note}` — knowledge sources, `ref` a 40-hex commit |
-| `epics` | list | `{code, title, service, source, module}` — `code` is 2-8 capitals; one card each; `module` may be empty |
-| `plan` | object | `{goal, priority}` — the workflow's goal |
+| `epics` | list | `{code, title, service, source, module}` — `code` is 2-8 capitals; at least one epic, titles unique; `module` may be empty |
+| `plan` | object | optional and not used: older files hold the goal of a workflow here (D-167) |
 
 Text that reaches an agent's turn is cleaned (backticks, angle brackets and line
 breaks go) and screened for secrets; a seed carrying a secret is refused whole.
-A record below the readiness floor is refused with what is missing.
+The answer gives the record's readiness score; no score is refused.
 
 ## `cases.json`
 

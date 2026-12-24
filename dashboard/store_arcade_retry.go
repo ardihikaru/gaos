@@ -265,7 +265,7 @@ const (
 	batchBytes   = 1 << 20
 )
 
-// writeBatch limits what writeTasks and writeRuns write in one transaction. A nil batch has no limit.
+// writeBatch limits what writeDesk, writeTasks and writeRuns write in one transaction. A nil batch has no limit.
 type writeBatch struct {
 	seen    map[string]bool // over all transactions of one try: each record is hashed and written once
 	limited bool
@@ -296,7 +296,7 @@ func (b *writeBatch) add(size int) {
 	}
 }
 
-// writeBacklog stores the cards, packets, documents and runs the graph does not hold yet, in small
+// writeBacklog stores the desks, cards, packets, documents and runs the graph does not hold yet, in small
 // transactions and in that order. While writes wait these pile up, and writeResult would send all of them in one
 // transaction: past some size that one can never finish, so the queue would stand still for ever.
 // What a transaction stored stays stored when a later one fails. mu is held.

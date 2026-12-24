@@ -377,6 +377,9 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		}
 	}
 
+	// Before the reconcile: it makes a task that claims to run READY again, and the sweep must see
+	// that workflow as in work (D-167).
+	seatAndSweep(ctx, store)
 	if rc, ok := store.(interface {
 		Reconcile(context.Context) (Result, error)
 	}); ok {
@@ -947,11 +950,6 @@ func (s *server) routes() http.Handler {
 	handle("POST /conversations/prune", s.handlePrune)
 	// D-084: the send-back sheet of a design-blocked review.
 	handle("GET /ui/send-back/{id}/{taskId}", s.handleSendBackSheet)
-
-	// --- create workflow ---
-	handle("GET /ui/cw", s.handleCWOpen)
-	handle("POST /ui/cw/step/{n}", s.handleCWStep)
-	handle("POST /workflows", s.handleWorkflowCreate)
 
 	// The machine API (api_v1.go). Traefik strips /api, so these are /v1/...
 	s.registerAPI(func(p string, f http.HandlerFunc) {

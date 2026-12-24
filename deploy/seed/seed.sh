@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seed a product into a running GAOS: the product, its BRD, stories, Blueprint and workflow, then the test catalog.
+# Seed a product into a running GAOS: the product, its BRD, stories, Blueprint and epics, then the test catalog. It adds no card (D-167).
 #
 #   deploy/seed/seed.sh --dir <seed dir> [--base <url>] [--token-file <path>] [--dry-run]
 #

@@ -109,7 +109,7 @@ func unitSkippedKey(productID, repo string, pr int) string {
 // AutoFix.TargetRepos and not a whole-repository automation repo (D-116: one
 // with an automation directory is also a fix target).
 func unitFixTarget(m Master, repo string) bool {
-	return containsFold(m.AutoFix.TargetRepos, repo) && !automationOnly(m.AutoFix, repo)
+	return containsFold(m.AutoFix.TargetRepos, repo) && !automationRepo(m, repo)
 }
 
 // unitWatchFor is §4.2: whether a merge of owner/repo into base plants a watch.

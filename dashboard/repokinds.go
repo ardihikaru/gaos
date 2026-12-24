@@ -13,17 +13,27 @@ import (
 // A product repository may be "be" (backend only: a run of every case runs API
 // and GraphQL cases; a create writes an API spec) or "fullstack" (a run runs
 // every case; a create writes a browser spec), or "fe" (frontend only, D-143: its
-// pull requests always go to the frontend reviewer; the QA tool sees "fullstack").
+// pull requests always go to the frontend reviewer; the QA tool sees "fullstack"),
+// or "automation" (an automation suite, D-166: its pull requests always go to the
+// automation reviewer; no label, as no kind).
 // No entry means no kind: no label, nothing sent.
 
 const (
 	RepoKindBE        = "be"
 	RepoKindFE        = "fe"
 	RepoKindFullstack = "fullstack"
+	RepoKindAuto      = "automation"
 )
 
 // repoKindOK is a value a kind may take ("" deletes it).
-func repoKindOK(v string) bool { return v == RepoKindBE || v == RepoKindFE || v == RepoKindFullstack }
+func repoKindOK(v string) bool {
+	return v == RepoKindBE || v == RepoKindFE || v == RepoKindFullstack || v == RepoKindAuto
+}
+
+// kindDirRefusal is why a repository with an automation directory cannot take the kind automation (D-166).
+func kindDirRefusal(repo string) string {
+	return repo + " has an automation directory, so it also holds application code. Choose another kind."
+}
 
 // repoKindFor is the kind of owner/repo on a product, or "".
 func repoKindFor(m Master, owner, repo string) string {
@@ -37,7 +47,7 @@ func withRepoKind(m Master, ev PREvent, specs []prCardSpec) []prCardSpec {
 		return specs
 	}
 	k := repoKindFor(m, ev.Org, ev.Repo)
-	if k == "" {
+	if k == "" || k == RepoKindAuto { // D-166: no label, every case runs
 		return specs
 	}
 	if k == RepoKindFE {
@@ -52,7 +62,9 @@ func withRepoKind(m Master, ev PREvent, specs []prCardSpec) []prCardSpec {
 }
 
 // SetRepoKinds replaces a product's kinds and sets its two Release B switches.
-// A key must be one of the product's repositories and a value be|fe|fullstack.
+// A key must be one of the product's repositories and a value be|fe|fullstack|automation.
+// A repository with an automation directory cannot newly take automation; one that already
+// has it keeps it, so a directory added later does not block the save of the other rows.
 // Assignment is untouched.
 func (s *MemStore) SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error) {
 	s.mu.Lock()
@@ -74,7 +86,9 @@ func (s *MemStore) SetRepoKinds(ctx context.Context, productID string, kinds map
 		case !owned[k]:
 			return Result{}, reject("not a repository of this product: " + k)
 		case !repoKindOK(v):
-			return Result{}, reject("a repository kind is be, fe or fullstack")
+			return Result{}, reject("a repository kind is be, fe, fullstack or automation")
+		case v == RepoKindAuto && m.RepoKinds[k] != v && automationDir(m.AutoFix, k) != "":
+			return Result{}, reject(kindDirRefusal(k))
 		}
 		next[k] = v
 	}
@@ -132,6 +146,8 @@ func kindWord(kind string) string {
 		return "Frontend only"
 	case RepoKindFullstack:
 		return "Frontend and backend"
+	case RepoKindAuto:
+		return "Automation only"
 	}
 	return "No kind"
 }
@@ -151,8 +167,9 @@ func kindSlug(entry string) string {
 
 // SetRepoKind sets or clears the kind of ONE repository of a product (D-140), leaving every other kind
 // and both Release B switches as they are. An entry the product does not list is a 404 refusal and a
-// kind that is not be, fe, fullstack or "" a 422 refusal, as SetRepoCheck refuses an unlinked entry
-// (ErrNotFound alone would read "No such product."). A kind equal to the stored one writes nothing and
+// kind that is not be, fe, fullstack, automation or "" a 422 refusal, as SetRepoCheck refuses an unlinked
+// entry (ErrNotFound alone would read "No such product."). So is automation for a repository with an
+// automation directory (D-166). A kind equal to the stored one writes nothing and
 // emits nothing: the result carries the master and no event.
 func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, actor string) (Result, error) {
 	s.mu.Lock()
@@ -166,7 +183,7 @@ func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, acto
 		return Result{}, repoRefusal{http.StatusNotFound, "Not linked: " + cleanEntry(entry) + "."}
 	}
 	if kind != "" && !repoKindOK(kind) {
-		return Result{}, repoRefusal{http.StatusUnprocessableEntity, "A repository kind is be, fe or fullstack."}
+		return Result{}, repoRefusal{http.StatusUnprocessableEntity, "A repository kind is be, fe, fullstack or automation."}
 	}
 	stored := strings.TrimSpace(m.Repos[i])
 	key := strings.ToLower(stored)
@@ -174,6 +191,9 @@ func (s *MemStore) SetRepoKind(ctx context.Context, productID, entry, kind, acto
 	if prev == kind {
 		c := m.Clone()
 		return Result{Master: &c}, nil
+	}
+	if kind == RepoKindAuto && automationDir(m.AutoFix, stored) != "" {
+		return Result{}, repoRefusal{http.StatusUnprocessableEntity, kindDirRefusal(stored)}
 	}
 	next := map[string]string{}
 	for k, v := range m.RepoKinds {
@@ -239,6 +259,14 @@ func kindToast(repo, prev, kind string, g KindGuide, firstBE, shared bool) strin
 		t += " Its staging runs cover every case and may write browser specs."
 	case RepoKindFullstack:
 		t = repo + ": Frontend and backend. Its reviewer is chosen from the changed files. Its staging runs cover every case and may write browser specs."
+	case RepoKindAuto:
+		t = repo + ": Automation only. Its pull requests go to the automation reviewer"
+		if g.Automation {
+			t += " with the automation coding policy."
+		} else {
+			t += "; this instance has no automation coding policy to attach."
+		}
+		t += " Its staging runs cover every case."
 	default:
 		t = repo + ": No kind. Its reviewer is chosen from the changed files, with no backend coding policy. Its staging runs cover every case."
 	}
@@ -247,6 +275,9 @@ func kindToast(repo, prev, kind string, g KindGuide, firstBE, shared bool) strin
 	}
 	if prev == RepoKindFE {
 		t += " It no longer always gets the frontend reviewer."
+	}
+	if prev == RepoKindAuto {
+		t += " It no longer always gets the automation reviewer."
 	}
 	if shared {
 		t += " Only the first product that lists it gets its events."

@@ -389,7 +389,10 @@ func (ix *cardIndex) derive(t *TaskRecord) cardWork {
 			return automation("", "QA create", "")
 		}
 	case strings.HasPrefix(key, policyKeyPrefix):
-		if strings.Contains(key, "/") {
+		if strings.Contains(key, "/") { // it lands in the backend policy repository (D-167)
+			if name := ix.canon(policyReposFromEnv(func(string, ...any) {})[policyKindBE]); name != "" {
+				return cardWork{name: name, source: "policy"}
+			}
 			return cardWork{}
 		}
 	}

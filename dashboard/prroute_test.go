@@ -269,3 +269,117 @@ func TestNoStrayPRReviewerLiteral(t *testing.T) {
 		}
 	}
 }
+
+// filesPR is a forge whose pull requests change the given files; it counts the reads of them.
+type filesPR struct {
+	countingPR
+	files []ghFile
+	reads *int
+}
+
+func (f filesPR) pullFiles(context.Context, string, string, int) ([]ghFile, error) {
+	*f.reads++
+	return f.files, nil
+}
+
+// TC-1477 (D-166): the kind automation decides the reviewer, the policy and the merge without the changed files.
+func TestTheAutomationKindRoutesEveryPullRequestToTheAutomationReviewer(t *testing.T) {
+	ctx := context.Background()
+	st := NewMemStore(1)
+	if _, err := st.SetUnitTestAgent(ctx, "p-1", true, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	merges := func(n int) int {
+		planned, _, _, err := st.PlanPullRequestCards(ctx, "p-1", prEvent(prTypeMerged, "laundry-api", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(planned)
+	}
+	reads := 0
+	f := &prFlow{st: st, gh: filesPR{countingPR{pr: openPR(), calls: new(int)}, routeFiles("db/seed.sql", "tools/load.py"), &reads},
+		ctx: &prContextCache{}, logf: func(string, ...any) {}}
+	classify := func() string {
+		ev := prEvent(prTypeOpened, "laundry-api", 5)
+		if _, stop := f.classifyReviewerRole(ctx, masterOf(t, st, "p-1"), &ev); stop {
+			t.Fatal("the classification stopped the event")
+		}
+		return ev.ReviewerRole
+	}
+
+	// The control: with no kind the same files go to the backend reviewer and the merge plans its card.
+	if got := classify(); got != roleReviewerBE || reads != 1 {
+		t.Fatalf("with no kind: reviewer %q after %d file reads; want %q after 1, or this test proves nothing", got, reads, roleReviewerBE)
+	}
+	if n := merges(3); n != 1 {
+		t.Fatalf("with no kind a merge planned %d cards; want its unit-test card, or this test proves nothing", n)
+	}
+
+	if _, err := st.SetRepoKind(ctx, "p-1", "loop/laundry-api", RepoKindAuto, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	reads = 0
+	if got := classify(); got != roleReviewerAuto || reads != 0 {
+		t.Errorf("an automation repository's reviewer is %q after %d file reads; want %q after none", got, reads, roleReviewerAuto)
+	}
+	_, kind, auto := f.repoKind(ctx, "loop", "laundry-api")
+	for _, role := range []string{roleReviewerAuto, roleReviewerLegacy, roleReviewerBE} {
+		if got := policyKindFor(kind, auto, role); got != policyKindAuto {
+			t.Errorf("an automation repository's policy for role %q is %q; want %q", role, got, policyKindAuto)
+		}
+	}
+	if n := merges(4); n != 0 {
+		t.Errorf("an automation repository's merge planned %d cards; want no unit-test card", n)
+	}
+	m := masterOf(t, st, "p-1")
+	m.AutoFix.TargetRepos = []string{"loop/laundry-api"}
+	if unitFixTarget(m, "loop/laundry-api") {
+		t.Error("an automation repository is a unit fix target")
+	}
+	// No revision round and no review fix, on a product that has both on.
+	fix := unitAF()
+	fix.TargetRepos, fix.ReviseCap, fix.ReviewFixHeads = []string{defRepo}, 1, []string{"feat/*"}
+	refusals := func(kind string) (string, string) {
+		s, pid := unitStore(t)
+		s.mu.Lock()
+		pm := s.masterPtr(pid)
+		pm.AutoFix, pm.RepoKinds = fix, map[string]string{strings.ToLower(defRepo): kind}
+		s.mu.Unlock()
+		return s.RevisionRefusal(ctx, pid, defRepo, 1), s.ReviewPlanRefusal(ctx, pid, defRepo, "feat/a")
+	}
+	if rev, plan := refusals(RepoKindBE); rev != "" || plan != "" {
+		t.Fatalf("a backend fix target is refused (%q, %q), or this test proves nothing", rev, plan)
+	}
+	if rev, plan := refusals(RepoKindAuto); rev != ReviseNotTarget || plan != "; repository not a fix target" {
+		t.Errorf("an automation repository's revision round answers %q and its review fix %q; want both refused", rev, plan)
+	}
+	staging := PREvent{Type: prTypeStaging, Org: "loop", Repo: "laundry-api", Commit: "abc"}
+	if out := withRepoKind(m, staging, []prCardSpec{{Job: "x"}}); len(out) != 1 || len(out[0].Labels) != 0 {
+		t.Errorf("an automation repository's staging run is labelled %+v; want no e2e-kind label", out)
+	}
+	if lv := createLevels(m, RepoKindAuto); len(lv) != 0 {
+		t.Errorf("an automation repository's deploy creates %v; want nothing", lv)
+	}
+
+	// The kinds be and fe still win over the auto-fix form's list.
+	listed := Master{AutoFix: AutoFix{AutomationRepos: []string{"loop/laundry-api"}}}
+	if !automationRepo(listed, "Loop/Laundry-API") || automationRepo(Master{}, "loop/laundry-api") {
+		t.Error("automationRepo must follow the auto-fix form's list when there is no kind")
+	}
+	if got := classifyReviewer(nil, RepoKindBE, "", automationRepo(listed, "loop/laundry-api")); got != roleReviewerBE {
+		t.Errorf("kind be on a listed repository gives %q; want %q", got, roleReviewerBE)
+	}
+
+	// A monorepo: a directory added later means application code too, so the files decide again.
+	withAutomationDir(st, "loop/laundry-api", "e2e")
+	reads = 0
+	if got := classify(); got != roleReviewerBE || reads != 1 {
+		t.Errorf("a monorepo's reviewer is %q after %d file reads; want %q, from its files", got, reads, roleReviewerBE)
+	}
+	if _, kind, auto := f.repoKind(ctx, "loop", "laundry-api"); auto || policyKindFor(kind, auto, roleReviewerBE) != "" {
+		t.Errorf("a monorepo of kind %q still gets the automation policy", kind)
+	}
+	if n := merges(6); n != 1 {
+		t.Errorf("a monorepo's merge planned %d cards; want its unit-test card", n)
+	}
+}

@@ -276,7 +276,7 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// An automation repository holds the QA specs, not application code: its merge plans no
 	// unit-test card, which no agent would run and which only filled the card cap (D-121). A
 	// monorepo with an automation directory keeps it.
-	automationMerge := ev.Type == prTypeMerged && automationOnly(m.AutoFix, ev.Org+"/"+ev.Repo)
+	automationMerge := ev.Type == prTypeMerged && automationRepo(*m, ev.Org+"/"+ev.Repo)
 	// The unit-test creator is off unless an admin switched it on (D-151).
 	creatorOff := ev.Type == prTypeMerged && !m.UnitTestAgent && !unitDropped && !automationMerge
 	// Which of the cards already exist.
@@ -792,6 +792,12 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		case len(existing) > 0:
 			f.logf("prflow: duplicate")
 		}
+		// Brain Town sends pr.opened for a draft marked ready too: a label that waited for that asks
+		// now, not at the next poll (D-158).
+		if labels := prAILabels(pr); ev.Type == prTypeOpened && !ev.Draft &&
+			(containsFold(labels, LabelReReview1) || containsFold(labels, LabelReReview2)) {
+			f.reReview(ctx, m, ev.Org, ev.Repo, ev.PRNumber, labels)
+		}
 		return flowDone
 	}
 	f.logf("prflow: no product owns this repository; skipped")
@@ -1056,7 +1062,7 @@ func (f *prFlow) readContext(ctx context.Context, key, owner, repo string, n int
 }
 
 // repoKind returns the product that owns owner/repo (the first that lists it), the repository's configured
-// RepoKind there, or "", and whether that product lists it as an automation-only repository.
+// RepoKind there, or "", and whether it is an automation-only repository there (automationRepo).
 func (f *prFlow) repoKind(ctx context.Context, owner, repo string) (productID, kind string, autoOnly bool) {
 	ms, err := f.st.Masters(ctx)
 	if err != nil {
@@ -1064,7 +1070,7 @@ func (f *prFlow) repoKind(ctx context.Context, owner, repo string) (productID, k
 	}
 	for _, m := range ms {
 		if productOwns(m.Repos, owner, repo) {
-			return m.ID, repoKindFor(m, owner, repo), automationOnly(m.AutoFix, owner+"/"+repo)
+			return m.ID, repoKindFor(m, owner, repo), automationRepo(m, owner+"/"+repo)
 		}
 	}
 	return "", "", false

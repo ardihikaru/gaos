@@ -43,6 +43,14 @@ func automationOnly(af AutoFix, repo string) bool {
 	return containsFold(af.AutomationRepos, repo) && automationDir(af, repo) == ""
 }
 
+// automationRepo reports whether the whole of entry is automation: the auto-fix form
+// lists it, or its kind is automation (D-166). An automation directory means the
+// repository also holds application code, so the kind is then ignored.
+func automationRepo(m Master, entry string) bool {
+	return automationDir(m.AutoFix, entry) == "" &&
+		(m.RepoKinds[strings.ToLower(entry)] == RepoKindAuto || automationOnly(m.AutoFix, entry))
+}
+
 // forRepo is the auto-fix settings as a write to repo sees them: the
 // repository's automation directory joins the forbidden globs (D-116).
 func (a AutoFix) forRepo(repo string) AutoFix {

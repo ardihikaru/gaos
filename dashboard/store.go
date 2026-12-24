@@ -370,17 +370,22 @@ type Store interface {
 	QaSummary(ctx context.Context, productID string) (QaSummary, error)
 	QaImport(ctx context.Context, productID string, in QaImportIn) (QaImportOut, Result, error)
 	QaApplyResults(ctx context.Context, productID string, in QaResultsIn) (QaResultsOut, Result, error)
-	// QaCreate is the QA tools' create-only door (design §4.12): new cases, new
-	// epics and, for a new epic, one BLOCKED card.
+	// QaCreate is the QA tools' create-only door (design §4.12): new cases and new
+	// epics. It makes no card (D-167).
 	QaCreate(ctx context.Context, productID string, in QaCreateIn) (QaCreateOut, Result, error)
 	// QaRecordSync records what one direction of the outbound sync did.
 	QaRecordSync(ctx context.Context, productID, dir string, side QaSyncSide) (Result, error)
 
 	// ---- planning ----
 	// PlanWorkflow is pure: it reads the master and returns a task graph without
-	// writing anything, so the wizard can preview a plan the user may discard.
+	// writing anything. No route calls it or CreateWorkflow any more (D-167).
 	PlanWorkflow(ctx context.Context, d WorkflowDraft) ([]PlanTask, error)
 	CreateWorkflow(ctx context.Context, d WorkflowDraft, plan []PlanTask) (Result, error)
+	// SeatDesks and CancelCardsWithoutRepo are the start's (norepo.go, D-167): a desk for every
+	// product that has none, and the cancel of the old cards with no repository. left names the
+	// workflows it did not touch because one of their cards is in work.
+	SeatDesks(ctx context.Context) (Result, error)
+	CancelCardsWithoutRepo(ctx context.Context) (left []string, res Result, err error)
 }
 
 // Result is what a mutation gives back: enough to render the changed fragment

@@ -1,6 +1,6 @@
 # Pull request size: flag big and huge ones, and do not review a huge one
 
-Status: Approved, revision 2 (after five reviews; the operator asked for the change to be carried through without further questions) · Target: v0.125.0 · Decision: D-168 (D-166 and D-167 are taken by a branch in flight) · Rule: BR-84
+Status: Approved, revision 2 (after five reviews; the operator asked for the change to be carried through without further questions) · Target: v0.126.0 · Decision: D-168 · Rule: BR-84
 
 ## 1. Problem
 
@@ -174,15 +174,15 @@ the fact *Size*. It stays under the *Not reviewed* filter. No new CSS class and 
    `assets/toc/product.js`, `README.md`, `deploy/check-workspace.sh`, `.claude/rules/qa-test-plan.md`.
 
 After 1 to 4 `go build ./... && go vet ./...`; at the end `go test ./...` in `dashboard/` and `pustaka/`, `go run . check
-./docs`, `deploy/check-stacks.sh` and `deploy/check-workspace.sh`, all with exit code 0. Of the branch in flight only D-166 and D-167
-are kept free; whichever merges second renumbers its tests and version.
+./docs`, `deploy/check-stacks.sh` and `deploy/check-workspace.sh`, all with exit code 0. The numbers are those after the merge of v0.125.0,
+which took D-166, D-167 and TC-1475 to TC-1484 first.
 
 By its own rule this change is huge. It is one behaviour whose parts do not work alone, mostly registers and
 review reports, and the operator asked for it as one.
 
 ## 5. Tests
 
-Go tests, one register row each, from TC-1475 to TC-1483, and one manual row, TC-1484:
+Go tests, one register row each, from TC-1485 to TC-1493, and one manual row, TC-1494:
 
 1. `sizeOf` at each limit, the larger of the two, a short listing.
 2. `countsForSize`: every rule, with a counter-example each.

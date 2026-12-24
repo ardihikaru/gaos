@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-five entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-seven entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2265,9 +2265,24 @@
       <tr id="d-168">
         <td>D-168</td><td>2026-12-25</td>
         <td><strong>GAOS labels a big and a huge pull request, and does not review a huge one by itself.</strong>
-        Context: the operator&rsquo;s size policy asks that a pull request of more than 1,000 lines or 30 files is split; GAOS reviewed every size, and a very large diff reaches the reviewer only in part. Decision: (1) every pull request GAOS plans for is measured from its file list, without vendored and generated code, lockfiles and pure renames, and with every migration; a list that cannot be had is replaced by the pull request&rsquo;s own totals; (2) <code>big-pull-request</code> and <code>huge-pull-request</code> follow the measured size at every poll, whatever a person does to them, and these two are the only labels GAOS removes; (3) a huge one gets no reviewer card at open or at merge, and gets it once it is split; (4) Review now is the policy&rsquo;s exemption, and re-review labels, the revision loop and the tasks API are unchanged; (5) pull requests from before the release are left alone. Consequence: making a pull request huge avoids the AI review; the label and the chip <em>huge, not reviewed</em> show it. Amends <a href="brd.html#rules-gateway">BR-61, BR-72, BR-74 and BR-83</a> and adds BR-84. D-166 and D-167 are reserved for a change in flight.
+        Context: the operator&rsquo;s size policy asks that a pull request of more than 1,000 lines or 30 files is split; GAOS reviewed every size, and a very large diff reaches the reviewer only in part. Decision: (1) every pull request GAOS plans for is measured from its file list, without vendored and generated code, lockfiles and pure renames, and with every migration; a list that cannot be had is replaced by the pull request&rsquo;s own totals; (2) <code>big-pull-request</code> and <code>huge-pull-request</code> follow the measured size at every poll, whatever a person does to them, and these two are the only labels GAOS removes; (3) a huge one gets no reviewer card at open or at merge, and gets it once it is split; (4) Review now is the policy&rsquo;s exemption, and re-review labels, the revision loop and the tasks API are unchanged; (5) pull requests from before the release are left alone. Consequence: making a pull request huge avoids the AI review; the label and the chip <em>huge, not reviewed</em> show it. Amends <a href="brd.html#rules-gateway">BR-61, BR-72, BR-74 and BR-83</a> and adds BR-84.
         Evidence: <code>dashboard/prsize.go</code>, <code>docs/designs/pr-size-labels.md</code>.</td>
-        <td><a href="qa-test-plan.html#go-pr-size">TC-1475 &hellip; TC-1484</a>; TC-1399 and TC-1470 amended</td>
+        <td><a href="qa-test-plan.html#go-pr-size">TC-1485 &hellip; TC-1494</a>; TC-1399 and TC-1470 amended</td>
+      </tr>
+      <tr id="d-167">
+        <td>D-167</td><td>2026-12-25</td>
+        <td><strong>GAOS makes no card without a repository.</strong>
+        Context: the backlog filled with cards such as &ldquo;Design the objective&rdquo;. One fixed template of the create-workflow wizard planned them, eight or more at a time, never asked for a repository, and under a manual runner nothing starts them. Decision (the operator&rsquo;s): (1) the wizard, its routes and its buttons are removed; <em>New repository task</em>, a pull request and the other keyed sources make the cards. (2) The start cancels the old cards with no repository that never ran and only wait; a card held for a person, a card that ran and a workflow with work in progress stay. (3) The product seed and a new epic of the QA catalog make no card (<code>no-repository</code>). (4) A product has its desk from its creation, because its pull requests plan their cards on it. (5) A policy card shows the policy repository.
+        Exception: a QA card of a product that lists no automation repository still says <em>No repo</em>. Accepted: a cancel cannot be undone; no script checks a real turn any more (TC-303). Rejected: asking for a repository in the wizard, because its fixed cards are not wanted. Amends <a href="brd.html#rules-qa-sync">BR-54</a>, <a href="#d-076">D-076</a> and <a href="#d-097">D-097</a>.
+        Evidence: <code>dashboard/norepo.go</code>, <code>docs/designs/automation-kind-and-repo-cards.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-automation-kind">TC-1479 &hellip; TC-1484</a></td>
+      </tr>
+      <tr id="d-166">
+        <td>D-166</td><td>2026-12-25</td>
+        <td><strong>A repository can be of kind <code>automation</code>.</strong>
+        Context: an automation suite had no kind, so a pull request with one SQL or Python file went to the backend reviewer and got no policy. Decision: the kind sends every pull request to the automation reviewer with the automation catalog of <code>GAOS_AUTOMATION_POLICY_URL</code>. Everywhere else it counts as a repository listed in the auto-fix form: no unit-test card, unit watch, review fix or revision round. It is refused for a repository with an automation directory, which also holds application code. The QA tool&rsquo;s label vocabulary does not change. Amends <a href="#d-103">D-103</a>, <a href="#d-121">D-121</a> and <a href="#d-143">D-143</a>.
+        Evidence: <code>automationRepo</code> in <code>dashboard/monorepo.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-automation-kind">TC-1476 &hellip; TC-1478</a></td>
       </tr>
       <tr id="d-165">
         <td>D-165</td><td>2026-12-24</td>

@@ -239,7 +239,7 @@ function labelChips(card) {
 // the repository is linked (a healthy card adds no noise); only "No repo" and
 // "unlinked" are drawn differently. Every node is made with textContent: the
 // names come from outside.
-const KINDS = { be: "back end", fe: "front end", fullstack: "full stack" };
+const KINDS = { be: "back end", fe: "front end", fullstack: "full stack", automation: "automation" };
 const POP_LIST = 5;
 let repoPop = null; // { el, anchor, id, observer, focused }
 
