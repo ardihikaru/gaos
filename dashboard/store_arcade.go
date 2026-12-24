@@ -1174,9 +1174,23 @@ func (s *ArcadeStore) writeMaster(ctx context.Context, tx *ArcadeTx, m Master) e
 // all functions of d.
 func (s *ArcadeStore) writeDesk(ctx context.Context, tx *ArcadeTx, d Desk) error {
 	key := "Workflow/" + d.WorkflowID
+	if s.batch.skip(key) {
+		return nil
+	}
 	fp, same := s.unchanged(key, d)
 	if same {
 		return nil
+	}
+	s.batch.add(0)
+	// A desk the graph never took may belong to a product it never took either, and the desk's
+	// edge needs both its ends.
+	if _, held := s.written[key]; !held {
+		s.batch.add(0)
+		if p, ok := s.productByID(ctx, d.ID); ok {
+			if err := s.writeProduct(ctx, tx, p); err != nil {
+				return err
+			}
+		}
 	}
 	if err := s.writeDeskRecord(ctx, tx, d); err != nil {
 		return err

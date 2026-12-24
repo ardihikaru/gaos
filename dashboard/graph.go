@@ -20,14 +20,10 @@ import (
 // that varied between two processes reading the same rows would make D-1
 // unachievable one layer up.
 
-// DepText renders the prerequisites for the plan preview. html/template cannot
-// join a slice, and render.go has no FuncMap worth growing for one join.
-func (p PlanTask) DepText() string { return strings.Join(p.Deps, ", ") }
-
 // CycleError is a plan whose dependencies loop. It satisfies ErrRejected, so
 // every handler that already turns a rejection into a toast keeps working
 // unchanged -- and it carries the members, because "the plan is invalid" sends
-// the operator back to a wizard with no idea which row to fix. Same argument
+// the operator back with no idea which row to fix. Same argument
 // NotReadyError makes about the missing-signals list.
 type CycleError struct{ Members []string }
 
@@ -133,8 +129,8 @@ func topoIDs(ids []string, deps map[string][]string) ([]string, *CycleError) {
 // It lives here rather than inside PlanWorkflow because a check on the
 // planner's own output proves nothing: the planner cannot build a cycle. What
 // can is a caller. CreateWorkflow takes `plan []PlanTask` as an argument, and
-// while the wizard hands back what the planner produced, the Store method is
-// public and an API caller may hand it anything at all. This is the boundary
+// while the callers hand back what the planner produced, the Store method is
+// public and one may hand it anything at all. This is the boundary
 // that makes T-042's "reject a cycle" true for every caller rather than for the
 // one that happens to behave.
 func validatePlan(plan []PlanTask) error {

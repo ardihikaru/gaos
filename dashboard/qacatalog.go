@@ -213,8 +213,8 @@ type QaCreateOut struct {
 	Unchanged     int        `json:"unchanged"`
 	Rejected      []QaReject `json:"rejected"`
 	EpicsAdded    int        `json:"epicsAdded"`
-	CardsAdded    int        `json:"cardsAdded"`
-	CardsDeferred string     `json:"cardsDeferred"`
+	CardsAdded    int        `json:"cardsAdded"`    // always 0 since D-167
+	CardsDeferred string     `json:"cardsDeferred"` // "no-repository", or "replay" while the floor is parked
 	CatHead       int        `json:"catHead"`
 }
 

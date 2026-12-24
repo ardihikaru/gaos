@@ -276,7 +276,6 @@ var readOnlyGET = map[string]string{
 	"GET /products/{id}/questions":                     "lists one product's questions",
 	"GET /ui/answer/{id}/{taskId}":                     "renders the answer sheet",
 	"GET /ui/answer-ext/{id}/{externalId}":             "renders the external answer sheet",
-	"GET /ui/cw":                                       "opens the wizard",
 	"GET /products/{id}/board/cards/{taskId}/timing":   "reads one card's timing (D-081)",
 	"GET /ui/timing/{id}/{taskId}":                     "renders the timing sheet (D-081)",
 	"GET /ui/timing/{id}/{taskId}/live":                "renders the open sheet's AI progress (D-153)",

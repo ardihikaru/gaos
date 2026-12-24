@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# The first turn through the gateway -- live-cli-run.sh's successor (M14.5,
-# T-161, TC-300…TC-303), and a script that spends money.
+# The gateway against a real ai-manager (M14.5, T-161, TC-300…TC-302).
 #
 # Everything in dashboard/ runs against an httptest fake ai-manager. What a fake
-# cannot prove is the bargain the gateway rests on: that a REAL model, in a
-# workspace holding the product's Blueprint, handed GAOS's brief and the reply
-# contract and nothing else, answers with a handoff block GAOS can read.
+# cannot prove is that the REAL one passes the boot smoke test, provisions a
+# product's workspace and takes its Blueprint.
+#
+# It runs no turn since v0.125.0. TC-303 planned its card through POST /workflows,
+# which is gone: every card now works in a repository (D-167), and each route left
+# that makes a card needs a forge, the QA tools or a person, none of which this
+# script has.
 #
 #   GAOS_LIVE_OK=1 \
 #   GAOS_AIM_URL=http://10.10.0.4:8099 \
@@ -22,16 +25,14 @@
 # call after that. The password is read from the file and piped; it is never
 # put on a command line, in the environment or in the output.
 #
-# Without GAOS_LIVE_OK=1 it says what it would do and stops: a turn costs real
-# money on a real account, and a script that ran one because somebody
-# tab-completed it would be a bug with an invoice attached.
+# Without GAOS_LIVE_OK=1 it says what it would do and stops: it writes to a real
+# ai-manager.
 #
 # WHAT IT TOUCHES. A dashboard on 127.0.0.1 with the memory store, nothing else
 # of GAOS's. Upstream, ONE workspace, gaos-acceptance-p-5, which provisioning
 # makes idempotent: a second run reuses it, and its files are rewritten from the
-# Blueprint each time. The runner dispatches the workflow's first task only --
-# everything after it depends on that task reaching DONE, which needs a review
-# nothing here performs -- so one run is one turn.
+# Blueprint each time. The runner is off and no card is planned, so nothing is
+# spent.
 set -u
 cd "$(dirname "$0")/../.."
 
@@ -53,14 +54,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "== live turn through the gateway =="
+echo "== the live gateway =="
 
 if [ "${GAOS_LIVE_OK:-}" != "1" ]; then
-  info "dry run: set GAOS_LIVE_OK=1 to spend one turn. It would:"
-  info "  boot a dashboard in aimanager mode against \${GAOS_AIM_URL}, runner on;"
+  info "dry run: set GAOS_LIVE_OK=1 to write to the real ai-manager. It would:"
+  info "  boot a dashboard in aimanager mode against \${GAOS_AIM_URL}, runner off;"
   info "  write a product record, a coding policy, publish and sync the Blueprint;"
-  info "  prove a credential in a policy is refused, then plan a workflow;"
-  info "  wait for one turn and read its handoff from the reply."
+  info "  prove a credential in a policy is refused before the sync."
   exit 0
 fi
 for v in GAOS_AIM_URL GAOS_AIM_CHAT_AUTH_FILE GAOS_AIM_ADMIN_KEY_FILE GAOS_ACCEPT_PASSWORD_FILE; do
@@ -78,7 +78,7 @@ pw() { head -n1 "$GAOS_ACCEPT_PASSWORD_FILE" | tr -d '\r\n'; }
 HASH="$(pw | "$TMP/dashboard" hash-password 2>/dev/null)" || { bad "the password file's first line could not be hashed (is it empty?)"; exit 1; }
 ( umask 077; printf '%s:%s\n' "$EMAIL" "$HASH" >"$TMP/bo-users" )
 GAOS_BO_USERS_FILE="$TMP/bo-users" GAOS_BO_LABEL=acceptance GAOS_COOKIE_SECURE=0 \
-GAOS_STORE=memory GAOS_ADDR="127.0.0.1:$PORT" GAOS_RUNNER=on \
+GAOS_STORE=memory GAOS_ADDR="127.0.0.1:$PORT" GAOS_RUNNER=off \
 GAOS_MODEL_MODE=aimanager GAOS_AIM_TENANT=acceptance GAOS_MODEL="${GAOS_MODEL:-claude-sonnet-5}" \
 GAOS_AIM_URL="$GAOS_AIM_URL" GAOS_AIM_CHAT_AUTH_FILE="$GAOS_AIM_CHAT_AUTH_FILE" \
 GAOS_AIM_ADMIN_KEY_FILE="$GAOS_AIM_ADMIN_KEY_FILE" \
@@ -103,9 +103,6 @@ else
 fi
 bo() { curl -s -b "$JAR" -H "HX-Request: true" "$@"; }
 events() { curl -s -b "$JAR" "$BASE/events"; }
-
-# Free the floor: the seeded desks hold the agents the scheduler would need.
-for i in 0 1 2 3; do curl -s -b "$JAR" -o /dev/null -X POST "$BASE/tasks/$i/cancel"; done
 
 # ---------------------------------------------------------------- TC-301
 bo -o /dev/null -X PUT "$BASE/products/$DESK/brd" \
@@ -145,43 +142,9 @@ SYNC="$(bo -X POST "$BASE/products/$DESK/blueprint/sync" | grep -o 'Blueprint ve
 [ -n "$SYNC" ] && ok "$SYNC — provisioned and written through ai-manager" \
   || { bad "the Blueprint did not reach the workspace"; tail -5 "$TMP/dashboard.log" | sed 's/^/       /'; exit 1; }
 
-# ---------------------------------------------------------------- TC-303
-CREATED="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$BASE/workflows" \
-  --data-urlencode "product=$DESK" --data-urlencode "goal=Restate the coding policy for new agents" \
-  --data-urlencode "priority=high" --data-urlencode "gate=no" --data-urlencode "stories=US-01")"
-[ "$CREATED" = "200" ] || { bad "the planner refused the workflow (HTTP $CREATED)"; exit 1; }
-# No desk cancel here. Before v0.39.1 the planner CreateWorkflow seated on the
-# desk counted as busy against the desk's own first task, and this script
-# cancelled the desk to free it; the seat now serves its own desk's task.
-ok "workflow planned — the scheduler owns the graph"
-
-DEADLINE=$(( $(date +%s) + ${GAOS_LIVE_TIMEOUT:-700} ))
-info "waiting for one turn (up to ${GAOS_LIVE_TIMEOUT:-700}s)"
-while [ "$(date +%s)" -lt "$DEADLINE" ]; do
-  events | grep -q '"RunExited"' && break
-  sleep 5
-done
-EV="$(events)"
-echo "$EV" | grep -q 'blueprint-drift\|holds no Blueprint' && bad "the dispatch was refused as drift; the synced Blueprint was not the published one"
-echo "$EV" | grep -q '"SessionOpened"' && ok "SessionOpened — the turn ran in a new session in gaos-acceptance-$DESK" \
-  || bad "no SessionOpened; the turn never reached a session"
-OUTCOME="$(echo "$EV" | python3 -c '
-import json,sys
-for e in json.load(sys.stdin)["events"]:
-    if e["Type"] == "RunExited":
-        print(e.get("Text",""))' 2>/dev/null | tail -1)"
-case "$OUTCOME" in
-  *"outcome complete"*|*"outcome blocked"*|*"outcome partial"*)
-    ok "the reply's gaos-handoff block parsed: $OUTCOME" ;;
-  *"outcome failed"*)
-    bad "GAOS recorded a failed attempt: $OUTCOME"
-    info "an attempt GAOS cannot read is an attempt that did not happen (BR-30)" ;;
-  *) bad "no RunExited within the deadline"; tail -10 "$TMP/dashboard.log" | sed 's/^/       /' ;;
-esac
-
 echo
 if [ "$fails" -eq 0 ]; then
-  printf '\033[32mlive turn passed\033[0m\n'
+  printf '\033[32mlive gateway checks passed\033[0m\n'
 else
   printf '\033[31m%d live check(s) failed\033[0m\n' "$fails"
   exit 1

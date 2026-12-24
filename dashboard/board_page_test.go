@@ -540,8 +540,8 @@ func TestTheBoardTabRendersNoMoreThanItsLimit(t *testing.T) {
 	// A product with no task still has its nine columns for a first card to
 	// land in, and says there is nothing yet.
 	empty := boardHX(t, srv, "GET", "/products/p-5?tab=board", nil).Body.String()
-	if len(columnsIn(empty)) != len(boardColumns) || !strings.Contains(empty, "No tasks yet.") || strings.Contains(empty, `id="board-host"`) {
-		t.Errorf("a product with no task renders %d column(s); want all nine, the \"No tasks yet.\" line and no client-board host", len(columnsIn(empty)))
+	if len(columnsIn(empty)) != len(boardColumns) || !strings.Contains(empty, "No cards yet.") || strings.Contains(empty, `id="board-host"`) {
+		t.Errorf("a product with no task renders %d column(s); want all nine, the \"No cards yet.\" line and no client-board host", len(columnsIn(empty)))
 	}
 }
 
@@ -1129,9 +1129,9 @@ func TestTheBoardPageClampsAfterAMove(t *testing.T) {
 	}
 }
 
-// TC-760: the Board offers New task, and its help panel says what actually
-// starts a task here -- the same two switches the control loop is behind.
-func TestTheBoardExplainsTheRunnerAndOffersNewTask(t *testing.T) {
+// TC-760: the Board's help panel says what makes a card and what actually
+// starts one here -- the same two switches the control loop is behind.
+func TestTheBoardExplainsTheRunner(t *testing.T) {
 	srv, _ := bigBoard(t, 3)
 	for _, c := range []struct {
 		mode    string
@@ -1157,8 +1157,8 @@ func TestTheBoardExplainsTheRunnerAndOffersNewTask(t *testing.T) {
 		if !strings.Contains(help, c.want) {
 			t.Errorf("GAOS_RUNNER=%s, adapter %v: the help panel does not say %q", c.mode, c.adapter, c.want)
 		}
-		if !strings.Contains(b, `hx-get="ui/cw?product=p-1&amp;lock=1"`) || !strings.Contains(b, ">New task</button>") {
-			t.Errorf("the Board has no New task button opening the wizard locked to its product")
+		if !strings.Contains(help, "A pull request in a linked repository makes a card") || strings.Contains(b, "New task") {
+			t.Errorf("GAOS_RUNNER=%s: the help panel does not say that a pull request makes a card, or the Board still offers New task", c.mode)
 		}
 	}
 }

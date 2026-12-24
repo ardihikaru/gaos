@@ -14,16 +14,13 @@ import (
 // POST /v1/seed/product takes a product SEED DOCUMENT and builds the product
 // from it through the store calls an operator would make by hand: the product,
 // its BRD, a story per module, diagrams, decisions, Blueprint policies and
-// sources, a published Blueprint, the QA epics and a gated workflow. GAOS ships
+// sources, a published Blueprint and the QA epics. GAOS ships
 // no product's content; deploy/seed/example/product.json is an invented one,
 // and a real product's lives under the git-ignored deploy/local/ (D-085).
 //
 // IDEMPOTENT: each step is skipped when it is already true, so a re-run never
-// overwrites what an operator edited since. NOT A SHORTCUT AROUND THE GATE: the
-// workflow it plans carries the design gate (BR-46), and the seed does not
-// clear it -- the design and review tasks start PENDING and the epic tasks
-// gate-BLOCKED, exactly as a plan made in the wizard would. No task is moved,
-// no run, artifact or DONE is invented.
+// overwrites what an operator edited since. IT PLANS NO CARD: a card needs a
+// repository (D-167).
 
 type SeedModule struct {
 	Key      string   `json:"key"`
@@ -82,10 +79,7 @@ type ProductSeed struct {
 	Policies  []SeedPolicy    `json:"policies"`
 	Sources   []SeedSource    `json:"sources"`
 	Epics     []QaEpic        `json:"epics"`
-	Plan      struct {
-		Goal     string `json:"goal"`
-		Priority string `json:"priority"`
-	} `json:"plan"`
+	Plan      json.RawMessage `json:"plan"` // optional and not used: the workflow goal of an older seed (D-167)
 }
 
 // cleanSeedText makes one line of seed text safe to put in front of an agent:
@@ -196,7 +190,7 @@ func (s *server) apiSeedProduct(w http.ResponseWriter, r *http.Request) {
 	if !apiDecode(w, r, &seed) {
 		return
 	}
-	// The seed touches the floor (CreateWorkflow), which replay must refuse.
+	// The seed touches the floor (CreateProduct seats a desk), which replay must refuse.
 	if f, err := s.store.Snapshot(r.Context()); err == nil && f.Stats.Replay {
 		apiErr(w, http.StatusConflict, "replay", "the floor is in replay; return to live first")
 		return
@@ -227,11 +221,11 @@ func (s *server) runSeed(r *http.Request, seed ProductSeed) (seedOut, *seedErr) 
 	if hit := secretInStrings(tree); hit != "" {
 		return bad("secret-in-seed", "the seed matches the secret detector "+hit+"; nothing was written")
 	}
-	if strings.TrimSpace(seed.Name) == "" || strings.TrimSpace(seed.Plan.Goal) == "" {
-		return bad("bad-seed", "a seed needs a name and a plan goal")
+	if strings.TrimSpace(seed.Name) == "" {
+		return bad("bad-seed", "a seed needs a name")
 	}
 	if len(seed.Epics) == 0 {
-		return bad("bad-seed", "a seed needs at least one epic to plan")
+		return bad("bad-seed", "a seed needs at least one epic")
 	}
 	moduleKeys := map[string]bool{}
 	for _, m := range seed.Modules {
@@ -247,7 +241,7 @@ func (s *server) runSeed(r *http.Request, seed ProductSeed) (seedOut, *seedErr) 
 			return bad("bad-seed", "epic "+e.Code+": "+why)
 		}
 		if seenCode[e.Code] || seenTitle[e.Title] {
-			return bad("bad-seed", "epic "+e.Code+" repeats another epic's code or title; each epic is one card, found by its title")
+			return bad("bad-seed", "epic "+e.Code+" repeats another epic's code or title")
 		}
 		seenCode[e.Code], seenTitle[e.Title] = true, true
 		if e.Module != "" && !moduleKeys[e.Module] {
@@ -415,13 +409,9 @@ func (s *server) runSeed(r *http.Request, seed ProductSeed) (seedOut, *seedErr) 
 		out.BlueprintVersion = v.N
 	}
 
-	// 7. BR-07: CreateWorkflow does not check readiness itself.
+	// 7. the readiness, answered and not a condition: nothing is planned.
 	m := cur()
 	out.Score, out.Band = m.ReadinessScore(), ReadinessBand(m.ReadinessScore())
-	if out.Score < PlanFloor {
-		return seedOut{}, &seedErr{http.StatusUnprocessableEntity, "not-ready",
-			fmt.Sprintf("readiness %d is below the planning floor of %d: %s", out.Score, PlanFloor, strings.Join(m.ReadinessMissing(), " "))}
-	}
 
 	// 8. the modules and epics, with the story ids the stories now have.
 	epics := append([]QaEpic(nil), seed.Epics...)
@@ -437,56 +427,8 @@ func (s *server) runSeed(r *http.Request, seed ProductSeed) (seedOut, *seedErr) 
 	}
 	out.Epics = len(epics)
 
-	// 9. the workflow, only when the product has no tasks.
-	if board, _ := s.store.Board(ctx, pid); len(board.Cards) == 0 {
-		plan, picked := seedPlan(epics)
-		d := WorkflowDraft{ProductID: pid, Goal: cleanSeedText(seed.Plan.Goal), Priority: seed.Plan.Priority, Stories: picked}
-		if d.Priority == "" {
-			d.Priority = "high"
-		}
-		if _, err := st.CreateWorkflow(ctx, d, plan); err != nil {
-			return seedOut{}, seedErrFrom(err)
-		}
-	}
-	// 10. each epic learns its card, so the board can show its live counts.
+	// 9. the cards the product already has; the seed adds none.
 	board, _ := s.store.Board(ctx, pid)
-	cardOf := map[string]string{}
-	for _, c := range board.Cards {
-		cardOf[c.Label] = c.ID
-	}
-	for i := range epics {
-		epics[i].Task = cardOf["Automate: "+epics[i].Title]
-	}
-	if qo, _, err := st.QaImport(ctx, pid, QaImportIn{Epics: epics}); err != nil {
-		return seedOut{}, seedErrFrom(err)
-	} else if len(qo.Rejected) > 0 {
-		return bad("bad-seed", "epic "+qo.Rejected[0].CaseID+": "+qo.Rejected[0].Reason)
-	}
 	out.Tasks = len(board.Cards)
 	return out, nil
-}
-
-// seedPlan is the gated plan for a set of QA epics: a design, its review, one
-// implement task per epic that waits on the review, and a release task that
-// waits on every epic and is released by a human. The ids are plan-local.
-func seedPlan(epics []QaEpic) ([]PlanTask, []string) {
-	plan := []PlanTask{
-		{ID: "t-1", Title: "Design: test strategy and catalog", Role: "architect", Model: roles["architect"].Model, Kind: TaskKindDesign},
-		{ID: "t-2", Title: "Review the test strategy", Role: "qa", Model: "claude-opus-5", Kind: TaskKindReview, Deps: []string{"t-1"}},
-	}
-	var epicTasks, picked []string
-	seen := map[string]bool{}
-	for _, e := range epics {
-		id := fmt.Sprintf("t-%d", len(plan)+1)
-		plan = append(plan, PlanTask{ID: id, Title: "Automate: " + e.Title, Role: "qa", Story: e.Story,
-			Model: roles["qa"].Model, Kind: TaskKindImplement, Deps: []string{"t-2"}})
-		epicTasks = append(epicTasks, id)
-		if e.Story != "" && !seen[e.Story] {
-			seen[e.Story] = true
-			picked = append(picked, e.Story)
-		}
-	}
-	plan = append(plan, PlanTask{ID: fmt.Sprintf("t-%d", len(plan)+1), Title: "Release: staging regression run and report",
-		Role: "qa", Model: roles["qa"].Model, Kind: TaskKindImplement, Gate: true, Deps: epicTasks})
-	return plan, picked
 }

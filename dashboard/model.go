@@ -938,11 +938,8 @@ type RoomState struct {
 	Full      bool
 }
 
-// WorkflowDraft is the create-workflow wizard's state. It round-trips through
-// hidden form fields rather than a server-side session: fewer moving parts, it
-// survives a restart, and it is the shape HTMX is built for.
+// WorkflowDraft is what a workflow is planned from.
 type WorkflowDraft struct {
-	Step      int
 	ProductID string
 	Goal      string
 	Priority  string
@@ -950,7 +947,7 @@ type WorkflowDraft struct {
 	Stories   []string
 }
 
-// PlanTask is one row of the plan preview. Deps are task ids, not pointers,
+// PlanTask is one row of a plan. Deps are task ids, not pointers,
 // because DEPENDS_ON in the graph points at an id too.
 //
 // A slice rather than one id, and that is the whole of T-042. A single Dep can
