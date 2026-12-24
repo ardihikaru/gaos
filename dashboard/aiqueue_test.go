@@ -65,6 +65,7 @@ func TestTheAIQueuePutsEachCardInItsPart(t *testing.T) {
 	add("q-end", queueRepo+"#5:pr-reviewer", StatusReview, ended(60))
 	add("q-end2", queueRepo+"#6:pr-reviewer-merged", StatusDone, ended(30))
 	add("q-late", queueRepo+"#7:pr-reviewer", StatusReview, ended(queueFinishedFor+5))
+	add("q-lost", queueRepo+"#11:pr-reviewer", StatusCanceled, open(90))
 	add("q-hand", queueRepo+"#8:pr-reviewer", StatusDone, nil)
 	add("q-pend", queueRepo+"#9:pr-reviewer", StatusPending, nil)
 	// None of these is AI work on one pull request.
@@ -78,10 +79,11 @@ func TestTheAIQueuePutsEachCardInItsPart(t *testing.T) {
 		st.starting = map[string]start{}
 	}
 	st.starting["q-begin"] = start{worker: "claude-a"}
+	st.events = append(st.events, Event{Seq: len(st.events) + 1, Type: TaskMoved, At: now - 40, Payload: EventPayload{Task: "q-lost"}})
 	st.mu.Unlock()
 
 	q := queueOf(t, st, "p-1")
-	for part, want := range [][]string{{"q-old", "q-new", "q-begin"}, {"q-wait"}, {"q-end2", "q-end"}} {
+	for part, want := range [][]string{{"q-old", "q-new", "q-begin"}, {"q-wait"}, {"q-end2", "q-lost", "q-end"}} {
 		if got := queueIDs(q, part); !slices.Equal(got, want) {
 			t.Errorf("part %d has %v, want %v", part, got, want)
 		}
@@ -103,6 +105,11 @@ func TestTheAIQueueSaysWhatACardDoes(t *testing.T) {
 	}
 	held, posted := done(aiAnswered, StatusBlocked), done(aiAnswered, StatusReview)
 	held.Attention, posted.Attention, posted.Posted = true, true, true
+	again := done(aiFailed, StatusFailed) // posted once, run again, and failed
+	again.Posted = true
+	if _, got := queueNow(again); got != "Failed" {
+		t.Errorf("a failed second run says %q, want Failed", got)
+	}
 	for want, it := range map[string]AIQueueItem{
 		"Starting":                       working(AIProgress{State: aiStarting}),
 		"Contacting ai-manager":          working(AIProgress{State: aiContacting}),
@@ -135,6 +142,9 @@ func TestTheAIQueueSaysWhatACardDoes(t *testing.T) {
 		}
 	}
 	wait(queueWaitWorker)
+	apiContextReady = func(*TaskRecord) bool { return false } // newParallel puts it back
+	wait(queueWaitRead)
+	apiContextReady = func(*TaskRecord) bool { return true }
 	t.Setenv("GAOS_API_AUTORUN_DAILY", "1")
 	other := e.light()
 	e.mu.Lock()
@@ -147,6 +157,11 @@ func TestTheAIQueueSaysWhatACardDoes(t *testing.T) {
 	wait(queueWaitRunner)
 	t.Setenv("GAOS_RUNNER", "on")
 	wait(queueWaitWorker)
+	e.mu.Lock()
+	e.taskPtr(id).Role, e.taskPtr(id).DedupKey = "unit-test", queueRepo+"#1:unit-test"
+	e.masterPtr(e.desk).UnitTestAgent = false
+	e.mu.Unlock()
+	wait(queueWaitPerson)
 	switchAI(t, e.MemStore, false)
 	wait(queueWaitAIOff)
 

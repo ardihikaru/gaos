@@ -40,6 +40,9 @@ var apiContextReady = func(t *TaskRecord) bool { return true }
 // unattendedCap starts the refusal of a day's last start; the work queue tells it from the others by it.
 const unattendedCap = "unattended cap"
 
+// contextNotBuilt ends the refusal of a card that starts by itself once its context is read.
+const contextNotBuilt = "'s context is not built yet"
+
 // apiClaimLocked is the claim of the unattended path. s.mu is held.
 func (s *MemStore) apiClaimLocked(productID string, t *TaskRecord, stamp bool) error {
 	switch {
@@ -58,7 +61,7 @@ func (s *MemStore) apiClaimLocked(productID string, t *TaskRecord, stamp bool) e
 	case t.BlockReason == BlockEgress:
 		return reject(t.ID + " was refused by the egress pass")
 	case !apiContextReady(t):
-		return reject(t.ID + "'s context is not built yet")
+		return reject(t.ID + contextNotBuilt)
 	}
 	day := autoFixNow() / 86400
 	n := 0

@@ -43,11 +43,12 @@ Five waiting rows are shown, then *and n more waiting*, then the finished ones.
 | | Waiting for a free slot | ai-manager says pending |
 | | AI is working | ai-manager says processing |
 | Waiting | Waiting for a worker | GAOS starts it by itself: the scheduler (`GAOS_RUNNER=on`), or the unattended start (`apiClaimLocked`, `dashboard/apidispatch.go:41`) |
+| | GAOS reads the pull request first | that start waits for the card's context |
 | | Daily limit of unattended starts reached | that start refuses for its cap |
 | | Ready, a person starts it | any other refusal |
 | | AI manager is off / The runner is off | that switch |
 | Finished | Failed | the turn failed |
-| | No result | the turn was lost |
+| | No result | the card left Working and its turn never ended |
 | | Asked a question | it waits for the operator's answer |
 | | Review posted | a review that reached the forge (`cardPosted`) |
 | | Answered, then the card failed | the card is `FAILED` |

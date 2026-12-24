@@ -27,6 +27,7 @@ const (
 const (
 	queueWaitWorker = "Waiting for a worker"
 	queueWaitCap    = "Daily limit of unattended starts reached"
+	queueWaitRead   = "GAOS reads the pull request first"
 	queueWaitPerson = "Ready, a person starts it"
 	queueWaitAIOff  = "AI manager is off"
 	queueWaitRunner = "The runner is off"
@@ -112,10 +113,17 @@ func (s *MemStore) AIQueue(ctx context.Context, productIDs []string) (AIQueue, e
 			waiting = append(waiting, t)
 		default:
 			r := last[t.ID]
-			if r == nil || r.EndedAt == 0 || now-r.EndedAt >= queueFinishedFor {
+			if r == nil {
 				continue
 			}
-			it.Part, it.Progress, it.Since = queueFinished, s.aiProgressLocked(t, r, now), r.EndedAt
+			end := r.EndedAt
+			if end == 0 { // the card left Working and its run never ended: no result
+				end = s.lastChangesLocked([]*TaskRecord{t})[t.ID].At
+			}
+			if now-end >= queueFinishedFor {
+				continue
+			}
+			it.Part, it.Progress, it.Since = queueFinished, s.aiProgressLocked(t, r, now), end
 			_, review := reviewRound(t)
 			it.Posted = review && cardPosted(t)
 			it.Attention = t.Status == StatusBlocked || (t.Status == StatusReview && t.BlockReason == RuleSecretHeld) || heldForPerson(t)
@@ -170,7 +178,7 @@ func (s *MemStore) queueWaitLocked(t *TaskRecord) string {
 	case !runnerMaySpend():
 		return queueWaitRunner
 	case runnerMode() != RunnerManual:
-		if labelsAllowDispatch(t.Labels) && t.BlockReason != BlockEgress {
+		if labelsAllowDispatch(t.Labels) && t.BlockReason != BlockEgress && !s.unitCreatorHoldsLocked(t) {
 			return queueWaitWorker
 		}
 		return queueWaitPerson
@@ -181,6 +189,8 @@ func (s *MemStore) queueWaitLocked(t *TaskRecord) string {
 		return queueWaitWorker
 	case strings.HasPrefix(err.Error(), unattendedCap):
 		return queueWaitCap
+	case strings.HasSuffix(err.Error(), contextNotBuilt):
+		return queueWaitRead
 	}
 	return queueWaitPerson
 }
@@ -326,14 +336,14 @@ func queueNow(it AIQueueItem) (class, words string) {
 		return "draft", "Starting"
 	}
 	switch p := it.Progress; {
-	case it.Posted:
-		return "merged", "Review posted"
-	case p.State == aiFailed:
+	case p.State == aiFailed: // before Posted: a card that runs again keeps the reason of its last post
 		return "failed", "Failed"
 	case p.State == aiLost:
 		return "failed", "No result"
 	case p.State == aiAsked:
 		return "ready", "Asked a question"
+	case it.Posted && p.Status != StatusFailed:
+		return "merged", "Review posted"
 	case p.Status == StatusFailed:
 		return "failed", "Answered, then the card failed"
 	case it.Attention:
