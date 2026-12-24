@@ -380,9 +380,10 @@
       <tr><td><code>be</code> &mdash; backend only</td><td>the backend reviewer (the first assigned reviewer when no backend reviewer is assigned), whatever files changed, with the backend coding policy when the instance has it</td><td>API and GraphQL cases</td><td>API specs (<code>tests/api/rest/</code>)</td></tr>
       <tr><td><code>fe</code> &mdash; frontend only</td><td>the frontend reviewer (the first assigned reviewer when no frontend reviewer is assigned), whatever files changed, with the frontend coding policy when the instance has it</td><td>every case</td><td>browser specs (<code>tests/web/</code>)</td></tr>
       <tr><td><code>fullstack</code> &mdash; frontend and backend</td><td>chosen from the changed files, as for none</td><td>every case</td><td>browser specs (<code>tests/web/</code>); API specs too when the product has no <code>be</code> repository</td></tr>
+      <tr><td><code>automation</code> &mdash; automation only</td><td>the automation reviewer (the first assigned reviewer when none is assigned), whatever files changed, with the automation coding policy when the instance has it; refused for a repository with an automation directory</td><td>every case, with no label</td><td>nothing on staging</td></tr>
     </tbody>
   </table>
-  <p>There is no frontend kind: a frontend repository takes none, and its reviewer follows the changed files. Set a kind
+  <p>Set a kind
   from the <strong>Repositories</strong> block of the product page: each repository has a select, for an auto-fix admin
   (everyone else sees the kind as words). The change takes effect after a short pause, makes no call to the forge, and
   the answer says what the kind does on this instance. Leaving <code>be</code> asks first. The same editor stays on
@@ -397,7 +398,7 @@
   <ul>
     <li><strong>A Go service</strong> (backend, consumers, integrations): <code>be</code>. Every finding of its reviews must cite a policy, and a review without that evidence is not posted.</li>
     <li><strong>A web app</strong>: <code>fe</code>. Its reviews get the frontend policy whatever files changed, and its staging deploys may write missing browser specs (Route Planner&rsquo;s <code>acme/route-web</code> is <code>fe</code>; <code>acme/route-api</code> is <code>be</code>).</li>
-    <li><strong>An automation suite</strong>: none; <code>be</code> would replace the automation reviewer.</li>
+    <li><strong>An automation suite</strong>: <code>automation</code>. Its reviews get the automation policy whatever files changed. Where QA specs are written stays the auto-fix form&rsquo;s list (<a href="../product/decision-log.html#d-166">D-166</a>).</li>
     <li><strong>PHP, SQL migrations, documents, agent workspaces</strong>: none.</li>
     <li><strong>Not sure</strong>: leave it unset and change it later.</li>
   </ul>

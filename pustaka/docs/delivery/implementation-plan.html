@@ -208,7 +208,7 @@
       <tr data-tags="domain-c planning planner workflow wizard routing todo not-built m3.3"><td>T-043</td><td>M3.3</td><td>Reject a task that is not atomic: one concern, one workspace, at least one acceptance criterion</td><td>C-3, BR-11</td><td>❌</td></tr>
       <tr data-tags="domain-c planning planner workflow wizard routing todo not-built m3.4"><td>T-044</td><td>M3.4</td><td>Select role and model capability first, then risk, then cost &mdash; never cost first</td><td>C-4, BR-12</td><td>❌</td></tr>
       <tr data-tags="domain-c planning planner workflow wizard routing todo not-built m3.4"><td>T-045</td><td>M3.4</td><td>Model senior-role capacity across all products</td><td>C-5</td><td>❌</td></tr>
-      <tr data-tags="domain-c planning planner workflow wizard routing done built m3.5"><td>T-046</td><td>M3.5</td><td>Operator wizard: objective, scope, plan preview &mdash; <code>handlers_cw.go</code></td><td>C-6</td><td>✅</td></tr>
+      <tr data-tags="domain-c planning planner workflow wizard routing done built m3.5"><td>T-046</td><td>M3.5</td><td>Operator wizard: objective, scope, plan preview &mdash; removed in v0.125.0 (<a href="../product/decision-log.html#d-167">D-167</a>)</td><td>C-6</td><td>✅</td></tr>
       <tr data-tags="domain-c planning planner workflow wizard routing todo not-built m3.5"><td>T-047</td><td>M3.5</td><td>Survive a restart mid-wizard; the draft round-trips through hidden form fields with no server session</td><td>C-6</td><td>❌</td></tr>
       <tr data-tags="domain-d execution scheduler runner adapter handoff cost done built m4.1"><td>T-048</td><td>M4.1</td><td>Make the scheduler a pure function of the graph &mdash; <code>dashboard/scheduler.go</code>, imports limited to <code>fmt</code>, <code>sort</code> and <code>strings</code>, the clock passed in as a value, and the five blocking reasons of §7.4 returned per task</td><td>D-1</td><td>✅</td></tr>
       <tr data-tags="domain-d execution scheduler runner adapter handoff cost done built m4.1"><td>T-049</td><td>M4.1</td><td>Prove two replicas computing it independently reach the same answer &mdash; the second replica is handed the same graph in a shuffled row order, plus an AST test that closes the import list</td><td>D-1</td><td>✅</td></tr>
@@ -672,7 +672,7 @@
   explicit capacity across <em>all</em> products, not per workflow.</p>
 
   <h3 id="sub-m3-5">M3.5 — The wizard (T-046–T-047)</h3>
-  <p><code>C-6</code> is done: <code>dashboard/handlers_cw.go</code> runs three steps with a plan
+  <p>Removed in v0.125.0 (<a href="../product/decision-log.html#d-167">D-167</a>). As it was built: <code>C-6</code> is done: <code>dashboard/handlers_cw.go</code> runs three steps with a plan
   preview and moves coverage on creation. The draft round-trips through hidden form fields with no
   server session, which is a defensible choice for a prototype and a data-loss bug once a workflow
   is worth keeping.</p>

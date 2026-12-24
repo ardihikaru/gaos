@@ -147,12 +147,10 @@
   </table>
   <p><strong>Epics and cards.</strong> A case whose epic GAOS does not know creates it; the
   <code>epics</code> array supplies <code>code</code>, <code>title</code>, <code>service</code>,
-  <code>source</code> and <code>module</code>, and is read only for a code that does not exist yet. For each
-  new epic GAOS adds <strong>one card</strong> to the product's board, titled
-  <code>Automate: &lt;title&gt;</code>, and the card is always born <code>BLOCKED</code>: only an operator can
-  release it, and nothing the QA tools send ever moves a task. With no workflow, or while the operator is
-  replaying history, the epic is recorded and no card is made; <code>cardsDeferred</code> says
-  <code>no-workflow</code> or <code>replay</code>. Every text field is screened for secrets and stripped of
+  <code>source</code> and <code>module</code>, and is read only for a code that does not exist yet. A new
+  epic is recorded and makes no card, because a card needs a repository: <code>cardsAdded</code> is 0 and
+  <code>cardsDeferred</code> says <code>no-repository</code>, or <code>replay</code> while the operator is
+  replaying history. Every text field is screened for secrets and stripped of
   backticks, angle brackets and line breaks.</p>
   <div class="codeblock">
     <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>

@@ -167,7 +167,7 @@ var oldCards = []struct {
 	{"in review", TaskRecord{Status: StatusReview, WorkflowID: "wf-review"}, false, false},
 }
 
-// TC-1482
+// TC-1481
 func TestTheStartCancelsTheOldCardsWithoutARepository(t *testing.T) {
 	ctx := context.Background()
 	st := NewMemStore(1)
@@ -229,7 +229,7 @@ func TestTheStartCancelsTheOldCardsWithoutARepository(t *testing.T) {
 	}
 }
 
-// TC-1483
+// TC-1482
 func TestTheSweepAndTheDeskSurviveARestart(t *testing.T) {
 	arc := arcadeTestTarget(t)
 	ctx := context.Background()
@@ -343,7 +343,7 @@ func deskIDs(s *MemStore) []string {
 	return ids
 }
 
-// TC-1484
+// TC-1483
 func TestACreatedProductHasADeskAndGetsCards(t *testing.T) {
 	ctx := context.Background()
 	fg := &fakeGraph{}
@@ -435,7 +435,7 @@ func TestACreatedProductHasADeskAndGetsCards(t *testing.T) {
 	}
 }
 
-// TC-1485
+// TC-1484
 func TestAPolicyCardShowsThePolicyRepository(t *testing.T) {
 	st := repoStore(t, "acme/route-tests")
 	id := addCard(t, st, policyCardKey("portal", "GO-001:3"), "planner")

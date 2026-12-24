@@ -115,11 +115,11 @@ else
 fi
 
 go_tests=$(grep -rhoE "^func Test[A-Za-z0-9_]+" dashboard/*_test.go pustaka/*_test.go 2>/dev/null | wc -l | tr -d ' ')
-if grep -q "one thousand two hundred and ninety-one" pustaka/docs/assets/toc/product.js \
-   && [ "$go_tests" = "1291" ]; then
+if grep -q "one thousand two hundred and ninety-seven" pustaka/docs/assets/toc/product.js \
+   && [ "$go_tests" = "1297" ]; then
   ok "Go test count: $go_tests, matching the register"
 else
-  bad "Go test count: $go_tests tests on disk, register says one thousand two hundred and ninety-one"
+  bad "Go test count: $go_tests tests on disk, register says one thousand two hundred and ninety-seven"
 fi
 
 prose_check() {
@@ -130,9 +130,9 @@ prose_check() {
     bad "$label: $file does not say \"$want\""
   fi
 }
-prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand four hundred and sixty-five"
-prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand four hundred and sixty-five"
-prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and sixty-four entries"
+prose_check "QA case count in the register"  pustaka/docs/product/qa-test-plan.html "one thousand four hundred and seventy-five"
+prose_check "QA case count in the ToC"       pustaka/docs/assets/toc/product.js      "one thousand four hundred and seventy-five"
+prose_check "decision count in the log"      pustaka/docs/product/decision-log.html  "One hundred and sixty-six entries"
 prose_check "question count in the register"  pustaka/docs/product/open-questions.html "All forty-seven in one place"
 prose_check "rule count in the BRD"           pustaka/docs/product/brd.html           "Eighty-three rules"
 
