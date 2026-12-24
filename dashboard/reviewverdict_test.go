@@ -47,19 +47,20 @@ func TestAReviewIsCleanOnlyWithoutADoubt(t *testing.T) {
 		changed int
 		want    bool
 	}{
-		"text":              {[]ghFile{text}, 1, true},
-		"more files":        {[]ghFile{text}, 2, false},
-		"shortened":         {[]ghFile{file(text, func(f *ghFile) { f.Additions = 9 })}, 1, false},
-		"no patch":          {[]ghFile{file(text, func(f *ghFile) { f.Patch = "" })}, 1, false},
-		"binary":            {[]ghFile{{Filename: "a.png", Status: "added", SHA: fakeHead}}, 1, false},
-		"deleted binary":    {[]ghFile{{Filename: "a.png", Status: "removed", SHA: fakeHead}}, 1, false},
-		"mode only":         {[]ghFile{{Filename: "a.sh", Status: "modified", SHA: fakeHead}}, 1, false},
-		"empty":             {[]ghFile{{Filename: "__init__.py", Status: "added", SHA: emptyBlobSHA}}, 1, true},
-		"renamed":           {[]ghFile{{Filename: "b.go", Status: "renamed", SHA: fakeHead}}, 1, true},
-		"renamed, unshown":  {[]ghFile{{Filename: "b.go", Status: "renamed", Additions: 5}}, 1, false},
-		"nothing listed":    {nil, 0, false},
-		"over the limit":    {[]ghFile{file(text, func(f *ghFile) { f.Patch += strings.Repeat(" ", ghDiffMax) }), text}, 2, false},
-		"just at the limit": {[]ghFile{text, file(text, func(f *ghFile) { f.Patch += strings.Repeat(" ", ghDiffMax) })}, 2, true},
+		"text":             {[]ghFile{text}, 1, true},
+		"more files":       {[]ghFile{text}, 2, false},
+		"shortened":        {[]ghFile{file(text, func(f *ghFile) { f.Additions = 9 })}, 1, false},
+		"no patch":         {[]ghFile{file(text, func(f *ghFile) { f.Patch = "" })}, 1, false},
+		"binary":           {[]ghFile{{Filename: "a.png", Status: "added", SHA: fakeHead}}, 1, false},
+		"deleted binary":   {[]ghFile{{Filename: "a.png", Status: "removed", SHA: fakeHead}}, 1, false},
+		"mode only":        {[]ghFile{{Filename: "a.sh", Status: "modified", SHA: fakeHead}}, 1, false},
+		"empty":            {[]ghFile{{Filename: "__init__.py", Status: "added", SHA: emptyBlobSHA}}, 1, true},
+		"renamed":          {[]ghFile{{Filename: "b.go", Status: "renamed", SHA: fakeHead}}, 1, true},
+		"renamed, unshown": {[]ghFile{{Filename: "b.go", Status: "renamed", Additions: 5}}, 1, false},
+		"nothing listed":   {nil, 0, false},
+		"over the limit":   {[]ghFile{file(text, func(f *ghFile) { f.Patch += strings.Repeat(" ", ghDiffMax) }), text}, 2, false},
+		"the last is over": {[]ghFile{text, file(text, func(f *ghFile) { f.Patch += strings.Repeat(" ", ghDiffMax) })}, 2, false},
+		"below the limit":  {[]ghFile{text, file(text, func(f *ghFile) { f.Patch += strings.Repeat(" ", ghDiffMax-1000) })}, 2, true},
 	} {
 		_, rendered := renderDiffN(c.files)
 		if got := diffWhole(c.files, rendered, c.changed); got != c.want {

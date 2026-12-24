@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-164">
+        <td>D-164</td><td>2026-12-24</td>
+        <td><strong>A request that is too large is not sent again, and a backlog of writes is stored in small transactions.</strong>
+        Context: the diff of a pull request was capped at 256 KiB, which is ai-manager&rsquo;s limit for the whole request, so the review of a very large one was refused (413) every time. The card went back to READY and an unattended start sent it again, without end. Each try left a run and a copy of the packet, and a write that waits sends every unsaved record in one transaction, so that transaction grew until the database could never finish it and nothing was saved. Decision: (1) the diff takes at most 144 KiB, measured as it is sent, and a file that does not fit is left out and named to the reviewer; such a review never counts as one of the whole change; (2) a 413 ends the card as FAILED with <code>request-too-large</code>, the worker does not rest, and only a person starts it again; every other refusal keeps its old behaviour; (3) from its second try on, a waiting write first stores the desks, cards, packets and runs in transactions of at most 25 packets, runs and documents, or about 1 MiB, and what one stored stays stored. Consequence: a run can be in the graph a moment before the event that explains it, as a replay already allowed. Known limit: the writes that wait are in memory, so a killed process still loses them. Amends <a href="#d-145">D-145</a>.
+        Evidence: <code>dashboard/github.go</code>, <code>dashboard/runner.go</code>, <code>dashboard/store_arcade_retry.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-too-large">TC-1462 &hellip; TC-1464</a></td>
       </tr>
       <tr id="d-163">
         <td>D-163</td><td>2026-12-24</td>

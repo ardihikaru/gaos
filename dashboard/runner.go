@@ -326,6 +326,13 @@ func (s *MemStore) finishRun(deskID, taskID, runID string, att Attempt, runErr e
 	if m, ok := s.moveTaskLocked(taskID, to, rule); ok {
 		out = append(out, m)
 	}
+	if t := s.taskByIDLocked(taskID); t != nil {
+		if errors.Is(runErr, ErrRequestTooLarge) {
+			t.BlockReason = reasonTooLarge
+		} else if t.BlockReason == reasonTooLarge {
+			t.BlockReason = "" // an earlier attempt's
+		}
+	}
 	gateTo := ""
 	if gate != nil {
 		gateTo = gate.to
@@ -606,11 +613,23 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 				// it DISPATCHED forever, which would make the next boot
 				// reconcile a run that does not exist.
 				log.Printf("runner: %s did not start: %s", task, capRunes(err.Error(), 300))
-				s.moveTaskByID(task, StatusReady, MoveNotStarted)
+				s.backToReady(task, err)
 			}
 		}()
 	}
 	return decision
+}
+
+// reasonTooLarge is why a card ended whose request ai-manager refused for its size.
+const reasonTooLarge = "request-too-large"
+
+// backToReady makes a card whose turn did not start ready again. A request that is too large stays
+// FAILED: the same request is refused every time, and each try leaves a run and a copy of the packet.
+func (s *MemStore) backToReady(taskID string, err error) {
+	if errors.Is(err, ErrRequestTooLarge) {
+		return
+	}
+	s.moveTaskByID(taskID, StatusReady, MoveNotStarted)
 }
 
 // withoutReady drops READY tasks from a scheduler input (manual mode). A task

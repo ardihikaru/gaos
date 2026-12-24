@@ -270,7 +270,7 @@ func saysNothingAboutTheWorker(err error) bool {
 func (s *MemStore) restWorker(deskID, worker string, err error) {
 	long := errors.Is(err, errForeignWorkspace) || errors.Is(err, errDigestMismatch)
 	switch {
-	case saysNothingAboutTheWorker(err):
+	case saysNothingAboutTheWorker(err), errors.Is(err, ErrRequestTooLarge): // the request is at fault
 		return
 	case worker == "":
 		s.restFor(worker, restDefault, err.Error())

@@ -81,6 +81,7 @@ type ArcadeStore struct {
 	// queued behind it (v0.40.2). Both maps are guarded by mu.
 	written map[string]string
 	staged  map[string]string
+	batch   *writeBatch // only while a waiting write is tried again; see writeBacklog
 
 	// tap is the commit feed's callback (SetCommitTap); guarded by mu.
 	tap func(Event)
@@ -901,9 +902,7 @@ func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
 	if err := tx.Commit(ctx); err != nil {
 		// It may have landed, so what the graph holds under these keys is not
 		// known any more: the next write of each record must not be skipped.
-		for k := range s.staged {
-			delete(s.written, k)
-		}
+		s.forgetStaged()
 		return err
 	}
 	s.commitStage()
@@ -1348,7 +1347,7 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 	for _, a := range s.proj.artifactsSnapshot(deskID) {
 		key := "Artifact/" + a.ID
 		fp, same := s.unchanged(key, a)
-		if same {
+		if same || s.batch.skip(key, len(a.Body)) {
 			continue
 		}
 		s.stage(key, fp)
@@ -1372,7 +1371,7 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 		rec := slices[d]
 		key := "ContextSlice/" + d
 		fp, same := s.unchanged(key, rec)
-		if same {
+		if same || s.batch.skip(key, len(rec.Rendered)) {
 			continue
 		}
 		clean := true
@@ -1421,7 +1420,7 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 	for _, r := range runs {
 		key := "TaskRun/" + r.ID
 		fp, same := s.unchanged(key, r)
-		if same {
+		if same || s.batch.skip(key, 0) {
 			continue
 		}
 		clean := true

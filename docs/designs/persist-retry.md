@@ -118,6 +118,10 @@ One try has a budget of 10 s times the number of tries so far plus one, at most 
 
 A commit that fails may have landed, so `writeResult` then forgets the fingerprints (`written`) of the records in it. Otherwise a card that went back to its old value meanwhile would be skipped and the graph would keep the other one.
 
+**A backlog (D-164, v0.123.1).** From its second try on, a head that carries a floor first calls `writeBacklog`: the changed desks, cards, packets, documents
+and runs, in transactions of at most 25 packets, runs and documents or about 1 MiB. Each one that commits stays stored, so a backlog of any size shrinks with every try. Before that, all
+of them went into the head's own transaction, which past some size could never finish.
+
 **Set aside** means: removed, logged with its event types, entities and texts, and counted in `rejectedChanges`. Its desk, task and run records are not staged
 and are written by the next persist; its events and other records are lost at the next restart. `persistBackground` counts a refusal the same way.
 A desk or task record that is itself refused is in every write until it changes, as today, and each of those writes is refused and counted.

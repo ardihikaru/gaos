@@ -223,7 +223,7 @@ func (s *MemStore) collectTurn(ctx context.Context, ad Adapter, c Cleared, r Tas
 			s.restWorker(r.DeskID, r.Provider, err)
 		}
 		s.finishRun(r.DeskID, r.TaskID, r.ID, Attempt{Digest: c.Digest()}, err)
-		s.moveTaskByID(r.TaskID, StatusReady, MoveNotStarted)
+		s.backToReady(r.TaskID, err)
 		return
 	}
 	if att.Failure == SigRequestLost {
