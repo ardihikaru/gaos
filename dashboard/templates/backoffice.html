@@ -242,11 +242,9 @@
     <p title="{{with .Goal}}{{.}} · {{end}}owner {{.Owner}} · {{.Repos}}">{{with .Goal}}{{.}} · {{end}}owner {{.Owner}} · <span class="mono">{{.Repos}}</span></p>
   </div>
   <span class="sp">
-    {{/* Sync shows on the tabs whose content injection writes; the Board has
-         its own New task, so Create workflow is not repeated there
+    {{/* Sync shows on the tabs whose content injection writes
          (docs/designs/board-and-list-ux.md §3.5). */}}
     {{if or (eq .Tab "brd") (eq .Tab "stories") (eq .Tab "diagrams") (eq .Tab "knowledge") (eq .Tab "blueprint")}}<button class="btn" hx-post="products/{{.ID}}/inject?tab={{.Tab}}" hx-target="#sink" hx-swap="innerHTML" title="Projects this record — requirements, stories, criteria, diagrams, decisions and the Blueprint — into the graph database (ArcadeDB). Without one, it records the injection and rescores readiness.">Sync record to graph</button>{{end}}
-    {{if ne .Tab "board"}}<button class="btn btn-primary" hx-get="ui/cw?product={{.ID}}&amp;lock=1" hx-target="#sink" hx-swap="innerHTML">Create workflow</button>{{end}}
   </span>
 </header>
 
@@ -526,16 +524,14 @@
 <div class="block board-block" id="boardPane" data-product="{{.ProductID}}">
   <div class="board-head">
     <h4>Board — the product's tasks by status</h4>
-    <button class="btn btn-primary" type="button" hx-get="ui/cw?product={{.ProductID}}&amp;lock=1" hx-target="#sink" hx-swap="innerHTML">New task</button>
-    {{if .RepositoryCreate}}<button class="btn" type="button" hx-get="products/{{.ProductID}}/board/repository-task" hx-target="#sink">New repository task</button>{{end}}
-
+    {{if .RepositoryCreate}}<button class="btn btn-primary" type="button" hx-get="products/{{.ProductID}}/board/repository-task" hx-target="#sink">New repository task</button>{{end}}
   </div>
   <section id="repositoryTask" hidden></section>
   {{template "board-help" .}}
   {{template "label-legend" .Legend}}
   <p class="board-lede">A move is a request: the task state machine decides, and a
   refused move changes nothing. Drag a card, or use its buttons — they show only the moves allowed now.</p>
-  {{if eq .Page.All 0}}<p class="board-none">No tasks yet. Press New task to plan this product's stories into tasks.</p>{{end}}
+  {{if eq .Page.All 0}}<p class="board-none">No cards yet. A pull request in a linked repository makes one{{if .RepositoryCreate}}, and so does New repository task{{end}}.</p>{{end}}
   {{template "board-bar" .}}
   {{if .Table}}
     {{template "board-table" .}}
@@ -703,8 +699,8 @@
 <details class="board-help">
   <summary>How the AI picks up tasks</summary>
   <ol>
-    {{/* store_mem.go CreateWorkflow; the gated implement task, :2282-2309 */}}
-    <li><b>Plan.</b> <em>New task</em> turns the stories you pick into tasks. Most start in <b>Backlog</b>; under the design gate an implementation task starts in <b>Blocked</b> until its design is reviewed.</li>
+    {{/* prflow.go PlanPullRequestCards; store_arcade_repository_task.go insertRepositoryBatch (D-167) */}}
+    <li><b>Plan.</b> A pull request in a linked repository makes a card{{if .RepositoryCreate}}, and so does <em>New repository task</em>{{end}}. A new card starts in <b>Backlog</b>.</li>
     {{/* scheduler.go Schedule; board.go legalMove; main.go control loop */}}
     <li><b>Backlog → Ready.</b> {{if or (eq .Runner "off") (eq .Runner "noadapter")}}Nothing is readied on this deployment: tasks stay in Backlog.{{else}}GAOS moves a task to Ready by itself once its prerequisites are done, the product is ready enough, an agent can take it and the budget allows. Until then the card waits in Backlog. You cannot drag Backlog ↔ Ready.{{end}}</li>
     {{/* runner.go RunOnce (on); board.go dispatchNow (manual), D-080 */}}

@@ -37,7 +37,7 @@
   }
 
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-close-sheet],[data-close-modal],[data-answer-open],[data-timing-open],[data-sheet-open],[data-toggle],[data-pick],[data-nav],#themeBtn,#boTheme,.story-pick");
+    var t = e.target.closest("[data-close-sheet],[data-close-modal],[data-answer-open],[data-timing-open],[data-sheet-open],[data-toggle],[data-nav],#themeBtn,#boTheme");
     if (!t) return;
 
     if (t.id === "themeBtn" || t.id === "boTheme") { toggleTheme(); return; }
@@ -59,28 +59,8 @@
       }
       return;
     }
-
-    /* Wizard step 1: picking a product writes the hidden input the whole draft
-       round-trips through, rather than firing a request per click. */
-    if (t.dataset.pick) {
-      var form = document.getElementById("cwForm");
-      if (!form) return;
-      var input = form.querySelector('input[name="product"]');
-      if (input) input.value = t.dataset.pick;
-      form.querySelectorAll("[data-pick]").forEach(function (b) {
-        b.setAttribute("aria-pressed", String(b === t));
-      });
-      return;
-    }
   });
 
-  /* The story checkboxes are hidden inputs behind a styled label, so the
-     pressed state has to be mirrored for the CSS and for a screen reader. */
-  document.addEventListener("change", function (e) {
-    var lbl = e.target.closest(".story-pick");
-    if (lbl && e.target.type === "checkbox") lbl.setAttribute("aria-pressed", String(e.target.checked));
-    clearSaved(e);
-  });
   /* A settings form's "Saved." (the kinds editor, D-103 §2.1; the unit checks,
      D-105 §4.1) describes the form as it was saved: the first edit after that
      makes it untrue, so it goes. "input" catches typing, "change" a select. */
@@ -90,6 +70,7 @@
     if (saved) saved.remove();
   }
   document.addEventListener("input", clearSaved);
+  document.addEventListener("change", clearSaved);
 
   /* The unit checks' result source (D-106 §4.3): the fields of the source not
      selected are hidden. A field swap, so no transition; without JavaScript
@@ -187,8 +168,7 @@
 
   /* ---------- modals ----------
      A modal is open while its .modal-back is not hidden. The answer sheet
-     (.modal-anim) has an enter and an exit; the wizard does not, because every
-     step re-renders it and would replay the entrance. */
+     (.modal-anim) has an enter and an exit. */
   var trigger = null;      // what opened the answer sheet: focus goes back here
   var openedByKey = false; // a key opened it: then it appears without motion
 

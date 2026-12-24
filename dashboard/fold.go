@@ -144,7 +144,7 @@ func reduce(st FloorState, e Event) FloorState {
 	// ---- planning ----
 
 	case WorkflowCreated:
-		// A new objective on an existing desk: the wizard's CreateWorkflow, or
+		// A new objective on an existing desk: CreateWorkflow, or
 		// the simulator picking up the next goal after a completed workflow.
 		d.State = StateActive
 		d.WorkflowID = p.WorkflowID

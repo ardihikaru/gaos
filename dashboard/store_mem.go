@@ -426,8 +426,8 @@ func (s *MemStore) pickTask(d Desk) string {
 // produces is not a planned task's: since T-042 a planned Task carries an id of
 // the form "wf-9-t-1", qualified by qualify() so two plans cannot collide under
 // Task (tenantId, id) UNIQUE. Three id spaces now exist where a reader will
-// assume one -- this display id, the plan-local "t-1" PlanWorkflow hands the
-// wizard, and the graph id. This one is the display id. It is not a key to
+// assume one -- this display id, the plan-local "t-1" of PlanWorkflow, and
+// the graph id. This one is the display id. It is not a key to
 // anything the scheduler reads, and the day the graph drives the desk it should
 // be retired rather than reconciled.
 func taskIDOf(d Desk) string {
@@ -1945,6 +1945,7 @@ func (s *MemStore) CreateProduct(ctx context.Context, dr ProductDraft) (Result, 
 		ID: id, Code: strings.ToUpper(firstN(name, 2)), Owner: owner,
 		Priority: prio, Stage: "draft", Repos: []string{repo},
 	})
+	s.seatDeskLocked(id) // the Result carries the floor, so the desk is stored too
 	e := s.emit(ProductCreated, id, name+" record created"+linkedText, KindInfo, EventPayload{})
 	r := s.result("Product record created. Fill the requirements before planning work.", e)
 	m := s.masterPtr(id).Clone()
@@ -2132,8 +2133,11 @@ func (s *MemStore) evaluateReadiness(id string, m Master) []Event {
 // ---------- planning ----------
 
 // PlanWorkflow is pure. It reads the master and returns a task graph without
-// writing anything, so the wizard can show a plan the operator is free to throw
-// away.
+// writing anything, so a caller can show a plan before it is stored.
+//
+// No route calls it any more, nor CreateWorkflow: a card needs a repository (D-167). The scheduler,
+// the design gate and the conversations still serve the cards planned earlier, and their tests
+// build such cards with these two. TestNoRouteMakesACardWithoutARepository holds the line.
 //
 // T-042 changed the shape from a line to a graph. It used to hand every task
 // the previous one as its single prerequisite, which made "acyclic" true the
@@ -2162,8 +2166,8 @@ func (s *MemStore) PlanWorkflow(ctx context.Context, d WorkflowDraft) ([]PlanTas
 		return nil, ErrNotFound
 	}
 	// BR-07. Below the floor there is no plan, only a list. Refusing here rather
-	// than in the handler is what makes the rule hold for every caller: the
-	// wizard, the API and ArcadeStore, which reaches this same method through
+	// than in a handler is what makes the rule hold for every caller, ArcadeStore
+	// included, which reaches this same method through
 	// the projection and so cannot drift from it.
 	if score := m.ReadinessScore(); score < PlanFloor {
 		return nil, &NotReadyError{
@@ -2241,6 +2245,7 @@ func (s *MemStore) PlanWorkflow(ctx context.Context, d WorkflowDraft) ([]PlanTas
 	return plan, nil
 }
 
+// CreateWorkflow stores a plan as a workflow of cards. No route calls it any more (PlanWorkflow).
 func (s *MemStore) CreateWorkflow(ctx context.Context, d WorkflowDraft, plan []PlanTask) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2266,36 +2271,9 @@ func (s *MemStore) CreateWorkflow(ctx context.Context, d WorkflowDraft, plan []P
 	if err := validatePlan(plan); err != nil {
 		return Result{}, err
 	}
-	idx := s.deskIdxByID(d.ProductID)
+	idx := s.seatDeskLocked(d.ProductID)
 	if idx < 0 {
-		// D-076: a product made in the back office has no desk, because desks
-		// were only ever built for the seeded products. Seat an idle one; the
-		// code below activates it. No event records it and the fold skips events
-		// for desks it never seated (fold.go), so a parked floor does not show
-		// it -- the first runtime desk, and a known gap rather than a hidden one.
-		var p *Product
-		for i := range s.products {
-			if s.products[i].ID == d.ProductID {
-				p = &s.products[i]
-			}
-		}
-		if p == nil {
-			return Result{}, ErrNotFound
-		}
-		// In (id length, id) order, the order ArcadeStore.load restores, so a
-		// restart does not shift the index of any desk (the desk routes are
-		// keyed by it). The seeded desks p-1..p-5 sort first and are untouched.
-		nd := Desk{ID: p.ID, Name: p.Name, Repo: p.Repo, Goal: p.Goal, State: StateIdle}
-		idx = len(s.desks)
-		for i, d := range s.desks {
-			if len(d.ID) > len(nd.ID) || (len(d.ID) == len(nd.ID) && d.ID > nd.ID) {
-				idx = i
-				break
-			}
-		}
-		s.desks = append(s.desks, Desk{})
-		copy(s.desks[idx+1:], s.desks[idx:])
-		s.desks[idx] = nd
+		return Result{}, ErrNotFound
 	}
 
 	// The picked stories now have planned tasks, which is what moves the
@@ -2406,7 +2384,7 @@ func (s *MemStore) CreateWorkflow(ctx context.Context, d WorkflowDraft, plan []P
 	return s.result("Workflow created. The desk is live on the floor.", ev...), nil
 }
 
-// taskPriority maps the wizard's three words onto Task.priority, which
+// taskPriority maps the three priority words onto Task.priority, which
 // 04-execution.sql declares INTEGER with min 0 and max 100 and a default of 50.
 // Three points on a scale of a hundred rather than a scale of three, because
 // the column is the one that exists and T-044's routing will want room between

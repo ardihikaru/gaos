@@ -371,7 +371,6 @@ func checkCookielessRoutesAreGated(t *testing.T) {
 	t.Helper()
 	srv, _ := newTestServer(t)
 	for _, c := range []struct{ method, path string }{
-		{"POST", "/workflows"},
 		{"POST", "/tasks/0/dispatch"},
 		{"POST", "/tasks/0/approve"},
 		{"POST", "/tasks/0/retry"},

@@ -134,7 +134,6 @@ func TestEveryRouteAnswers(t *testing.T) {
 		{"GET", "/products/p-1?tab=timeline", 200},
 		{"GET", "/products/p-1/readiness", 200},
 		{"POST", "/products/p-1/inject", 200},
-		{"GET", "/ui/cw", 200},
 		// D-094: the page routes -- nine views, a product section by slug, and
 		// the two redirects (the id form, and a product with no section).
 		{"GET", "/inbox", 200},
@@ -160,6 +159,8 @@ func TestEveryRouteAnswers(t *testing.T) {
 		{"GET", "/ui/timeline", 404},
 		{"POST", "/ui/pause", 404},
 		{"POST", "/ui/desk/1/review", 404},
+		// The create-workflow wizard, retired by D-167.
+		{"GET", "/ui/cw", 404},
 	}
 	for _, c := range cases {
 		w := do(t, s, c.method, c.path, nil, cs...)
@@ -190,7 +191,7 @@ func TestNoZgotmplZ(t *testing.T) {
 	s, _ := newTestServer(t)
 	cs := boCookies()
 	for _, p := range []string{
-		"/", "/ui/bo/agents", "/products/p-1", "/products/p-1?tab=timeline", "/ui/cw",
+		"/", "/ui/bo/agents", "/products/p-1", "/products/p-1?tab=timeline",
 	} {
 		w := do(t, s, "GET", p, nil, cs...)
 		if strings.Contains(w.Body.String(), "ZgotmplZ") {
@@ -691,47 +692,6 @@ func TestCreateWorkflowNeedsAnObjective(t *testing.T) {
 	}
 }
 
-// The wizard's draft round-trips through hidden form fields. If that breaks,
-// step 3 silently plans against the wrong product.
-func TestWizardDraftRoundTrips(t *testing.T) {
-	s, _ := newTestServer(t)
-	form := url.Values{
-		"step": {"2"}, "product": {"p-1"}, "goal": {"Ship it"},
-		"priority": {"medium"}, "gate": {"no"},
-		"stories": {"US-01", "US-02"},
-	}
-	w := do(t, s, "POST", "/ui/cw/step/3", form, boCookies()...)
-	if w.Code != 200 {
-		t.Fatalf("status = %d", w.Code)
-	}
-	body := w.Body.String()
-	for _, want := range []string{`name="product" value="p-1"`, `name="goal" value="Ship it"`, `value="US-01"`, `value="US-02"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the draft lost %s", want)
-		}
-	}
-}
-
-func TestWizardRefusesToAdvanceWithoutAProduct(t *testing.T) {
-	s, _ := newTestServer(t)
-	w := do(t, s, "POST", "/ui/cw/step/2", url.Values{"step": {"1"}}, boCookies()...)
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422", w.Code)
-	}
-	if !strings.Contains(w.Body.String(), "Pick the product") {
-		t.Error("the refusal must reach the operator as a toast")
-	}
-}
-
-// Going BACK must never be blocked by the field you went back to fix.
-func TestWizardBackIsNeverValidated(t *testing.T) {
-	s, _ := newTestServer(t)
-	w := do(t, s, "POST", "/ui/cw/step/1", url.Values{"step": {"2"}, "product": {""}}, boCookies()...)
-	if w.Code != 200 {
-		t.Fatalf("going back was blocked: %d", w.Code)
-	}
-}
-
 // ---------- the sequence renderer ----------
 
 func TestRenderSequence(t *testing.T) {
@@ -879,39 +839,7 @@ func TestTheTimelineAndQAPanesPageByTen(t *testing.T) {
 	}
 }
 
-// TC-759: the wizard opened from a product shows the product instead of the
-// picker, and keeps showing it through every step. Presentation only.
-func TestTheWizardLocksTheProduct(t *testing.T) {
-	s, _ := newTestServer(t)
-	open := do(t, s, "GET", "/ui/cw?product=p-1&lock=1", nil, boCookies()...)
-	b := open.Body.String()
-	if open.Code != 200 || strings.Contains(b, "data-pick=") || !strings.Contains(b, `class="cw-locked"`) || !strings.Contains(b, "New tasks for ") || !strings.Contains(b, `name="lock" value="1"`) {
-		t.Fatalf("the wizard opened locked answered %d; want no picker, a cw-locked block, \"New tasks for\" and the lock carried", open.Code)
-	}
-	form := url.Values{"step": {"1"}, "product": {"p-1"}, "lock": {"1"}, "goal": {"Ship it"}, "priority": {"high"}, "gate": {"yes"}}
-	two := do(t, s, "POST", "/ui/cw/step/2", form, boCookies()...).Body.String()
-	if !strings.Contains(two, `name="lock" value="1"`) {
-		t.Errorf("step 2 lost the lock")
-	}
-	form.Set("step", "2")
-	back := do(t, s, "POST", "/ui/cw/step/1", form, boCookies()...).Body.String()
-	if strings.Contains(back, "data-pick=") || !strings.Contains(back, `class="cw-locked"`) {
-		t.Errorf("going back to step 1 shows the picker again; the lock must round-trip")
-	}
-	three := do(t, s, "POST", "/ui/cw/step/3", form, boCookies()...).Body.String()
-	if !strings.Contains(three, ">Create tasks</button>") {
-		t.Errorf("step 3 of the locked wizard does not submit with \"Create tasks\"")
-	}
-	for _, q := range []string{"/ui/cw?product=p-1", "/ui/cw?product=nope&lock=1"} {
-		w := do(t, s, "GET", q, nil, boCookies()...)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "data-pick=") || strings.Contains(w.Body.String(), `class="cw-locked"`) {
-			t.Errorf("%s answered %d without the picker; an unlocked or unknown product shows every product", q, w.Code)
-		}
-	}
-}
-
-// TC-761: Sync record to graph is offered on the tabs whose content it writes,
-// and the Board does not repeat Create workflow beside its own New task.
+// TC-761: Sync record to graph is offered on the tabs whose content it writes.
 func TestSyncRecordShowsOnlyOnRecordTabs(t *testing.T) {
 	s, _ := newTestServer(t)
 	title := func(tab string) string {
@@ -926,11 +854,5 @@ func TestSyncRecordShowsOnlyOnRecordTabs(t *testing.T) {
 		if got := strings.Contains(title(tab), ">Sync record to graph</button>"); got != want {
 			t.Errorf("tab %s: Sync record to graph shown = %v, want %v", tab, got, want)
 		}
-	}
-	if strings.Contains(title("board"), ">Create workflow</button>") {
-		t.Errorf("the Board's title row repeats Create workflow beside New task")
-	}
-	if !strings.Contains(title("brd"), `hx-get="ui/cw?product=p-1&amp;lock=1"`) {
-		t.Errorf("Create workflow on a product tab does not open the wizard locked to the product")
 	}
 }

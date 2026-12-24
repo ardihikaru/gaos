@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The QA tools' create-only door and the cards it may add (qacatalog_create.go,
+// The QA tools' create-only door, which makes no card (qacatalog_create.go,
 // design §4.12).
 
 // workflowFixture is a created product with a gated three-task workflow:
@@ -177,7 +177,8 @@ func TestQaToolsMayCreateButNeverChangeACase(t *testing.T) {
 	}
 }
 
-func TestANewEpicGetsOneBlockedCardAndNothingElseMoves(t *testing.T) {
+// TC-409, amended by D-167.
+func TestANewEpicMakesNoCardAndNothingElseMoves(t *testing.T) {
 	srv, st := newTestServer(t)
 	ctx := context.Background()
 	pid := workflowFixture(t, st, "Card Probe")
@@ -192,97 +193,39 @@ func TestANewEpicGetsOneBlockedCardAndNothingElseMoves(t *testing.T) {
 		}
 	}
 	st.mu.Unlock()
-	// The review of the probe has CLEARED: that must not release a QA card.
-	st.mu.Lock()
-	for i := range st.tasks {
-		if st.tasks[i].DeskID == pid && st.tasks[i].Title == "Review" {
-			st.tasks[i].Status = StatusDone
-		}
-	}
-	st.mu.Unlock()
 	before, beforeOther := statusesOf(st, pid), statusesOf(st, other)
 	evTP, evTM := countEventsOfType(st, TaskPlanned), countEventsOfType(st, TaskMoved)
 
 	code, out, body := postCases(t, srv, pid, tokQA, map[string]any{
 		"epics": []any{map[string]any{"code": "NEW", "title": "New Epic", "service": "svc", "source": "docs/x.md"}},
 		"cases": []any{newCase("TC-NEW-001", "NEW"), newCase("TC-NEW-002", "NEW")}})
-	if code != 200 || out.CardsAdded != 1 || out.EpicsAdded != 1 || out.Created != 2 {
-		t.Fatalf("create = %d %s, want 1 epic, 1 card, 2 cases", code, body)
+	if code != 200 || out.CardsAdded != 0 || out.CardsDeferred != "no-repository" || out.EpicsAdded != 1 || out.Created != 2 {
+		t.Fatalf("create = %d %s, want 1 epic, 2 cases and no card, because of no-repository", code, body)
 	}
-	var card *TaskRecord
-	for _, tk := range st.tasksSnapshot(pid) {
-		if tk.Title == "Automate: New Epic" {
-			tk := tk
-			card = &tk
-		}
-	}
-	if card == nil {
-		t.Fatal("no card was added")
-	}
-	if card.Status != StatusBlocked || card.BlockReason != ReasonQaEpicAdded || card.Kind != TaskKindImplement ||
-		card.Story != "" || len(card.Deps) != 1 || card.Ordinal != 3 {
-		t.Errorf("the card = %+v, want BLOCKED with the QA reason, implement, Plan lane, one dep, ordinal 3", *card)
-	}
-	if countEventsOfType(st, TaskPlanned) != evTP+1 || countEventsOfType(st, TaskMoved) != evTM+1 {
-		t.Error("a new card must write exactly one TaskPlanned and one TaskMoved")
+	if countEventsOfType(st, TaskPlanned) != evTP || countEventsOfType(st, TaskMoved) != evTM {
+		t.Error("a new epic planned or moved a card; the QA catalog has no repository to put one in")
 	}
 	// Nothing else moved: this product's tasks, and the bystander's, are as they were.
-	after := statusesOf(st, pid)
-	for id, was := range before {
-		if after[id] != was {
-			t.Errorf("task %s went from %q to %q", id, was, after[id])
-		}
+	if after := statusesOf(st, pid); !reflect.DeepEqual(before, after) {
+		t.Errorf("a QA write changed this product's tasks: %v, were %v", after, before)
 	}
 	if !reflect.DeepEqual(beforeOther, statusesOf(st, other)) {
 		t.Error("a QA write changed another product's tasks")
 	}
 	m, _ := st.Master(ctx, pid)
-	if m.Qa.Epics[0].Task != card.ID {
-		t.Errorf("the epic's card id = %q, want %q", m.Qa.Epics[0].Task, card.ID)
+	if len(m.Qa.Epics) != 1 || m.Qa.Epics[0].Title != "New Epic" || m.Qa.Epics[0].Task != "" {
+		t.Errorf("the epics = %+v, want New Epic with no card", m.Qa.Epics)
 	}
-	// A second case in the epic adds no card; neither does a repeat.
-	if _, o, _ := postCases(t, srv, pid, tokQA, map[string]any{"cases": []any{newCase("TC-NEW-003", "NEW")}}); o.CardsAdded != 0 || o.EpicsAdded != 0 {
-		t.Errorf("a second case in the epic: %+v, want no new card", o)
+	if sum, _ := st.QaSummary(ctx, pid); len(sum.NoCard) != 1 || sum.NoCard[0] != "NEW" {
+		t.Errorf("the summary's noCard = %v, want [NEW]", sum.NoCard)
 	}
-	// The fold rebuilds the same card, ordinal included.
-	var folded *TaskRecord
-	for _, tk := range foldTasks(st.rawEvents(), pid) {
-		if tk.ID == card.ID {
-			tk := tk
-			folded = &tk
-		}
-	}
-	if folded == nil || folded.Status != StatusBlocked || folded.Ordinal != card.Ordinal {
-		t.Errorf("the fold's card = %+v, want BLOCKED at ordinal %d", folded, card.Ordinal)
-	}
-	// The board carries live counts on the card and nowhere else.
-	b, _ := st.Board(ctx, pid)
-	for _, c := range b.Cards {
-		if c.ID == card.ID {
-			if c.Qa == nil || c.Qa.Cases != 3 || c.Qa.Epic != "NEW" {
-				t.Errorf("the card's badge = %+v, want 3 cases of NEW", c.Qa)
-			}
-		} else if c.Qa != nil {
-			t.Errorf("card %q carries a badge it should not", c.Label)
-		}
+	// A second case in the epic adds no epic, so nothing was deferred.
+	_, o, _ := postCases(t, srv, pid, tokQA, map[string]any{"cases": []any{newCase("TC-NEW-003", "NEW")}})
+	if o.CardsAdded != 0 || o.EpicsAdded != 0 || o.CardsDeferred != "" {
+		t.Errorf("a second case in the epic: %+v, want no epic and nothing deferred", o)
 	}
 
-	// A product with no workflow records the epic and makes no card.
-	if _, err := st.CreateProduct(ctx, ProductDraft{Name: "No Workflow"}); err != nil {
-		t.Fatal(err)
-	}
-	ms, _ := st.Masters(ctx)
-	nw := ms[len(ms)-1].ID
-	srv.api = newAPIConfig(tokAdmin, tokQA, tokOut, pid+","+nw)
-	_, o, _ := postCases(t, srv, nw, tokQA, map[string]any{"cases": []any{newCase("TC-ZED-001", "ZED")}})
-	if o.EpicsAdded != 1 || o.CardsAdded != 0 || o.CardsDeferred != "no-workflow" {
-		t.Errorf("no workflow: %+v, want an epic, no card, no-workflow", o)
-	}
-	if sum, _ := st.QaSummary(ctx, nw); len(sum.NoCard) != 1 || sum.NoCard[0] != "ZED" {
-		t.Errorf("the summary's noCard = %v, want [ZED]", sum.NoCard)
-	}
-
-	// Parked: the epic is recorded, the card deferred, and the live desks are untouched.
+	// Parked: the epic is recorded, the answer says replay, and the live desks are untouched.
 	st.mu.RLock()
 	liveDesks := make([]Desk, len(st.desks))
 	for i, d := range st.desks {
@@ -344,6 +287,7 @@ func firstTaskTitled(st *MemStore, pid, title string) string {
 	return ""
 }
 
+// TC-410: the epic cards of a product seeded before D-167.
 func TestTheBoardCardCarriesLiveCaseCounts(t *testing.T) {
 	srv, st := newTestServer(t)
 	srv.api = newAPIConfig(tokAdmin, tokQA, tokOut, "")
@@ -356,10 +300,20 @@ func TestTheBoardCardCarriesLiveCaseCounts(t *testing.T) {
 	}
 	pid := seeded.ProductID
 	m, _ := st.Master(ctx, pid)
-	for _, e := range m.Qa.Epics {
-		if e.Task == "" {
-			t.Errorf("epic %s has no card id after the seed", e.Code)
-		}
+	plan := []PlanTask{{ID: "t-1", Title: "Design", Role: "architect", Kind: TaskKindDesign},
+		{ID: "t-2", Title: "Review", Role: "qa", Kind: TaskKindReview, Deps: []string{"t-1"}}}
+	for i, e := range m.Qa.Epics {
+		plan = append(plan, PlanTask{ID: fmt.Sprintf("t-%d", i+3), Title: "Automate: " + e.Title, Role: "qa", Kind: TaskKindImplement, Deps: []string{"t-2"}})
+	}
+	if _, err := st.CreateWorkflow(ctx, WorkflowDraft{ProductID: pid, Goal: "Automate the catalog"}, plan); err != nil {
+		t.Fatal(err)
+	}
+	epics := m.Qa.Epics
+	for i := range epics {
+		epics[i].Task = firstTaskTitled(st, pid, "Automate: "+epics[i].Title)
+	}
+	if _, _, err := st.QaImport(ctx, pid, QaImportIn{Epics: epics}); err != nil {
+		t.Fatal(err)
 	}
 	b, _ := st.Board(ctx, pid)
 	withBadge := 0
