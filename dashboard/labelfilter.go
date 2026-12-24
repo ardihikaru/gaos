@@ -309,16 +309,23 @@ func fixRowLabels(fx FixPR, d Defect) []string {
 // cardPRLabelsLocked are the labels of the pull request a card is about, or, for a repository card, of the
 // one it opened. row answers the product's stored row. Caller holds s.mu.
 func (s *MemStore) cardPRLabelsLocked(t *TaskRecord, row func(ref string) (PullRequest, bool)) []string {
-	ref := prCardRef(t)
+	ref := s.cardPRRefLocked(t)
 	if ref == "" {
-		_, e, ok := s.repositoryEntryLocked(*t)
-		if !ok || e.PR == nil || e.PR.Number <= 0 {
-			return nil
-		}
-		ref = prRefKey(e.Repository, e.PR.Number)
+		return nil
 	}
 	r, _ := row(ref)
 	return r.Labels
+}
+
+// cardPRRefLocked is that pull request, lower-cased owner/repo#n; "" for none. Caller holds s.mu.
+func (s *MemStore) cardPRRefLocked(t *TaskRecord) string {
+	if ref := prCardRef(t); ref != "" {
+		return ref
+	}
+	if _, e, ok := s.repositoryEntryLocked(*t); ok && e.PR != nil && e.PR.Number > 0 {
+		return prRefKey(e.Repository, e.PR.Number)
+	}
+	return ""
 }
 
 // roundsOf is, per pull request, the review rounds that have a card.

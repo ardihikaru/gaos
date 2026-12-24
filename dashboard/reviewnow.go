@@ -299,6 +299,10 @@ func (s *server) startReviewOf(w http.ResponseWriter, r *http.Request, id, view 
 		s.rend.RenderWithChrome(w, "empty", v)
 		return
 	}
+	if view == "board" { // D-171: the columns that changed
+		s.renderBoardAfter(w, r, Result{Toast: toast.text}, id)
+		return
+	}
 	s.renderBOView(w, r, Result{Toast: toast.text}, "notifications")
 }
 
@@ -487,7 +491,9 @@ func (f *prFlow) reviewNow(ctx context.Context, productID string, row PullReques
 			"GAOS does not review this pull request: " + reviewSkips[skip] + "."}
 	}
 	if card, ok := f.latestReviewCard(ctx, productID, row); ok {
-		return f.restartReview(ctx, productID, row, card, pr, actor)
+		toast, no := f.restartReview(ctx, productID, row, card, pr, actor)
+		f.labelRestarted(ctx, productID, row, card, pr, toast)
+		return toast, no
 	}
 	out := f.handle(ctx, PREvent{Kind: "github", Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: row.Number, Title: pr.Title, Asked: true})
 	card, ok := f.reviewCard(ctx, productID, reviewerKey(owner, repo, row.Number))
@@ -495,6 +501,21 @@ func (f *prFlow) reviewNow(ctx context.Context, productID string, row PullReques
 		return f.whyNoReview(ctx, productID, row, out)
 	}
 	return f.startReview(ctx, productID, card.ID, aiPRRef(row.Repo, row.Number), actor), nil
+}
+
+// labelRestarted labels a pull request whose first review was just started from a card that existed, when
+// GitHub shows it without the label (D-171). A person asked for this review, so a label somebody took off
+// is put back; the poll never does that.
+func (f *prFlow) labelRestarted(ctx context.Context, productID string, row PullRequest, card TaskRecord, pr ghPR, toast reviewToast) {
+	if toast.outcome != "started" && toast.outcome != "planned, not started" {
+		return
+	}
+	if round, _ := reviewRound(&card); round != 1 || containsFold(prAILabels(pr), LabelAIInitialReview) {
+		return
+	}
+	owner, repo, _ := ghOwnerRepo(row.Repo)
+	f.logf("prflow: review now of %s: %s was missing and is added", aiPRRef(row.Repo, row.Number), LabelAIInitialReview)
+	f.labels.add(ctx, productID, owner, repo, row.Number, LabelAIInitialReview)
 }
 
 func (f *prFlow) latestReviewCard(ctx context.Context, productID string, row PullRequest) (TaskRecord, bool) {

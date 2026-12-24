@@ -137,6 +137,33 @@ function mergeButton(product, card) {
   return b;
 }
 
+// Review now on a card whose open pull request lacks ai-initial-review (D-171). The server sends reviewRef
+// only to a viewer who may press it. htmx makes the request, so the busy guard and the toast are app.js's.
+function reviewButton(product, card) {
+  if (!card.reviewRef) return null;
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn card-review";
+  b.id = "rn-" + card.id;
+  b.textContent = "Review now";
+  b.title = "Adds the label ai-initial-review and starts one paid AI review of " + card.reviewRef;
+  b.setAttribute("aria-label", "Review " + card.reviewRef + " now");
+  b.setAttribute("hx-post", "products/" + encodeURIComponent(product) + "/prs/review");
+  b.setAttribute("hx-vals", JSON.stringify({ ref: card.reviewRef, view: "board" }));
+  b.setAttribute("hx-target", "#sink");
+  b.setAttribute("hx-swap", "innerHTML");
+  b.addEventListener("keydown", (ev) => {
+    if (["Enter", " ", "F2", "Delete", "Backspace"].includes(ev.key)) ev.stopPropagation();
+  });
+  // The label makes no event, and the live stream may be down: read the cards again after any answer.
+  b.addEventListener("htmx:afterRequest", () => {
+    const form = document.getElementById("boardFilters");
+    if (form && window.htmx) window.htmx.trigger(form, "refresh");
+  });
+  if (window.htmx) window.htmx.process(b);
+  return b;
+}
+
 // The card's conversation (D-082): how many attempts it has; opens the
 // conversation sheet. Shown only while the conversation is active -- an
 // archived one is read from the Archive page. textContent only.
@@ -491,6 +518,8 @@ function cardFace(product, card, ctx) {
   if (rc) (face.querySelector(".sfb-card-meta") || face.querySelector(".sfb-card-content") || face).append(rc);
   const lc = labelChips(card);
   if (lc) (face.querySelector(".sfb-card-content") || face).append(lc);
+  const rv = reviewButton(product, card);
+  if (rv) (face.querySelector(".sfb-card-content") || face).append(rv);
   if (card.repo && card.repo.branch) {
     const meta = face.querySelector(".sfb-card-content") || face;
     const branch = document.createElement("span");

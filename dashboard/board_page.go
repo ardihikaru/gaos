@@ -459,6 +459,7 @@ func (s *MemStore) decorateCardsLocked(cards []BoardCard, byID map[string]*TaskR
 	s.decorateCardsGate(cards, byID)
 	s.decorateCardsUnit(cards, byID)
 	s.decorateCardsRepoLocked(cards, byID, m, productID, ix)
+	s.decorateCardsReviewLocked(cards, byID, productID)
 }
 
 // BoardPage is a product's board cut to one page. Read-only.
@@ -771,6 +772,7 @@ type colRev struct {
 
 type cardRev struct {
 	ID, Title, Status, Role, Vendor, Story, Workflow, Reason string
+	ReviewRef                                                string
 	Rank                                                     int
 	Labels, Moves                                            []string
 	PRLabels                                                 LabelChips
@@ -786,7 +788,7 @@ type cardRev struct {
 
 func revCard(c BoardCard) cardRev {
 	r := cardRev{ID: c.ID, Title: c.Label, Status: c.Status, Role: c.Role, Vendor: c.Vendor, Story: c.Story,
-		Workflow: c.Workflow, Reason: c.Reason, Rank: c.Rank, Labels: c.Labels, PRLabels: c.PRLabels, Moves: c.Moves,
+		Workflow: c.Workflow, Reason: c.Reason, ReviewRef: c.ReviewRef, Rank: c.Rank, Labels: c.Labels, PRLabels: c.PRLabels, Moves: c.Moves,
 		Qa: c.Qa, Repo: c.Repo, Conversation: c.Conversation, SendBack: c.SendBack}
 	if t := c.Timing; t != nil {
 		r.TimingKnown, r.TimingComplete, r.TimingFinished = t.Known, t.Complete, t.Finished

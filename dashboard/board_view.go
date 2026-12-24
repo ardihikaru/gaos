@@ -227,6 +227,7 @@ func (s *server) buildBoardView(r *http.Request, productID, slug string) (*Board
 		return nil, err
 	}
 	trimUnitMoves(r, page.Columns)
+	s.offerReviews(r, productID, &page)
 	n, _ := s.store.EventCount(r.Context(), productID)
 	bv := boardView(page, slug, n)
 	bv.Sisflow = boardParamsOf(r).get("surface") == "sisflow"
@@ -335,6 +336,7 @@ func (s *server) handleBoardPaged(w http.ResponseWriter, r *http.Request, id str
 		return
 	}
 	trimUnitMoves(r, p.Columns)
+	s.offerReviews(r, id, &p)
 	doc := pagedBoard{ProductID: id, Columns: boardColumns, Rows: []BoardRow{}, Cards: []BoardCard{},
 		Workflows: []WorkflowTiming{}, Counts: map[string]int{}, Matched: p.Matched, All: p.All, Refusals: boardRefusalsDoc}
 	for _, c := range p.Columns {

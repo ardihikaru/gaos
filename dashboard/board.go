@@ -61,6 +61,10 @@ type BoardCard struct {
 	// PRLabels are the GitHub labels of the card's pull request (D-158, labelfilter.go). Set by BoardPage and
 	// BoardCard only.
 	PRLabels LabelChips `json:"prLabels,omitempty"`
+	// ReviewRef is the pull request Review now is offered for on this card, "" for no button (D-171,
+	// boardreview.go). Only offerReviews sets it, for a viewer who may press it; reviewable is what it asks.
+	ReviewRef  string `json:"reviewRef,omitempty"`
+	reviewable *PullRequest
 	// Vendor is where the card's next turn goes under the product's policy
 	// (M16): claude or antigravity.
 	Vendor string `json:"vendor"`

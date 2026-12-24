@@ -674,6 +674,7 @@
     {{template "repository-task-card" .}}
     {{if eq .Column "merge-ok"}}{{template "merge-button" (mergeCard $id .ID .Label)}}{{end}}
     {{$card := .ID}}
+    {{with .ReviewRef}}<button type="button" class="btn card-review" id="rn-{{$card}}" hx-post="products/{{$id}}/prs/review" hx-vals='{"ref":"{{.}}","view":"board"}' hx-target="#sink" hx-swap="innerHTML" title="Adds the label ai-initial-review and starts one paid AI review of {{.}}" aria-label="Review {{.}} now">Review now</button>{{end}}
     {{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}
     {{with .Reason}}<div class="mono card-reason">blocked: {{.}}</div>{{end}}
     {{with .SendBack}}{{if .Open}}<button type="button" class="btn card-sendback" id="sb-{{$card}}" data-sheet-open="{{sendBackURL $id $card}}" aria-label="Send the design {{.Design}} back to its author">Revise design</button>{{else}}<div class="mono card-reason">revision limit reached ({{.Sent}} of {{.Cap}})</div>{{end}}{{end}}
@@ -737,7 +738,7 @@
       <td class="mono">{{if eq .Severity "none"}}<span class="tm-line" title="Review severity: none">none</span>{{else if .Severity}}<span class="card-labels"><span class="card-label sev-{{.Severity}}" title="Review severity: {{.Severity}}">{{.Severity}}</span></span>{{end}}</td>
       <td class="mono">{{.Role}}{{if .Vendor}} {{template "vendor-badge" .Vendor}}{{end}}</td>
       <td>{{with .Chips}}<span class="mono card-labels">{{range .}} <span class="card-label"{{with chipTitle .}} title="{{.}}"{{end}}>{{chipText .}}</span>{{end}}</span>{{end}}{{with .PRLabels}}<div class="lb-row">{{template "label-chips" .}}</div>{{end}}</td>
-      <td>{{template "repo-chip" .}} {{template "repository-task-card" .}}{{if eq .Column "merge-ok"}} {{template "merge-button" (mergeCard $id .ID .Label)}}{{end}}</td>
+      <td>{{template "repo-chip" .}} {{template "repository-task-card" .}}{{if eq .Column "merge-ok"}} {{template "merge-button" (mergeCard $id .ID .Label)}}{{end}}{{with .ReviewRef}} <button type="button" class="btn card-review" id="rn-{{$card}}" hx-post="products/{{$id}}/prs/review" hx-vals='{"ref":"{{.}}","view":"board"}' hx-target="#sink" hx-swap="innerHTML" title="Adds the label ai-initial-review and starts one paid AI review of {{.}}" aria-label="Review {{.}} now">Review now</button>{{end}}</td>
       <td class="mono">{{if .Story}}{{.Story}}{{else}}Plan{{end}}</td>
       <td class="mono cell-id" title="{{.Workflow}}">{{.Workflow}}</td>
       <td>{{with .Conversation}}{{if not (or .Archived .Pruned)}}<button type="button" class="cv-chip mono" id="cv-{{$card}}" data-sheet-open="{{conversationURL $id $card}}" aria-label="Conversation of {{$card}}: {{.Attempts}} attempt(s)">{{.Attempts}} attempt{{if ne .Attempts 1}}s{{end}}</button>{{end}}{{end}}</td>
