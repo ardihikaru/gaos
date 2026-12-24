@@ -61,6 +61,9 @@ func (s *ArcadeStore) CardTiming(ctx context.Context, id, taskID string) (CardTi
 func (s *ArcadeStore) AIProgress(ctx context.Context, id, taskID string) (AIProgress, error) {
 	return s.proj.AIProgress(ctx, id, taskID)
 }
+func (s *ArcadeStore) AIQueue(ctx context.Context, ids []string) (AIQueue, error) {
+	return s.proj.AIQueue(ctx, ids)
+}
 
 // ---- D-082: a card's conversation ----
 

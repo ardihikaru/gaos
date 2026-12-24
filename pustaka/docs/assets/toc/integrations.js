@@ -105,6 +105,7 @@ window.DOCS.nav.push({
       sections: [
         { anchor: "kinds", title: "Where each kind comes from", text: "Auto-fix, review and QA-tool pull requests, and the task of each." },
         { anchor: "page", title: "The page", text: "Rows, tabs, filters, the drawer and how the page is kept fresh." },
+        { anchor: "ai-queue", title: "The AI work queue", text: "Which reviews and unit tests an AI works on now, on which worker, what the others wait for, and the timeline button." },
         { anchor: "merge-write-back", title: "Merge write-back", text: "A merged pull request moves its task to merged: the mark and the frozen code at the merge, waiting for siblings, the outcomes, the one-time confirmation link and page, the 24-hour give-up and the Integrations row's merge state." },
         { anchor: "settings", title: "The settings", text: "automationRepos and allowedBases, and that a post replaces the configuration." },
         { anchor: "retarget", title: "Change the base branch", text: "The Retarget action: a new fix task and a new draft pull request against another allowed base." },

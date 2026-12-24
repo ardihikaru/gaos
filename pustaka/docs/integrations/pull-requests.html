@@ -25,7 +25,7 @@
        data-tags="integration, pull request, github, auto-fix, review, qa tool, back office"
        data-hashtags="integrations"
        data-published="2026-11-26"
-       data-updated="2026-12-04"
+       data-updated="2026-12-25"
        data-version-from="0.53.0"
        data-version-to=""></div>
 
@@ -47,6 +47,21 @@
     <li><strong>Kept fresh</strong> by the poller, not by the page: every 5 minutes for the first 7 days, hourly after, up to 90 days for a review or QA row. A row says &ldquo;not followed since&rdquo; once it is no longer read, and &ldquo;no longer followed&rdquo; when the product stopped following the repository. The page itself refreshes every 30 seconds without touching GitHub.</li>
     <li>A GitHub failure shows a banner and leaves the rows as they were.</li>
   </ul>
+
+  <h3 id="ai-queue">The AI work queue</h3>
+  <p>Since v0.129.0 a block above the card cap shows the AI work on pull requests: reviews and unit tests
+  (<a href="../product/decision-log.html#d-172">D-172</a>). It follows the product filter and refreshes every 10 seconds.</p>
+  <table class="tbl">
+    <thead><tr><th>Rows</th><th>What they say</th></tr></thead>
+    <tbody>
+      <tr><td>Working</td><td>Starting, contacting ai-manager, sent to ai-manager, waiting for a free slot, or AI is working; the worker; the time since the turn was sent.</td></tr>
+      <tr><td>Waiting</td><td>What the card waits for: a worker, a person who starts it, the daily limit of unattended starts, or a switch that is off. Five are shown, then the number of the others.</td></tr>
+      <tr><td>Finished</td><td>The last five turns that ended within the hour: review posted, answered, asked a question, failed or no result; and how long the turn took.</td></tr>
+    </tbody>
+  </table>
+  <p>Above the rows, each light worker shows its places in use, such as <code>worker-a 1 / 2</code>, counted over all products and
+  all AI work, and <em>resting</em> while GAOS gives it no work. A worker has the name ai-manager gives it; GAOS does not know
+  which machine it runs on. The round <em>i</em> opens the card&rsquo;s timeline: its steps, worker, attempts and cost.</p>
 
   <h3 id="ai-labels">The labels of AI work, and the filter</h3>
   <p>Since v0.119.0 a pull request on GitHub carries labels that say what an AI did

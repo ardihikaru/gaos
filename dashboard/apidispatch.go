@@ -37,6 +37,9 @@ func autorunDaily() int { return envPosInt("GAOS_API_AUTORUN_DAILY", 20) }
 // (board.go, dispatch). The default admits every card.
 var apiContextReady = func(t *TaskRecord) bool { return true }
 
+// unattendedCap starts the refusal of a day's last start; the work queue tells it from the others by it.
+const unattendedCap = "unattended cap"
+
 // apiClaimLocked is the claim of the unattended path. s.mu is held.
 func (s *MemStore) apiClaimLocked(productID string, t *TaskRecord, stamp bool) error {
 	switch {
@@ -66,7 +69,7 @@ func (s *MemStore) apiClaimLocked(productID string, t *TaskRecord, stamp bool) e
 		}
 	}
 	if limit := autorunDaily(); n >= limit {
-		return reject(fmt.Sprintf("unattended cap %d/%d until 00:00 UTC", n, limit))
+		return reject(fmt.Sprintf(unattendedCap+" %d/%d until 00:00 UTC", n, limit))
 	}
 	if stamp {
 		t.AutoAt = autoFixNow()

@@ -885,6 +885,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /products/{id}/prs/review", s.handleReviewNow)            // D-143
 	handle("POST /prs/review", s.handleReviewByRef)                        // D-148
 	handle("GET /ui/bo/prs/live", s.handlePRsLive)                         // the Pull requests view's 30 s poll (D-092)
+	handle("GET /ui/bo/prs/queue", s.handlePRQueue)                        // the AI work queue's 10 s poll (D-172)
 	handle("GET /ui/bo/prs/drawer", s.handlePRDrawer)                      // the Pull requests drawer alone (D-124)
 	handle("GET /ui/bo/traffic/live", s.handleTrafficLive)                 // the Traffic view's 30 s poll (D-107)
 

@@ -163,6 +163,8 @@ type Store interface {
 	CardTiming(ctx context.Context, productID, taskID string) (CardTiming, error)
 	// AIProgress is where the card's latest AI turn is (D-153). It reads that one card.
 	AIProgress(ctx context.Context, productID, taskID string) (AIProgress, error)
+	// AIQueue is the AI work on the pull requests of these products (D-172, aiqueue.go).
+	AIQueue(ctx context.Context, productIDs []string) (AIQueue, error)
 	// PolicyTimeline is a policy card's journey, folded from its events (policy_timeline.go).
 	PolicyTimeline(ctx context.Context, productID, taskID string) ([]TimelineStep, error)
 	// PolicyCards are every product's policy cards, the newest first (policyevidence.go).

@@ -1,7 +1,7 @@
 # The AI work queue on the Pull requests page
 
 Status: Approved (revision 2, after five reviews; approved under the operator's standing instruction) · Target: v0.129.0 ·
-Decision: D-172. D-171, v0.128.0 and TC-1507 to TC-1511 belong to a branch in flight; whichever merges second renumbers.
+Decision: D-172.
 
 ## 1. Problem
 
@@ -33,7 +33,7 @@ or a page of their own.
 | Waiting | `READY` | the oldest first | since the card's last change |
 | Finished | the last turn ended within the last hour, and neither of the above | the newest first, at most 5 | how long the turn took |
 
-Ten waiting rows are shown, then *and n more waiting*.
+Five waiting rows are shown, then *and n more waiting*, then the finished ones.
 
 | Part | *Now* says | When |
 |---|---|---|
@@ -49,6 +49,7 @@ Ten waiting rows are shown, then *and n more waiting*.
 | Finished | Failed | the turn failed |
 | | No result | the turn was lost |
 | | Asked a question | it waits for the operator's answer |
+| | Review posted | a review that reached the forge (`cardPosted`) |
 | | Answered, then the card failed | the card is `FAILED` |
 | | Answered, a person looks at it | the card is blocked, or carries `pr-review:needs-manual` |
 | | Answered | else |
@@ -74,7 +75,7 @@ it under one read lock for all products, `ArcadeStore` asks its projection (as `
 `readOnly` embeds `Store`. It writes nothing and emits no event.
 
 It returns `Workers []AIWorker{Name, Used, Places, Resting}` and `Items []AIQueueItem{ProductID, Part, TaskID, Key, Title,
-Wait, Worker, Since, Progress, Attention, CardFailed}`. The set is `reviewRound(t)` ok, or `keyJob(t.DedupKey) == prJobUnitTest`, with
+Wait, Worker, Since, Progress, Posted, Attention}`. The set is `reviewRound(t)` ok, or `keyJob(t.DedupKey) == prJobUnitTest`, with
 `prCardRef(t) != ""`. `s.starting` makes a card *Working* and gives its worker. Last changes come from
 `lastChangesLocked` (`dashboard/board_page.go:316`). The part of `AIProgress` after its lookup becomes
 `aiProgressLocked(task, last)`, used by both.
@@ -118,12 +119,12 @@ Other AI work, a position in the queue, starting, stopping or moving a card, and
 Steps: the `AIProgress` split with the timing tests green; the store; the page; the registers. `go vet` and `go test ./...` in `dashboard`,
 the docs check, `check-stacks.sh` and `check-workspace.sh` pass with exit code 0.
 
-- **TC-1512** which cards are in which part, with one card of each excluded family, a card being started, the order and other products.
-- **TC-1513** the words of every state in the two tables of §2, and the same provider words in the sheet.
-- **TC-1514** the workers: used by another product, places, resting, none without the setting.
-- **TC-1515** the page: rows, button address and id, 11 waiting, singular and plural, the empty and the failed sentence, a secret-shaped and a
+- **TC-1511** which cards are in which part, with one card of each excluded family, a card being started, the order and other products.
+- **TC-1512** the words of every state in the two tables of §2, and the same provider words in the sheet.
+- **TC-1513** the workers: used by another product, places, resting, none without the setting.
+- **TC-1514** the page: rows, button address and id, 11 waiting, singular and plural, the empty and the failed sentence, a secret-shaped and a
   hostile title, a read-only account, a signed-out one, and `/live` without the block.
-- **TC-1516** (manual, live): the block names the workers that ai-manager reports, the button opens the timeline, the block still
+- **TC-1515** (manual, live): the block names the workers that ai-manager reports, the button opens the timeline, the block still
   refreshes after the sheet is closed, and a card goes from *Waiting* or *Starting* to *Finished*.
 
 Docs, fixtures and the recorded result use invented names.
