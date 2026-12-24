@@ -27,9 +27,11 @@
     <h2 tabindex="-1" id="noticesTitle">{{.Title}}</h2>
     <p>{{.Sub}}</p>
   </div>
+  {{if and .Notices .Notices.CanClear}}<span class="sp"><button type="button" class="btn" id="noticesClearBtn" aria-haspopup="dialog" data-sheet-open="ui/notices/clear">Clean up…</button></span>{{end}}
 </header>
 
 {{with .Notices}}
+{{if .LastCleared}}<p class="notices-note">{{.LastCleared}}</p>{{end}}
 {{if or .New .Earlier}}
 <div class="notices"{{if .Highest}} hx-post="ui/notices/seen" hx-vals='{"seq":"{{.Highest}}"}' hx-target="#sink" hx-swap="innerHTML"
      hx-trigger="load[document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"{{end}}>
@@ -60,8 +62,13 @@
 </div>
 {{else}}
 <div class="block notices-empty">
+  {{if .Emptied}}
+  <p><b>No notifications.</b></p>
+  <p>They were cleared. New ones appear here.</p>
+  {{else}}
   <p><b>No notifications yet.</b></p>
   <p>When GAOS has something to tell you — a failed check, a review that needs a person, a unit-test result that never came — it appears here, and the bell in the top bar counts it.</p>
+  {{end}}
 </div>
 {{end}}
 {{end}}
@@ -88,3 +95,53 @@
   <span class="nr-when">{{if .Unread}}<i class="nr-dot" aria-hidden="true"></i><span class="sr-only">New, </span>{{end}}{{if .At}}<time datetime="{{.At}}" title="{{.At}}">{{.Ago}}</time>{{end}}</span>
 </li>
 {{end}}
+
+{{/* D-173: the clean-up dialog. The form posts; #ncCount only reads the count. They are two elements
+     because htmx binds every verb of one element to all of its triggers. */}}
+{{define "notices-clear-modal"}}
+<div class="modal-back modal-anim" id="clearNoticesModal" {{if not .NoticesClear}}hidden{{end}} hx-swap-oob="true">
+  {{with .NoticesClear}}
+  <div class="modal notices-clear" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="ncTitle" aria-describedby="ncNote">
+    <header>
+      <h3 id="ncTitle">Clean up notifications</h3>
+      <button type="button" class="icon-btn x" aria-label="Close" title="Close (Esc)" data-close-modal="clearNoticesModal">✕</button>
+    </header>
+    <form id="noticesClearForm" class="nc-form" hx-post="ui/notices/clear" hx-target="#sink" hx-swap="innerHTML" novalidate>
+      <input type="hidden" name="upto" value="{{.Upto}}">
+      <div id="ncCount" hidden hx-get="ui/notices/clear/count" hx-include="closest form" hx-target="#sink" hx-swap="innerHTML"
+           hx-trigger="input from:closest form delay:200ms" hx-sync="this:replace" hx-request='{"timeout":10000}'></div>
+      <div class="modal-body">
+        <fieldset class="nc-choices">
+          <legend>Which notifications?</legend>
+          <div class="nc-row">
+            <label class="nc-pick"><input type="radio" name="mode" value="older" checked><span>Older than</span></label>
+            <span class="nc-ctl"><input type="number" name="days" value="{{.Days}}" min="1" max="{{.DaysMax}}" step="1" inputmode="numeric" autocomplete="off" aria-label="Days"><span>days</span></span>
+          </div>
+          <div class="nc-row">
+            <label class="nc-pick"><input type="radio" name="mode" value="date"><span>By date</span></label>
+            <span class="nc-ctl">
+              <select name="side" tabindex="-1" aria-label="Before or since the date"><option value="before">Before</option><option value="since">Since</option></select>
+              <input type="date" name="date" tabindex="-1" value="{{.Date}}" min="{{.First}}" max="{{.Last}}" aria-label="Date">
+            </span>
+          </div>
+          <div class="nc-row">
+            <label class="nc-pick"><input type="radio" name="mode" value="all"><span>Everything</span></label>
+          </div>
+        </fieldset>
+        <div class="nc-line" role="status" aria-live="polite">{{template "notices-clear-line" .Line}}</div>
+        <p class="nc-note" id="ncNote">This is for everyone and cannot be undone. Product notifications stay on their product&rsquo;s Timeline; AI manager ones do not.</p>
+      </div>
+      <footer>
+        <span class="sp">
+          <button type="button" class="btn" data-close-modal="clearNoticesModal">Cancel</button>
+          <button type="submit" class="btn btn-danger" id="ncGo"{{if not .Line.N}} disabled{{end}}>{{.Line.Label}}</button>
+        </span>
+      </footer>
+    </form>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "notices-clear-line"}}<span id="ncLine"{{if .OOB}} hx-swap-oob="true"{{end}}{{if .Bad}} class="is-bad"{{end}} data-n="{{.N}}" data-label="{{.Label}}">{{.Text}}<input type="hidden" name="expect" value="{{.N}}"></span>{{end}}
+{{define "notices-clear-line-oob"}}{{template "notices-clear-line" .NoticesClear.Line}}{{end}}

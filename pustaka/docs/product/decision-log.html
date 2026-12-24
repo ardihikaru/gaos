@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-one entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-two entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-173">
+        <td>D-173</td><td>2026-12-25</td>
+        <td><strong>Notifications can be cleared from their page, for everyone; the event stream keeps them.</strong>
+        Context: the operator asked for a popup that removes notifications older than 10 days by default, all of them, or by a date; <a href="brd.html#rules-invariants">BR-04</a> forbids removing an event. Decision: (1) a clear is one <code>NoticesCleared</code> event with a time range, the newest seq the person saw and the count; the page and the bell skip what it names, a product&rsquo;s Timeline does not; (2) the form posts the count it showed, and nothing is cleared when another number matches by then; (3) any account that may write can clear, because roles are open (<a href="open-questions.html#oq-37">OQ-37</a>); the page names the alias, the time and the count of the last clear; (4) a clear does not reset the read marks, the daily cap or the guard against repeats. Accepted: a clear cannot be undone, frees no database space, and notices of the AI manager itself, which have no product Timeline, are then only in the event log. Amends <a href="#d-128">D-128</a>.
+        Evidence: <code>dashboard/bell_clear.go</code>, <code>docs/designs/notifications-cleanup.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-notices-clear">TC-1516 &hellip; TC-1521</a></td>
       </tr>
       <tr id="d-172">
         <td>D-172</td><td>2026-12-25</td>

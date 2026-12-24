@@ -452,6 +452,7 @@ func (s *MemStore) conversationEventsLocked() []Event {
 func (s *MemStore) extendIndexLocked() {
 	if s.timingIdx == nil || len(s.events) < s.timingN {
 		s.timingIdx, s.convIdx, s.noticeIdx, s.timingN = map[string][]int{}, nil, nil, 0
+		s.noticeLive, s.noticeClear = nil, -1
 	}
 	for i := s.timingN; i < len(s.events); i++ {
 		e := s.events[i]
@@ -465,6 +466,13 @@ func (s *MemStore) extendIndexLocked() {
 			s.convIdx = append(s.convIdx, i)
 		case NoticeRaised:
 			s.noticeIdx = append(s.noticeIdx, i) // D-128: the bell's index
+			s.noticeLive = append(s.noticeLive, i)
+			continue
+		case NoticesCleared:
+			if e.Payload.Cleared != nil {
+				s.clearNoticesLocked(*e.Payload.Cleared)
+				s.noticeClear = i
+			}
 			continue
 		case TaskMoved, QuestionAsked, QuestionAnswered:
 		default:

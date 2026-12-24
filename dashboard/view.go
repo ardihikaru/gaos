@@ -82,6 +82,8 @@ type View struct {
 	Talk *ConversationView
 	// SendBack is the open send-back sheet (D-084, sendback.go), or nil.
 	SendBack *SendBackSheetView
+	// NoticesClear is the open "Clean up notifications" dialog (D-173, bell_clear.go), or nil.
+	NoticesClear *NoticesClearView
 
 	// ShowLogin and a non-nil BO are what decide whether each sheet is visible.
 	// The server owns that, not the client: "am I signed in" has exactly one

@@ -35,7 +35,7 @@ var catalog = map[EventType]bool{
 	PullRequestOpened: true, PullRequestMerged: true, StagingDeployed: true,
 	ContactNotified: true, TaskLabeled: true,
 	// execution -- D-128, the notification bell
-	NoticeRaised: true,
+	NoticeRaised: true, NoticesCleared: true,
 	// execution -- D-091, defect triage and auto-fix
 	DefectReported: true, DefectTriaged: true, DefectStateChanged: true,
 	FixPROpened: true, FixPRStateChanged: true, AutoFixConfigured: true,
@@ -158,6 +158,12 @@ func drive(t *testing.T, s *MemStore) {
 	// D-128: the bell's record of the same line.
 	if _, err := s.RaiseNotice(ctx, "p-1", NoticeIn{Kind: "review:high", Text: "review finding · card t-1", Card: "t-1"}); err != nil {
 		t.Fatalf("RaiseNotice: %v", err)
+	}
+	// D-173: and its clean-up.
+	_, high, _, _ := s.NoticesAfter(ctx, 0)
+	n, _, _ := s.CountNotices(ctx, NoticeClear{Upto: high})
+	if _, err := s.ClearNotices(ctx, NoticeClear{Upto: high, Count: n}, "ops@example.com"); err != nil {
+		t.Fatalf("ClearNotices: %v", err)
 	}
 	s.PlanPullRequestCards(ctx, "p-1", PREvent{Type: prTypeStaging, Org: "loop", Repo: "laundry-api", Commit: "0123456789abcdef"})
 

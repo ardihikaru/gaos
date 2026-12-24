@@ -284,6 +284,8 @@ type EventPayload struct {
 	// (D-084), carried by the design's send-back TaskMoved and by nothing
 	// else. The send-back's two TaskMoved events also carry Actor.
 	Triage []FindingTriage
+	// Cleared is which notices a NoticesCleared hides (D-173), set by it and nothing else.
+	Cleared *NoticeClear `json:",omitempty"`
 
 	// Genesis is set by FloorOpened and by nothing else. It is the seeded floor
 	// -- the `?? empty` half of §08's `snapshot_before(t) ?? empty` -- and it is
@@ -341,6 +343,10 @@ func (p EventPayload) Clone() EventPayload {
 		r.Bodies = append([]PrunedBody(nil), p.Prune.Bodies...)
 		r.Kept = append([]string(nil), p.Prune.Kept...)
 		c.Prune = &r
+	}
+	if p.Cleared != nil {
+		n := *p.Cleared
+		c.Cleared = &n
 	}
 	return c
 }
