@@ -184,6 +184,7 @@ var storeContract = []storeCase{
 	{"NoticesRoundTrip", caseNoticesRoundTrip},           // D-128
 	{"TheMergeWriteBackStateRoundTrips", caseMergeState}, // D-132
 	{"ARequestedReviewRoundTrips", caseRequestedReview},  // D-158
+	{"ACanceledReviewIsAskedForAgain", caseReviewAgain},  // D-174
 }
 
 // caseRequestedReview: the labels of a pull request, the round one of them asks for and the held card it
@@ -2185,5 +2186,63 @@ func caseDefectReportRoundTrips(t *testing.T, s Store) {
 	af, err := s.AutoFixOf(ctx, pid)
 	if err != nil || !af.Enabled || af.TriageCap != autoFixTriageCapMax || af.FixCap != autoFixFixCapDefault || len(af.AllowedGlobs) != 1 {
 		t.Errorf("AutoFixOf = %+v %v, want enabled, triage cap clamped to %d, fix cap defaulted", af, err, autoFixTriageCapMax)
+	}
+}
+
+// caseReviewAgain is D-174 at the seam: a canceled review card is reopened by a person's request, and is
+// still open after a restart.
+func caseReviewAgain(t *testing.T, s Store) {
+	ctx := context.Background()
+	ms, err := s.Masters(ctx)
+	if err != nil || len(ms) == 0 || len(ms[0].Repos) == 0 {
+		t.Fatalf("fixture: masters %v", err)
+	}
+	pid := ms[0].ID
+	owner, repo, _ := ghOwnerRepo(ms[0].Repos[0])
+	if _, err := s.SetAssigned(ctx, pid, []string{"a-10"}, true, testEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := s.PlanPullRequestCards(ctx, pid, PREvent{Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: 174}); err != nil {
+		t.Fatal(err)
+	}
+	cards, err := s.PRCards(ctx, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ""
+	for _, c := range cards {
+		if c.DedupKey == owner+"/"+repo+"#174:"+prJobReviewer {
+			id = c.ID
+		}
+	}
+	if _, err := s.MoveCard(ctx, pid, id, CardMove{Column: ColCanceled}); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if _, err := s.ReadyReviewCard(ctx, pid, id, "conf@example.test"); err != nil {
+		t.Fatalf("ReadyReviewCard of a canceled card: %v", err)
+	}
+	check := func(label string, st Store) {
+		t.Helper()
+		cards, err := st.PRCards(ctx, pid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := "missing"
+		for _, c := range cards {
+			if c.ID == id {
+				got = c.Status
+			}
+		}
+		if got != StatusReady {
+			t.Errorf("%s: the review asked for again is %s, want READY", label, got)
+		}
+	}
+	check("live", s)
+	if a, ok := s.(*ArcadeStore); ok {
+		re, err := NewArcadeStoreFor(ctx, a.arc, 1, a.tenant)
+		if err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		check("reopened", re)
 	}
 }

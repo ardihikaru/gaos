@@ -78,7 +78,7 @@ func TestACardOffersTheInitialReview(t *testing.T) {
 		"waits for room":    {row(func(r *PullRequest) { r.CapSkippedAt = 1 }), ""},
 		"reviewed":          {card(prJobReviewer, StatusDone, reasonReviewPosted), ""},
 		"being reviewed":    {card(prJobReviewer, StatusRunning, ""), ""},
-		"canceled":          {card(prJobReviewer, StatusCanceled, ""), ""},
+		"canceled":          {card(prJobReviewer, StatusCanceled, ""), ref}, // D-174
 		"a failed re-review": {func(t *testing.T, e *reviewEnv) {
 			e.plan(t, prJobReviewer, StatusDone, reasonReviewPosted)
 			e.plan(t, prJobReviewer+"-r2", StatusFailed, "")

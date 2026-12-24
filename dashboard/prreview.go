@@ -691,6 +691,13 @@ func (p *prReviewer) claim(id string) bool {
 	return true
 }
 
+// posting reports whether a run of the card is being read and posted now.
+func (p *prReviewer) posting(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.busy[id]
+}
+
 func (p *prReviewer) release(id string) {
 	p.mu.Lock()
 	delete(p.busy, id)

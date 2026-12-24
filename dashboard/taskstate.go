@@ -80,9 +80,11 @@ const (
 //     practice: moveTask refuses it for every task that is not a design, and
 //     moveTaskLocked (runner.go) refuses it under every rule but send-back.
 //
-// CANCELED is terminal and appears with an empty set rather than being left
-// out, so "this status goes nowhere" is a decision somebody made instead of a
-// lookup that happens to miss.
+//   - CANCELED -> READY is the one exit from CANCELED (D-174): a person asks again
+//     for the AI review of a pull request, whose key only one card can hold.
+//     moveTask refuses it for every card that is not a pull request's review,
+//     and moveTaskWithLocked under every rule but review-again. For every
+//     other card a cancel is final.
 var taskTransitions = map[string][]string{
 	StatusPending:    {StatusReady, StatusBlocked, StatusDeferred, StatusCanceled},
 	StatusReady:      {StatusDispatched, StatusPending, StatusBlocked, StatusDeferred, StatusCanceled},
@@ -93,7 +95,7 @@ var taskTransitions = map[string][]string{
 	StatusDeferred:   {StatusReady, StatusPending, StatusCanceled},
 	StatusDone:       {StatusReady},
 	StatusFailed:     {StatusReady, StatusCanceled},
-	StatusCanceled:   {},
+	StatusCanceled:   {StatusReady},
 	// AWAITING_INPUT leaves by an answer (READY), by the operator giving up
 	// on the task (CANCELED), or -- D-066 -- by the question outliving the
 	// session that asked it (BLOCKED, rule question-expired). No edge to
@@ -163,6 +165,9 @@ func moveTask(t *TaskRecord, to string) error {
 	// refuses any move out of Done before it asks, and moveTaskLocked refuses
 	// the row under any rule but send-back.
 	if t.Status == StatusDone && to != StatusDone && taskKind(t.Kind) != TaskKindDesign {
+		return reject(fmt.Sprintf("A task cannot go from %s to %s.", t.Status, to))
+	}
+	if t.Status == StatusCanceled && to != StatusCanceled && !(isPRReviewerRole(t.Role) && t.DedupKey != "") { // D-174
 		return reject(fmt.Sprintf("A task cannot go from %s to %s.", t.Status, to))
 	}
 	t.Status = to

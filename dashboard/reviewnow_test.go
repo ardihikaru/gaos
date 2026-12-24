@@ -418,20 +418,25 @@ func TestReviewNowIsOfferedByCardState(t *testing.T) {
 		offer  bool
 		refuse string // the route's words when it is not offered
 	}{
-		"no card":    {func(e *reviewEnv) {}, true, ""},
-		"planned":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusPending, "") }, true, ""},
-		"ready":      {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "") }, true, ""},
-		"failed":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusFailed, "review-unreadable") }, true, ""},
-		"blocked":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusBlocked, BlockEgress) }, true, ""},
-		"dispatched": {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDispatched, "") }, false, "its card is DISPATCHED"},
-		"running":    {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusRunning, "") }, false, "its card is RUNNING"},
-		"question":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusAwaitingInput, "") }, false, "its card is AWAITING_INPUT"},
-		"in review":  {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReview, "") }, false, "its card is REVIEW"},
-		"deferred":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDeferred, "") }, false, "its card is DEFERRED"},
-		"done":       {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review-stale (head moved)") }, false, "its card is DONE"},
-		"canceled":   {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusCanceled, "") }, false, reviewCanceled},
-		"posted":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review posted") }, false, "already reviewed"},
-		"manual":     {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "", LabelPRReviewManual) }, false, "A person reviews"},
+		"no card":             {func(e *reviewEnv) {}, true, ""},
+		"planned":             {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusPending, "") }, true, ""},
+		"ready":               {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "") }, true, ""},
+		"failed":              {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusFailed, "review-unreadable") }, true, ""},
+		"blocked":             {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusBlocked, BlockEgress) }, true, ""},
+		"dispatched":          {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDispatched, "") }, false, "its card is DISPATCHED"},
+		"running":             {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusRunning, "") }, false, "its card is RUNNING"},
+		"question":            {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusAwaitingInput, "") }, false, "its card is AWAITING_INPUT"},
+		"in review":           {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReview, "") }, false, "its card is REVIEW"},
+		"deferred":            {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDeferred, "") }, false, "its card is DEFERRED"},
+		"done":                {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review-stale (head moved)") }, false, "its card is DONE"},
+		"canceled":            {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusCanceled, "") }, true, ""}, // D-174
+		"canceled while held": {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusCanceled, RuleSecretHeld) }, false, "A person reviews"},
+		"posted, then canceled": {func(e *reviewEnv) {
+			e.plan(t, prJobReviewer, StatusDone, "review posted")
+			e.plan(t, r2, StatusCanceled, "")
+		}, false, "already reviewed"},
+		"posted": {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusDone, "review posted") }, false, "already reviewed"},
+		"manual": {func(e *reviewEnv) { e.plan(t, prJobReviewer, StatusReady, "", LabelPRReviewManual) }, false, "A person reviews"},
 		"an older one unfinished": {func(e *reviewEnv) {
 			e.plan(t, prJobReviewer, StatusRunning, "")
 			e.plan(t, r2, StatusFailed, "")
@@ -452,9 +457,6 @@ func TestReviewNowIsOfferedByCardState(t *testing.T) {
 			// The list and the open drawer each offer it.
 			if n := strings.Count(b, reviewForm); (n == 2) != c.offer || (n != 0 && n != 2) {
 				t.Errorf("the page has %d form(s), offered must be %v", n, c.offer)
-			}
-			if gone := name == "canceled"; strings.Contains(b, reviewCanceled) != gone {
-				t.Errorf("the reason of a canceled card is shown: %v, want %v", !gone, gone)
 			}
 			if c.offer {
 				switchAI(t, e.st, false)
@@ -486,6 +488,7 @@ func TestReviewNowRestartsTheSameCard(t *testing.T) {
 		"blocked":    {prJobReviewer, StatusBlocked, BlockEgress, MoveUnblock},
 		"re-review":  {prJobReviewer + "-r2", StatusFailed, "github-token", MoveRetry},
 		"not landed": {prJobReviewer, StatusFailed, "github-transport", MoveRetry},
+		"canceled":   {prJobReviewer, StatusCanceled, "", MoveReviewAgain}, // D-174
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, g := newReviewEnv(t)

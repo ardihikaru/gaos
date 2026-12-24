@@ -219,6 +219,8 @@ const (
 	// (D-084): the design DONE -> READY, the review BLOCKED -> PENDING. It is
 	// not one of legalMove's column moves; it has its own route.
 	MoveSendBack = "send-back"
+	// MoveReviewAgain reopens a canceled review card by Review now (D-174): the one exit from CANCELED.
+	MoveReviewAgain = "review-again"
 )
 
 // The other actors that move a task, named in TaskMoved's Rule (T-164). The
