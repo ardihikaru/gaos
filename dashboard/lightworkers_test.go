@@ -897,6 +897,7 @@ func TestAnUnreachableGatewayRestsNobody(t *testing.T) {
 		e.g.set(e.g.chat, "w1", how)
 		id := e.light()
 		e.mustStart(id)
+		e.sent(id) // an answer that is there before the submit is used without one
 		e.complete(id)
 		if r := e.lastRun(id); r.FailureSignature != "" || r.Attempt != 1 || chatPosts(e.f) != posts || len(e.f.posts) != 1 {
 			t.Fatalf("a submit answered by %d ended attempt %d %q after %d request(s) under %d id(s); want the result of the first after %d under one",
