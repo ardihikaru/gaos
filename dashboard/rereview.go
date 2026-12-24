@@ -485,6 +485,7 @@ func (f *prFlow) earlierPoints(ctx context.Context, productID, repo string, n, r
 // reviewPoints are one review's findings. When its prompt held a policy catalog, a finding that cites an id the
 // catalog did not have was never posted (D-152) and is left out: nobody could fix what nobody saw.
 func reviewPoints(rv prReview, prompt string) []string {
+	rv = postedReview(rv, prompt)
 	catalog := strings.Contains(prompt, codingPolicyHeading)
 	body := stripMarkers(rv.Body)
 	_, items := reviewItems(body)

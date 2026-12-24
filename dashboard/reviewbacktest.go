@@ -302,6 +302,10 @@ func scoreBacktestReply(c backtestCase, reply string, cat *codingPolicyCatalog) 
 		}
 		_, items = reviewItems(rv.Body)
 	}
+	if rv, _, err = fitReview(rv); err != nil {
+		return backtestReply{Invalid: err.Error()}
+	}
+	_, items = reviewItems(rv.Body)
 	_, comments := splitReview(rv.Body, diffLines(c.Files), "en")
 	out.Findings, out.OnLine = len(items), len(comments)
 	met := make([]bool, len(c.Expect))

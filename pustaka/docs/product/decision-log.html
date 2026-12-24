@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-seven entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-eight entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-179">
+        <td>D-179</td><td>2026-12-25</td>
+        <td><strong>An AI review that is too long is shortened and posted, not thrown away.</strong>
+        Context: GAOS refused a review of more than 16,000 bytes, so on large pull requests a finished, paid review reached nobody, and a second run was refused the same way (the operator, 2026-12-25). Decision: (1) GAOS posts the most serious findings that fit and says how many it left out; nothing left out is more serious than what is posted, and the review keeps its severity. (2) The whole review is still read first: a secret or an attempt to instruct the reviewer holds it, a finding no policy covers becomes a proposal, and a finding without its policy evidence refuses it. (3) A later re-review is asked about the posted findings only. (4) A review of more than 64,000 bytes, one without numbered findings, and one whose most serious finding does not fit alone are refused as before.
+        Evidence: <code>dashboard/reviewfit.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-review-length">TC-1531, TC-1532</a></td>
       </tr>
       <tr id="d-178">
         <td>D-178</td><td>2026-12-25</td>
