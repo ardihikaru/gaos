@@ -334,7 +334,7 @@ type Store interface {
 	RaiseNotice(ctx context.Context, productID string, n NoticeIn) (Result, error)
 	Notices(ctx context.Context, limit int) ([]Notice, error)
 	NoticesAfter(ctx context.Context, seq int) (n, highest int, epoch string, err error)
-	// Cleaning up the page (D-173, bell_clear.go). ClearNotices writes nothing and
+	// Cleaning up the page (D-173, D-175, bell_clear.go). ClearNotices deletes; it writes nothing and
 	// answers errNoticesChanged when c.Count is not what matches.
 	CountNotices(ctx context.Context, c NoticeClear) (match, total int, err error)
 	LastNoticeClear(ctx context.Context) (NoticeCleared, bool, error)
@@ -454,6 +454,9 @@ type Result struct {
 	// Skipped says why a planner planned less than it was asked to, when that is
 	// not an error (D-102): "unassigned:<roles>" or "own-fix". Never persisted.
 	Skipped string
+
+	// NoticeDeletes are the notices a clean-up deletes (D-175), in the transaction of its event.
+	NoticeDeletes []SeqRange
 
 	// inject asks ArcadeStore to write Master's subgraph first (Inject).
 	inject bool

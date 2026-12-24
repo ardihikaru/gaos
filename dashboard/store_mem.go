@@ -60,6 +60,7 @@ type MemStore struct {
 	noticeIdx   []int // D-128: every NoticeRaised
 	noticeLive  []int // D-173: noticeIdx without the cleared ones
 	noticeClear int   // D-173: the newest NoticesCleared, -1 for none
+	noticeTop   int   // D-175: the highest notice seq, deleted ones included
 	timingN     int
 
 	// live is the broker emit publishes to (D-065). Set on the live store
@@ -545,7 +546,7 @@ func (s *MemStore) emit(t EventType, deskID, text, kind string, p EventPayload) 
 		// it is already inside that floor, and letting it ride along as well
 		// would append every boot line twice on the first fold.
 		clear(s.pending)
-	} else if lines := s.pending[deskID]; len(lines) > 0 {
+	} else if lines := s.pending[deskID]; len(lines) > 0 && t != NoticeRaised { // a notice can be deleted (D-175)
 		p.Logs = append(p.Logs, lines...)
 		delete(s.pending, deskID)
 	}

@@ -64,7 +64,7 @@
 <div class="block notices-empty">
   {{if .Emptied}}
   <p><b>No notifications.</b></p>
-  <p>They were cleared. New ones appear here.</p>
+  <p>They were deleted. New ones appear here.</p>
   {{else}}
   <p><b>No notifications yet.</b></p>
   <p>When GAOS has something to tell you — a failed check, a review that needs a person, a unit-test result that never came — it appears here, and the bell in the top bar counts it.</p>
@@ -129,7 +129,7 @@
           </div>
         </fieldset>
         <div class="nc-line" role="status" aria-live="polite">{{template "notices-clear-line" .Line}}</div>
-        <p class="nc-note" id="ncNote">This is for everyone and cannot be undone. Product notifications stay on their product&rsquo;s Timeline; AI manager ones do not.</p>
+        <p class="nc-note" id="ncNote">This is for everyone and cannot be undone. They are deleted from the database and leave the product&rsquo;s Timeline too. Changes to the AI switch, AI profiles and policy proposals only leave this page: who made them stays on record.</p>
       </div>
       <footer>
         <span class="sp">

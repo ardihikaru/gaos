@@ -382,6 +382,43 @@ func caseNoticesRoundTrip(t *testing.T, s Store) {
 	if c, ok, err := s.LastNoticeClear(ctx); err != nil || !ok || c.By != "ops" || c.Count != 1 {
 		t.Errorf("the last clear is %+v, %v, %v; want 1 by ops", c, ok, err)
 	}
+	// D-175: the database holds that notice no more, and everything else, also after a restart.
+	as, ok := s.(*ArcadeStore)
+	if !ok {
+		return
+	}
+	stored := func(where string) int {
+		var rows []struct {
+			N int `json:"n"`
+		}
+		if err := as.arc.Query(ctx, "SELECT count(*) AS n FROM Event WHERE tenantId = :t AND "+where, map[string]any{"t": as.tenant}, &rows); err != nil || len(rows) != 1 {
+			t.Fatalf("counting events: %v, %d rows", err, len(rows))
+		}
+		return rows[0].N
+	}
+	if n, all := stored("type = 'NoticeRaised'"), stored("seq > 0"); n != 1 || all != len(as.proj.events) {
+		t.Errorf("the database holds %d notices and %d events, want 1 and %d", n, all, len(as.proj.events))
+	}
+	// A clear of v0.131.0 only hid: its notice is still stored, and the next start deletes it.
+	as.proj.mu.Lock()
+	ev := as.proj.emit(NoticesCleared, noticeSubject, "Notifications cleared: 1", KindInfo, EventPayload{Actor: "ops", Cleared: &NoticeClear{Upto: ns[0].Seq, Count: 1}})
+	as.proj.mu.Unlock()
+	if err := as.persistBackground(ctx, Result{NewEvents: []Event{ev}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := stored("type = 'NoticeRaised'"); n != 1 {
+		t.Fatalf("the fixture holds %d notices, want 1", n)
+	}
+	re, err := NewArcadeStoreFor(ctx, as.arc, 1, as.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := re.Notices(ctx, 10); len(left) != 0 || stored("type = 'NoticeRaised'") != 0 || stored("type = 'NoticesCleared'") != 2 {
+		t.Errorf("after a restart %d notices are listed, %d stored, with %d clears; want none, none and 2", len(left), stored("type = 'NoticeRaised'"), stored("type = 'NoticesCleared'"))
+	}
+	if _, h, _, _ := re.NoticesAfter(ctx, 0); h != ns[0].Seq {
+		t.Errorf("after a restart the highest seq is %d, want %d", h, ns[0].Seq)
+	}
 }
 
 func TestStoreConformanceMemory(t *testing.T) {

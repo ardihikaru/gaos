@@ -785,7 +785,7 @@
 <div class="block">
   <h4>Timeline — what happened to this product, newest first</h4>
   <p style="margin:0 0 8px;font-size:13px;color:var(--ink-3)">Every event GAOS wrote for this product: the record, the
-  Blueprint, its workspace, and each turn. The stream is append-only (BR-04); nothing here can be edited.</p>
+  Blueprint, its workspace, and each turn. The stream is append-only (BR-04) and nothing here can be edited; only notifications can be deleted, on their own page.</p>
   {{if .TimelineN}}
   {{/* The Contacts search's form and field (.ct-search): it filters as you type and "/" jumps to it. */}}
   <form class="af-form ct-filter" method="get" action="p/{{.Slug}}/timeline" hx-get="products/{{.ID}}?tab=timeline" hx-trigger="submit, input changed delay:300ms from:#tlSearch" hx-sync="this:replace" hx-target="#sink" hx-swap="innerHTML" role="search" aria-label="Search the Timeline">

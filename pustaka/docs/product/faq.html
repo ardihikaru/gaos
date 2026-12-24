@@ -260,7 +260,8 @@
   run destroys those payloads while the append-only events keep their references, so history stays
   intact and unrewritten while the content is genuinely gone. A deleted artifact reads as
   <em>deleted</em>, never as a broken replay, and the deletion produces a certificate stating what
-  went and what deliberately survived (<a href="brd.html#req-l">L-7, L-8</a>).</p>
+  went and what deliberately survived (<a href="brd.html#req-l">L-7, L-8</a>). The one kind of event a person can delete is a notification, on
+  the Notifications page (<a href="decision-log.html#d-175">D-175</a>).</p>
 
   <h2 id="support">What does support actually commit to?</h2>
 

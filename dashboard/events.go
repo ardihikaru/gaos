@@ -146,9 +146,9 @@ const (
 	// kind (Rule), the card (Task) and the pull request (Reason). It is written
 	// whether or not WhatsApp is on, and never holds a destination.
 	NoticeRaised EventType = "NoticeRaised"
-	// NoticesCleared hides notices from the Notifications page and the bell, for
+	// NoticesCleared takes notices off the Notifications page and the bell, for
 	// every account (D-173). It carries the range (Cleared) and the actor's alias;
-	// the NoticeRaised events it names stay on the stream (BR-04).
+	// the NoticeRaised events it names are then deleted, the one exception to BR-04 (D-175).
 	NoticesCleared EventType = "NoticesCleared"
 )
 
