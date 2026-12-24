@@ -362,6 +362,7 @@ func (p *tallyPasser) read(ctx context.Context, r *ReviewTally) error {
 	r.Unread = err != nil || strings.TrimSpace(prompt) == ""
 	r.Catalog = !r.Unread && strings.Contains(prompt, codingPolicyHeading)
 	if r.Catalog {
+		rv = postedReview(rv, prompt)
 		body, known := stripMarkers(rv.Body), map[string]string{}
 		for _, id := range citationsIn(body) {
 			if policyNumberRe.MatchString(id) && strings.Contains(prompt, id) {

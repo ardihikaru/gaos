@@ -25,6 +25,9 @@ const PRReviewFence = "gaos-pr-review"
 // coding-policy citations and corrected code snippets across multiple findings.
 const prReviewMaxBody = 16000
 
+// prReviewReadMax is the longest review GAOS reads at all; between the two, fitReview shortens it (D-179).
+const prReviewReadMax = 4 * prReviewMaxBody
+
 // The severity ladder (§5). medium and worse reach a person.
 var prSeverities = []string{"none", "low", "medium", "high", "critical"}
 
@@ -68,7 +71,7 @@ func findClosingPRReviewFence(rest string) int {
 }
 
 // parsePRReview reads the LAST gaos-pr-review block of a reply. It refuses a
-// block with an unknown severity, an empty body or a body past the cap.
+// block with an unknown severity, an empty body or a body past prReviewReadMax.
 func parsePRReview(reply string) (prReview, error) {
 	open := fence + PRReviewFence
 	i := strings.LastIndex(reply, open)
@@ -109,8 +112,8 @@ func parsePRReview(reply string) (prReview, error) {
 	if r.Body == "" {
 		return prReview{}, fmt.Errorf("the review has no body")
 	}
-	if len(r.Body) > prReviewMaxBody {
-		return prReview{}, fmt.Errorf("the review body is longer than %d characters", prReviewMaxBody)
+	if len(r.Body) > prReviewReadMax {
+		return prReview{}, fmt.Errorf("the review body is longer than %d characters", prReviewReadMax)
 	}
 	return r, nil
 }
@@ -916,6 +919,16 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 			return
 		}
 	}
+	// D-179: everything above read the whole review; only what is posted is shortened.
+	fitted, left, err := fitReview(rv)
+	if err != nil {
+		p.logf("prreview: %s: %v", t.ID, err)
+		end(StatusFailed, "review-unreadable")
+		return
+	}
+	if rv = fitted; left > 0 {
+		p.logf("prreview: %s: %d finding(s) left out of a long review", t.ID, left)
+	}
 	if !forgeHas(p.gh, owner+"/"+repo) {
 		end(StatusFailed, "github-not-configured")
 		return
@@ -947,7 +960,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	}
 	// The event (D-102 §5): REQUEST_CHANGES only on a configured product, for
 	// medium and worse, and only when both logins are known and differ.
-	event, body, tail, reason := ghEventComment, stripMarkers(rv.Body), "", reasonReviewPosted
+	event, body, tail, reason := ghEventComment, stripMarkers(rv.Body), leftOutLine(prReviewLang(), left), reasonReviewPosted
 	if configured && !agent && !mergedReview && prSeverityRank(rv.Severity) >= prSeverityRank("medium") {
 		if p.authorIsOther(ctx, fresh, haveFresh) {
 			event, reason = ghEventRequestChanges, reasonChangesRequested

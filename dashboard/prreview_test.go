@@ -34,7 +34,7 @@ func TestParsePRReview(t *testing.T) {
 		"unknown severity": prReplyOf("catastrophic", "x"),
 		"empty body":       "```gaos-pr-review\nseverity: low\nbody:\n```",
 		"indicator only":   "```gaos-pr-review\nseverity: low\nbody: |\n```",
-		"too long":         prReplyOf("low", strings.Repeat("a", prReviewMaxBody+1)),
+		"too long":         prReplyOf("low", strings.Repeat("a", prReviewReadMax+1)),
 		"unclosed":         "```gaos-pr-review\nseverity: low\nbody: x",
 	} {
 		if _, err := parsePRReview(reply); err == nil {
