@@ -202,13 +202,10 @@ type KindGuide struct {
 	Backend, Frontend, Automation bool
 }
 
-// kindGuideOf reads the server's coding-policy client with the predicate Fetch uses (a nil client, a
-// disabled one or one with no base URL offers nothing). It carries booleans only: never a URL or token.
+// kindGuideOf reads the server's coding-policy client with the predicate Fetch uses (a nil client or a
+// kind with no URL offers nothing). It carries booleans only: never a URL or token.
 func kindGuideOf(c *codingPolicyClient) KindGuide {
-	if c == nil || c.disabled || c.baseURL == "" {
-		return KindGuide{}
-	}
-	return KindGuide{Backend: true, Frontend: c.kindEnabled(policyKindFE), Automation: c.kindEnabled(policyKindAuto)}
+	return KindGuide{Backend: c.kindEnabled(policyKindBE), Frontend: c.kindEnabled(policyKindFE), Automation: c.kindEnabled(policyKindAuto)}
 }
 
 // kindToast is the sentence a kind change answers with (D-140 §2.2), composed in one place so the

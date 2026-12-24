@@ -346,10 +346,11 @@ func TestTheKindGuideStatesEveryEffectAndFollowsTheInstancePolicy(t *testing.T) 
 	if g := kindGuideOf(nil); g != (KindGuide{}) {
 		t.Errorf("no client offers nothing: %+v", g)
 	}
-	cl := func(url string, disabled bool, kinds ...string) *codingPolicyClient {
-		c := &codingPolicyClient{baseURL: url, disabled: disabled, kinds: map[string]bool{}}
+	// cl builds a client with one URL for each listed kind.
+	cl := func(kinds ...string) *codingPolicyClient {
+		c := newCodingPolicyClient("", "", nil)
 		for _, k := range kinds {
-			c.kinds[k] = true
+			c.setEndpoint(k, "http://policy.invalid/x", "")
 		}
 		return c
 	}
@@ -357,12 +358,12 @@ func TestTheKindGuideStatesEveryEffectAndFollowsTheInstancePolicy(t *testing.T) 
 		c    *codingPolicyClient
 		want KindGuide
 	}{
-		"no base url":         {cl("", false), KindGuide{}},
-		"disabled":            {cl("http://policy.invalid/x", true, "fe"), KindGuide{}},
-		"backend only":        {cl("http://policy.invalid/x", false), KindGuide{Backend: true}},
-		"frontend listed":     {cl("http://policy.invalid/x", false, "fe"), KindGuide{Backend: true, Frontend: true}},
-		"automation listed":   {cl("http://policy.invalid/x", false, "auto"), KindGuide{Backend: true, Automation: true}},
-		"both optional kinds": {cl("http://policy.invalid/x", false, "fe", "auto"), KindGuide{Backend: true, Frontend: true, Automation: true}},
+		"no url":        {cl(), KindGuide{}},
+		"backend only":  {cl("be"), KindGuide{Backend: true}},
+		"frontend only": {cl("fe"), KindGuide{Frontend: true}},
+		"backend, fe":   {cl("be", "fe"), KindGuide{Backend: true, Frontend: true}},
+		"automation":    {cl("be", "auto"), KindGuide{Backend: true, Automation: true}},
+		"all kinds":     {cl("be", "fe", "auto"), KindGuide{Backend: true, Frontend: true, Automation: true}},
 	} {
 		if got := kindGuideOf(tc.c); got != tc.want {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
@@ -391,8 +392,9 @@ func TestTheKindGuideStatesEveryEffectAndFollowsTheInstancePolicy(t *testing.T) 
 	}
 	// The guide on the page, in the block and in the Agents panel, names every effect and carries no secret.
 	e := newRepoEnv(t, true)
-	c := cl("http://policy.invalid:9080/catalog", false, "fe")
-	c.token = "tok-secret-value"
+	c := cl("be", "fe")
+	c.setEndpoint(policyKindBE, "http://policy.invalid:9080/catalog", "")
+	c.setEndpoint(policyKindBE, c.endpoints[policyKindBE].url, "tok-secret-value")
 	e.srv.flow = &prFlow{policy: c}
 	if _, err := e.st.SetRepoLinked(context.Background(), "p-1", "acme/route-api", true, 0, nil, testEmail); err != nil {
 		t.Fatal(err)

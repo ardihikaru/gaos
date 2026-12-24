@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-121-0">v0.121.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>One coding-policy URL per kind.</strong> <code>GAOS_MINIMAL_CC_POLICY_URL</code> and <code>GAOS_AUTOMATION_POLICY_URL</code>, each with its own token (<a href="product/decision-log.html#d-161">D-161</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>Upgrade step:</strong> <code>GAOS_CODING_POLICY_KINDS</code> is no longer read. An instance that listed <code>fe</code> or <code>auto</code> there sets the new URL for that kind.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-120-0">v0.120.0 <time datetime="2026-12-23">2026-12-23</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>When the AI review finished.</strong> The Result section of a repository card says when the review of its pull request finished and how long it took, and when a running one started. The Attempts table has a <em>Finished</em> column (<a href="product/decision-log.html#d-160">D-160</a>).</li>
