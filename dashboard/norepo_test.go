@@ -136,14 +136,16 @@ func TestTheSeedAddsNoCard(t *testing.T) {
 	}
 }
 
-// oldCards puts one card per case on p-1, each on its own workflow unless it names one, as a
-// version before D-167 left them.
-var oldCards = []struct {
+type oldCard struct {
 	name     string
 	task     TaskRecord
 	ran      bool
 	canceled bool
-}{
+}
+
+// oldCards puts one card per case on p-1, each on its own workflow unless it names one, as a
+// version before D-167 left them.
+var oldCards = []oldCard{
 	{"backlog", TaskRecord{Status: StatusPending}, false, true},
 	{"ready", TaskRecord{Status: StatusReady}, false, true},
 	{"deferred", TaskRecord{Status: StatusDeferred}, false, true},
@@ -165,6 +167,8 @@ var oldCards = []struct {
 	{"asks", TaskRecord{Status: StatusAwaitingInput, WorkflowID: "wf-asks"}, false, false},
 	{"waiting beside a review", TaskRecord{Status: StatusPending, WorkflowID: "wf-review"}, false, false},
 	{"in review", TaskRecord{Status: StatusReview, WorkflowID: "wf-review"}, false, false},
+	{"waiting beside a pull request in work", TaskRecord{Status: StatusPending, WorkflowID: "wf-busy"}, false, true},
+	{"a pull request in work", TaskRecord{Status: StatusRunning, WorkflowID: "wf-busy", DedupKey: "acme/route-api#6:pr-reviewer"}, false, false},
 }
 
 // TC-1481
@@ -211,11 +215,15 @@ func TestTheStartCancelsTheOldCardsWithoutARepository(t *testing.T) {
 			t.Errorf("the card %q is %s, want %s", tk.Title, tk.Status, want[tk.ID])
 		}
 	}
-	if whole := []string{"wf-asks", "wf-dispatched", "wf-review", "wf-running"}; !slices.Equal(left, whole) {
+	id := func(name string) string {
+		return "old-" + itoa(slices.IndexFunc(oldCards, func(c oldCard) bool { return c.name == name }))
+	}
+	if whole := []string{"wf-asks (" + id("asks") + " AWAITING_INPUT)", "wf-dispatched (" + id("dispatched") + " DISPATCHED)",
+		"wf-review (" + id("in review") + " REVIEW)", "wf-running (" + id("running") + " RUNNING)"}; !slices.Equal(left, whole) {
 		t.Errorf("the workflows left whole are %v, want %v", left, whole)
 	}
-	if len(res.NewEvents) != 6 || res.Floor.Desks == nil {
-		t.Errorf("the Result holds %d event(s) and a floor %v; want 6, and the floor, or ArcadeDB writes no card", len(res.NewEvents), res.Floor.Desks != nil)
+	if len(res.NewEvents) != 7 || res.Floor.Desks == nil {
+		t.Errorf("the Result holds %d event(s) and a floor %v; want 7, and the floor, or ArcadeDB writes no card", len(res.NewEvents), res.Floor.Desks != nil)
 	}
 	for _, e := range res.NewEvents {
 		if e.Type != TaskMoved || e.Payload.Rule != RuleNoRepository || e.Payload.To != StatusCanceled {

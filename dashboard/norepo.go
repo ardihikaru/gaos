@@ -80,8 +80,8 @@ func (s *MemStore) SeatDesks(ctx context.Context) (Result, error) {
 }
 
 // CancelCardsWithoutRepo cancels the cards planned without a repository: no dedup key, never run,
-// and only waiting. Any other BLOCKED card waits for a person and stays. A workflow with a card in
-// work is left whole; the answer names it, with nothing written. No setting changes any of it, and
+// and only waiting. Any other BLOCKED card waits for a person and stays. A workflow with such
+// a card in work is left whole; the answer names it and the card in work, with nothing written. No setting changes any of it, and
 // nothing makes such a card any more, so a second call finds none. It does nothing while the floor
 // is parked.
 func (s *MemStore) CancelCardsWithoutRepo(ctx context.Context) (left []string, res Result, err error) {
@@ -94,11 +94,16 @@ func (s *MemStore) CancelCardsWithoutRepo(ctx context.Context) (left []string, r
 	for _, r := range s.runs {
 		ran[r.TaskID] = true
 	}
-	active := map[string]bool{}
+	// The work of a card with a dedup key, such as a pull request's, does not count: a busy board
+	// always has one, and no old card waits for it.
+	active := map[string][]string{}
 	for _, t := range s.tasks {
+		if t.DedupKey != "" {
+			continue
+		}
 		switch t.Status {
 		case StatusDispatched, StatusRunning, StatusAwaitingInput, StatusReview:
-			active[t.WorkflowID] = true
+			active[t.WorkflowID] = append(active[t.WorkflowID], t.ID+" "+t.Status)
 		}
 	}
 	var ids []string
@@ -108,10 +113,10 @@ func (s *MemStore) CancelCardsWithoutRepo(ctx context.Context) (left []string, r
 		if t.DedupKey != "" || ran[t.ID] || t.Retry > 0 || t.Esc > 0 || !waitsOnly(t) {
 			continue
 		}
-		if active[t.WorkflowID] {
+		if held := active[t.WorkflowID]; len(held) > 0 {
 			if !skipped[t.WorkflowID] {
 				skipped[t.WorkflowID] = true
-				left = append(left, t.WorkflowID)
+				left = append(left, t.WorkflowID+" ("+strings.Join(held, ", ")+")")
 			}
 			continue
 		}
