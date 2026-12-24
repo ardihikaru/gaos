@@ -108,8 +108,11 @@
     if (c[at]) show(c[at]);
   });
 
-  // Its mark moved away or is gone.
-  document.addEventListener("scroll", hide, true);
+  // Its mark moved away or is gone. Focus itself scrolls the chart into view: then the tooltip follows.
+  document.addEventListener("scroll", function () {
+    if (now && now.classList.contains("an-col") && document.activeElement && document.activeElement.id === "anPlot") show(now);
+    else hide();
+  }, true);
   window.addEventListener("resize", hide);
   document.addEventListener("htmx:oobBeforeSwap", hide);
 })();

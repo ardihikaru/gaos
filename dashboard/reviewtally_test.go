@@ -468,4 +468,32 @@ func TestAForbiddenRepositoryDoesNotHoldUpTheOthers(t *testing.T) {
 	if !slices.Equal(e.forge.asked, []int{1, 3}) {
 		t.Errorf("after a 403 for acme/api#1 the forge was asked for %v, want [1 3]: only that repository is skipped", e.forge.asked)
 	}
+
+	// An expired token of one forge ends the reads of that forge only.
+	withGitLabHost(t, "gitlab.example.test")
+	e = newTallyEnv(t)
+	for n := 1; n <= 3; n++ {
+		e.card(n, tallyNow-int64(n), broken())
+	}
+	for i := range e.st.tasks {
+		if k := e.st.tasks[i].DedupKey; k == "acme/api#1:"+prJobReviewer || k == "acme/api#2:"+prJobReviewer {
+			e.st.tasks[i].DedupKey = "gitlab.example.test/" + k
+		}
+	}
+	e.forge.err[1] = &ghError{Status: 401}
+	e.forge.login[2], e.forge.login[3] = "gitlab:dev-two", "dev-three"
+	e.tallyPass(t.Context())
+	if !slices.Equal(e.forge.asked, []int{1, 3}) {
+		t.Errorf("after a 401 of GitLab the forges were asked for %v, want [1 3]: GitHub has its own token", e.forge.asked)
+	}
+}
+
+// A review whose run has no time is in no period, and must not claim its violations before every other review.
+func TestAReviewWithoutATimeIsNotCounted(t *testing.T) {
+	e := newTallyEnv(t)
+	id := e.card(1, 0, broken())
+	e.tallyPass(t.Context())
+	if r := e.row(t, id); r == nil || !r.Unread || len(r.Findings) != 0 {
+		t.Errorf("the review without a time is stored as %+v, want it unread and without findings", r)
+	}
 }

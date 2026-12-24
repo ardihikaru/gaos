@@ -77,13 +77,17 @@ func tallyOf(t TaskRecord, repo string, n int) ReviewTally {
 	return ReviewTally{ID: t.ID, ProductID: t.DeskID, Repo: repo, Number: n, Round: round}
 }
 
-// lastRunEnd is the end of a card's last run, 0 when that is not known.
+// lastRunEnd is the end of a card's last run, else its start; 0 when neither is known.
 func lastRunEnd(ctx context.Context, st Store, taskID string) int64 {
 	runs, err := st.Runs(ctx, taskID)
 	if err != nil || len(runs) == 0 {
 		return 0
 	}
-	return runs[len(runs)-1].EndedAt
+	last := runs[len(runs)-1]
+	if last.EndedAt == 0 {
+		return last.StartedAt
+	}
+	return last.EndedAt
 }
 
 // storedAuthor is the login GAOS already read for a pull request, or "".
@@ -161,12 +165,13 @@ type tallyPasser struct {
 	first, every, pause time.Duration
 	readsMax            int // forge reads of one pass; the token also serves the reviews
 
-	strikes map[string]int         // failures by card
-	authors map[string]tallyAuthor // the final answers by pull request
-	reads   int                    // left in this pass
-	tried   map[string]bool        // asked in this pass
-	denied  map[string]bool        // repositories the token may not read, in this pass
-	refused bool                   // the forge ended this pass's reads
+	strikes map[string]int               // failures by card
+	authors map[string]tallyAuthor       // the final answers by pull request
+	reads   int                          // left in this pass
+	tried   map[string]bool              // asked in this pass
+	denied  map[string]bool              // repositories the token may not read, in this pass
+	refused map[string]bool              // forges that ended their reads for this pass; each has its own token
+	stored  map[string]map[string]string // the stored authors of a product by pull request, read once a pass
 
 	missing atomic.Int64
 }
@@ -247,7 +252,8 @@ func (p *tallyPasser) list(ctx context.Context) (missing, rows []ReviewTally, er
 
 // tallyPass does the work once. It ends early when the database is in trouble; the next pass goes on.
 func (p *tallyPasser) tallyPass(ctx context.Context) {
-	p.tried, p.denied, p.refused, p.reads = map[string]bool{}, map[string]bool{}, false, p.readsMax
+	p.tried, p.denied, p.refused, p.reads = map[string]bool{}, map[string]bool{}, map[string]bool{}, p.readsMax
+	p.stored = map[string]map[string]string{}
 	missing, rows, err := p.list(ctx)
 	if err != nil {
 		p.logf("analytics: the reviews could not be listed: %v", err)
@@ -340,6 +346,10 @@ func tallyExpired(r ReviewTally) bool {
 
 // read fills r from the card's last attempt.
 func (p *tallyPasser) read(ctx context.Context, r *ReviewTally) error {
+	if r.At == 0 {
+		r.Unread = true // without a time it belongs to no period, and would claim its violations before every other review
+		return nil
+	}
 	conv, err := p.st.Conversation(ctx, r.ProductID, r.ID)
 	if err != nil {
 		return err
@@ -364,9 +374,23 @@ func (p *tallyPasser) read(ctx context.Context, r *ReviewTally) error {
 	return nil
 }
 
+// storedAuthor is the package's storedAuthor for a whole pass: a scan for every row would be quadratic.
+func (p *tallyPasser) storedAuthor(ctx context.Context, r ReviewTally) string {
+	byKey, ok := p.stored[r.ProductID]
+	if !ok {
+		prs, _ := p.st.PullRequests(ctx, r.ProductID)
+		byKey = make(map[string]string, len(prs))
+		for _, pr := range prs {
+			byKey[pr.Key] = pr.Author
+		}
+		p.stored[r.ProductID] = byKey
+	}
+	return byKey[pullRequestKey(r.ProductID, r.Repo, r.Number)]
+}
+
 func (p *tallyPasser) fillAuthor(ctx context.Context, r *ReviewTally) {
 	expired := tallyExpired(*r)
-	if r.Author = storedAuthor(ctx, p.st, *r); r.Author == "" && !expired {
+	if r.Author = p.storedAuthor(ctx, *r); r.Author == "" && !expired {
 		a := p.ask(ctx, *r)
 		r.Author, r.NoAuthor = a.login, a.gone
 	}
@@ -383,7 +407,8 @@ func (p *tallyPasser) ask(ctx context.Context, r ReviewTally) tallyAuthor {
 		return a
 	}
 	owner, repo, ok := ghOwnerRepo(r.Repo)
-	if !ok || p.refused || p.reads <= 0 || p.tried[ref] || p.denied[strings.ToLower(r.Repo)] || !forgeHas(p.rd, r.Repo) || !p.sleep(ctx, p.pause) {
+	forge := forgeOf(owner, repo)
+	if !ok || p.refused[forge] || p.reads <= 0 || p.tried[ref] || p.denied[strings.ToLower(r.Repo)] || !forgeHas(p.rd, r.Repo) || !p.sleep(ctx, p.pause) {
 		return tallyAuthor{}
 	}
 	p.reads--
@@ -401,7 +426,7 @@ func (p *tallyPasser) ask(ctx context.Context, r ReviewTally) tallyAuthor {
 		p.denied[strings.ToLower(r.Repo)] = true // this repository only: it must not hold up the others
 		return a
 	case errors.As(err, &ge) && (ge.Limited || ge.Status == 401 || ge.Status == 429):
-		p.refused = true
+		p.refused[forge] = true
 		p.logf("analytics: the authors wait for the next pass: %v", err)
 		return a
 	default:

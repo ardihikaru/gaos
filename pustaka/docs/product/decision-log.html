@@ -2267,7 +2267,7 @@
         <td><strong>What a posted review found is kept as data, and Analytics counts it.</strong>
         Context: the operator asked which policies are broken most, in which repository, by whom and when; a finding existed only inside the reviewer&rsquo;s reply, which the start does not load. Decision: (1) every posted review leaves one small row (repository, pull request, author&rsquo;s login, policy codes, file paths), and a pass in the background makes the rows of older reviews, one at a time; (2) one violation is one policy in one file of one pull request, dated by the first review that reported it, and only findings that were posted count; (3) &ldquo;By developer&rdquo;, logins included, is for auto-fix admins only, the tracker&rsquo;s name is looked up when the page is built and never stored (<a href="brd.html#rules-gateway">BR-63</a>), and a row loses its author after 24 months; (4) the row emits no event, because it is derived data, as the pull-request row is: an exception to BR-02. Consequence: a prune of a conversation keeps the row, and its certificate says so. Known limits: reviews whose texts were pruned cannot be counted; the count is for who opened the pull request, who need not have written the line.
         Evidence: <code>docs/designs/analytics.md</code>, <code>dashboard/reviewtally.go</code>, <code>dashboard/analytics.go</code>.</td>
-        <td><a href="qa-test-plan.html#go-analytics">TC-1438 &hellip; TC-1460</a>; TC-483 amended</td>
+        <td><a href="qa-test-plan.html#go-analytics">TC-1438 &hellip; TC-1461</a>; TC-483 amended</td>
       </tr>
       <tr id="d-162">
         <td>D-162</td><td>2026-12-24</td>
