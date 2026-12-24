@@ -1,6 +1,6 @@
 # The reviewer's own example fix obeys the policies
 
-Status: **In Review**, revision 2, 2026-12-24. Asked for by the operator on 2026-12-24. Round 1: four reports `reviews/simple-example-fixes-*-1.md`, no Blocker,
+Status: **Approved** by the operator on 2026-12-24, revision 2. Asked for by the operator on 2026-12-24. Round 1: four reports `reviews/simple-example-fixes-*-1.md`, no Blocker,
 triage in `reviews/simple-example-fixes-triage-1.md`.
 Numbers claimed: D-161, v0.121.0 (the next free ones at base `cd44d1d`; a branch that merges first takes them and this one takes the next). No new test case.
 
