@@ -303,7 +303,8 @@ func (a *Arcade) envelope(ctx context.Context, op, session, language, sql string
 	if !a.Configured() {
 		return ErrUnconfigured
 	}
-	payload := map[string]any{"language": language, "command": sql}
+	// Without a limit ArcadeDB returns the first 20,000 rows and does not say that there are more.
+	payload := map[string]any{"language": language, "command": sql, "limit": -1}
 	if len(params) > 0 {
 		payload["params"] = params
 	}
