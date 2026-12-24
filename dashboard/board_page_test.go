@@ -383,21 +383,20 @@ func TestBoardCardIsTheSameCardTheBoardHolds(t *testing.T) {
 	_, st := bigBoard(t, 120)
 	ctx := context.Background()
 	full, _ := st.Board(ctx, "p-1")
-	checked := 0
-	for _, want := range full.Cards {
-		if checked >= 40 {
-			break
-		}
-		checked++
+	for i, tries := 0, 0; i < min(40, len(full.Cards)); i++ {
+		want := full.Cards[i]
 		got, err := st.BoardCard(ctx, "p-1", want.ID)
 		if err != nil {
 			t.Fatalf("BoardCard(%s): %v", want.ID, err)
 		}
-		// The three fields only the paged reads set; and the timing's clock.
-		got.Story, got.Workflow, got.Updated, got.UpdatedAt = "", "", 0, 0
-		if got.Timing != nil && want.Timing != nil {
-			got.Timing.AsOf = want.Timing.AsOf
+		// The timing counts seconds, so only two reads of the same second can be alike.
+		if got.Timing != nil && want.Timing != nil && got.Timing.AsOf != want.Timing.AsOf && tries < 100 {
+			full, _ = st.Board(ctx, "p-1")
+			i, tries = i-1, tries+1
+			continue
 		}
+		// The three fields only the paged reads set.
+		got.Story, got.Workflow, got.Updated, got.UpdatedAt = "", "", 0, 0
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("BoardCard(%s) is not the card Board holds:\n got  %+v\n want %+v", want.ID, got, want)
 		}

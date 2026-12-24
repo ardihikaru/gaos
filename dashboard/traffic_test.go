@@ -13,8 +13,10 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -286,6 +288,25 @@ func trTrafficServer(t *testing.T, mode *string, mu *sync.Mutex) string {
 	return ln.Addr().String()
 }
 
+// deadPort is an address that refuses every connection until the test ends: a socket holds the
+// port and never listens. A port that was only closed can be taken by another process.
+func deadPort(t *testing.T) string {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { syscall.Close(fd) })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	sa, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "127.0.0.1:" + strconv.Itoa(sa.(*syscall.SockaddrInet4).Port)
+}
+
 func TestRecordingTransportClassifiesErrors(t *testing.T) {
 	rec := useTraffic(t, "127.0.0.1:1", false)
 	get := func(hc *http.Client, ctx context.Context, u string) {
@@ -329,9 +350,7 @@ func TestRecordingTransportClassifiesErrors(t *testing.T) {
 	get(hc, ctx, slow.URL)
 	one("a canceled call", "canceled")
 
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	dead := ln.Addr().String()
-	ln.Close()
+	dead := deadPort(t)
 	get(hc, context.Background(), "http://"+dead+"/x")
 	one("a refused connection", "refused")
 
@@ -429,9 +448,7 @@ func TestTrafficRecordingNeverBlocks(t *testing.T) {
 	}
 
 	// A started writer and a store that refuses connections: every call succeeds.
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	dead := ln.Addr().String()
-	ln.Close()
+	dead := deadPort(t)
 	rec2 := useTraffic(t, dead, true)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok") }))
 	defer srv.Close()
@@ -543,9 +560,7 @@ func TestTrafficWriterTrimsByLengthAndAge(t *testing.T) {
 		t.Errorf("firstWriteAt is %v, want the first write after the redial (%v)", rec.firstWriteAt, clock)
 	}
 	// A refused dial backs off from 1 s, doubling.
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
-	rec.addr = ln.Addr().String()
-	ln.Close()
+	rec.addr = deadPort(t)
 	w.conn.Close()
 	w.conn = nil
 	w.write(batch[:1])
