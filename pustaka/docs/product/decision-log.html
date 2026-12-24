@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-nine entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-171">
+        <td>D-171</td><td>2026-12-25</td>
+        <td><strong>A board card starts the first AI review of its pull request.</strong>
+        Context: the operator asked for a button on the board for cards without <code>ai-initial-review</code>; Review now was only on the Pull requests page and on a notice. Decision: (1) a card whose open GitHub pull request lacks the label shows Review now to an auto-fix admin, while the first review can start; the page&rsquo;s own rule decides, and the same route, checks and rate limit apply. (2) Review now of a first review that already has a card also writes the label, once the review has started or is planned, even when a person had taken it off, because a click asks for it; the poll still never puts it back. (3) A card without a pull request has no button, a re-review keeps its own labels, and the other forge gets no button because GAOS writes no label there. Amends <a href="#d-143">D-143</a> and <a href="#d-158">D-158</a>.
+        Evidence: <code>dashboard/boardreview.go</code>, <code>docs/designs/board-initial-review.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-board-review">TC-1507 &hellip; TC-1510</a>; <a href="brd.html#rules-gateway">BR-56</a> amended</td>
       </tr>
       <tr id="d-170">
         <td>D-170</td><td>2026-12-25</td>
