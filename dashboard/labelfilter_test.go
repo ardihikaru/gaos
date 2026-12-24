@@ -161,6 +161,9 @@ func TestTheLabelFilterIsInEveryAddress(t *testing.T) {
 		if strings.Contains(a, "#") {
 			t.Errorf("the address %q carries a bare '#'", a)
 		}
+		if strings.Contains(a, "prs/queue") {
+			continue // the AI work queue follows the product filter only (D-172)
+		}
 		if !strings.Contains(a, enc) {
 			dropped++
 			continue

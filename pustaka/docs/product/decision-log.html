@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-one entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-172">
+        <td>D-172</td><td>2026-12-25</td>
+        <td><strong>The Pull requests page shows the AI work queue.</strong>
+        Context: after many reviews were started, the operator could not see whether they moved, which worker had which one, and where to open the details. Decision: (1) a block above the card cap lists, per product, the reviews and unit-test cards an AI works on now, those that wait and what for, and those that ended in the last hour. (2) It names the worker as ai-manager does; GAOS does not know the machine behind the name and does not claim one. (3) The light workers are shown once, with the places used by all products, to every account that may open the page, read-only ones included. (4) Each row opens the timing sheet of <a href="#d-153">D-153</a>. (5) The block reads and starts nothing, and has its own refresh of 10 seconds, because the list stops refreshing while focus is inside it.
+        Evidence: <code>dashboard/aiqueue.go</code>, <code>docs/designs/ai-work-queue.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-ai-queue">TC-1511 &hellip; TC-1515</a></td>
       </tr>
       <tr id="d-171">
         <td>D-171</td><td>2026-12-25</td>

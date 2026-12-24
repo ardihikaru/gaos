@@ -149,6 +149,7 @@ type PRGroup struct {
 
 // PRPage is what the template prints.
 type PRPage struct {
+	Queue     *QueueView // the AI work queue (D-172); nil in the polls of the list and the drawer
 	OOB       bool
 	PollURL   string
 	GitHub    AFGitHub
@@ -242,6 +243,7 @@ func (s *server) buildPRs(r *http.Request, bo *BOView) {
 	bo.Title = "Pull requests"
 	bo.Sub = "Every open pull request that relates to a task in GAOS, per product: the draft fixes GAOS opens, the pull requests it reviews, and the ones the QA tool opens. GAOS never merges or marks one ready."
 	bo.PRs = s.prPage(r, r.URL.Query(), time.Now(), prViewerIsAdmin(r))
+	bo.PRs.Queue = s.queueView(r.Context(), bo.PRs.Filter.Product)
 }
 
 func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool) *PRPage {

@@ -703,6 +703,11 @@ func (s *MemStore) AIProgress(ctx context.Context, productID, taskID string) (AI
 			last = r
 		}
 	}
+	return s.aiProgressLocked(task, last, time.Now().Unix()), nil
+}
+
+// aiProgressLocked is aiProgress with ai-manager's word on the card's last attempt. s.mu is held.
+func (s *MemStore) aiProgressLocked(task *TaskRecord, last *TaskRunRecord, now int64) AIProgress {
 	var pr TurnProgress
 	var step int
 	var heard bool
@@ -711,7 +716,7 @@ func (s *MemStore) AIProgress(ctx context.Context, productID, taskID string) (AI
 	}); ok && last != nil {
 		pr, step, heard = g.Progress(last.ID)
 	}
-	return aiProgress(*task, last, pr, step, heard, time.Now().Unix(), runnerMode()), nil
+	return aiProgress(*task, last, pr, step, heard, now, runnerMode())
 }
 
 // ---------- the sheet's view model ----------
@@ -869,6 +874,14 @@ var aiWhyText = map[string]string{
 
 const aiToldFailed = "ai-manager reported that this attempt failed."
 
+// workerWords is who has the turn, as the timing sheet and the work queue say it.
+func workerWords(p AIProgress) string {
+	if p.Step > 0 && p.EndedAt == 0 { // the run still names the first provider
+		return fmt.Sprintf("backup provider %d", p.Step)
+	}
+	return p.Provider
+}
+
 func buildLiveView(productID, taskID string, p AIProgress) *LiveView {
 	v := &LiveView{Key: liveKey(productID, taskID), Status: p.Status, Every: 15,
 		Seen: fmt.Sprintf("%s.%d.%s", p.Status, p.Attempt, p.State)}
@@ -889,11 +902,8 @@ func buildLiveView(productID, taskID string, p AIProgress) *LiveView {
 		v.Heading = "New attempt"
 	} else {
 		v.Heading = fmt.Sprintf("Attempt %d", p.Attempt)
-		switch {
-		case p.Step > 0 && p.EndedAt == 0: // the run still names the first provider
-			v.Heading += fmt.Sprintf(" · backup provider %d", p.Step)
-		case p.Provider != "":
-			v.Heading += " · " + p.Provider
+		if w := workerWords(p); w != "" {
+			v.Heading += " · " + w
 		}
 	}
 

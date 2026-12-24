@@ -1947,12 +1947,53 @@
 {{with .Lookup}}{{template "prs-lookup" .}}{{end}}
 {{/* Outside #prsLive: the 30 s refresh would close it. */}}
 {{template "label-legend" .Legend}}
+{{with .Queue}}{{template "prs-queue" .}}{{end}}
 <div id="prsView" class="af{{if .Drawer}} has-drawer{{end}}" hx-indicator="#prsView">
   {{template "prs-live" .}}
   {{template "prs-drawer-slot" .}}
 </div>
 {{end}}
 </section>
+{{end}}
+
+{{/* D-172: which AI works on which pull request. Its own element and poll: #prsLive stops refreshing while
+     focus is inside it, and the timing sheet gives focus back to the button that opened it. */}}
+{{define "prs-queue"}}
+<div id="prsQueue" class="block af-block aq"{{if .OOB}} hx-swap-oob="true"{{end}} hx-get="{{.PollURL}}" hx-trigger="every 10s [!document.hidden], prs-changed from:body" hx-target="#sink" hx-swap="innerHTML">
+  <h4>AI work queue{{with .Counts}} <span class="sp">{{.}}</span>{{end}}</h4>
+  {{if .Failed}}<p class="af-note af-note--fail" role="alert"><b>The queue could not be read.</b> It is asked again every 10 seconds.</p>{{else}}
+  {{if .Workers}}
+  <p class="aq-lead" id="aqWorkers">Workers: places in use, by all products and all AI work</p>
+  <ul class="aq-workers" aria-labelledby="aqWorkers">
+    {{range .Workers}}<li class="chip{{if .Resting}} is-resting{{end}}"><span class="aq-name" title="{{.Name}}">{{.Name}}</span> <b>{{.Used}} / {{.Places}}</b>{{if .Resting}} <span title="GAOS gives it no work for now">resting</span>{{end}}</li>{{end}}
+  </ul>
+  {{end}}
+  {{range .Products}}
+  <h5 class="prs-prod">{{.Name}} <span class="sp">{{.Counts}}</span></h5>
+  <div class="tm-scroll af-scroll">
+    <table class="af-table aq-table">
+      <caption class="sr-only">AI work on the pull requests of {{.Name}}</caption>
+      <thead><tr><th scope="col">Now</th><th scope="col">Work</th><th scope="col">Worker</th><th scope="col">Time</th><th scope="col"><span class="sr-only">Timeline</span></th></tr></thead>
+      <tbody>
+      {{range .Rows}}{{template "aq-row" .}}{{end}}
+      {{if .More}}<tr><td colspan="5" class="aq-more">and {{num .More}} more waiting</td></tr>{{end}}
+      {{range .Ended}}{{template "aq-row" .}}{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="af-empty">Nothing is working or waiting.</p>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "aq-row"}}
+<tr>
+  <td><span class="af-st af-st--{{.State}}">{{.Now}}</span></td>
+  <td class="af-defect"><span class="af-t" title="{{.Title}}">{{.Ref}}</span><span class="af-ref">{{.What}}</span></td>
+  <td class="aq-w">{{if .Worker}}<span class="mono aq-name" title="{{.Worker}}">{{.Worker}}</span>{{else}}<span class="af-dash">&mdash;</span>{{end}}</td>
+  <td class="mono aq-time">{{if .Time}}<span title="{{.TimeTitle}}">{{.Time}}</span>{{else}}<span class="af-dash">&mdash;</span>{{end}}</td>
+  <td class="aq-i"><button type="button" id="aq-{{.CardID}}" class="info-btn card-info" data-timing-open="{{.TimingHref}}" title="Timeline" aria-label="Timeline of {{.CardID}}">i</button></td>
+</tr>
 {{end}}
 
 {{/* D-148: a review of a pull request GAOS has no row of. Outside #prsLive, so the list's refresh never
@@ -2032,7 +2073,7 @@
               {{if .Follow}}<span class="prs-follow">{{.Follow}}</span>{{end}}</td>
             <td class="af-md"><span class="badge prs-kind prs-kind--{{.Kind}}">{{.KindLabel}}</span></td>
             <td class="mono prs-br"><span class="prs-head" title="{{.Head}}">{{if .Head}}{{.Head}}{{else}}<span class="af-dash">unknown</span>{{end}}</span><span class="prs-base" title="{{.Base}}"><span aria-hidden="true">&rarr; </span><span class="sr-only"> into </span>{{if .Base}}{{.Base}}{{else}}<span class="af-dash">unknown</span>{{end}}</span></td>
-            <td class="prs-tk">{{if .TaskID}}<button type="button" class="prs-task" data-timing-open="{{.TimingHref}}" title="{{.TaskTitle}}"><span class="mono">{{.TaskID}}</span>{{if .TaskStatus}} <span class="prs-ts">{{.TaskStatus}}</span>{{end}}</button>{{end}}{{if .TaskCode}}<span class="prs-code mono" title="Task code in the pull request">{{.TaskCode}}</span>{{end}}{{if not (or .TaskID .TaskCode)}}<span class="af-dash">&mdash;</span>{{end}}</td>
+            <td class="prs-tk">{{if .TaskID}}<button type="button" class="prs-task" data-timing-open="{{.TimingHref}}" title="{{.TaskTitle}}"><span class="prs-i" aria-hidden="true">i</span><span class="mono">{{.TaskID}}</span>{{if .TaskStatus}} <span class="prs-ts">{{.TaskStatus}}</span>{{end}}</button>{{end}}{{if .TaskCode}}<span class="prs-code mono" title="Task code in the pull request">{{.TaskCode}}</span>{{end}}{{if not (or .TaskID .TaskCode)}}<span class="af-dash">&mdash;</span>{{end}}</td>
             <td class="af-md">{{if .QACase}}{{if .QALink}}<a class="mono" href="{{.QALink}}" target="_blank" rel="noopener noreferrer">{{.QACase}}<span class="sr-only"> (opens the QA tool)</span></a>{{else}}<span class="mono" title="{{.QAJob}}">{{.QACase}}</span>{{end}}{{else if .Defect}}<span class="mono">{{.Defect}}</span>{{else}}<span class="af-dash">&mdash;</span>{{end}}</td>
             <td class="af-age mono">{{if .Age}}<span title="{{.AgeTitle}}">{{.Age}}</span>{{else}}<span class="af-dash">&mdash;</span>{{end}}</td>
           </tr>
