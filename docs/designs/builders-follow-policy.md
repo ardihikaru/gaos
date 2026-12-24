@@ -133,6 +133,8 @@ automation, so no reviewer or policy changes. `repoKindViews` uses it, so the pr
 Every place that read `AutomationRepos[0]` reads it: the planner's context and catalog write
 (`automationplanner.go:281, 581, 794, 823`), the card index (`cardrepo.go:224`) and the page
 (`prview.go:296`). The catalog write passes that one repository as its allowed list.
+`prRepos` (`dashboard/pullrequests.go:131`), which says whose pull requests a QA row may name, answers the
+listed automation repositories plus this one, so a repository locked by its kind alone gets its rows.
 `qaJobRunner.start` asks it for `create` and `update`, before the planner is asked and before the QA tool
 is called: none blocks the card with `why`. A `run` writes nothing and is not gated.
 
@@ -151,7 +153,7 @@ The QA tool keeps its own setting of the automation repository; GAOS cannot chan
 | `dashboard/bundles.go`, `dashboard/autofix.go`, `dashboard/main.go` | readiness, the pass, the wiring |
 | `dashboard/agentswitch.go`, `dashboard/contacts.go` | the switch's and the notice's sentence |
 | `dashboard/repokinds.go`, `dashboard/monorepo.go` | the effective kind, `automationTarget` |
-| `dashboard/automationplanner.go`, `dashboard/cardrepo.go`, `dashboard/prview.go`, `dashboard/qajobs.go` | the lock |
+| `dashboard/automationplanner.go`, `dashboard/cardrepo.go`, `dashboard/prview.go`, `dashboard/pullrequests.go`, `dashboard/qajobs.go` | the lock |
 | `dashboard/handlers_bo.go`, `dashboard/view.go`, `dashboard/templates/backoffice.html` | the page |
 | `dashboard/automationtarget_test.go` | new |
 | `pustaka/docs/**`, `README.md`, `deploy/check-workspace.sh` | decisions, rules, register, changelog, counts |
