@@ -302,6 +302,15 @@
               <option value="fullstack"{{if eq $k "fullstack"}} selected{{end}}>Frontend and backend</option>
             </select>
           </form>{{else}}<div class="kind-control"><span class="kind-chip">{{kindLabel $k}}</span></div>{{end}}
+          {{/* D-165: whether its pull requests get an AI review by themselves. */}}
+          {{$off := index $d.RepoReviewOff $r}}
+          {{if $d.RepoAdmin}}<form class="kind-control" hx-post="products/{{$d.ID}}/repos" hx-trigger="change delay:400ms" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find select">
+            <input type="hidden" name="action" value="review"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
+            <select id="review-{{kindID $r}}" name="review" aria-label="AI review of {{$r}}">
+              <option value="on"{{if not $off}} selected{{end}}>AI review: on</option>
+              <option value="off"{{if $off}} selected{{end}}>AI review: off</option>
+            </select>
+          </form>{{else if $off}}<div class="kind-control"><span class="kind-chip">AI review: off</span></div>{{end}}
           {{end}}
         </div>
         {{if $d.RepoAdmin}}<div class="repo-acts">
@@ -310,7 +319,7 @@
           <button class="btn repo-btn" type="submit" aria-label="Check {{$r}} again">Check again</button>
         </form>{{end}}
         <form hx-post="products/{{$d.ID}}/repos" hx-target="#sink" hx-swap="innerHTML" hx-disabled-elt="find button"
-              hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}} Its kind is forgotten.">
+              hx-confirm="Unlink {{$r}}? GAOS stops planning cards for its pull requests, and stops their revision rounds and staging runs. Open cards finish. It stays an auto-fix target if it is one.{{if and (eq $i 0) (gt (len $d.Master.Repos) 1)}} {{index $d.Master.Repos 1}} becomes the primary repository.{{end}} Its kind and its AI review setting are forgotten.">
           <input type="hidden" name="action" value="unlink"><input type="hidden" name="entry" value="{{$r}}"><input type="hidden" name="tab" value="{{$d.Tab}}">
           <button class="btn repo-btn" type="submit" aria-label="Unlink {{$r}}">Unlink</button>
         </form></div>{{end}}

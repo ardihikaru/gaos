@@ -1014,7 +1014,7 @@ func TestTheRepositoriesBlockShowsEachKindAndOnlyAdminsGetTheSelect(t *testing.T
 		t.Error("the id of a kind select must derive from its entry")
 	}
 	// The Unlink confirmation names the loss.
-	if !strings.Contains(html.UnescapeString(page()), "Its kind is forgotten.") {
+	if !strings.Contains(html.UnescapeString(page()), "Its kind and its AI review setting are forgotten.") {
 		t.Error("the unlink confirmation must say the kind is forgotten")
 	}
 	// A viewer who is not an admin sees the words, never a select.

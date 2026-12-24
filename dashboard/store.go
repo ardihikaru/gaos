@@ -269,6 +269,8 @@ type Store interface {
 	SetRepoKinds(ctx context.Context, productID string, kinds map[string]string, staging, autoMerge bool, actor string) (Result, error)
 	// SetRepoKind sets the kind of one repository and touches nothing else (D-140).
 	SetRepoKind(ctx context.Context, productID, entry, kind, actor string) (Result, error)
+	// SetRepoReview switches the AI review of one linked repository (D-165).
+	SetRepoReview(ctx context.Context, productID, entry string, on bool, actor string) (Result, error)
 	// SetRepoLinked links or unlinks one repository of a product (D-127); pin is the GitLab
 	// project id read at link time (0 for GitHub and for an unlink). check is the first
 	// verified state, stored in the same mutation on a link (D-139); nil on an unlink.

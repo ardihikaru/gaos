@@ -163,6 +163,7 @@ func (s *MemStore) SetRepoLinked(ctx context.Context, productID, entry string, l
 		m.Repos = append(append([]string(nil), m.Repos[:i]...), m.Repos[i+1:]...)
 		key := strings.ToLower(stored)
 		delete(m.RepoKinds, key)
+		delete(m.ReviewOff, key)
 		delete(m.RepoChecks, key) // D-139: a re-link starts unchecked
 		if !glListsEntry(*m, stored) {
 			delete(m.GitLabProjects, key)
@@ -403,7 +404,7 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 	if !tabNameRe.MatchString(tab) {
 		tab = "brd"
 	}
-	if action != "link" && action != "unlink" && action != "check" && action != "kind" {
+	if action != "link" && action != "unlink" && action != "check" && action != "kind" && action != "review" {
 		refuse(http.StatusBadRequest, "Unknown action.")
 		return
 	}
@@ -423,6 +424,10 @@ func (s *server) handleRepoLink(w http.ResponseWriter, r *http.Request) {
 	}
 	if action == "kind" {
 		s.repoKind(w, r, ss, id, m, shown, tab, refuse)
+		return
+	}
+	if action == "review" {
+		s.repoReview(w, r, ss, id, shown, tab, refuse)
 		return
 	}
 	if action == "check" {

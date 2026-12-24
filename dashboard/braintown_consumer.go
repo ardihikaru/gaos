@@ -125,6 +125,9 @@ type PREvent struct {
 	// NoReview: the merged pull request is a stranger's or a fork's, so no review is planned at
 	// merge (D-149). Set by prFlow, never stored and never read from the town.
 	NoReview bool
+	// Asked: a person asked for this review (Review now, D-165), so a repository whose AI review is off gets
+	// it. Set by reviewNow, never stored and never read from the town.
+	Asked bool
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its

@@ -60,6 +60,11 @@
   frontend coding policy (<a href="#coding-policy">below</a>); the
   guide under the list says what each kind does on this instance (<a href="../product/decision-log.html#d-140">D-140</a>).
   Unlinking a repository forgets its kind.</p>
+  <p id="repo-review">Under the kind is <strong>AI review: on or off</strong>. Off means that a pull request opened in that repository gets
+  no AI review, when it opens or at merge; its QA card and its row on the Pull requests page stay. <em>Review now</em>, a
+  re-review label and the tasks API still start one, and so does opening the pull request of a repository card. Reviews already
+  on the board still run. After it is on again, pull requests opened in between need <em>Review now</em>. Unlinking a
+  repository forgets the setting (<a href="../product/decision-log.html#d-165">D-165</a>).</p>
   <h3 id="linked-repos-before">Before linking</h3>
   <ul>
     <li>The account GAOS posts as must have access to the repository (<a href="github-bot-account.html#tutorial">the GitHub bot account</a>).</li>

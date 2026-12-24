@@ -489,7 +489,7 @@ func (f *prFlow) reviewNow(ctx context.Context, productID string, row PullReques
 	if card, ok := f.latestReviewCard(ctx, productID, row); ok {
 		return f.restartReview(ctx, productID, row, card, pr, actor)
 	}
-	out := f.handle(ctx, PREvent{Kind: "github", Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: row.Number, Title: pr.Title})
+	out := f.handle(ctx, PREvent{Kind: "github", Type: prTypeOpened, Org: owner, Repo: repo, PRNumber: row.Number, Title: pr.Title, Asked: true})
 	card, ok := f.reviewCard(ctx, productID, reviewerKey(owner, repo, row.Number))
 	if !ok {
 		return f.whyNoReview(ctx, productID, row, out)
@@ -564,10 +564,12 @@ func (f *prFlow) whyNoReview(ctx context.Context, productID string, row PullRequ
 	}
 	owner, repo, _ := ghOwnerRepo(row.Repo)
 	rows, _ := f.st.PullRequests(ctx, productID)
-	if now, ok := reviewRow(rows, owner, repo, row.Number); ok && now.CapSkippedAt > 0 {
+	m, merr := f.st.Master(ctx, productID)
+	off := merr == nil && reviewOffFor(m, owner, repo)
+	if now, ok := reviewRow(rows, owner, repo, row.Number); ok && now.CapSkippedAt > 0 && !off {
 		return reviewToast{"The card cap is full. The review is planned when there is room.", "waits for room"}, nil
 	}
-	if m, err := f.st.Master(ctx, productID); err == nil {
+	if merr == nil {
 		runs := false
 		for _, r := range reviewerRoles {
 			runs = runs || roleRuns(m, r)
@@ -578,6 +580,9 @@ func (f *prFlow) whyNoReview(ctx context.Context, productID string, row PullRequ
 	}
 	if !f.st.AIFlag().Load() {
 		return reviewToast{}, &reviewRefusal{http.StatusConflict, "AI manager is off. Switch it on in Integrations first."}
+	}
+	if open, err := f.st.OpenPRCards(ctx, productID); off && err == nil && open >= prMaxOpen() {
+		return reviewToast{}, &reviewRefusal{http.StatusConflict, reviewCapFull} // D-165: nothing waits
 	}
 	return reviewToast{}, &reviewRefusal{http.StatusConflict,
 		"GAOS planned no review: the pull request changes only QA files, or its state changed meanwhile."}

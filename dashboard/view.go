@@ -149,13 +149,15 @@ type ProductDetail struct {
 	RepoChecks map[string]RepoCheckView
 	// RepoKinds is the kind of each linked entry ("be", "fe", "fullstack" or ""), keyed by the entry as stored,
 	// like RepoChecks; KindGuide is what this instance can do with each coding-policy catalog (D-140).
-	RepoKinds  map[string]string
-	KindGuide  KindGuide
-	Projection Projection
-	Coverage   int
-	CovStyle   template.CSS
-	WithTasks  int
-	Readiness  []ReadinessItem
+	RepoKinds map[string]string
+	// RepoReviewOff says, keyed alike, which linked entries get no AI review by themselves (D-165).
+	RepoReviewOff map[string]bool
+	KindGuide     KindGuide
+	Projection    Projection
+	Coverage      int
+	CovStyle      template.CSS
+	WithTasks     int
+	Readiness     []ReadinessItem
 	// The rubric's number, its band, and whether it clears BR-07's floor. The
 	// checklist has always shown which signals pass; without these it could not
 	// show what that adds up to, which is the half B-3 actually asks for.
