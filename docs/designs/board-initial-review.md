@@ -1,6 +1,6 @@
 # Start the initial AI review from a board card
 
-Status: Implemented on a branch at the operator's request of 2026-12-25; revision 2 awaits their approval before the merge. Revision 2, after five reviews (`reviews/board-initial-review-triage-1.md`) · Target: v0.128.0
+Status: **Approved** by the operator on 2026-12-25, revision 2, after five reviews (`reviews/board-initial-review-triage-1.md`) · Target: v0.128.0
 Numbers claimed: D-171, TC-1507 to TC-1510. They are taken again at the last rebase (D-169 to TC-1506 went to another change meanwhile).
 Paths are under `dashboard/` unless they say otherwise; lines are `main` at 1f61c58.
 Security lens: applies (a new way, in the back office, to reach a route that spends money). No new route, token, origin or role.
