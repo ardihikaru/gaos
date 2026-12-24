@@ -33,7 +33,7 @@ var pageViews = []struct{ ID, Label string }{
 	{"knowledge", "Knowledge"}, {"agents", "Agents"}, {"archive", "Archive"},
 	{"integrations", "Integrations"}, {"traffic", "Traffic"}, {"autofix", "Auto-fix"}, {"prs", "Pull requests"},
 	{"proposals", "Policy proposals"},
-	{"contacts", "Contacts"}, {"notifications", "Notifications"},
+	{"contacts", "Contacts"}, {"analytics", "Analytics"}, {"notifications", "Notifications"},
 }
 
 // productSections are a product's tabs, with their labels (the product menu).
@@ -257,6 +257,8 @@ func (s *server) address(bo *BOView, products []Product, productID string) {
 		bo.Href = pageHref(proposalsHref(bo.Proposals.Filter))
 	case bo.View == "traffic" && bo.Traffic != nil:
 		bo.Href = pageHref(trafficHref(bo.Traffic.Filter))
+	case bo.View == "analytics" && bo.Analytics != nil:
+		bo.Href = pageHref(analyticsHref(bo.Analytics.Filter))
 	case bo.View == "agents":
 		// The product filter is the validated one (D-102); the page comes last.
 		bo.Href = agentsHref("agents", bo.Assign.Product, bo.Page)
