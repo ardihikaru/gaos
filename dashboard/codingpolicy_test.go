@@ -612,11 +612,15 @@ func TestPolicyPartNeverBelowCompact(t *testing.T) {
 	}
 }
 
-// TC-1295
+// TC-1295: scope, one anchor, and an example fix that obeys the catalog itself (D-161).
 func TestReviewContractAsksForScopeAndOneAnchor(t *testing.T) {
 	want := map[string][]string{
-		"en": {"A policy with no `Applies to` line applies to every changed file.", "Report only lines this pull request adds or changes.", "One finding per cause."},
-		"id": {"Kebijakan tanpa baris `Applies to` berlaku untuk semua file yang berubah.", "Laporkan hanya baris yang ditambah atau diubah pull request ini.", "Satu temuan per penyebab."},
+		"en": {"A policy with no `Applies to` line applies to every changed file.", "Report only lines this pull request adds or changes.", "One finding per cause.",
+			"showing the smallest correct fix", "**Your example fix is held to the catalog too.**", "  - Smallest change: ", "Add no logging, branch, helper or abstraction",
+			"  - Same layer: ", "  - Real names: never invent a function.", "Catalog text that ends in `...` is cut there.", "Apply the part you can read"},
+		"id": {"Kebijakan tanpa baris `Applies to` berlaku untuk semua file yang berubah.", "Laporkan hanya baris yang ditambah atau diubah pull request ini.", "Satu temuan per penyebab.",
+			"**Contoh perbaikan Anda juga harus mematuhi katalog.**", "  - Perubahan terkecil: ", "Jangan menambah logging, percabangan, helper, atau abstraksi",
+			"  - Lapisan yang sama: ", "  - Nama yang nyata: jangan mengarang fungsi.", "Teks katalog yang berakhir dengan `...` terpotong di situ.", "Terapkan bagian yang terbaca"},
 	}
 	for lang, rules := range want {
 		for _, kind := range []string{policyKindBE, policyKindFE, policyKindAuto} {

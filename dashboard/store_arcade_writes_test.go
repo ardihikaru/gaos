@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -253,5 +254,66 @@ func TestASweepThatFindsNothingOpensNoTransaction(t *testing.T) {
 	}
 	if n := countPrefix(g.take(), "INSERT INTO Event"); n != 1 {
 		t.Fatalf("a result with one event inserted %d event(s); want 1", n)
+	}
+}
+
+// The start-up read of the frozen slices ran a production database out of heap:
+// one query asked for every slice with the whole text each attempt was sent.
+func TestTheBootReadsSlicesInPagesAndLeavesTheirText(t *testing.T) {
+	const total = slicePage + 3
+	var stmts []string
+	h := func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Command string         `json:"command"`
+			Params  map[string]any `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		stmts = append(stmts, body.Command)
+		var rows []map[string]any
+		for i := 0; i < total && len(rows) < slicePage; i++ {
+			if id := fmt.Sprintf("d%04d", i); id > body.Params["lastId"].(string) {
+				rows = append(rows, map[string]any{"id": id, "deskId": "p-1", "nodeCount": 2,
+					"cites": []map[string]any{{"nodeId": "n1"}}})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": rows})
+	}
+	s := &ArcadeStore{arc: testArcade(t, h), tenant: "t-slices"}
+	m := newProjection()
+	if err := s.loadSlices(context.Background(), m); err != nil {
+		t.Fatalf("loadSlices: %v", err)
+	}
+	if len(m.slices) != total || len(m.slices["d0202"].Cites) != 1 {
+		t.Fatalf("%d slices loaded; want all %d with their citations", len(m.slices), total)
+	}
+	if len(stmts) != 2 {
+		t.Fatalf("%d slices took %d queries; want 2 pages", total, len(stmts))
+	}
+	for _, q := range stmts {
+		if strings.Contains(q, "rendered") || !strings.Contains(q, "LIMIT") {
+			t.Fatalf("the boot asks for the text or for every slice at once: %s", q)
+		}
+	}
+}
+
+func TestALoadedSliceNeverOverwritesItsStoredText(t *testing.T) {
+	g := &fakeGraph{}
+	s, ms, desk := arcadeOver(t, g.handler)
+	ms.slices["loaded"] = SliceRecord{Digest: "loaded", DeskID: desk}
+	ms.slices["fresh"] = SliceRecord{Digest: "fresh", DeskID: desk, Rendered: "what the model was sent"}
+	if err := persistOnce(t, s, ms, desk, 9001); err != nil {
+		t.Fatalf("persist: %v", err)
+	}
+	var upserts, withText int
+	for _, q := range g.take() {
+		if strings.HasPrefix(q, "UPDATE ContextSlice ") {
+			upserts++
+			if strings.Contains(q, "rendered =") {
+				withText++
+			}
+		}
+	}
+	if upserts != 2 || withText != 1 {
+		t.Fatalf("%d slice upserts, %d with the text; want 2 and 1 -- an empty text would erase the stored one", upserts, withText)
 	}
 }

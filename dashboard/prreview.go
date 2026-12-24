@@ -265,7 +265,12 @@ func prReviewContractWith(taskID, runID, role string, opts prReviewOpts) string 
 				"- Bila `.gaos/packet/context/policy-proposals.md` ada dan memuat celah yang sama, kutip ID-nya, misalnya `[PP-3]`, sebagai ganti `[GENERAL]`, dengan tiga baris yang sama.\n")
 			rules.WriteString("- Periksa setiap file yang berubah terhadap setiap kebijakan yang `Applies to`-nya mencakup file itu. Kebijakan tanpa baris `Applies to` berlaku untuk semua file yang berubah. Gunakan `Look for`, bila ada, untuk menemukan barisnya.\n" +
 				"- Laporkan hanya baris yang ditambah atau diubah pull request ini. Jangan meminta penulisan ulang kode yang tidak disentuhnya.\n" +
-				"- Satu temuan per penyebab. Awali dengan satu path dan satu baris dari versi BARU file, `1. path/to/file.go:88 [ID] — …`, pada baris pertama yang melanggar, dan sebutkan baris lainnya di dalam temuan itu.\n")
+				"- Satu temuan per penyebab. Awali dengan satu path dan satu baris dari versi BARU file, `1. path/to/file.go:88 [ID] — …`, pada baris pertama yang melanggar, dan sebutkan baris lainnya di dalam temuan itu.\n" +
+				"- **Contoh perbaikan Anda juga harus mematuhi katalog.** Contoh itu tidak melanggar kebijakan mana pun di katalog, dan mengikuti KISS dan SOLID walaupun tidak ada kebijakan yang menyebutnya:\n" +
+				"  - Perubahan terkecil: ubah hanya yang dibutuhkan temuan itu. Jangan menambah logging, percabangan, helper, atau abstraksi yang tidak diwajibkan oleh kebijakan yang dikutip maupun oleh bug yang Anda jelaskan.\n" +
+				"  - Lapisan yang sama: perbaikan tetap dalam tanggung jawab kode yang diubahnya.\n" +
+				"  - Nama yang nyata: jangan mengarang fungsi. Bila perbaikan memanggil fungsi yang tidak Anda lihat di diff, di katalog, maupun di pustaka yang sudah dipakai kode itu, katakan bahwa developer harus memeriksa apakah fungsi itu ada.\n" +
+				"- Teks katalog yang berakhir dengan `...` terpotong di situ. Terapkan bagian yang terbaca, dan jangan pernah menyatakan isi bagian yang hilang.\n")
 		}
 	} else {
 		if opts.RequirePolicyEvidence {
@@ -287,7 +292,7 @@ func prReviewContractWith(taskID, runID, role string, opts prReviewOpts) string 
 		if opts.RequirePolicyEvidence {
 			rules.WriteString("- **MANDATORY CODING POLICY EVIDENCE & CODE EXAMPLE FOR EVERY SEVERITY (`low`, `medium`, `high`, `critical`)**:\n" +
 				"  - Every finding MUST cite a Policy ID `[GO-XXX]` from `.gaos/packet/context/coding-policy.md` (never invent IDs).\n" +
-				"  - Every finding MUST include its documentation Reference URL from the catalog and a fenced code block (``` ... ```) showing the expected fix.\n" +
+				"  - Every finding MUST include its documentation Reference URL from the catalog and a fenced code block (``` ... ```) showing the smallest correct fix.\n" +
 				"  - Reviews with findings missing policy evidence or a code example are rejected by GAOS.\n" +
 				"- **Report a finding only when a policy of the catalog is broken.** General advice, style or an improvement with no policy is NOT reported. What you are told to always check follows this rule too.\n" +
 				"- One exception: a real **high or critical** bug that no policy covers. Cite `[GENERAL]`. GAOS does not post it; it records it as a proposal for a new policy. Never use `[GENERAL]` for a medium or low point, or for a violation a listed policy covers.\n" +
@@ -295,7 +300,12 @@ func prReviewContractWith(taskID, runID, role string, opts prReviewOpts) string 
 				"- When `.gaos/packet/context/policy-proposals.md` exists and lists the same gap, cite its id, such as `[PP-3]`, instead of `[GENERAL]`, with the same three lines.\n")
 			rules.WriteString("- Check every changed file against each policy whose `Applies to` covers it. A policy with no `Applies to` line applies to every changed file. Use `Look for`, where present, to find the lines.\n" +
 				"- Report only lines this pull request adds or changes. Never ask for a rewrite of code it does not touch.\n" +
-				"- One finding per cause. Start it with one path and one line of the NEW version of the file, `1. path/to/file.go:88 [ID] — …`, at the first line that breaks the policy, and name the other lines inside the finding.\n")
+				"- One finding per cause. Start it with one path and one line of the NEW version of the file, `1. path/to/file.go:88 [ID] — …`, at the first line that breaks the policy, and name the other lines inside the finding.\n" +
+				"- **Your example fix is held to the catalog too.** It breaks no policy of the catalog, and it follows KISS and SOLID even where no policy names them:\n" +
+				"  - Smallest change: change only what the finding needs. Add no logging, branch, helper or abstraction that neither the cited policy nor the bug you describe requires.\n" +
+				"  - Same layer: the fix keeps to the responsibility of the code it changes.\n" +
+				"  - Real names: never invent a function. When the fix calls one that you see neither in the diff, nor in the catalog, nor in a library the code already uses, say that the developer must check whether it exists.\n" +
+				"- Catalog text that ends in `...` is cut there. Apply the part you can read, and never claim what the missing part says.\n")
 		}
 	}
 
