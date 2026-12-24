@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-121-1">v0.121.1 <time datetime="2026-12-24">2026-12-24</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>GAOS starts on a large database again.</strong> The start read every saved review context, with its whole text, in one query. On a large history that ran ArcadeDB out of memory, and each restart did it again. The start now reads them in pages and leaves the text in the database, which also lowers the memory GAOS uses.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-121-0">v0.121.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>The reviewer&rsquo;s own example fix obeys the policies.</strong> When a policy catalog is attached, the reviewer is told that its example fix breaks no policy and follows KISS and SOLID: the smallest change, in the same layer, with no invented function. It is also told that catalog text ending in <code>...</code> is cut, and that it must not claim what is missing (<a href="product/decision-log.html#d-161">D-161</a>).</li>
