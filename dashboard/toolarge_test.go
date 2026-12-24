@@ -67,6 +67,35 @@ func TestARequestThatIsTooLargeIsNotSentAgain(t *testing.T) {
 	}
 }
 
+// A 413 can also answer the preparation of a workspace. There the rest is what moves the start on.
+func TestA413WhilePreparingEndsTheStart(t *testing.T) {
+	e := newPool(t, "w1=1", "3")
+	e.g.set(e.g.admin, "w1", http.StatusRequestEntityTooLarge)
+	id := e.light()
+	e.mustStart(id)
+	if e.on(id) != "profile" || !e.resting("w1") {
+		t.Errorf("the card runs on %s, w1 rests: %v; want the profile and a rest, or the same worker is asked again at once", e.on(id), e.resting("w1"))
+	}
+}
+
+func TestATooLargeDesignReviewKeepsItsReason(t *testing.T) {
+	_, s, desk := plannedProduct(t)
+	id := productTasks(s, desk)[0].ID
+	s.mu.Lock()
+	c := s.taskByIDLocked(id)
+	c.Kind, c.Status = TaskKindReview, StatusRunning
+	s.startRun(TaskRunRecord{ID: runIDFor(id, 1), TaskID: id, DeskID: desk, Attempt: 1, Status: RunStatusRunning})
+	s.mu.Unlock()
+	err := fmt.Errorf("%w: no", ErrRequestTooLarge)
+	s.finishRun(desk, id, runIDFor(id, 1), Attempt{}, err)
+	s.backToReady(id, err)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if c := s.taskByIDLocked(id); c.Status != StatusFailed || c.BlockReason != reasonTooLarge {
+		t.Errorf("the design review is %s with %q; want FAILED with %q", c.Status, c.BlockReason, reasonTooLarge)
+	}
+}
+
 // smallGraph is a database whose transaction expires after limit statements.
 type smallGraph struct {
 	mu       sync.Mutex
@@ -120,8 +149,13 @@ func TestABacklogOfRunsIsStoredInSmallTransactions(t *testing.T) {
 	g := &smallGraph{limit: 400, stored: map[string]int{}}
 	s, ms, desk := arcadeOver(t, g.handler)
 	task := productTasks(ms, desk)[0].ID
-	const runs = 300
+	const runs, cards = 300, 200
 	ms.mu.Lock()
+	for i := range cards {
+		c := ms.taskByIDLocked(task).Clone()
+		c.ID = fmt.Sprintf("late-%03d", i)
+		ms.tasks = append(ms.tasks, c)
+	}
 	ms.slices = map[string]SliceRecord{}
 	for i := range runs {
 		d := fmt.Sprintf("dg-%03d", i)
@@ -143,6 +177,11 @@ func TestABacklogOfRunsIsStoredInSmallTransactions(t *testing.T) {
 			if g.stored[k] != 1 {
 				t.Fatalf("%s was stored %d times; want once", k, g.stored[k])
 			}
+		}
+	}
+	for i := range cards {
+		if k := fmt.Sprintf("Task/late-%03d", i); g.stored[k] != 1 {
+			t.Fatalf("%s was stored %d times; want once", k, g.stored[k])
 		}
 	}
 	if g.stored["Event/9001"] != 1 || g.orphan {

@@ -192,7 +192,7 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 			s.gatewayDownAt = autoFixNow()
 			s.mu.Unlock()
 		}
-		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) {
+		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) && !errors.Is(err, ErrRequestTooLarge) {
 			s.restWorker(deskID, w, err) // before the run ends, so its place is not given away first
 		}
 		s.finishRun(deskID, taskID, runID, Attempt{Digest: c.Digest()}, err)
@@ -326,13 +326,6 @@ func (s *MemStore) finishRun(deskID, taskID, runID string, att Attempt, runErr e
 	if m, ok := s.moveTaskLocked(taskID, to, rule); ok {
 		out = append(out, m)
 	}
-	if t := s.taskByIDLocked(taskID); t != nil {
-		if errors.Is(runErr, ErrRequestTooLarge) {
-			t.BlockReason = reasonTooLarge
-		} else if t.BlockReason == reasonTooLarge {
-			t.BlockReason = "" // an earlier attempt's
-		}
-	}
 	gateTo := ""
 	if gate != nil {
 		gateTo = gate.to
@@ -343,6 +336,14 @@ func (s *MemStore) finishRun(deskID, taskID, runID string, att Attempt, runErr e
 		}
 		if m, ok := s.moveTaskLocked(taskID, gate.to, gate.rule); ok {
 			out = append(out, m)
+		}
+	}
+	if t := s.taskByIDLocked(taskID); t != nil {
+		// After the gate, which reads the empty reply as a failed review.
+		if errors.Is(runErr, ErrRequestTooLarge) {
+			t.BlockReason = reasonTooLarge
+		} else if t.BlockReason == reasonTooLarge {
+			t.BlockReason = "" // an earlier attempt's
 		}
 	}
 	// M17: the gate releases the implementation task when the review clears,

@@ -214,7 +214,7 @@ func (s *ArcadeStore) tryHeadLocked(ctx context.Context) bool {
 
 	var err error
 	if h.tries > 1 && h.r.Floor.Desks != nil {
-		s.batch = &writeBatch{tried: map[string]bool{}}
+		s.batch = &writeBatch{seen: map[string]bool{}}
 		defer func() { s.batch = nil }()
 		err = s.writeBacklog(ctx)
 	}
@@ -265,32 +265,39 @@ const (
 	batchBytes   = 1 << 20
 )
 
-// writeBatch limits what writeRuns writes in one transaction. A nil batch has no limit.
+// writeBatch limits what writeTasks and writeRuns write in one transaction. A nil batch has no limit.
 type writeBatch struct {
-	tried   map[string]bool // over all transactions of one try: a record whose edge is refused is not repeated
+	seen    map[string]bool // over all transactions of one try: each record is hashed and written once
 	limited bool
 	n, size int
-	more    bool // something was left for the next transaction
+	more    bool // records were left for the next transaction
 }
 
-func (b *writeBatch) skip(key string, size int) bool {
+// skip says whether this transaction leaves a record alone. It comes before the record is hashed:
+// a backlog can hold hundreds of megabytes, and every transaction walks all of it.
+func (b *writeBatch) skip(key string) bool {
 	switch {
 	case b == nil:
 		return false
-	case b.tried[key]:
+	case b.seen[key]:
 		return true
 	case b.limited && (b.n >= batchRecords || b.size >= batchBytes):
 		b.more = true
 		return true
 	}
-	b.tried[key] = true
-	b.n++
-	b.size += size
+	b.seen[key] = true
 	return false
 }
 
-// writeBacklog stores the runs, packets and documents the graph does not hold yet, in small
-// transactions, after the desks and cards they belong to. While writes wait these pile up, and writeResult would send all of them in one
+func (b *writeBatch) add(size int) {
+	if b != nil {
+		b.n++
+		b.size += size
+	}
+}
+
+// writeBacklog stores the cards, packets, documents and runs the graph does not hold yet, in small
+// transactions and in that order. While writes wait these pile up, and writeResult would send all of them in one
 // transaction: past some size that one can never finish, so the queue would stand still for ever.
 // What a transaction stored stays stored when a later one fails. mu is held.
 func (s *ArcadeStore) writeBacklog(ctx context.Context) error {

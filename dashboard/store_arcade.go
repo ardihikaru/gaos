@@ -1256,10 +1256,14 @@ func (s *ArcadeStore) writeDeskRecord(ctx context.Context, tx *ArcadeTx, d Desk)
 func (s *ArcadeStore) writeTasks(ctx context.Context, tx *ArcadeTx, deskID string) error {
 	for _, t := range s.proj.tasksSnapshot(deskID) {
 		key := "Task/" + t.ID
+		if s.batch.skip(key) {
+			continue
+		}
 		fp, same := s.unchanged(key, t)
 		if same {
 			continue
 		}
+		s.batch.add(0)
 		s.stage(key, fp) // discarded with the transaction if anything below fails
 		if err := s.writeTaskRecord(ctx, tx, t); err != nil {
 			return err
@@ -1346,10 +1350,14 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 	// tried again next time, as it always was.
 	for _, a := range s.proj.artifactsSnapshot(deskID) {
 		key := "Artifact/" + a.ID
-		fp, same := s.unchanged(key, a)
-		if same || s.batch.skip(key, len(a.Body)) {
+		if s.batch.skip(key) {
 			continue
 		}
+		fp, same := s.unchanged(key, a)
+		if same {
+			continue
+		}
+		s.batch.add(len(a.Body))
 		s.stage(key, fp)
 		if err := s.upsert(ctx, tx, "Artifact", a.ID, map[string]any{
 			"kind": a.Kind, "title": a.Title, "body": a.Body, "mimeType": "text/markdown",
@@ -1370,10 +1378,14 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 	for _, d := range digests {
 		rec := slices[d]
 		key := "ContextSlice/" + d
-		fp, same := s.unchanged(key, rec)
-		if same || s.batch.skip(key, len(rec.Rendered)) {
+		if s.batch.skip(key) {
 			continue
 		}
+		fp, same := s.unchanged(key, rec)
+		if same {
+			continue
+		}
+		s.batch.add(len(rec.Rendered))
 		clean := true
 		// The citations go on the vertex AND, where they can, on edges.
 		//
@@ -1419,10 +1431,14 @@ func (s *ArcadeStore) writeRuns(ctx context.Context, tx *ArcadeTx, deskID string
 
 	for _, r := range runs {
 		key := "TaskRun/" + r.ID
-		fp, same := s.unchanged(key, r)
-		if same || s.batch.skip(key, 0) {
+		if s.batch.skip(key) {
 			continue
 		}
+		fp, same := s.unchanged(key, r)
+		if same {
+			continue
+		}
+		s.batch.add(0)
 		clean := true
 		props := map[string]any{
 			"attempt": r.Attempt, "status": r.Status, "model": r.Model,
