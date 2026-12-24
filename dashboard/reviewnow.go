@@ -135,12 +135,7 @@ func (d *reviewDesk) action(productID string, row PullRequest, view, id string) 
 	}
 	a := &ReviewAction{Button: true, View: view, ID: id, Ref: aiPRRef(row.Repo, row.Number), Key: row.Key,
 		PostURL: "products/" + url.PathEscape(productID) + "/prs/review"}
-	switch no := o.startRefusal(); no {
-	case "":
-	case reviewCanceled:
-		a.Off = no
-		return a
-	default:
+	if o.startRefusal() != "" {
 		return nil
 	}
 	switch {
@@ -232,6 +227,8 @@ func (s *server) startOwnReview(ctx context.Context, productID, repo string, n i
 		switch o.Latest.Status {
 		case StatusDispatched, StatusRunning, StatusReview, StatusAwaitingInput, StatusDone:
 			return nil
+		case StatusCanceled: // only a person's Review now reopens it (D-174)
+			return errors.New(reviewCanceled)
 		}
 	}
 	row, found := d.row(productID, owner, name, n)
@@ -526,7 +523,7 @@ func (f *prFlow) latestReviewCard(ctx context.Context, productID string, row Pul
 	return TaskRecord{}, false
 }
 
-// restartReview starts the review of a pull request that has a card already: one that failed, is blocked
+// restartReview starts the review of a pull request that has a card already: one that failed, is blocked, was canceled
 // or never started (docs/designs/pr-review-filter.md §5.2). pr was read from the forge just now.
 func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRequest, card TaskRecord, pr ghPR, actor string) (reviewToast, *reviewRefusal) {
 	owner, repo, _ := ghOwnerRepo(row.Repo)
@@ -534,7 +531,15 @@ func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRe
 	unreadable := &reviewRefusal{http.StatusFailedDependency, forgeUnreadable}
 	// These two classes of a failed post may have reached the forge. Another turn would be paid for and
 	// its review dropped, so look first.
-	if card.Status == StatusFailed && (card.BlockReason == "github-transport" || card.BlockReason == "github-error") {
+	lookFirst := card.Status == StatusFailed && (card.BlockReason == "github-transport" || card.BlockReason == "github-error")
+	if card.Status == StatusCanceled { // D-174: a cancel in Review may have met a post under way, and left no reason
+		if f.posting != nil && f.posting(card.ID) {
+			return reviewToast{}, &reviewRefusal{http.StatusConflict, "GAOS is still finishing this review. Try again in a minute."}
+		}
+		p, err := f.st.AIProgress(ctx, productID, card.ID)
+		lookFirst = err != nil || p.Attempt > 0
+	}
+	if lookFirst {
 		if f.landed == nil {
 			return reviewToast{}, unreadable
 		}
@@ -553,7 +558,7 @@ func (f *prFlow) restartReview(ctx context.Context, productID string, row PullRe
 	// A failed or blocked card gets the diff of today's head. One that is waiting keeps the diff it has: the
 	// scheduler may be starting it, and its review is pinned to the head in the cache.
 	_, cached := f.ctx.get(card.DedupKey)
-	if card.Status == StatusFailed || card.Status == StatusBlocked || !cached {
+	if card.Status == StatusFailed || card.Status == StatusBlocked || card.Status == StatusCanceled || !cached {
 		pc, ok := f.readContext(ctx, card.DedupKey, owner, repo, row.Number, pr, card.Role)
 		if !ok && f.waitsForPolicy(ctx, owner, repo, policyDownFor) {
 			return reviewToast{}, &reviewRefusal{http.StatusFailedDependency, catalogUnreadable}
@@ -653,7 +658,7 @@ func (f *prFlow) startReview(ctx context.Context, productID, taskID, ref, actor 
 }
 
 // ReadyReviewCard readies a pull request's latest reviewer card on a person's request (D-143): a planned
-// one, which is the hop the board leaves to the scheduler, or one that failed or is blocked. It asks
+// one, which is the hop the board leaves to the scheduler, or one that failed, is blocked or was canceled (D-174). It asks
 // startRefusal again under the lock, because a label or another review may have come since the click. A
 // card that is ready or was started meanwhile is left as it is.
 func (s *MemStore) ReadyReviewCard(ctx context.Context, productID, taskID, actor string) (Result, error) {
@@ -683,7 +688,16 @@ func (s *MemStore) ReadyReviewCard(ctx context.Context, productID, taskID, actor
 	if o.Latest == nil || o.Latest.ID != taskID {
 		return Result{}, reject("A newer review of this pull request exists.")
 	}
-	rule := map[string]string{StatusPending: MoveSchedule, StatusFailed: MoveRetry, StatusBlocked: MoveUnblock}[t.Status]
+	if t.Status == StatusCanceled { // a prune could empty an archived conversation while the card runs
+		switch c := conversationStateOf(*t, s.taskEventsLocked(taskID)); {
+		case c.Pruned:
+			return Result{}, reject("The conversation of its canceled card was pruned; the card cannot run again.")
+		case c.Archived:
+			return Result{}, reject("The conversation of its canceled card is archived; restore it on the card first.")
+		}
+	}
+	rule := map[string]string{StatusPending: MoveSchedule, StatusFailed: MoveRetry, StatusBlocked: MoveUnblock,
+		StatusCanceled: MoveReviewAgain}[t.Status]
 	if rule == "" {
 		return s.result(""), nil
 	}

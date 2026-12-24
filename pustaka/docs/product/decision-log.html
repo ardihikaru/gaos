@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-174">
+        <td>D-174</td><td>2026-12-25</td>
+        <td><strong>Review now starts a review whose card was canceled.</strong>
+        Context: twenty open pull requests could not be reviewed because somebody had canceled their review cards to clear the board; a canceled card was final, and a pull request can hold only one card of its first review. Decision: (1) an auto-fix admin&rsquo;s <em>Review now</em> reopens the canceled card, with the diff of today, as one paid run through the same gates. (2) Nothing else reopens a canceled card, and for every card that is not a review a cancel stays final. (3) When the card had run, GAOS first asks the forge whether its review landed, and it starts nothing while that cannot be read or the review is still being posted. (4) A review held for a secret, an attempt to instruct the reviewer or a lost finding stays with a person, and a card whose conversation is archived is restored first. Amends <a href="#d-143">D-143</a> and <a href="#d-147">D-147</a>.
+        Evidence: <code>dashboard/reviewnow.go</code>, <code>docs/designs/review-after-cancel.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-review-after-cancel">TC-1522, TC-1523</a>; <a href="brd.html#rules-gateway">BR-56</a> amended</td>
       </tr>
       <tr id="d-173">
         <td>D-173</td><td>2026-12-25</td>

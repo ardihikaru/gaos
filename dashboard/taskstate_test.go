@@ -45,7 +45,7 @@ func TestEveryUndeclaredTaskTransitionIsRefused(t *testing.T) {
 		{StatusDeferred, StatusFailed, "BR-34: a deferral consumes no retry and leaves no failure signature"},
 		{StatusDeferred, StatusDispatched, "a deferred task rejoins the queue at READY, it does not jump it"},
 		{StatusDone, StatusFailed, "a finished task cannot be retroactively unfinished"},
-		{StatusCanceled, StatusReady, "cancellation is terminal, or it is a pause with a misleading name"},
+		{StatusCanceled, StatusRunning, "a review asked for again goes through READY, like every other start (D-174)"},
 		{StatusBlocked, StatusRunning, "the blocker has to clear through READY so the scheduler sees it"},
 		{StatusFailed, StatusDone, "a failed attempt is retried, never promoted"},
 	}
@@ -116,9 +116,9 @@ func TestOnlyADesignLeavesDoneAndOnlyBySendBack(t *testing.T) {
 	if err := moveTask(&design, StatusReady); err != nil {
 		t.Errorf("moveTask refused the send-back row for a design: %v", err)
 	}
-	for _, pair := range [][2]string{{StatusDone, StatusFailed}, {StatusCanceled, StatusReady}, {StatusDone, StatusCanceled}} {
+	for _, pair := range [][2]string{{StatusDone, StatusFailed}, {StatusCanceled, StatusRunning}, {StatusDone, StatusCanceled}} {
 		if canTaskTransition(pair[0], pair[1]) {
-			t.Errorf("%s -> %s is permitted; the send-back row is the only exit from a finished task", pair[0], pair[1])
+			t.Errorf("%s -> %s is permitted; the send-back and the review asked for again are the only exits from a finished task", pair[0], pair[1])
 		}
 	}
 

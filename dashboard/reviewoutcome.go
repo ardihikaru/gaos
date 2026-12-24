@@ -186,7 +186,8 @@ func (o reviewOutcome) againChip() (text, class string) {
 	return "reviewing again", ""
 }
 
-const reviewCanceled = "Its review card was canceled, and a canceled card is final."
+// reviewCanceled is why GAOS does not start a canceled review by itself; only Review now does (D-174).
+const reviewCanceled = "Its review card was canceled. Review now on the Pull requests page starts it again."
 
 // startRefusal says why Review now cannot start this review, "" when it can (design §5.1). The page, the
 // route and the store ask the same question here. A pull request with no card is startable.
@@ -198,14 +199,13 @@ func (o reviewOutcome) startRefusal() string {
 		return ""
 	case o.Unfinished:
 		return "Another review of this pull request is not finished."
-	case !labelsAllowDispatch(o.Latest.Labels):
+	case !labelsAllowDispatch(o.Latest.Labels),
+		o.Latest.Status == StatusCanceled && reviewNeverCloses(o.Latest.BlockReason): // D-174: a cancel ends no hold
 		return "A person reviews this pull request."
 	}
 	switch o.Latest.Status {
-	case StatusPending, StatusReady, StatusFailed, StatusBlocked:
+	case StatusPending, StatusReady, StatusFailed, StatusBlocked, StatusCanceled:
 		return ""
-	case StatusCanceled:
-		return reviewCanceled
 	}
 	return "This review cannot be started now: its card is " + o.Latest.Status + "."
 }

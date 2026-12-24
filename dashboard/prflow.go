@@ -576,6 +576,8 @@ type prFlow struct {
 	reviewStarts []time.Time
 	// landed asks the forge whether a card's review is already on the pull request. Nil: it cannot be asked.
 	landed func(ctx context.Context, owner, repo string, n int, cardID string) (bool, error)
+	// posting reports whether a card's last run is still being read and posted (D-174). Nil: nothing posts.
+	posting func(cardID string) bool
 	// labels adds the label of the first review (D-158). Nil: none.
 	labels *aiLabeler
 	// The requested re-reviews (D-158), by pull request: those being weighed, the heads that were reviewed

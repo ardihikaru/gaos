@@ -721,6 +721,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		rv.cache, rv.src = flow.ctx, srv.codeSrc
 		rv.policyFor, rv.tell, flow.tell = flow.policyFacts, nt.TellDefault, nt.TellDefault // D-152
 		rv.lowFix = rv.planLowFix
+		flow.posting = rv.posting
 		flow.landed = rv.landed // Review now asks before it starts a review whose post may have landed
 		// D-112: the revision loop. The flow reads the review context from the same
 		// source; reviewer contexts are warmed outside the lock and gate the start.

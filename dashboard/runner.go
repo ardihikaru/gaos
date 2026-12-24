@@ -492,6 +492,9 @@ func (s *MemStore) moveTaskWithLocked(id, to, rule string, extra EventPayload) (
 		if from == StatusDone && (rule != MoveSendBack || taskKind(t.Kind) != TaskKindDesign) {
 			return Event{}, false
 		}
+		if from == StatusCanceled && rule != MoveReviewAgain {
+			return Event{}, false
+		}
 		if from == to || moveTask(t, to) != nil {
 			return Event{}, false
 		}
