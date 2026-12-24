@@ -70,8 +70,10 @@ type MemStore struct {
 	aiProfiles map[string]AIProfile
 	// policyProposals are what the coding policies miss, by id (D-152, policyproposals.go).
 	policyProposals map[string]PolicyProposal
-	aiOn            atomic.Bool
-	aiBootOff       bool // under mu: off only because the boot check failed (D-142)
+	// reviewTallies are what the posted reviews found, by card (D-163, reviewtally.go).
+	reviewTallies map[string]ReviewTally
+	aiOn          atomic.Bool
+	aiBootOff     bool // under mu: off only because the boot check failed (D-142)
 
 	rng *rand.Rand
 

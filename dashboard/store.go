@@ -64,6 +64,9 @@ type Store interface {
 	DecidePolicyProposal(ctx context.Context, id, action, value string, rev int, actor string) (Result, error)
 	RedactPolicyProposal(ctx context.Context, id string, rev int, actor string) (Result, error)
 	NumberPolicyProposal(ctx context.Context, id string, rev int, idx *policyIndex, series string, next bool, actor string) (Result, error)
+	// What the posted reviews found (D-163, reviewtally.go). A save replaces the row with the same id.
+	ReviewTallies(ctx context.Context) ([]ReviewTally, error)
+	SaveReviewTallies(ctx context.Context, rows []ReviewTally) (Result, error)
 	AIFlag() *atomic.Bool
 	// Off for a failed boot check, and on again (D-142). In memory only.
 	bootSwitchOff() bool
@@ -400,6 +403,8 @@ type Result struct {
 	DeleteAIProfile string
 	// PolicyProposals are the policy proposal rows this mutation changed (D-152).
 	PolicyProposals []PolicyProposal
+	// ReviewTallies are the review rows this mutation saved (D-163).
+	ReviewTallies []ReviewTally
 
 	// Contacts are registry changes ArcadeStore writes in the same transaction
 	// (D-088). They never ride an event.
