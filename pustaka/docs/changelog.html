@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-123-1">v0.123.1 <time datetime="2026-12-24">2026-12-24</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>The review of a very large pull request no longer repeats without end.</strong> Its diff now fits ai-manager&rsquo;s request limit; files that do not fit are left out and named to the reviewer. A request that is still too large ends its card as failed, with the reason (<a href="product/decision-log.html#d-164">D-164</a>).</li>
+        <li><span class="chg fix">Fixed</span> <strong>Waiting writes can no longer grow past what the database can store.</strong> A backlog is stored in small steps, and each step stays stored.</li>
+        <li><span class="chg change">Changed</span> <strong>Before the upgrade</strong>, read <code>waitingWrites</code> in <code>/healthz</code>: the writes that wait are in memory, and a restart of the older version loses them.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-123-0">v0.123.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>Analytics, a new menu in the top bar.</strong> It shows the coding-policy violations the reviews found: over time, by repository, the ten most violated policies, by developer, and a heatmap of policy codes by day, week, month or year. Only auto-fix admins see the developers (<a href="product/decision-log.html#d-163">D-163</a>).</li>

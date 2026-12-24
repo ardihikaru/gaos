@@ -212,7 +212,15 @@ func (s *ArcadeStore) tryHeadLocked(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, min(waitingTryBudget*time.Duration(h.tries), waitingTryMax))
 	defer cancel()
 
-	err := s.writeResult(ctx, h.r)
+	var err error
+	if h.tries > 1 && h.r.Floor.Desks != nil {
+		s.batch = &writeBatch{seen: map[string]bool{}}
+		defer func() { s.batch = nil }()
+		err = s.writeBacklog(ctx)
+	}
+	if err == nil {
+		err = s.writeResult(ctx, h.r)
+	}
 	if err == nil {
 		s.dropHead()
 		return len(s.waiting) > 0
@@ -249,6 +257,101 @@ func (s *ArcadeStore) tryHeadLocked(ctx context.Context) bool {
 		}
 	}
 	return false
+}
+
+// What one transaction of writeBacklog holds at most.
+const (
+	batchRecords = 25
+	batchBytes   = 1 << 20
+)
+
+// writeBatch limits what writeTasks and writeRuns write in one transaction. A nil batch has no limit.
+type writeBatch struct {
+	seen    map[string]bool // over all transactions of one try: each record is hashed and written once
+	limited bool
+	n, size int
+	more    bool // records were left for the next transaction
+}
+
+// skip says whether this transaction leaves a record alone. It comes before the record is hashed:
+// a backlog can hold hundreds of megabytes, and every transaction walks all of it.
+func (b *writeBatch) skip(key string) bool {
+	switch {
+	case b == nil:
+		return false
+	case b.seen[key]:
+		return true
+	case b.limited && (b.n >= batchRecords || b.size >= batchBytes):
+		b.more = true
+		return true
+	}
+	b.seen[key] = true
+	return false
+}
+
+func (b *writeBatch) add(size int) {
+	if b != nil {
+		b.n++
+		b.size += size
+	}
+}
+
+// writeBacklog stores the cards, packets, documents and runs the graph does not hold yet, in small
+// transactions and in that order. While writes wait these pile up, and writeResult would send all of them in one
+// transaction: past some size that one can never finish, so the queue would stand still for ever.
+// What a transaction stored stays stored when a later one fails. mu is held.
+func (s *ArcadeStore) writeBacklog(ctx context.Context) error {
+	s.batch.limited = true
+	defer func() { s.batch.limited = false }()
+	desks := s.proj.liveDesks()
+	for {
+		s.batch.n, s.batch.size, s.batch.more = 0, 0, false
+		if err := s.writeBacklogOnce(ctx, desks); err != nil {
+			return err
+		}
+		if !s.batch.more {
+			return nil
+		}
+	}
+}
+
+func (s *ArcadeStore) writeBacklogOnce(ctx context.Context, desks []Desk) error {
+	tx, err := s.arc.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	s.beginStage()
+	defer func() {
+		s.staged = nil
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackBudget)
+		defer cancel()
+		tx.Rollback(rctx)
+	}()
+	for _, d := range desks { // the order of writeResult: an edge needs both its ends
+		if err := s.writeDesk(ctx, tx, d); err != nil {
+			return err
+		}
+		if err := s.writeTasks(ctx, tx, d.ID); err != nil {
+			return err
+		}
+		if err := s.writeRuns(ctx, tx, d.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.forgetStaged()
+		return err
+	}
+	s.commitStage()
+	return nil
+}
+
+// forgetStaged is for a commit that failed: it may have landed, so what the graph holds under these
+// keys is not known, and the next write of each record must not be skipped.
+func (s *ArcadeStore) forgetStaged() {
+	for k := range s.staged {
+		delete(s.written, k)
+	}
 }
 
 // drainLocked tries the queue now. mu is held, the projection's lock is not.

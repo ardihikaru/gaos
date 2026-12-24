@@ -29,6 +29,7 @@ import (
 // Typed answers, one per row of the gateway's error mapping.
 var (
 	ErrTurnRunning       = errors.New("ai-manager: another turn of this session is running (409)")
+	ErrRequestTooLarge   = errors.New("ai-manager: the request is too large (413)")
 	ErrSessionGone       = errors.New("ai-manager: the session is expired or unknown (410)")
 	ErrWorkspaceInactive = errors.New("ai-manager: the workspace is not enabled for chat (403/423)")
 	ErrRequestUnknown    = errors.New("ai-manager: the request is unknown or expired (404)")
@@ -338,6 +339,8 @@ func statusError(status int, body []byte) error {
 		base = errCredentialsRefused
 	case status == http.StatusConflict:
 		base = ErrTurnRunning
+	case status == http.StatusRequestEntityTooLarge:
+		base = ErrRequestTooLarge
 	case status == http.StatusGone:
 		base = ErrSessionGone
 	case status == http.StatusForbidden || status == http.StatusLocked:

@@ -504,8 +504,12 @@ func pathOf(raw string) string {
 	return u.Path
 }
 
-// ghDiff is the diff as one text, capped.
-const ghDiffMax = 256 << 10
+// ghDiffMax caps the diff, measured as JSON sends it: ai-manager refuses a request body over 256 KiB
+// (MAX_REQUEST_KB), and the policy catalog, the description and the contracts need the rest.
+const ghDiffMax = 144 << 10
+
+// ghDiffNamed is how many of the files left out are named.
+const ghDiffNamed = 50
 
 // renderDiff joins the changed files into one text the agent can read.
 func renderDiff(files []ghFile) string {
@@ -513,18 +517,33 @@ func renderDiff(files []ghFile) string {
 	return text
 }
 
-// renderDiffN is renderDiff and how many files it wrote before the limit.
+// renderDiffN is renderDiff and how many files it shows. A file that does not fit is left out and
+// named at the end, so the reader knows what it did not see.
 func renderDiffN(files []ghFile) (text string, rendered int) {
 	var sb strings.Builder
+	var left []string
+	used := 0
 	for _, f := range files {
-		if sb.Len() > ghDiffMax {
-			break
-		}
-		rendered++
-		sb.WriteString("--- " + f.Filename + " (" + f.Status + ")\n")
+		one := "--- " + f.Filename + " (" + f.Status + ")\n"
 		if f.Patch != "" {
-			sb.WriteString(f.Patch)
-			sb.WriteString("\n")
+			one += f.Patch + "\n"
+		}
+		sent, _ := json.Marshal(one)
+		if used+len(sent) > ghDiffMax {
+			left = append(left, f.Filename)
+			continue
+		}
+		used += len(sent)
+		rendered++
+		sb.WriteString(one)
+	}
+	if len(left) > 0 {
+		fmt.Fprintf(&sb, "\nNOT SHOWN: %d of %d files do not fit in this diff. Say in the review that they were not read:\n", len(left), len(files))
+		for _, name := range left[:min(len(left), ghDiffNamed)] {
+			sb.WriteString("- " + name + "\n")
+		}
+		if n := len(left) - ghDiffNamed; n > 0 {
+			fmt.Fprintf(&sb, "- and %d more\n", n)
 		}
 	}
 	return sb.String(), rendered

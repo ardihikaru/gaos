@@ -192,7 +192,7 @@ func (s *MemStore) superviseRun(ctx context.Context, ad Adapter, deskID string, 
 			s.gatewayDownAt = autoFixNow()
 			s.mu.Unlock()
 		}
-		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) {
+		if w := c.Packet().Worker; w != "" && !errors.Is(err, ErrTurnRunning) && !errors.Is(err, ErrRequestTooLarge) {
 			s.restWorker(deskID, w, err) // before the run ends, so its place is not given away first
 		}
 		s.finishRun(deskID, taskID, runID, Attempt{Digest: c.Digest()}, err)
@@ -336,6 +336,14 @@ func (s *MemStore) finishRun(deskID, taskID, runID string, att Attempt, runErr e
 		}
 		if m, ok := s.moveTaskLocked(taskID, gate.to, gate.rule); ok {
 			out = append(out, m)
+		}
+	}
+	if t := s.taskByIDLocked(taskID); t != nil {
+		// After the gate, which reads the empty reply as a failed review.
+		if errors.Is(runErr, ErrRequestTooLarge) {
+			t.BlockReason = reasonTooLarge
+		} else if t.BlockReason == reasonTooLarge {
+			t.BlockReason = "" // an earlier attempt's
 		}
 	}
 	// M17: the gate releases the implementation task when the review clears,
@@ -606,11 +614,23 @@ func (s *MemStore) RunOnce(ctx context.Context, ad Adapter) ScheduleDecision {
 				// it DISPATCHED forever, which would make the next boot
 				// reconcile a run that does not exist.
 				log.Printf("runner: %s did not start: %s", task, capRunes(err.Error(), 300))
-				s.moveTaskByID(task, StatusReady, MoveNotStarted)
+				s.backToReady(task, err)
 			}
 		}()
 	}
 	return decision
+}
+
+// reasonTooLarge is why a card ended whose request ai-manager refused for its size.
+const reasonTooLarge = "request-too-large"
+
+// backToReady makes a card whose turn did not start ready again. A request that is too large stays
+// FAILED: the same request is refused every time, and each try leaves a run and a copy of the packet.
+func (s *MemStore) backToReady(taskID string, err error) {
+	if errors.Is(err, ErrRequestTooLarge) {
+		return
+	}
+	s.moveTaskByID(taskID, StatusReady, MoveNotStarted)
 }
 
 // withoutReady drops READY tasks from a scheduler input (manual mode). A task
