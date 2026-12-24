@@ -319,7 +319,7 @@ func TestWhoOpenedAnOldPullRequest(t *testing.T) {
 	e.st.pullRequests[key] = PullRequest{Key: key, ProductID: "p-1", Repo: "acme/api", Number: 1, Author: "dev-one"}
 	e.forge.err[2] = &ghError{Status: 404}
 	e.forge.err[3] = errors.New("no answer")
-	e.forge.err[4] = &ghError{Status: 403}
+	e.forge.err[4] = &ghError{Status: 403, Limited: true}
 	e.forge.login[5] = "dev-five"
 	check := func(when string, asked []int, authors ...string) {
 		t.Helper()
@@ -334,7 +334,7 @@ func TestWhoOpenedAnOldPullRequest(t *testing.T) {
 		}
 	}
 	e.tallyPass(t.Context())
-	check("first pass, a 403 ends the reads", []int{2, 3, 4}, "dev-one", "", "", "", "")
+	check("first pass, a rate limit ends the reads", []int{2, 3, 4}, "dev-one", "", "", "", "")
 
 	e.forge.asked, e.forge.err = nil, map[int]error{}
 	e.forge.login[2], e.forge.login[3], e.forge.login[4] = "dev-late", "dev-three", "dev-four"
@@ -348,18 +348,21 @@ func TestWhoOpenedAnOldPullRequest(t *testing.T) {
 
 func TestTheForgeReadsAreLimited(t *testing.T) {
 	e := newTallyEnv(t)
-	if e.reads != 300 {
-		t.Errorf("a start may ask the forge %d times, want 300", e.reads)
+	if e.readsMax != 100 {
+		t.Errorf("a pass may ask the forge %d times, want 100", e.readsMax)
 	}
-	e.reads = 2
+	e.readsMax = 2
 	for n := 1; n <= 4; n++ {
 		e.card(n, tallyNow-int64(n), broken())
 		e.forge.login[n] = "dev-one"
 	}
 	e.tallyPass(t.Context())
-	e.tallyPass(t.Context())
 	if !slices.Equal(e.forge.asked, []int{1, 2}) {
-		t.Errorf("with a limit of 2 for the whole start the forge was asked for %v, want [1 2]", e.forge.asked)
+		t.Errorf("with a limit of 2 a pass asked the forge for %v, want [1 2]", e.forge.asked)
+	}
+	e.tallyPass(t.Context())
+	if !slices.Equal(e.forge.asked, []int{1, 2, 3, 4}) {
+		t.Errorf("after the next pass the forge was asked for %v, want [1 2 3 4]", e.forge.asked)
 	}
 	if e.Missing() != 0 {
 		t.Errorf("the limit kept %d reviews without a row", e.Missing())
@@ -449,5 +452,20 @@ func caseReviewTallies(t *testing.T, s Store) {
 		if after, _ := reopened.ReviewTallies(ctx); !reflect.DeepEqual(after, want) {
 			t.Errorf("after a restart %d rows differ from the %d saved", len(after), len(want))
 		}
+	}
+}
+
+// A repository the token may not read is skipped for the pass; it must not hold up the others.
+func TestAForbiddenRepositoryDoesNotHoldUpTheOthers(t *testing.T) {
+	e := newTallyEnv(t)
+	for n := 1; n <= 3; n++ {
+		e.card(n, tallyNow-int64(n), broken())
+	}
+	e.st.tasks[len(e.st.tasks)-1].DedupKey = "acme/web#3:" + prJobReviewer
+	e.forge.err[1] = &ghError{Status: 403}
+	e.forge.login[2], e.forge.login[3] = "dev-two", "dev-three"
+	e.tallyPass(t.Context())
+	if !slices.Equal(e.forge.asked, []int{1, 3}) {
+		t.Errorf("after a 403 for acme/api#1 the forge was asked for %v, want [1 3]: only that repository is skipped", e.forge.asked)
 	}
 }

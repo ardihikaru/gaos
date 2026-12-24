@@ -64,8 +64,8 @@ type ReviewTally struct {
 1. List the reviewer cards for which `cardPosted` is true and that have no row, the newest first.
 2. One card at a time, 1 s apart: `Conversation` (`dashboard/store_arcade_blueprint.go:70`) gives the last attempt's reply and prompt. One card's texts are in memory at once, never more.
 3. `parsePRReview`, then `stripMarkers`, then `tallyFindings`. `known` is every cited policy code that stands in the prompt, the rule `reviewPoints` uses (`dashboard/rereview.go:485`): what the catalog did not have was never posted. `Catalog` is true when the prompt holds `codingPolicyHeading`. A reply or prompt that is empty or cannot be parsed gives a row with `Unread`.
-4. The author: the stored pull request, else one forge read per pull request, at most 300 per start. A 404 or 410 sets `NoAuthor` and is never asked again. A 401, 403, 429 or rate limit ends the forge reads until the next pass.
-5. Rows are saved ten at a time. After the missing cards, rows with findings and without an author are asked for again, inside the same 300.
+4. The author: the stored pull request, else one forge read per pull request, at most 100 per pass (a limit per start would leave a long history without authors until the next deploy). A 404 or 410 sets `NoAuthor` and is never asked again. A 401, a 429 or a rate limit ends the forge reads until the next pass; any other 403 skips that repository, so that it cannot hold up the others.
+5. Rows are saved ten at a time. After the missing cards, rows with findings and without an author are asked for again, inside the same 100.
 6. The pass ends when the store has waiting writes (`Waiting`, `dashboard/store_arcade_retry.go`), on a database error, or at shutdown; the next one goes on. A card that failed three times is left until the next start.
 
 The pass keeps the number of posted reviews without a row. While it is not zero, the page says "N older reviews are not counted yet".
@@ -148,7 +148,7 @@ Each line is one `func Test…` and one register row, from TC-1438 up; a case of
 - Parsing: a code of the catalog, an unknown one before a known one, `GENERAL`, a clean review's untagged and `(none)` items, a code in a path or a fence, no path.
 - A posted review is saved with author, catalog and findings; a failed save does not stop the review.
 - The pass: only posted cards without a row, last attempt only, a finding the prompt's catalog did not have is left out, an empty prompt is unread, waiting writes end it, a failing card is given up after three times.
-- The author: 404 is final, 403 ends the reads, the limit of 300, the 24 months, who is `Auto` and that a branch name is not enough.
+- The author: 404 is final, a rate limit ends the reads, a plain 403 skips one repository, the limit of 100, the 24 months, who is `Auto` and that a branch name is not enough.
 - Counting: a re-review counts once at the first time, repositories in two spellings are one, clean pull requests over their own set.
 - Buckets: edges in the zone, a summer-time change, Mondays, the comparison's three states.
 - Ranking, ties, limits and the heatmap's steps.

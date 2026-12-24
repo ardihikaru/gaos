@@ -159,11 +159,13 @@ type tallyPasser struct {
 	logf func(string, ...any)
 
 	first, every, pause time.Duration
-	reads               int // forge reads left until the next start
+	readsMax            int // forge reads of one pass; the token also serves the reviews
 
 	strikes map[string]int         // failures by card
 	authors map[string]tallyAuthor // the final answers by pull request
+	reads   int                    // left in this pass
 	tried   map[string]bool        // asked in this pass
+	denied  map[string]bool        // repositories the token may not read, in this pass
 	refused bool                   // the forge ended this pass's reads
 
 	missing atomic.Int64
@@ -171,7 +173,7 @@ type tallyPasser struct {
 
 func newTallyPasser(st Store, logf func(string, ...any)) *tallyPasser {
 	return &tallyPasser{st: st, logf: logf, first: 30 * time.Second, every: 10 * time.Minute, pause: time.Second,
-		reads: 300, strikes: map[string]int{}, authors: map[string]tallyAuthor{}}
+		readsMax: 100, strikes: map[string]int{}, authors: map[string]tallyAuthor{}}
 }
 
 // Missing is how many posted reviews have no row yet.
@@ -245,7 +247,7 @@ func (p *tallyPasser) list(ctx context.Context) (missing, rows []ReviewTally, er
 
 // tallyPass does the work once. It ends early when the database is in trouble; the next pass goes on.
 func (p *tallyPasser) tallyPass(ctx context.Context) {
-	p.tried, p.refused = map[string]bool{}, false
+	p.tried, p.denied, p.refused, p.reads = map[string]bool{}, map[string]bool{}, false, p.readsMax
 	missing, rows, err := p.list(ctx)
 	if err != nil {
 		p.logf("analytics: the reviews could not be listed: %v", err)
@@ -381,7 +383,7 @@ func (p *tallyPasser) ask(ctx context.Context, r ReviewTally) tallyAuthor {
 		return a
 	}
 	owner, repo, ok := ghOwnerRepo(r.Repo)
-	if !ok || p.refused || p.reads <= 0 || p.tried[ref] || !forgeHas(p.rd, r.Repo) || !p.sleep(ctx, p.pause) {
+	if !ok || p.refused || p.reads <= 0 || p.tried[ref] || p.denied[strings.ToLower(r.Repo)] || !forgeHas(p.rd, r.Repo) || !p.sleep(ctx, p.pause) {
 		return tallyAuthor{}
 	}
 	p.reads--
@@ -395,7 +397,10 @@ func (p *tallyPasser) ask(ctx context.Context, r ReviewTally) tallyAuthor {
 		a.gone = a.login == "" // a deleted account
 	case errors.As(err, &ge) && (ge.Status == 404 || ge.Status == 410):
 		a.gone = true
-	case errors.As(err, &ge) && (ge.Limited || ge.Status == 401 || ge.Status == 403 || ge.Status == 429):
+	case errors.As(err, &ge) && ge.Status == 403 && !ge.Limited:
+		p.denied[strings.ToLower(r.Repo)] = true // this repository only: it must not hold up the others
+		return a
+	case errors.As(err, &ge) && (ge.Limited || ge.Status == 401 || ge.Status == 429):
 		p.refused = true
 		p.logf("analytics: the authors wait for the next pass: %v", err)
 		return a
