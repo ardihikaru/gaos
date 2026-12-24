@@ -188,12 +188,13 @@
     <thead><tr><th>Switch</th><th>Off</th><th>On</th></tr></thead>
     <tbody>
       <tr><td>Auto-fix</td><td>Defects are recorded and wait. Nothing is triaged, fixed or revised automatically, and nothing is published. A person can still start a card on the board.</td><td>Everything on this page. Switching it on needs the settings below and a confirmation that they are still right.</td></tr>
-      <tr><td>Unit-test creator</td><td>A merged pull request gets no unit-test card, and the external-tasks API refuses one.</td><td>A merged pull request gets a unit-test card, except in an automation repository or one watched by <a href="agents.html#release-b-unit">Unit tests (CI)</a>.</td></tr>
+      <tr><td>Unit-test creator</td><td>A merged pull request gets no unit-test card, and the external-tasks API refuses one.</td><td>A pull request merged into a fix target gets a card whose agent has the changed sources and the coding policy. GAOS checks its new test files and opens one <strong>draft</strong> pull request (<a href="../product/decision-log.html#d-169">D-169</a>). It needs auto-fix on too, because it writes with the same token. Not in an automation repository or one watched by <a href="agents.html#release-b-unit">Unit tests (CI)</a>.</td></tr>
     </tbody>
   </table>
   <ul>
     <li>A turn that is running is not stopped. A fix that arrives after auto-fix was switched off is not published: its card ends as <code>autofix-off</code>.</li>
     <li>Switching the unit-test creator off cancels its cards that have not started. Switching it on again plans cards for later merges only.</li>
+    <li>GAOS does not run the generated tests; the draft says so. CI runs them before a person reads them, so keep CI on <code>gaos/*</code> branches isolated and without secrets.</li>
     <li>While the database is down you can switch off, but not on.</li>
     <li>If the admin list is lost, nobody can use the switches. Restore the file, or set <code>GAOS_RUNNER=off</code> to stop all agents.</li>
     <li>The first start of v0.111.0 switches auto-fix off on every product, once.</li>

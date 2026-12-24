@@ -40,6 +40,9 @@ func (f *fakeQAJobs) cancelJob(_ context.Context, id string) error {
 func (f *fakeQAJobs) startAutomation(_ context.Context, in qaStartIn) (string, int, error) {
 	f.ins = append(f.ins, in)
 	f.started = append(f.started, in.Product+"|"+in.CaseCode+"|"+in.Mode)
+	if errors.Is(f.startErr, errQARepository) {
+		return "", 409, f.startErr
+	}
 	if f.startErr != nil || f.startStatus != 0 {
 		return "", f.startStatus, errors.New("x")
 	}
@@ -54,6 +57,7 @@ func (f *fakeQAJobs) jobStatus(context.Context, string) (qaJob, int, error) {
 func e2eFixture(t *testing.T, qa *fakeQAJobs, body string) (*qaJobRunner, *MemStore, string, string) {
 	t.Helper()
 	st := NewMemStore(1)
+	st.masterPtr("p-1").AutoFix.AutomationRepos = []string{"loop/laundry-auto"} // D-170: a create needs one
 	planned, _, _, err := st.PlanPullRequestCards(context.Background(), "p-1", prEvent(prTypeOpened, "laundry-api", 50))
 	if err != nil {
 		t.Fatal(err)

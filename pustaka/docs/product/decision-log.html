@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-seven entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-nine entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,20 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-170">
+        <td>D-170</td><td>2026-12-25</td>
+        <td><strong>The automation script builder writes only in the product&rsquo;s &ldquo;Automation only&rdquo; repository.</strong>
+        Context: the catalog write took the first repository of the auto-fix form, the request to the QA tool named none, and the kind chose only the reviewer, so specs could be built in a repository that is reviewed against another policy. Decision: (1) the target is the first repository the auto-fix form lists, if its kind is <code>automation</code> or not set, or if it has an automation directory; when the form lists none, it is the only linked repository of kind <code>automation</code>; (2) without a target, a create, an update and a catalog write do not start, and the card and the product page say why; a run writes nothing and is not held; (3) the QA tool is told the repository when it lists the capability <code>repository</code>; a spec in another repository ends the card as <code>qa-repository-mismatch</code>. Consequence: a product whose listed repository has another kind builds no specs until an admin sets the kind. Amends <a href="#d-166">D-166</a> and <a href="brd.html#rules-qa-sync">BR-67</a>.
+        Evidence: <code>automationTarget</code> in <code>dashboard/monorepo.go</code>, <code>docs/designs/builders-follow-policy.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-builders-policy">TC-1495 &hellip; TC-1498</a></td>
+      </tr>
+      <tr id="d-169">
+        <td>D-169</td><td>2026-12-25</td>
+        <td><strong>The unit-test builder gets the sources and the coding policy, and its tests become a draft pull request.</strong>
+        Context: its card held only a title: no source, no policy, no output contract, and nobody read the reply. Decision: (1) the packet holds the changed sources of one language, the tests beside them and the repository&rsquo;s coding policy; an empty or unreadable policy starts no turn; (2) GAOS accepts only new test files beside a changed source, within a size cap and an import allow-list, and opens one draft pull request that says the tests were not run and names only policy ids the catalog holds; (3) it writes with the auto-fix token, so it needs the creator on, auto-fix on and the repository as a fix target; elsewhere a merge plans no card; (4) nothing is published when a workflow on the branch could reach secrets, a self-hosted runner or a write token; (5) the revision loop never changes these drafts. Both switches stay off by default. Accepted limit: the checks are not a sandbox, and CI isolation stays the control. Amends <a href="#d-151">D-151</a> and <a href="brd.html#rules-gateway">BR-69 and BR-74</a>.
+        Evidence: <code>dashboard/unitbuilder.go</code>, <code>dashboard/unitcheck.go</code>, <code>docs/designs/builders-follow-policy.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-builders-policy">TC-1499 &hellip; TC-1506</a>; TC-856, TC-1033, TC-1337 and TC-1477 amended</td>
       </tr>
       <tr id="d-168">
         <td>D-168</td><td>2026-12-25</td>

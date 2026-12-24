@@ -76,6 +76,21 @@ func (j qaJob) final() (done, ok bool) {
 	return false, false
 }
 
+// qaRepositoryMismatch ends a card whose spec went, or would go, to another repository than the
+// product's automation repository (D-170).
+const qaRepositoryMismatch = "qa-repository-mismatch"
+
+var errQARepository = errors.New("the QA tool writes to another repository")
+
+// qaErrorCode is the code of a QA tool's JSON error, or "".
+func qaErrorCode(body []byte) string {
+	var e struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(body, &e)
+	return e.Code
+}
+
 type qaStartAnswer struct {
 	JobID string `json:"job_id"`
 }
@@ -89,6 +104,9 @@ type qaStartIn struct {
 	Mode      string `json:"mode"`
 	Kind      string `json:"kind,omitempty"`
 	AutoMerge *bool  `json:"auto_merge,omitempty"`
+	// Repository is where the spec must be written (D-170): sent to a QA tool with the capability
+	// "repository", which answers 409 when its own automation repository is another one.
+	Repository string `json:"repository,omitempty"`
 	// Note is an update's change note (D-111 §7.5): the automation planner's, stripped and capped.
 	Note string `json:"note,omitempty"`
 }
@@ -98,6 +116,9 @@ func (o *qaOutbound) startAutomation(ctx context.Context, in qaStartIn) (string,
 	code, body, err := o.do(ctx, "POST", "/api/v1/gaos/automation", nil, in)
 	if err != nil {
 		return "", 0, err
+	}
+	if code == 409 && qaErrorCode(body) == "repository-mismatch" {
+		return "", code, errQARepository
 	}
 	if code != 202 && code != 200 {
 		return "", code, fmt.Errorf("the QA tools answered HTTP %d", code)
@@ -362,6 +383,19 @@ func (r *qaJobRunner) start(ctx context.Context, product string, c TaskRecord, m
 		r.jobs[c.ID] = &qaTracked{jobID: id, card: card, lastPoll: r.now(), waiting: c.Status == StatusAwaitingInput, caseCode: code}
 		return
 	}
+	// D-170: a spec is written only in the product's "Automation only" repository. A run writes nothing.
+	target := ""
+	if mode != "run" {
+		m, err := r.st.Master(ctx, product)
+		if err != nil {
+			return
+		}
+		why := ""
+		if target, why = automationTarget(m); target == "" {
+			_, _ = r.st.ResolvePRCard(ctx, product, c.ID, StatusBlocked, "the automation script builder is not started: "+why)
+			return
+		}
+	}
 	// D-111: a case the automation planner named, which a person released, comes first.
 	code, note := "", ""
 	if pc, pm, pn := plannedCaseFromReason(c.BlockReason); pc != "" && mode == "create" && r.caseKnown(ctx, product, pc) {
@@ -400,8 +434,14 @@ func (r *qaJobRunner) start(ctx context.Context, product string, c TaskRecord, m
 		v := r.autoMerge(ctx, product)
 		in.AutoMerge = &v
 	}
+	if target != "" && caps["repository"] {
+		in.Repository = target
+	}
 	id, status, err := r.qa.startAutomation(ctx, in)
 	switch {
+	case errors.Is(err, errQARepository):
+		r.fail(ctx, card, qaRepositoryMismatch)
+		return
 	case status == 404:
 		r.fail(ctx, card, "qa-routes-missing")
 		return
@@ -444,7 +484,9 @@ func (r *qaJobRunner) poll(ctx context.Context) {
 			r.recordQARow(ctx, t, j) // on every poll, the final one included, before the job is dropped
 			if done, ok := j.final(); done {
 				delete(r.jobs, id)
-				if ok {
+				if ok && r.wroteElsewhere(ctx, t, j) {
+					r.fail(ctx, t.card, qaRepositoryMismatch)
+				} else if ok {
 					_, _ = r.st.ResolvePRCard(ctx, t.card.DeskID, t.card.ID, StatusRunning, qaJobReason(t.jobID, t.caseCode, "finished")) // a no-op unless it waited
 					_, _ = r.st.ResolvePRCard(ctx, t.card.DeskID, t.card.ID, StatusDone, r.doneReason(t, j))
 				} else {
@@ -549,6 +591,20 @@ func (r *qaJobRunner) recordQARow(ctx context.Context, t *qaTracked, j qaJob) {
 	if !waitSHA {
 		t.recorded = true // recorded, or refused for good (a repository the product does not list)
 	}
+}
+
+// wroteElsewhere reports a create or update whose pull request is not in the product's automation
+// repository (D-170): the check for a QA tool that cannot be told the repository.
+func (r *qaJobRunner) wroteElsewhere(ctx context.Context, t *qaTracked, j qaJob) bool {
+	if mode, _ := isE2ECard(t.card.Labels); mode != "create" || j.PRURL == "" {
+		return false
+	}
+	owner, repo, _, ok := parseGitHubPRURL(j.PRURL)
+	m, err := r.st.Master(ctx, t.card.DeskID)
+	if !ok || err != nil {
+		return false
+	}
+	return !containsFold(automationRepos(m), owner+"/"+repo)
 }
 
 // keyedCase is the case a card's key names: a staging create's or a merged

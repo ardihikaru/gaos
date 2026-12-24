@@ -221,8 +221,8 @@ func (s *MemStore) buildCardIndex(m *Master, productID string, tasks []*TaskReco
 func (s *MemStore) newCardIndex(m *Master, productID string) *cardIndex {
 	ix := &cardIndex{m: m, productID: productID, defects: s.defects,
 		bySubject: map[string][]*TaskRecord{}, memo: map[string]cardWork{}}
-	if len(m.AutoFix.AutomationRepos) > 0 {
-		ix.auto = ix.canon(m.AutoFix.AutomationRepos[0])
+	if r, _ := automationTarget(*m); r != "" { // D-170
+		ix.auto = ix.canon(r)
 	}
 	return ix
 }

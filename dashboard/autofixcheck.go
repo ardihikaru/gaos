@@ -282,6 +282,7 @@ type fixGuard struct {
 	Unit, Build bool
 	Protected   []string
 	Summary     string // the build failure's summary
+	MaxTest     int    // the cap of changed test lines; 0 is fixMaxTest
 }
 
 // The unit fix's refusals.
@@ -431,8 +432,12 @@ func checkFix(r FixReply, packet map[string]DefectContextFile, af AutoFix, looku
 	if plan.NonTest > fixMaxNonTest {
 		return fixPlan{}, &fixBlock{BlockLimits, fmt.Sprintf("%d non-test lines; at most %d", plan.NonTest, fixMaxNonTest)}
 	}
-	if plan.TestLines > fixMaxTest {
-		return fixPlan{}, &fixBlock{BlockLimits, fmt.Sprintf("%d test lines; at most %d", plan.TestLines, fixMaxTest)}
+	maxTest := fixMaxTest
+	if g.MaxTest > 0 {
+		maxTest = g.MaxTest
+	}
+	if plan.TestLines > maxTest {
+		return fixPlan{}, &fixBlock{BlockLimits, fmt.Sprintf("%d test lines; at most %d", plan.TestLines, maxTest)}
 	}
 	return plan, nil
 }

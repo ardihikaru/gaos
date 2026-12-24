@@ -391,6 +391,10 @@
   applies only the rows you changed. The staging run card of a repository with a kind
   carries <code>e2e-kind:be</code> or <code>e2e-kind:fullstack</code> (which a <code>fe</code> repository also carries): shown and filterable like every label, never
   settable by hand. Unlinking a repository forgets its kind. Saving kinds never touches assignment.</p>
+  <p>The automation script builder writes specs and catalog files only in the product&rsquo;s automation repository: the first one the
+  auto-fix form lists, unless it has another kind, or the only repository of kind <code>automation</code> when the form
+  lists none. The product page marks it. Without one, a create or an update is blocked and the card says why
+  (<a href="../product/decision-log.html#d-170">D-170</a>).</p>
   <p>A pull request already planned keeps its reviewer; the coding policy and staging follow the kind from the next
   review round or deploy.</p>
 

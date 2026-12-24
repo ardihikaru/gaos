@@ -278,9 +278,10 @@ func buildPlannerContext(ctx context.Context, st Store, gh bundleSource, t TaskR
 		b.WriteString("\n")
 	}
 	repo, dir := "none", ""
-	if m, err := st.Master(ctx, productID); err == nil && len(m.AutoFix.AutomationRepos) > 0 {
-		repo = m.AutoFix.AutomationRepos[0]
-		dir = automationDir(m.AutoFix, repo)
+	if m, err := st.Master(ctx, productID); err == nil {
+		if r, _ := automationTarget(m); r != "" { // D-170
+			repo, dir = r, automationDir(m.AutoFix, r)
+		}
 	}
 	b.WriteString("## The automation repository\n\n" + repo + "\n\n")
 	b.WriteString(catalogLayout(dir))
@@ -573,15 +574,13 @@ func openCatalogPR(ctx context.Context, w catalogWriter, repos []string, e autom
 type catalogOpts struct {
 	Dir               string
 	CIConfirmedGitLab bool
+	// Repo is the repository of the write (D-170); "" is the first of the allowed ones.
+	Repo string
 }
 
-// catalogOptsFor reads the options from the product's auto-fix settings.
-func catalogOptsFor(af AutoFix) catalogOpts {
-	o := catalogOpts{CIConfirmedGitLab: af.CIConfirmedGitLab}
-	if len(af.AutomationRepos) > 0 {
-		o.Dir = automationDir(af, af.AutomationRepos[0])
-	}
-	return o
+// catalogOptsFor reads the options of a catalog write to repo from the product's auto-fix settings.
+func catalogOptsFor(af AutoFix, repo string) catalogOpts {
+	return catalogOpts{CIConfirmedGitLab: af.CIConfirmedGitLab, Dir: automationDir(af, repo), Repo: repo}
 }
 
 // openCatalogPROpts is openCatalogPR with the product's options.
@@ -592,7 +591,11 @@ func openCatalogPROpts(ctx context.Context, w catalogWriter, repos []string, e a
 	if len(repos) == 0 {
 		return "", errCatalog{"catalog-no-repo"}
 	}
-	owner, repo, ok := ghOwnerRepo(repos[0])
+	target := repos[0]
+	if opts.Repo != "" {
+		target = opts.Repo
+	}
+	owner, repo, ok := ghOwnerRepo(target)
 	if !ok {
 		return "", errCatalog{"catalog-no-repo"}
 	}
@@ -791,8 +794,10 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 		}
 	}
 	planDir := ""
-	if pm, err := a.st.Master(ctx, productID); err == nil && len(pm.AutoFix.AutomationRepos) > 0 {
-		planDir = automationDir(pm.AutoFix, pm.AutoFix.AutomationRepos[0])
+	if pm, err := a.st.Master(ctx, productID); err == nil {
+		if r, _ := automationTarget(pm); r != "" {
+			planDir = automationDir(pm.AutoFix, r)
+		}
 	}
 	if err := validAutomationPlanIn(plan, epics, cases, fromPR, planDir); err != nil {
 		fail(capRunes("automation-plan-invalid: "+err.Error(), 200))
@@ -820,7 +825,12 @@ func (a *automationPlanner) afterRun(ctx context.Context, t TaskRecord, reply st
 			fail("automation-plan-no-product")
 			return
 		}
-		u, err := openCatalogPROpts(ctx, a.w, m.AutoFix.AutomationRepos, *plan.Epic, summary, sources, catalogOptsFor(m.AutoFix))
+		target, why := automationTarget(m) // D-170
+		if target == "" {
+			fail("catalog: " + why)
+			return
+		}
+		u, err := openCatalogPROpts(ctx, a.w, automationRepos(m), *plan.Epic, summary, sources, catalogOptsFor(m.AutoFix, target))
 		if err != nil {
 			// FAILED, not DONE (v0.74.3): once the cause is fixed, Retry runs the planner again.
 			a.logf("planner: the catalog pull request was not opened: %v", err)

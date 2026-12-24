@@ -392,8 +392,12 @@ func (f *prFlow) policyFacts(ctx context.Context, owner, repo, role string) (*po
 		return nil, nil
 	}
 	productID, repoKind, autoOnly := f.repoKind(ctx, owner, repo)
-	kind := policyKindFor(repoKind, autoOnly, role)
-	if kind == "" {
+	return f.policyFactsOf(ctx, productID, policyKindFor(repoKind, autoOnly, role), owner, repo)
+}
+
+// policyFactsOf is policyFacts for a catalog the caller chose ("" for none).
+func (f *prFlow) policyFactsOf(ctx context.Context, productID, kind, owner, repo string) (*policyFacts, error) {
+	if f.policy == nil || kind == "" {
 		return nil, nil
 	}
 	cat, err := f.policy.Catalog(ctx, kind, owner, repo)

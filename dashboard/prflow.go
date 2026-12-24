@@ -279,11 +279,14 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	automationMerge := ev.Type == prTypeMerged && automationRepo(*m, ev.Org+"/"+ev.Repo)
 	// The unit-test creator is off unless an admin switched it on (D-151).
 	creatorOff := ev.Type == prTypeMerged && !m.UnitTestAgent && !unitDropped && !automationMerge
+	// The builder writes with the auto-fix token, so it needs auto-fix on and the repository as a target (D-169).
+	noTarget := ev.Type == prTypeMerged && !unitDropped && !automationMerge && !creatorOff &&
+		unitBuildOff(*m, ev.Org+"/"+ev.Repo) != ""
 	// Which of the cards already exist.
 	var fresh []prCardSpec
 	reviewDropped := false
 	for _, spec := range specs {
-		if (unitDropped || automationMerge || creatorOff) && spec.Job == prJobUnitTest {
+		if (unitDropped || automationMerge || creatorOff || noTarget) && spec.Job == prJobUnitTest {
 			continue
 		}
 		if dropReview && spec.Job == prJobReviewer {
@@ -370,6 +373,9 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	}
 	if creatorOff {
 		skipped = joinSkipped(skipped, skippedUnitCreator)
+	}
+	if noTarget {
+		skipped = joinSkipped(skipped, skippedUnitTarget)
 	}
 	if reviewDropped {
 		why := skippedRepoReview

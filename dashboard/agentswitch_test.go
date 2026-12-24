@@ -19,6 +19,22 @@ func unitAgentOn(t *testing.T, s Store, pid string) {
 	if _, err := s.SetUnitTestAgent(context.Background(), pid, true, "ops"); err != nil {
 		t.Fatal(err)
 	}
+	if ms, ok := s.(*MemStore); ok { // D-169: it writes with auto-fix's permission
+		ms.mu.Lock()
+		defer ms.mu.Unlock()
+		af := &ms.masterPtr(pid).AutoFix
+		if af.Enabled = true; !containsFold(af.TargetRepos, "loop/laundry-api") {
+			af.TargetRepos = append(af.TargetRepos, "loop/laundry-api")
+		}
+	}
+}
+
+// unitTarget adds an auto-fix target, for a merge there to plan the creator's card (D-169).
+func unitTarget(s *MemStore, pid, repo string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	af := &s.masterPtr(pid).AutoFix
+	af.TargetRepos = append(af.TargetRepos, repo)
 }
 
 func fineToken() forgeTokens { return forgeTokens{GitHub: tokenKindFine} }
@@ -554,8 +570,10 @@ func TestTheAutoFixPageShowsTheSwitches(t *testing.T) {
 	if strings.Contains(block(), " disabled>") {
 		t.Error("an admin sees a disabled button")
 	}
-	set(func(m *Master) { m.AutoFix.Enabled = false; m.UnitTestAgent = true })
-	want("off and ready, creator on", "Defects are recorded and wait.", `name="confirm" value="1" required>`, "pkg/**", "A merged pull request gets a unit-test card")
+	set(func(m *Master) { m.UnitTestAgent = true })
+	want("both on", "A pull request merged into an auto-fix target gets a draft with unit tests")
+	set(func(m *Master) { m.AutoFix.Enabled = false })
+	want("off and ready, creator on", "Defects are recorded and wait.", `name="confirm" value="1" required>`, "pkg/**", "auto-fix is off, so no card is planned")
 	set(func(m *Master) { m.Assigned, m.AssignedSet = []string{"a-10"}, true })
 	want("no unit-test agent", "On, but no unit-test agent is assigned to this product")
 	set(func(m *Master) { m.AutoFix.AllowedGlobs = nil })

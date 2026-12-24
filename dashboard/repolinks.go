@@ -554,6 +554,7 @@ func repoCountText(n int) string {
 // links it, the auto-fix lists that also name it, an entry that does not parse.
 func repoNotes(m Master, masters []Master, products []Product) map[string]string {
 	out := map[string]string{}
+	target, why := automationTarget(m)
 	for _, r := range m.Repos {
 		var n []string
 		e := strings.TrimSpace(r)
@@ -573,6 +574,11 @@ func repoNotes(m Master, masters []Master, products []Product) map[string]string
 		}
 		if indexFold(m.AutoFix.AutomationRepos, e) >= 0 {
 			n = append(n, "also an automation repository")
+		}
+		if target != "" && strings.EqualFold(target, e) { // D-170
+			n = append(n, "the automation script builder writes here")
+		} else if target == "" && containsFold(automationRepos(m), e) {
+			n = append(n, "the automation script builder does not write here: "+why)
 		}
 		if len(n) > 0 {
 			out[r] = strings.Join(n, " · ")

@@ -1140,7 +1140,7 @@
   <ul>
     <li><b>A Go service</b> (backend, consumers, integrations): <b>Backend only</b>. Every finding of its reviews must then cite a policy; a review without that evidence is not posted.</li>
     <li><b>A web app</b> (React, TypeScript): <b>Frontend only</b>. When this instance has the frontend coding policy, every finding of its reviews must then cite a policy; a review without that evidence is not posted. Its staging deploys may write missing browser specs (with &ldquo;create missing automation&rdquo; on).</li>
-    <li><b>An automation suite</b>: <b>Automation only</b>. Its merges plan no unit-test card, and GAOS writes no review fix in it. This kind does not choose where QA specs are written; the automation repositories of the auto-fix form do. A repository with an automation directory also holds application code, so it cannot take this kind.</li>
+    <li><b>An automation suite</b>: <b>Automation only</b>. Its merges plan no unit-test card, and GAOS writes no review fix in it. The automation script builder writes specs and catalog files only in a repository of this kind: the one the auto-fix form lists, or the product&rsquo;s only one when the form lists none. A repository with an automation directory also holds application code, so it cannot take this kind.</li>
     <li><b>PHP, SQL migrations, documents, agent workspaces</b>: <b>No kind</b>.</li>
     <li><b>Not sure</b>: leave <b>No kind</b>; you can change it at any time. Unlinking a repository forgets its kind, so set it again after linking.</li>
   </ul>
