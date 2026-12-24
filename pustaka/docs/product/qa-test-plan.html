@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand four hundred and fifty-seven cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
+  one thousand four hundred and fifty-eight cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -77,7 +77,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand four hundred and fifty-seven cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand four hundred and fifty-eight cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1542,6 +1542,7 @@
       <tr data-tags="dashboard go test large request 413 waiting writes backlog d-164 negative implemented"><td>TC-1464</td><td>dashboard (go test)</td><td>Negative</td><td>A backlog of 300 unsaved runs and 200 cards, too large for one transaction, is stored in small ones: every record once, cards before their runs, nothing set aside (<code>TestABacklogOfRunsIsStoredInSmallTransactions</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test large request 413 d-164 negative implemented"><td>TC-1465</td><td>dashboard (go test)</td><td>Negative</td><td>A 413 while a workspace is prepared rests that worker and the card runs elsewhere; the same worker is not asked again at once (<code>TestA413WhilePreparingEndsTheStart</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test large request 413 d-164 negative implemented"><td>TC-1466</td><td>dashboard (go test)</td><td>Negative</td><td>A design review whose request is too large ends as FAILED and keeps the reason <code>request-too-large</code> (<code>TestATooLargeDesignReviewKeepsItsReason</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test arcadedb limit rows start events negative implemented"><td>TC-1467</td><td>dashboard (go test)</td><td>Negative</td><td>Every statement asks ArcadeDB for all rows, so a start reads more than the first 20,000 events (<code>TestEveryStatementAsksForAllRows</code>)</td><td>Implemented</td></tr>
       <tr data-tags="go test unit dashboard ai profile save test button stale model gateway offline positive negative implemented"><td>TC-1222</td><td>dashboard (go test)</td><td>Negative</td><td>Saving an AI profile whose chain names a model the gateway&rsquo;s <code>/v1/providers</code> does not list is refused 422 naming the model and the offered list; a listed model saves; an unreachable gateway does not block a save; the Test button flags a stored step whose model is no longer offered.</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino own vm instance tunnel local d-085 positive implemented"><td>TC-1223</td><td>check-stacks.sh</td><td>Positive</td><td>The post-deploy probes of <code>rebuild-restart.sh</code> run where the stack is: on this machine when <code>GAOS_TUNNEL_IP</code> is set (an instance on its own VM, which has no <code>clino</code>), over <code>ssh clino</code> otherwise, and <code>GAOS_PROBE_VIA</code> overrides either</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino one place unknown value refused negative implemented"><td>TC-1224</td><td>check-stacks.sh</td><td>Negative</td><td>An unknown <code>GAOS_PROBE_VIA</code> is refused by name, and <code>rebuild-restart.sh</code> names <code>ssh &hellip; clino</code> in exactly one command (<code>probe()</code>), so a probe added later cannot skip the choice and report a healthy deploy as failed on an instance&rsquo;s own VM</td><td>Implemented</td></tr>
@@ -6061,6 +6062,8 @@
   <p><strong>TC-1464, negative</strong> (<code>TestABacklogOfRunsIsStoredInSmallTransactions</code>): <code>one transaction with everything: err %v, waiting %d; want it to expire and wait</code>; <code>waiting %d, set aside %d; want the queue empty and nothing lost</code>; <code>%s was stored %d times; want once</code>; <code>the event was stored %d times, a run came before its card: %v; want once and false</code>; <code>the limit of the retry is still on; want it off for an ordinary write</code>.</p>
   <p><strong>TC-1465, negative</strong> (<code>TestA413WhilePreparingEndsTheStart</code>): <code>the card runs on %s, w1 rests: %v; want the profile and a rest, or the same worker is asked again at once</code>.</p>
   <p><strong>TC-1466, negative</strong> (<code>TestATooLargeDesignReviewKeepsItsReason</code>): <code>the design review is %s with %q; want FAILED with %q</code>.</p>
+  <h3 id="go-all-rows">Every row is read at the start (TC-1467)</h3>
+  <p><strong>TC-1467, negative</strong> (<code>TestEveryStatementAsksForAllRows</code>, <code>arcade_test.go</code>): <code>the statements were sent with the limits %v; want -1 on both, or rows after the first 20,000 are lost in silence</code>.</p>
   <h3 id="manual-analytics">Analytics: the browser check (TC-1460)</h3>
   <p><strong>TC-1460, positive</strong> (manual, at release): open Analytics from the top bar: the bars grow once. Switch Day, Week, Month and Year and choose a repository: every number changes together, the bars do not grow again, focus and scroll stay, and Back leaves the page. Hover, tap and, on the time chart, the arrow keys show the tooltip; Esc closes it. As an auto-fix admin &ldquo;By developer&rdquo; shows names; as another account it says who may see it. Repeat in both themes at 1440, 900 and 390 px: only the heatmap scrolls sideways. With reduced motion nothing grows.</p>
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>

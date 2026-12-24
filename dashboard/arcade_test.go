@@ -93,6 +93,30 @@ func TestArcadeQueryDecodesTheResultEnvelope(t *testing.T) {
 	}
 }
 
+// ArcadeDB cuts a reply at 20,000 rows unless the request says otherwise. A start that read a cut
+// event stream numbered new events from the middle, and the database refused them as duplicates.
+func TestEveryStatementAsksForAllRows(t *testing.T) {
+	var limits []any
+	a := testArcade(t, func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		limits = append(limits, b["limit"])
+		w.Header().Set("arcadedb-session-id", "AS-limit")
+		io.WriteString(w, `{"result":[]}`)
+	})
+	ctx := context.Background()
+	if err := a.Query(ctx, "SELECT seq FROM Event", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	tx := &ArcadeTx{a: a, session: "AS-limit"}
+	if err := tx.Query(ctx, "SELECT seq FROM Event", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(limits) != 2 || limits[0] != -1.0 || limits[1] != -1.0 {
+		t.Fatalf("the statements were sent with the limits %v; want -1 on both, or rows after the first 20,000 are lost in silence", limits)
+	}
+}
+
 func TestArcadeCommandUsesTheWriteEndpoint(t *testing.T) {
 	var gotPath string
 	a := testArcade(t, func(w http.ResponseWriter, r *http.Request) {
