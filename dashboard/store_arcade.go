@@ -837,6 +837,11 @@ func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
 			return err
 		}
 	}
+	for _, rt := range r.ReviewTallies {
+		if err := s.writeReviewTally(ctx, tx, rt); err != nil {
+			return err
+		}
+	}
 	if r.DeleteAIProfile != "" {
 		if err := s.deleteAIProfileRow(ctx, tx, r.DeleteAIProfile); err != nil {
 			return err
@@ -2407,6 +2412,11 @@ func (s *ArcadeStore) load(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	m.restorePolicyProposals(pps)
+	tallies, err := s.loadReviewTallies(ctx)
+	if err != nil {
+		return false, err
+	}
+	m.restoreReviewTallies(tallies)
 	s.proj = m
 	return true, nil
 }

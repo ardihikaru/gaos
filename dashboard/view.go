@@ -231,6 +231,7 @@ type RollupGroup struct {
 }
 
 type BOView struct {
+	Analytics *AnalyticsPage // D-163
 	// Href is the canonical address of what this view shows, relative to the
 	// page's base and without a leading slash ("" is the product list,
 	// "p/route-planner/board", "prs?state=merged"); "-" when the view has none.

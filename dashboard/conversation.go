@@ -91,6 +91,7 @@ var pruneKept = []string{
 	"run records",
 	"context slices, including the prompt's packet content",
 	"artifact rows (id, kind, title, run, attempt)",
+	"analytics rows (repository, pull request, author, policy codes, file paths)",
 	"handoff, design and review artifacts",
 	"gateway question records and turn results, until the gateway expires them",
 	"database backups and exports taken before this prune",
@@ -103,7 +104,8 @@ const (
 	pruneFormText    = "Prune empties the stored prompt, reply and question documents of these conversations and deletes " +
 		"their gateway sessions. It cannot be undone. What survives: the events — including each question and your " +
 		"full answer, which stay on the product Timeline; the context slices — the packet each prompt was built from; " +
-		"the run records; the handoff, design and review documents; the gateway's own question records and turn " +
+		"the run records; the handoff, design and review documents; the analytics rows (repository, pull request, " +
+		"author, policy codes, file paths); the gateway's own question records and turn " +
 		"results until it expires them; and any backup taken before now. Each card gets a certificate of what was emptied."
 )
 

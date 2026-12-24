@@ -128,6 +128,7 @@ var storeContract = []storeCase{
 	{"TheQaToolsInboxItemsRoundTrip", caseExternalInbox},
 	{"ReadyReportsTheStoreIsUsable", caseReady},
 	{"PolicyProposalsRoundTrip", casePolicyProposals}, // D-152
+	{"ReviewTalliesRoundTrip", caseReviewTallies},     // D-163
 	{"PolicyCardsReadBack", casePolicyCards},          // D-159
 	{"SnapshotHasOneDeskPerSeedProduct", caseSnapshotShape},
 	{"SnapshotDoesNotAliasTheLiveFloor", caseSnapshotNoAlias},
@@ -1128,6 +1129,9 @@ func caseReadOnlyHandleRefusesEveryMutation(t *testing.T, s Store) {
 		"AddKnowledgeSource": func() (Result, error) {
 			return ro.AddKnowledgeSource(ctx, "p-1", KnowledgeSource{URL: "https://x.io/r", Ref: "v1"})
 		},
+		"SaveReviewTallies": func() (Result, error) {
+			return ro.SaveReviewTallies(ctx, []ReviewTally{{ID: "t-1", ProductID: "p-1"}})
+		}, // D-163
 		"PublishBlueprint": func() (Result, error) { return ro.PublishBlueprint(ctx, "p-1") },
 		"SyncBlueprint":    func() (Result, error) { return ro.SyncBlueprint(ctx, "p-1") },
 		"MoveCard":         func() (Result, error) { return ro.MoveCard(ctx, "p-1", "t-1", CardMove{Column: ColCanceled}) },
@@ -1867,7 +1871,7 @@ func wipeTenant(t *testing.T, arc *Arcade, tenant string) {
 	for _, typ := range []string{
 		"Product", "Workflow", "Task", "TaskRun", "ContextSlice", "Requirement", "Issue",
 		"AcceptanceCriterion", "Artifact", "Decision", "Repository",
-		"Event", "Snapshot", "Agent", "Room", "QaCase", "Tenant", "Defect", "UnitWatch", "AiSwitch", "PolicyProposal",
+		"Event", "Snapshot", "Agent", "Room", "QaCase", "Tenant", "Defect", "UnitWatch", "AiSwitch", "PolicyProposal", "ReviewTally",
 	} {
 		if err := arc.Command(ctx,
 			fmt.Sprintf("DELETE FROM %s WHERE tenantId = :t", typ),

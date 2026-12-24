@@ -104,6 +104,7 @@
         <button type="button" class="bo-grp{{if or (eq .BO.View "stories") (eq .BO.View "diagrams") (eq .BO.View "knowledge") (eq .BO.View "archive")}} is-current{{end}}" popovertarget="boGrpLibrary">Library<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <a{{if eq .BO.View "agents"}} aria-current="page"{{end}}    href="agents" hx-get="ui/bo/agents"    hx-target="#sink" hx-swap="innerHTML">Agents <span class="n">{{num .BO.Counts.Agents}}</span></a>
         <a{{if eq .BO.View "contacts"}} aria-current="page"{{end}}  href="contacts" hx-get="ui/bo/contacts"  hx-target="#sink" hx-swap="innerHTML">Contacts <span class="n">{{num .BO.Counts.Contacts}}</span></a>
+        <a{{if eq .BO.View "analytics"}} aria-current="page"{{end}} href="analytics" hx-get="ui/bo/analytics" hx-target="#sink" hx-swap="innerHTML">Analytics</a>
         <button type="button" class="bo-grp{{if or (eq .BO.View "autofix") (eq .BO.View "prs") (eq .BO.View "proposals")}} is-current{{end}}" popovertarget="boGrpAutomation">Automation<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
         <button type="button" class="bo-grp{{if or (eq .BO.View "integrations") (eq .BO.View "traffic")}} is-current{{end}}" popovertarget="boGrpSystem">System<svg class="bo-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></button>
       </nav>
@@ -160,6 +161,7 @@
     {{else if eq .View "traffic"}}{{template "bo-traffic" .}}
     {{else if eq .View "proposals"}}{{template "bo-proposals" .}}
     {{else if eq .View "contacts"}}{{template "bo-contacts" .}}
+    {{else if eq .View "analytics"}}{{template "bo-analytics" .}}
     {{else if eq .View "notifications"}}{{template "bo-notices" .}}
     {{else if .Detail}}{{template "bo-product-detail" .}}
     {{else if eq .View "products"}}{{template "bo-product-list" .}}

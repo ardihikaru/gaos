@@ -287,6 +287,10 @@ func (s *server) buildBO(r *http.Request, view, productID, tab string) *BOView {
 		s.buildContacts(r, bo, products, productID)
 		return bo
 
+	case "analytics":
+		s.buildAnalytics(r, bo)
+		return bo
+
 	case "agents":
 		bo.Title, bo.Sub = "Agents", "Agents and the products they are assigned to. Capability and model routing are read from here when a task is dispatched."
 		roster, _ := s.store.Agents(r.Context())

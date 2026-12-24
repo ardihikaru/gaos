@@ -36,6 +36,15 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-123-0">v0.123.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Analytics, a new menu in the top bar.</strong> It shows the coding-policy violations the reviews found: over time, by repository, the ten most violated policies, by developer, and a heatmap of policy codes by day, week, month or year. Only auto-fix admins see the developers (<a href="product/decision-log.html#d-163">D-163</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>Older reviews are counted in the background</strong> after the upgrade, about one a second. The page says how many are left. Policy titles need <code>GAOS_POLICY_REPOS</code>; without it the codes stand alone.</li>
+        <li><span class="chg change">Changed</span> <strong>Pruning a conversation keeps its analytics row</strong>, and the form and the certificate say so.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-122-0">v0.122.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>One coding-policy URL per kind.</strong> <code>GAOS_MINIMAL_CC_POLICY_URL</code> and <code>GAOS_AUTOMATION_POLICY_URL</code>, each with its own token (<a href="product/decision-log.html#d-162">D-162</a>).</li>

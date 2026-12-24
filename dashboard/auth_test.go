@@ -296,6 +296,7 @@ var readOnlyGET = map[string]string{
 	"GET /prs":               "renders the Pull requests page (no GitHub call)",
 	"GET /traffic":           "renders the Traffic page (reads the traffic store)",
 	"GET /contacts":          "renders the Contacts page (D-110; destinations masked)",
+	"GET /analytics":         "renders the Analytics page (D-163; no forge call)",
 	"GET /notifications":     "renders the Notifications page (D-128; the read mark moves only by POST)",
 	"GET /ui/notices/bell":   "renders the bell's count (D-128)",
 	"GET /p/{ref}":           "redirects to a product's first section",

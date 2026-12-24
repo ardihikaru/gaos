@@ -119,6 +119,7 @@ func TestEveryRouteAnswers(t *testing.T) {
 		{"GET", "/ui/bo/stories", 200},
 		{"GET", "/ui/bo/diagrams", 200},
 		{"GET", "/ui/bo/knowledge", 200},
+		{"GET", "/ui/bo/analytics", 200},
 		{"GET", "/products", 200},
 		{"GET", "/products/p-1", 200},
 		{"GET", "/products/p-1?tab=stories", 200},
@@ -145,6 +146,7 @@ func TestEveryRouteAnswers(t *testing.T) {
 		{"GET", "/integrations", 200},
 		{"GET", "/autofix", 200},
 		{"GET", "/prs", 200},
+		{"GET", "/analytics", 200},
 		{"GET", "/p/laundry-membership/board", 200},
 		{"GET", "/p/p-1/board", 302},
 		{"GET", "/p/laundry-membership", 302},
@@ -288,6 +290,8 @@ func TestBackOfficeRoutesRequireASession(t *testing.T) {
 	s, _ := newTestServer(t)
 	guarded := [][2]string{
 		{"GET", "/ui/bo/agents"},
+		{"GET", "/analytics"},
+		{"GET", "/ui/bo/analytics"},
 		{"GET", "/products"},
 		{"GET", "/products/p-1"},
 		{"POST", "/products"},

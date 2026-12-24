@@ -1,0 +1,162 @@
+{{/* The Analytics page (D-163, docs/designs/analytics.md §5). Its data is the BOView; .Analytics is the
+     model in analytics.go, and every text in it is escaped here. The server does all the drawing: the only
+     script is the tooltip (static/analytics.js), and nothing is said by the tooltip alone. */}}
+{{define "bo-analytics"}}
+<section id="boAnalytics">
+{{with .Analytics}}
+<header><div><span class="eyebrow">coding policies</span><h2>{{$.Title}}</h2><p>{{$.Sub}}</p></div></header>
+{{/* A second choice replaces the first one's request: only the last click counts. */}}
+<div id="anView" class="an{{if .Enter}} is-enter{{end}}" hx-sync="this:replace">
+  {{if .Missing}}<p class="af-note"><b>Still counting</b> {{num .Missing}} older review{{pluralS .Missing}} {{if eq .Missing 1}}is{{else}}are{{end}} not counted yet. GAOS reads them in the background, so the numbers below can still grow. Reload the page to see them.</p>{{end}}
+  {{if .Empty}}
+  <div class="block an-nothing">
+    <p class="af-empty"><b>{{if .Missing}}Nothing is counted yet.{{else}}No review has been posted yet.{{end}}</b>
+      {{if .Missing}}The first figures show here as soon as GAOS has read the older reviews.{{else}}When GAOS posts its first pull request review, the coding policies it cites are counted here.{{end}}</p>
+  </div>
+  {{else}}
+  <div id="anFilters" class="af-filters an-filters">
+    <nav class="af-seg" aria-label="Period">
+      {{range .Periods}}<a id="anBy{{.Label}}" href="{{.Href}}" hx-get="{{.Get}}" hx-target="#sink" hx-swap="innerHTML" hx-indicator="#anView, closest a"{{if .On}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}
+    </nav>
+    <form class="af-form" method="get" action="analytics" hx-get="ui/bo/analytics" hx-trigger="change, submit" hx-target="#sink" hx-swap="innerHTML" hx-indicator="#anView">
+      {{if and .Filter.By (ne .Filter.By "day")}}<input type="hidden" name="by" value="{{.Filter.By}}">{{end}}
+      {{if .Filter.AllCodes}}<input type="hidden" name="codes" value="all">{{end}}
+      <label><span class="sr-only">Repository</span>
+        <select id="anRepo" name="repo">{{range .Repos}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <noscript><button class="btn" type="submit">Apply</button></noscript>
+    </form>
+    <p class="an-range"><span class="an-range-t">{{.Range}}</span>{{with .Zone}} <span class="an-zone">{{.}} time</span>{{end}}</p>
+    <span class="an-busy" role="status">Updating&hellip;</span>
+  </div>
+
+  <div class="an-body">
+  <div class="af-tiles">
+    <div class="af-tile">
+      <span class="af-tile-l">Violations</span>
+      <b class="af-tile-v">{{num .Violations}}</b>
+      <span class="af-tile-n an-delta an-delta--{{.DeltaKind}}">{{if eq .DeltaKind "up"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1Z"/></svg>{{else if eq .DeltaKind "down"}}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5 1 1.5h8Z"/></svg>{{end}}<span>{{.Delta}}</span></span>
+    </div>
+    <div class="af-tile">
+      <span class="af-tile-l">Reviewed PRs</span>
+      <b class="af-tile-v">{{num .Reviewed}}</b>
+      <span class="af-tile-n">pull request{{pluralS .Reviewed}} first reviewed in this period</span>
+    </div>
+    <div class="af-tile">
+      <span class="af-tile-l">Clean PRs</span>
+      <b class="af-tile-v">{{.CleanShare}}</b>
+      {{if .Reviewed}}<span class="an-meter" style="--part:{{.Clean}};--whole:{{.Reviewed}}" aria-hidden="true"><i></i></span>
+      <span class="af-tile-n">{{num .Clean}} of {{num .Reviewed}} pull request{{pluralS .Reviewed}} without a violation</span>{{else}}<span class="af-tile-n">nothing was reviewed</span>{{end}}
+    </div>
+    <div class="af-tile">
+      <span class="af-tile-l">Policies violated</span>
+      <b class="af-tile-v">{{num .PolicyCount}}</b>
+      <span class="af-tile-n">different policy code{{pluralS .PolicyCount}}</span>
+    </div>
+  </div>
+
+  {{$peak := 0}}{{range .Trend}}{{if gt .N $peak}}{{$peak = .N}}{{end}}{{end}}
+  <div class="block an-trend">
+    <h3 class="an-h">Violations over time</h3>
+    {{if $peak}}
+    {{/* One tab stop for the whole chart; the arrow keys read it column by column (analytics.js). */}}
+    <div class="an-plot" id="anPlot" tabindex="0" role="group" aria-label="Violations over time, {{len .Trend}} columns, highest {{num $peak}}. Left and Right read the columns. The same numbers are in the table below.">
+      <div class="an-y" aria-hidden="true"><span>{{num .TrendTop}}</span><span>0</span></div>
+      <div class="an-cols" aria-hidden="true">
+        {{$last := len .Trend}}{{range $i, $c := .Trend}}<div class="an-col{{if and .Mark (eq .N $peak)}} is-peak{{end}}{{if eq (add $i 1) $last}} is-now{{end}}" data-an-n="{{num .N}}" data-an-of="violation{{pluralS .N}}" data-an-name="{{.Full}}"{{if eq (add $i 1) $last}} data-an-note="Not finished yet"{{end}}><span class="an-stack">{{if .N}}<i class="an-fill" style="{{.Height}}">{{if .Mark}}<b>{{num .N}}</b>{{end}}</i>{{else if .Mark}}<b class="an-zero">0</b>{{end}}</span><span class="an-x">{{.Label}}</span></div>{{end}}
+      </div>
+    </div>
+    <p class="an-key"><span><i class="an-sw an-sw--peak" aria-hidden="true"></i>Highest</span><span><i class="an-sw an-sw--now" aria-hidden="true"></i>Current {{.Filter.By}}, not finished yet</span></p>
+    {{else}}<p class="an-none">No violation in this period{{if .Reviewed}}, in {{num .Reviewed}} reviewed pull request{{pluralS .Reviewed}}{{end}}.</p>{{end}}
+    {{if .Trend}}<details class="an-more"><summary>Show the numbers as a table</summary>
+      <div class="an-scroll-y" tabindex="0" role="region" aria-label="Violations over time as a table"><table class="an-table">
+        <thead><tr><th scope="col">Period</th><th scope="col" class="an-num">Violations</th></tr></thead>
+        <tbody>{{range .Trend}}<tr><th scope="row">{{.Full}}</th><td class="an-num">{{num .N}}</td></tr>{{end}}</tbody>
+      </table></div>
+    </details>{{end}}
+  </div>
+
+  {{if .RepoCards}}
+  <div class="an-sect">
+    <h3 class="an-h">By repository</h3>
+    <p class="an-hint">The most violated policies of each. All bars share one scale.</p>
+  </div>
+  <div class="an-repos">
+    {{range .RepoCards}}
+    <article class="block an-repo">
+      <header class="an-repo-h"><div><h4>{{.Name}}</h4><p>{{num .Reviewed}} pull request{{pluralS .Reviewed}} reviewed</p></div>
+        <p class="an-repo-n"><b>{{num .N}}</b> violation{{pluralS .N}}</p></header>
+      {{if .Note}}<p class="an-none">{{.Note}}</p>{{end}}
+      {{if .Bars}}<ol class="an-bars">{{range .Bars}}{{template "an-policy" .}}{{end}}</ol>{{end}}
+      {{if .More}}<p class="an-rest">and {{num .More}} more polic{{if eq .More 1}}y{{else}}ies{{end}}</p>{{end}}
+    </article>
+    {{end}}
+  </div>
+  {{end}}
+
+  <div class="an-pair{{if not .ShowPeople}} is-solo{{end}}">
+    <div class="block">
+      <h3 class="an-h">Top 10 policies</h3>
+      {{if .Policies}}<ol class="an-bars">{{range .Policies}}{{template "an-policy" .}}{{end}}</ol>
+      {{else}}<p class="an-none">No policy was violated in this period.</p>{{end}}
+    </div>
+    <div class="block">
+      <h3 class="an-h">By developer</h3>
+      {{if .ShowPeople}}
+      <p class="an-hint">Counted for the person who opened the pull request, who need not have written the line. An AI review can be wrong.</p>
+      {{if .People}}<ol class="an-bars">{{range .People}}{{template "an-person" .}}{{end}}</ol>
+      {{else}}<p class="an-none">No violation in this period.</p>{{end}}
+      {{if .MorePeople}}<details class="an-more"><summary>Show {{num (len .MorePeople)}} more</summary><ol class="an-bars">{{range .MorePeople}}{{template "an-person" .}}{{end}}</ol></details>{{end}}
+      {{else}}<p class="an-none">Only auto-fix admins see this section, because it names people.</p>{{end}}
+    </div>
+  </div>
+
+  {{with .Heat}}
+  <div class="block an-heat" id="anHeat">
+    <div class="an-sect">
+      <h3 class="an-h">Policies over time</h3>
+      {{if .Rows}}<p class="an-key" aria-hidden="true"><span>Fewer</span><span class="an-ramp"><i class="an-l1"></i><i class="an-l2"></i><i class="an-l3"></i><i class="an-l4"></i><i class="an-l5"></i></span><span>More, up to {{num .Largest}}</span></p>{{end}}
+    </div>
+    {{if .Rows}}
+    <div class="an-heat-x" id="anHeatScroll" tabindex="0" role="region" aria-label="Violations of each policy over time, scrolls sideways">
+      <table class="an-grid">
+        <caption class="sr-only">Violations of each policy in each period. An empty cell is none.</caption>
+        <thead><tr><th scope="col" class="an-code">Policy</th>{{range .Cols}}<th scope="col"><span aria-hidden="true">{{.Label}}</span><span class="sr-only">{{.Full}}</span></th>{{end}}<th scope="col" class="an-total">Total</th></tr></thead>
+        <tbody>
+        {{range .Rows}}<tr><th scope="row" class="an-code"><b>{{.Code}}</b>{{with .Title}}<span>{{.}}</span>{{end}}</th>{{range .Cells}}<td{{if .Level}} class="an-l{{.Level}}"{{end}}>{{if .N}}{{num .N}}{{end}}</td>{{end}}<td class="an-total">{{num .N}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{/* The same id in both states: after the click htmx gives the focus back to it. */}}
+    {{if .All}}<p class="an-all"><a id="anAll" class="an-keep" href="{{.All}}" hx-get="{{.AllGet}}" hx-target="#sink" hx-swap="innerHTML" hx-indicator="#anView">Show all {{num (add (len .Rows) .Hidden)}} policies</a></p>
+    {{else if $.Analytics.Filter.AllCodes}}<p class="an-all" id="anAll" tabindex="-1">All {{num (len .Rows)}} policies are shown.</p>{{end}}
+    {{else}}<p class="an-none">No policy was violated in this period.</p>{{end}}
+  </div>
+  {{end}}
+
+  <details class="board-help an-how"><summary>How violations are counted</summary>
+    <ul>
+      <li>One violation is one policy, broken in one file of one pull request. Two breaches of the same policy in the same file count once, and so do two that name no file.</li>
+      <li>It is dated by the first review that reported it. A later review that repeats it adds nothing.</li>
+      <li>A comment without a policy code is not counted.</li>
+      <li>A pull request is clean when no review of it reported a violation.</li>
+    </ul>
+  </details>
+  </div>
+  {{end}}
+</div>
+{{end}}
+</section>
+{{end}}
+
+{{define "an-policy"}}<li class="an-row" data-an-n="{{num .N}}" data-an-of="violation{{pluralS .N}}" data-an-name="{{.Key}}{{with .Label}} {{.}}{{end}}"{{with .Share}} data-an-note="{{.}}"{{end}}>
+  <p class="an-line"><span class="an-name"><span class="an-id">{{.Key}}</span>{{with .Label}} {{.}}{{end}}</span>{{with .Share}}<span class="an-share">{{.}}</span>{{end}}<b class="an-n">{{num .N}}</b></p>
+  <span class="an-track" aria-hidden="true"><i class="an-fill" style="{{.Width}}"></i></span>
+  {{with .Note}}<p class="an-sub">{{.}}</p>{{end}}
+</li>{{end}}
+
+{{define "an-person"}}<li class="an-row" data-an-n="{{num .N}}" data-an-of="violation{{pluralS .N}}" data-an-name="{{or .Label .Key}}"{{with .Share}} data-an-note="{{.}}"{{end}}>
+  <p class="an-line"><span class="an-name">{{if .Label}}<bdi>{{.Label}}</bdi>{{with .Key}} <bdi class="an-id an-id--2">{{.}}</bdi>{{end}}{{else}}<span class="an-id">{{.Key}}</span>{{end}}</span>{{with .Share}}<span class="an-share">{{.}}</span>{{end}}<b class="an-n">{{num .N}}</b></p>
+  <span class="an-track" aria-hidden="true"><i class="an-fill" style="{{.Width}}"></i></span>
+  {{with .Note}}<p class="an-sub">{{.}}</p>{{end}}
+</li>{{end}}

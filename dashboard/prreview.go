@@ -1023,6 +1023,7 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 			return
 		}
 	}
+	p.saveTally(ctx, t, owner+"/"+repo, n, rv, facts, fresh.User.Login)
 	if asked > 0 {
 		reason += p.settleBlocks(ctx, t, owner, repo, n, blocks, fresh)
 	}
