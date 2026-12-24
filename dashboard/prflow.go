@@ -761,6 +761,12 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		case len(existing) > 0:
 			f.logf("prflow: duplicate")
 		}
+		// Brain Town sends pr.opened for a draft marked ready too: a label that waited for that asks
+		// now, not at the next poll (D-158).
+		if labels := prAILabels(pr); ev.Type == prTypeOpened && !ev.Draft &&
+			(containsFold(labels, LabelReReview1) || containsFold(labels, LabelReReview2)) {
+			f.reReview(ctx, m, ev.Org, ev.Repo, ev.PRNumber, labels)
+		}
 		return flowDone
 	}
 	f.logf("prflow: no product owns this repository; skipped")
