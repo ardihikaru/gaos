@@ -242,6 +242,8 @@ type Store interface {
 	PullRequests(ctx context.Context, productID string) ([]PullRequest, error)
 	UpsertPullRequest(ctx context.Context, p PullRequest) (Result, error)
 	AdvancePullRequest(ctx context.Context, productID, key string, f PRFields) (Result, error)
+	// SetPRSize records a new measurement of a pull request (D-168).
+	SetPRSize(ctx context.Context, productID, key string, z prSize) (Result, error)
 	// NoteAddedLabels records labels GAOS put on a pull request (D-158, ailabels.go).
 	NoteAddedLabels(ctx context.Context, productID, key string, names []string) (Result, error)
 	PrunePullRequests(ctx context.Context, finalBefore int64) (Result, error)

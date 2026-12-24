@@ -155,7 +155,7 @@ LC_ALL=C sort -u repos.txt | LC_ALL=C comm -23 - org-names.txt</pre>
   <table class="tbl">
     <thead><tr><th>File on the host (mode 600)</th><th>Setting</th><th>What GAOS does with it</th></tr></thead>
     <tbody>
-      <tr><td><code>deploy/stacks/prod.pr-github-token</code></td><td><code>GAOS_GITHUB_TOKEN_FILE</code></td><td>Reads pull requests, their files and checks; posts the review; adds the <a href="pull-requests.html#ai-labels">AI labels</a>; dismisses its own review after a clean re-review; posts the &ldquo;draft fix&rdquo; comment. Traced as <code>github</code>.</td></tr>
+      <tr><td><code>deploy/stacks/prod.pr-github-token</code></td><td><code>GAOS_GITHUB_TOKEN_FILE</code></td><td>Reads pull requests, their files and checks; posts the review; adds the <a href="pull-requests.html#ai-labels">AI labels</a> and the size labels, and removes a size label that is no longer true; dismisses its own review after a clean re-review; posts the &ldquo;draft fix&rdquo; comment. Traced as <code>github</code>.</td></tr>
       <tr><td><code>deploy/stacks/prod.pr-github-write-token</code></td><td><code>GAOS_GITHUB_WRITE_TOKEN_FILE</code></td><td>The auto-fix: blobs, trees, commits, branches, draft pull requests, labels, comments, closing a replaced pull request. Traced as <code>github-write</code>.</td></tr>
     </tbody>
   </table>

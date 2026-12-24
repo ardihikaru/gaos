@@ -46,6 +46,8 @@ type ghPRState struct {
 	// Labels are those of ailabels.go; LabelsRead is false on a forge without them (D-158).
 	Labels     []string
 	LabelsRead bool
+	// The totals (D-168); GitLab names no lines.
+	ChangedFiles, Additions, Deletions int
 }
 
 // pullState reads a pull request's draft flag, merged flag, state, title, author and branches.
@@ -56,7 +58,8 @@ func (c *ghClient) pullState(ctx context.Context, owner, repo string, n int) (gh
 	}
 	return ghPRState{Draft: pr.Draft, Merged: pr.Merged, State: pr.State, Title: pr.Title,
 		Author: pr.User.Login, Head: pr.Head.Ref, Base: pr.Base.Ref, Body: pr.Body, HeadSHA: pr.Head.SHA,
-		Labels: prAILabels(pr), LabelsRead: true}, nil
+		Labels: prAILabels(pr), LabelsRead: true,
+		ChangedFiles: pr.ChangedFiles, Additions: pr.Additions, Deletions: pr.Deletions}, nil
 }
 
 // prRowStateOf maps what GitHub says to a PullRequest row's state.
@@ -133,6 +136,8 @@ type fixPRPoller struct {
 	labels *aiLabeler
 	// reReview plans the review a label asks for (D-158). Nil: none.
 	reReview func(ctx context.Context, m Master, owner, repo string, n int, labels []string)
+	// resize follows the size of an open pull request (D-168). Nil: none.
+	resize func(ctx context.Context, m Master, row PullRequest, gs ghPRState)
 	// ghSrc replaces gh for the bundle pass in tests.
 	ghSrc bundleSource
 	// tracker is the task-tracker link (D-104, D-118): it validates a row's task code. nil: no check.
@@ -463,6 +468,9 @@ func (p *fixPRPoller) pollRow(ctx context.Context, r PullRequest, m Master, now 
 		return true
 	}
 	p.labels.repair(ctx, row)
+	if p.resize != nil {
+		p.resize(ctx, m, row, gs)
+	}
 	if row.Kind == PRKindReview && row.State == PRStateOpen {
 		p.askReReview(ctx, m, owner, repo, row.Number, row.Labels)
 	}

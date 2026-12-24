@@ -60,13 +60,31 @@
       <tr><td><code>ai-initial-review</code></td><td>GAOS planned the first AI review</td><td>GAOS</td></tr>
       <tr><td><code>#1-re-review</code></td><td>Asks for the 2nd AI review</td><td>The developer</td></tr>
       <tr><td><code>#2-re-review</code></td><td>Asks for the 3rd and last AI review</td><td>The developer</td></tr>
+      <tr><td><code>big-pull-request</code></td><td>Over 400 changed lines or 15 files: say why in the description</td><td>GAOS</td></tr>
+      <tr><td><code>huge-pull-request</code></td><td>Over 1,000 changed lines or 30 files: split it. Not reviewed by AI</td><td>GAOS</td></tr>
     </tbody>
   </table>
   <p>This page and the product board show them as chips, explain them under <em>What the labels mean</em>, and filter
   by several at once. Labels of one group widen the list; labels of different groups narrow it. The choice is in the
-  address, so it can be shared. GAOS stores only these six names, creates a missing label in a repository when it
-  writes its first one there, and never removes a label.
+  address, so it can be shared. GAOS stores only these eight names, creates a missing label in a repository when it
+  writes its first one there, and removes none but the two size labels.
   <code>deploy/setup-ai-labels.sh owner/repo --apply</code> creates them ahead of time.</p>
+
+  <h3 id="pr-size">Big and huge pull requests</h3>
+  <p>GAOS counts the changed lines (added and removed) and files of every pull request it plans for. The larger of the two sizes counts.</p>
+  <table class="tbl">
+    <thead><tr><th>Size</th><th>Lines</th><th>Files</th><th>Label</th><th>AI review</th></tr></thead>
+    <tbody>
+      <tr><td>Normal</td><td>0&ndash;400</td><td>0&ndash;15</td><td>none</td><td>Yes</td></tr>
+      <tr><td>Big</td><td>401&ndash;1,000</td><td>16&ndash;30</td><td><code>big-pull-request</code></td><td>Yes</td></tr>
+      <tr><td>Huge</td><td>over 1,000</td><td>over 30</td><td><code>huge-pull-request</code></td><td>No</td></tr>
+    </tbody>
+  </table>
+  <p>Lockfiles, generated code, vendored code and pure renames are not counted; database migrations always are. After a push
+  the label follows at the next poll, within 5 minutes for a pull request of the last 7 days. A huge one that was split is
+  reviewed then. An auto-fix admin can have a huge one reviewed with <em>Review now</em>. The label only shows the size: taking it
+  off changes nothing, and GAOS puts it back. On GitLab the size counts too, without a label. Pull requests from before v0.126.0 are
+  left as they were (<a href="../product/decision-log.html#d-168">D-168</a>).</p>
 
   <h3 id="re-review">How to ask for a re-review</h3>
   <ol>

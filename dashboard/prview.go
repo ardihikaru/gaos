@@ -102,7 +102,9 @@ type PRRow struct {
 	Labels                  LabelChips    // the GitHub labels (D-158)
 	WaitText                string        // why the re-review a label asks for has no card yet; "" when none is asked for
 	labels                  []string
-	CanResync               bool // an auto-fix admin, a template-listed product, a review row that still names no code
+	SizeText                string // how large it is (D-168); "" when it was not measured
+	sizeSkipped             bool   // it got no review because it was huge
+	CanResync               bool   // an auto-fix admin, a template-listed product, a review row that still names no code
 }
 
 // PRTaskLink is a task in the drawer.
@@ -315,6 +317,8 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				row.ReviewText, row.ReviewClass = o.chip()
 				if owner, name, ok := ghOwnerRepo(row.Repo); ok && o.Latest == nil && rowState(*row) == PRStateOpen && reviewOffFor(product, owner, name) {
 					row.ReviewText = "AI review off" // D-165
+				} else if o.Latest == nil && row.sizeSkipped {
+					row.ReviewText = "huge, not reviewed" // D-168, merged or not
 				}
 			}
 		}
@@ -328,6 +332,9 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				return
 			}
 			row.WaitText = reReviewWaitText(s.store.RequestedReviewWait(ctx, pr.ID, row.Repo, row.Number, round, containsFold(names, LabelAIAssisted)))
+			if row.sizeSkipped && !row.reviewed && s.store.AIFlag().Load() {
+				row.WaitText = "It is huge, and its first review was skipped."
+			}
 		}
 		link := func(row *PRRow, taskID string) {
 			if taskID == "" {
@@ -389,7 +396,8 @@ func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool
 				Bundle: afLine(pq.BundleKey, 80), TaskCode: afLine(pq.TaskCode, 64),
 				NoTaskCode: prStillNoTaskCode(pq),
 				Waiting:    pq.CapSkippedAt > 0 && pq.State == PRStateOpen,
-				RowKey:     pq.Key, ResyncURL: "products/" + url.PathEscape(pr.ID) + "/prs/resync"}
+				SizeText:   sizeText(pq), sizeSkipped: pq.SizeSkipped,
+				RowKey: pq.Key, ResyncURL: "products/" + url.PathEscape(pr.ID) + "/prs/resync"}
 			row.CanResync = admin && row.NoTaskCode && pq.Kind == PRKindReview && templateProducts()[pr.ID]
 			if a := desk.action(pr.ID, pq, "prs", "prv-"+strconv.Itoa(len(all))); a != nil && a.Button {
 				row.Review = a // the Task column and the "waiting for room" chip say the rest
@@ -608,6 +616,9 @@ func prDrawerOf(row PRRow, productID string, opened, checked int64, d Defect, by
 	dr.Facts = append(dr.Facts, PRFact{"Kind", row.KindLabel})
 	if row.ReviewText != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Agent review", row.ReviewText})
+	}
+	if row.SizeText != "" {
+		dr.Facts = append(dr.Facts, PRFact{"Size", row.SizeText})
 	}
 	if row.WaitText != "" {
 		dr.Facts = append(dr.Facts, PRFact{"Re-review", "Waiting. " + row.WaitText})

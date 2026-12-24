@@ -23,6 +23,8 @@ func (s *ArcadeStore) writePullRequest(ctx context.Context, tx *ArcadeTx, p Pull
 		"confirmPerson": p.ConfirmPerson, "confirmExpires": p.ConfirmExpires, "confirmUsedAt": p.ConfirmUsedAt,
 		"confirmOutcome": p.ConfirmOutcome, "confirmTask": p.ConfirmTask,
 		"labels": refsJSON(p.Labels), "labelsSeen": refsJSON(p.LabelsSeen), // D-158, schema/33
+		// D-168, schema/35
+		"sizeClass": p.SizeClass, "sizeLines": p.SizeLines, "sizeFiles": p.SizeFiles, "sizeOf": p.SizeOf, "sizeSkipped": p.SizeSkipped,
 	})
 }
 
@@ -69,13 +71,19 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 		CTask     string `json:"confirmTask"`
 		Labels    string `json:"labels"`
 		LblSeen   string `json:"labelsSeen"`
+		SizeClass string `json:"sizeClass"`
+		SizeLines int    `json:"sizeLines"`
+		SizeFiles int    `json:"sizeFiles"`
+		SizeOf    string `json:"sizeOf"`
+		SizeSkip  bool   `json:"sizeSkipped"`
 	}
 	if err := s.arc.Query(ctx,
 		`SELECT id, productId, repo, number, kind, state, title, author, headRef, baseRef, taskId,
 		        qaJob, qaCase, qaLink, openedAt, checkedAt, taskCode, links, bundleKey, bundledAt,
 		        alerted, templateSeen, qaSha, qaNote, finalAt, capSkippedAt,
 		        mergeNote, mergeCode, confirmHash, confirmPerson, confirmExpires, confirmUsedAt,
-		        confirmOutcome, confirmTask, labels, labelsSeen
+		        confirmOutcome, confirmTask, labels, labelsSeen,
+		        sizeClass, sizeLines, sizeFiles, sizeOf, sizeSkipped
 		 FROM PullRequest WHERE tenantId = :t ORDER BY id`,
 		map[string]any{"t": s.tenant}, &rows); err != nil {
 		return nil, err
@@ -89,7 +97,8 @@ func (s *ArcadeStore) loadPullRequests(ctx context.Context) ([]PullRequest, erro
 			BundledAt: r.BundledAt, Alerted: r.Alerted, TemplateSeen: r.Seen,
 			QASha: r.QASha, QANote: r.QANote, FinalAt: r.FinalAt, CapSkippedAt: r.CapAt,
 			MergeNote: r.MergeNote, MergeCode: r.MergeCode, ConfirmHash: r.CHash, ConfirmPerson: r.CPerson,
-			ConfirmExpires: r.CExpires, ConfirmUsedAt: r.CUsedAt, ConfirmOutcome: r.COutcome, ConfirmTask: r.CTask})
+			ConfirmExpires: r.CExpires, ConfirmUsedAt: r.CUsedAt, ConfirmOutcome: r.COutcome, ConfirmTask: r.CTask,
+			SizeClass: r.SizeClass, SizeLines: r.SizeLines, SizeFiles: r.SizeFiles, SizeOf: r.SizeOf, SizeSkipped: r.SizeSkip})
 		if r.Links != "" {
 			_ = json.Unmarshal([]byte(r.Links), &out[len(out)-1].Links)
 		}

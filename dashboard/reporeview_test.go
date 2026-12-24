@@ -119,8 +119,8 @@ func TestAnOpenedPullRequestGetsNoReviewWhenTheRepositoryIsOff(t *testing.T) {
 	if _, ok := reviewRow(rows, "loop", "laundry-api", 43); !ok {
 		t.Error("the pull request lost its row")
 	}
-	if e.calls != 1 {
-		t.Errorf("the forge was read %d time(s); want the pull request only, no changed files", e.calls)
+	if e.calls != 2 {
+		t.Errorf("the forge was read %d time(s); want the pull request and its size only", e.calls)
 	}
 	// Another repository of the product keeps its review.
 	ev.Repo = "laundry-web"

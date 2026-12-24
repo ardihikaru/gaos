@@ -128,6 +128,8 @@ type PREvent struct {
 	// Asked: a person asked for this review (Review now, D-165), so a repository whose AI review is off gets
 	// it. Set by reviewNow, never stored and never read from the town.
 	Asked bool
+	// Size is what prFlow measured (D-168). Never read from the town.
+	Size prSize
 }
 
 // isMarker reports a frame the reader filtered or skipped: it carries only its

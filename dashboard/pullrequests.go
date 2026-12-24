@@ -87,6 +87,12 @@ type PullRequest struct {
 	// schema/33).
 	Labels     []string
 	LabelsSeen []string
+	// The size (D-168, prsize.go, schema/35). SizeOf is empty on a row that was never measured. SizeSkipped: its
+	// first review was left out because it was huge.
+	SizeClass            string
+	SizeLines, SizeFiles int
+	SizeOf               string
+	SizeSkipped          bool
 }
 
 // PRFields are the fields the poller fills from GitHub.
@@ -386,11 +392,8 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 		return nil // D-116: a QA merge request's row is the QA tool's to write
 	}
 	repo := ev.Org + "/" + ev.Repo
-	for _, f := range s.fixPRs {
-		// A revision's record names the agent's own pull request, which keeps its row (D-112 §4.4).
-		if f.ProductID == m.ID && strings.EqualFold(f.Repo, repo) && f.Number == ev.PRNumber && !isRevisionKey(f.DefectKey) {
-			return nil
-		}
+	if s.isFixPRLocked(m.ID, repo, ev.PRNumber) {
+		return nil
 	}
 	task := ""
 	if t := s.taskByDedupKeyLocked(ev.Key(prJobReviewer)); t != nil {
@@ -398,10 +401,21 @@ func (s *MemStore) reviewRowLocked(m *Master, ev PREvent) []PullRequest {
 	}
 	row, changed, err := s.upsertPullRequestLocked(m, PullRequest{Repo: repo, Number: ev.PRNumber, Kind: PRKindReview,
 		State: PRStateOpen, Title: afLineText(ev.Title, 200), TaskID: task})
-	if err != nil || !changed {
+	if err != nil || (!s.sizeRowLocked(&row, ev) && !changed) {
 		return nil
 	}
 	return []PullRequest{row}
+}
+
+// isFixPRLocked reports whether repo#n is a fix record's pull request, which has no row. A revision's record
+// names the agent's own pull request, which keeps its row (D-112 §4.4). s.mu is held.
+func (s *MemStore) isFixPRLocked(productID, repo string, n int) bool {
+	for _, f := range s.fixPRs {
+		if f.ProductID == productID && strings.EqualFold(f.Repo, repo) && f.Number == n && !isRevisionKey(f.DefectKey) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasReviewRowLocked reports whether a review row exists for repo#n. s.mu is held.

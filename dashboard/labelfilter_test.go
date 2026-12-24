@@ -142,12 +142,12 @@ func TestTheLabelFilterIsInEveryAddress(t *testing.T) {
 	for _, l := range cardLabels {
 		all = append(all, l.Name)
 	}
-	if len(all) != 21 {
-		t.Fatalf("%d labels can be offered, want 21", len(all))
+	if len(all) != 23 {
+		t.Fatalf("%d labels can be offered, want 23", len(all))
 	}
 	state := url.Values{"label": all, "role": {strings.Repeat("r", 100)}, "shown": {strings.Repeat("s", boardMaxPairs)}, "rev": {strings.Repeat("v", boardMaxPairs)}}.Encode()
-	if q, _ := parseBoardQuery(boardReq("/x", state, "")); len(q.Labels.names()) != 21 {
-		t.Errorf("a state header of %d bytes with all 21 labels gave %d of them", len(state), len(q.Labels.names()))
+	if q, _ := parseBoardQuery(boardReq("/x", state, "")); len(q.Labels.names()) != 23 {
+		t.Errorf("a state header of %d bytes with all 23 labels gave %d of them", len(state), len(q.Labels.names()))
 	}
 
 	// Every link of the Pull requests page keeps the choice, except those that change it. '#' is escaped:
