@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-one entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-two entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-163">
+        <td>D-163</td><td>2026-12-24</td>
+        <td><strong>What a posted review found is kept as data, and Analytics counts it.</strong>
+        Context: the operator asked which policies are broken most, in which repository, by whom and when; a finding existed only inside the reviewer&rsquo;s reply, which the start does not load. Decision: (1) every posted review leaves one small row (repository, pull request, author&rsquo;s login, policy codes, file paths), and a pass in the background makes the rows of older reviews, one at a time; (2) one violation is one policy in one file of one pull request, dated by the first review that reported it, and only findings that were posted count; (3) &ldquo;By developer&rdquo;, logins included, is for auto-fix admins only, the tracker&rsquo;s name is looked up when the page is built and never stored (<a href="brd.html#rules-gateway">BR-63</a>), and a row loses its author after 24 months; (4) the row emits no event, because it is derived data, as the pull-request row is: an exception to BR-02. Consequence: a prune of a conversation keeps the row, and its certificate says so. Known limits: reviews whose texts were pruned cannot be counted; the count is for who opened the pull request, who need not have written the line.
+        Evidence: <code>docs/designs/analytics.md</code>, <code>dashboard/reviewtally.go</code>, <code>dashboard/analytics.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-analytics">TC-1438 &hellip; TC-1460</a>; TC-483 amended</td>
       </tr>
       <tr id="d-162">
         <td>D-162</td><td>2026-12-24</td>

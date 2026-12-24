@@ -2914,6 +2914,8 @@ dd.lb-row{margin-top:0}
 .an-id--2{font-weight:400;color:var(--ink-2)}
 .an-n{flex:none;min-width:4ch;text-align:right;font-family:var(--font-mono);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
 .an-share{flex:none;font-size:11.5px;color:var(--ink-2)}
+/* A repository card holds the count and its total; the share would push the title onto two lines. The tooltip has it. */
+.an-repo .an-share{display:none}
 .an-track{display:block;height:8px;margin-top:4px;box-shadow:-1px 0 0 var(--line)}
 .an-track .an-fill{display:block;height:100%;min-width:2px;border-radius:0 3px 3px 0;background:var(--bar)}
 .an .an-sub{margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--ink-2);overflow-wrap:anywhere}
