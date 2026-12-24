@@ -251,6 +251,10 @@ func TestPruneEmptiesDocumentsAndSessionsAndLeavesACertificate(t *testing.T) {
 	if bodies == nil || len(bodies.Bodies) != 5 || strings.Join(bodies.Kept, "|") != strings.Join(pruneKept, "|") {
 		t.Fatalf("the bodies certificate is %+v; want five documents (2 prompts, 2 replies, 1 question) and the Kept list", bodies)
 	}
+	const rows = "analytics rows (repository, pull request, author, policy codes, file paths)" // D-163
+	if !hasLabel(bodies.Kept, rows) || !strings.Contains(pruneFormText, rows) {
+		t.Errorf("the prune does not say that the %s survive", rows)
+	}
 	for _, b := range bodies.Bodies {
 		if want, ok := before[b.ID]; ok && (b.SHA256 != bodyDigest(want) || b.Bytes != len(want)) {
 			t.Fatalf("%s is certified as %s/%d; want the original text's digest and length", b.ID, b.SHA256, b.Bytes)
