@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-three entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-four entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-175">
+        <td>D-175</td><td>2026-12-25</td>
+        <td><strong>A cleared notification is deleted from the database.</strong>
+        Context: <a href="#d-173">D-173</a> only hid cleared notifications, because the event stream is append-only; the operator then ruled that a clean-up must be a hard delete. Decision: (1) <a href="brd.html#rules-invariants">BR-04</a> gets one exception: a person&rsquo;s clean-up deletes the <code>NoticeRaised</code> events it names, in the transaction that writes its <code>NoticesCleared</code> event, which stays. (2) Three kinds of notice leave the page and stay stored: changes of the AI switch, of an AI profile and of a policy proposal. They are the only event of that change (<a href="brd.html#rules-invariants">BR-02</a>), and any account that may write can clean up. An old notice that carries a desk&rsquo;s log lines stays stored too, because a snapshot may hold those lines (<a href="brd.html#rules-data">BR-21</a>); no new notice carries any. (3) While a write waits for the database a clean-up is refused. (4) The first start of this version deletes what was cleared before. Accepted: a delete cannot be undone, an older database backup still holds the notices, and a dropped-work line, whose guard against repeats and daily cap read the notices, can be raised again. Who may clean up is unchanged (<a href="open-questions.html#oq-37">OQ-37</a>). Amends <a href="#d-173">D-173</a> and <a href="#d-128">D-128</a>.
+        Evidence: <code>dashboard/bell_clear.go</code>, <code>docs/designs/notifications-hard-delete.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-notices-delete">TC-1524, TC-1525</a>; TC-1517, TC-1518 amended; <a href="brd.html#rules-invariants">BR-04</a> amended</td>
       </tr>
       <tr id="d-174">
         <td>D-174</td><td>2026-12-25</td>

@@ -59,6 +59,15 @@ func (s *MemStore) noticeIdxLocked() []int {
 	return s.noticeIdx
 }
 
+// noticeTopLocked is the highest notice seq the stream knows of: a clear keeps the number
+// when its notices are gone. Caller holds s.mu.
+func (s *MemStore) noticeTopLocked() int {
+	s.timingMu.Lock()
+	defer s.timingMu.Unlock()
+	s.extendIndexLocked()
+	return s.noticeTop
+}
+
 func noticeOf(e Event) Notice {
 	return Notice{Seq: e.Seq, At: e.At, ProductID: e.DeskID, Kind: e.Payload.Rule, Text: e.Text, Ref: e.Payload.Reason, Card: e.Payload.Task}
 }
@@ -79,20 +88,17 @@ func (s *MemStore) Notices(ctx context.Context, limit int) ([]Notice, error) {
 }
 
 // NoticesAfter is how many notices have a seq greater than seq, the highest
-// notice seq (0: none), cleared or not, so that no read mark goes stale, and the stream's epoch: the first event's At and Seq.
+// notice seq there ever was (0: none), deleted or not, so that no read mark goes stale, and the stream's epoch: the first event's At and Seq.
 // A memory store writes a new genesis at every boot, so its epoch moves with
 // each restart and an old read mark counts as no mark (§3.8).
 func (s *MemStore) NoticesAfter(ctx context.Context, seq int) (int, int, string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	idx, live := s.noticeIdxLocked(), s.noticeLiveLocked()
+	live, top := s.noticeLiveLocked(), s.noticeTopLocked()
 	epoch := "0"
 	if len(s.events) > 0 {
 		epoch = strconv.FormatInt(s.events[0].At, 10) + "-" + strconv.Itoa(s.events[0].Seq)
 	}
-	if len(idx) == 0 {
-		return 0, 0, epoch, nil
-	}
 	k := sort.Search(len(live), func(k int) bool { return s.events[live[k]].Seq > seq })
-	return len(live) - k, s.events[idx[len(idx)-1]].Seq, epoch, nil
+	return len(live) - k, top, epoch, nil
 }

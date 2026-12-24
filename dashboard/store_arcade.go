@@ -175,6 +175,7 @@ func NewArcadeStoreFor(ctx context.Context, arc *Arcade, seed uint64, tenant str
 		}
 	} else {
 		s.markLoaded()
+		s.purgeCleared(ctx)
 		s.resetAgentSwitches(ctx)
 		s.backfillSlugs(ctx)
 	}
@@ -790,6 +791,11 @@ func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
 
 	for _, e := range r.NewEvents {
 		if err := s.writeEvent(ctx, tx, e); err != nil {
+			return err
+		}
+	}
+	for _, g := range r.NoticeDeletes {
+		if err := s.deleteNotices(ctx, tx, g); err != nil {
 			return err
 		}
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,8 +12,9 @@ import (
 
 // Cleaning up the Notifications page (D-173, docs/designs/notifications-cleanup.md).
 //
-// The stream is append-only (BR-04), so a clear removes nothing from it: one
-// NoticesCleared event says which notices the page and the bell no longer show.
+// One NoticesCleared event says which notices the page and the bell no longer show, and
+// stays. The notices it names are then deleted, from memory and from the database: the one
+// exception to the append-only stream (BR-04, D-175, docs/designs/notifications-hard-delete.md).
 
 const (
 	noticeClearDays    = 10 // what the dialog opens with
@@ -26,7 +28,7 @@ var (
 	noticeClearFirst  = "2000-01-01" // no valid date is then the 0 that means "no bound"
 )
 
-// NoticeClear is which notices a clear hides: From <= At < Until, 0 for no
+// NoticeClear is which notices a clear takes: From <= At < Until, 0 for no
 // bound, and never one raised after Upto. Count is how many the person saw.
 type NoticeClear struct {
 	From, Until int64
@@ -45,7 +47,7 @@ type NoticeCleared struct {
 	Count int
 }
 
-// noticeLiveLocked is the positions of the notices no clear has hidden, in seq
+// noticeLiveLocked is the positions of the notices no clear has taken, in seq
 // order. Caller holds s.mu.
 func (s *MemStore) noticeLiveLocked() []int {
 	s.timingMu.Lock()
@@ -79,7 +81,7 @@ func (s *MemStore) countNoticesLocked(c NoticeClear) (match, total int) {
 	return match, total
 }
 
-// CountNotices is how many listed notices a clear would hide, of how many up to c.Upto.
+// CountNotices is how many listed notices a clear would take, of how many up to c.Upto.
 func (s *MemStore) CountNotices(ctx context.Context, c NoticeClear) (match, total int, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -101,22 +103,72 @@ func (s *MemStore) LastNoticeClear(ctx context.Context) (NoticeCleared, bool, er
 	return NoticeCleared{At: e.At, By: e.Payload.Actor, Count: e.Payload.Cleared.Count}, true, nil
 }
 
-// ClearNotices hides the notices c names, for every account. When c.Count is
+// SeqRange names deleted notices by their seqs, both ends included.
+type SeqRange struct{ From, To int }
+
+// noticeIsRecord says whether a cleared notice stays stored, off the page. Some changes
+// have no other event (BR-02): who set the AI switch, an AI profile or a policy proposal.
+// And a snapshot may hold the log lines an old notice carried, so a replay needs it (BR-21).
+func noticeIsRecord(e Event) bool {
+	switch e.Payload.Rule {
+	case noticeAISwitch, noticeAIProfile, kindPolicyProposal:
+		return true
+	}
+	return len(e.Payload.Logs) > 0
+}
+
+// purgeNoticesLocked takes every cleared notice that is no record out of the stream and
+// answers their seqs and number. No range spans a notice that stays. The stream becomes a
+// new slice and the indexes, which hold positions, are built again. Caller holds s.mu.
+func (s *MemStore) purgeNoticesLocked() (gone []SeqRange, n int) {
+	idx, live := s.noticeIdxLocked(), s.noticeLiveLocked()
+	drop := map[int]bool{}
+	open := false
+	for _, i := range idx {
+		if len(live) > 0 && live[0] == i {
+			live, open = live[1:], false
+			continue
+		}
+		e := s.events[i]
+		if noticeIsRecord(e) {
+			open = false
+			continue
+		}
+		drop[i] = true
+		if !open {
+			gone, open = append(gone, SeqRange{From: e.Seq}), true
+		}
+		gone[len(gone)-1].To = e.Seq
+	}
+	if len(drop) == 0 {
+		return nil, 0
+	}
+	keep := make([]Event, 0, len(s.events)-len(drop))
+	for i, e := range s.events {
+		if !drop[i] {
+			keep = append(keep, e)
+		}
+	}
+	s.events = keep
+	s.timingMu.Lock()
+	s.timingIdx = nil
+	s.timingMu.Unlock()
+	return gone, len(drop)
+}
+
+// ClearNotices deletes the notices c names, for every account. When c.Count is
 // not what matches now, nothing is written: the person confirmed another number.
 func (s *MemStore) ClearNotices(ctx context.Context, c NoticeClear, actor string) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	idx := s.noticeIdxLocked()
-	if len(idx) == 0 {
-		return Result{}, errNoticesChanged
-	}
-	c.Upto = min(c.Upto, s.events[idx[len(idx)-1]].Seq)
+	c.Upto = min(c.Upto, s.noticeTopLocked())
 	if match, _ := s.countNoticesLocked(c); match == 0 || match != c.Count {
 		return Result{}, errNoticesChanged
 	}
 	ev := s.emit(NoticesCleared, noticeSubject, "Notifications cleared: "+strconv.Itoa(c.Count), KindInfo,
 		EventPayload{Actor: actorAlias(actor), Cleared: &c})
-	return Result{NewEvents: []Event{ev}, Toast: "Cleared " + noticesWord(c.Count) + "."}, nil
+	gone, _ := s.purgeNoticesLocked()
+	return Result{NewEvents: []Event{ev}, NoticeDeletes: gone, Toast: "Deleted " + noticesWord(c.Count) + "."}, nil
 }
 
 func (s *ArcadeStore) CountNotices(ctx context.Context, c NoticeClear) (int, int, error) {
@@ -125,9 +177,38 @@ func (s *ArcadeStore) CountNotices(ctx context.Context, c NoticeClear) (int, int
 func (s *ArcadeStore) LastNoticeClear(ctx context.Context) (NoticeCleared, bool, error) {
 	return s.proj.LastNoticeClear(ctx)
 }
+
+// ClearNotices says "deleted" only when the database has done it.
 func (s *ArcadeStore) ClearNotices(ctx context.Context, c NoticeClear, actor string) (Result, error) {
-	return s.mutate(ctx, func() (Result, error) { return s.proj.ClearNotices(ctx, c, actor) })
+	return s.mutateDurable(ctx, func() (Result, error) { return s.proj.ClearNotices(ctx, c, actor) })
 }
+
+// purgeCleared deletes at boot what a clear named and the database still holds: every clear
+// before v0.132.0 only hid. When the database refuses, the page is right all the same and
+// the next boot tries again.
+func (s *ArcadeStore) purgeCleared(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.proj.mu.Lock()
+	gone, n := s.proj.purgeNoticesLocked()
+	s.proj.mu.Unlock()
+	if n == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, backgroundPersistBudget)
+	defer cancel()
+	if err := s.writeResult(ctx, Result{NoticeDeletes: gone}); err != nil {
+		log.Printf("%d cleared notification(s) are still in the database, the next start tries again: %v", n, err)
+		return
+	}
+	log.Printf("deleted %d cleared notification(s), events %d to %d", n, gone[0].From, gone[len(gone)-1].To)
+}
+
+func (s *ArcadeStore) deleteNotices(ctx context.Context, tx *ArcadeTx, r SeqRange) error {
+	return tx.Command(ctx, `DELETE FROM Event WHERE tenantId = :t AND type = 'NoticeRaised' AND seq >= :a AND seq <= :b`,
+		map[string]any{"t": s.tenant, "a": r.From, "b": r.To}, nil)
+}
+
 func (readOnly) ClearNotices(context.Context, NoticeClear, string) (Result, error) {
 	return Result{}, reject(replayRefusal)
 }
@@ -151,7 +232,7 @@ type NoticesClearView struct {
 
 // NoticesClearLine is what the form's values would do. app.js labels the action from it.
 type NoticesClearLine struct {
-	N     int // 0: nothing to clear, the action is off
+	N     int // 0: nothing to delete, the action is off
 	Text  string
 	Label string
 	Bad   bool // the values cannot be read; Text says why
@@ -191,7 +272,7 @@ func parseNoticeClear(get func(string) string, now time.Time) (NoticeClear, erro
 			return NoticeClear{}, reject("Choose Before or Since.")
 		}
 	default:
-		return NoticeClear{}, reject("Choose which notifications to clear.")
+		return NoticeClear{}, reject("Choose which notifications to delete.")
 	}
 	return c, nil
 }
@@ -199,16 +280,16 @@ func parseNoticeClear(get func(string) string, now time.Time) (NoticeClear, erro
 func (s *server) noticesClearLine(ctx context.Context, get func(string) string) NoticesClearLine {
 	c, err := parseNoticeClear(get, time.Now())
 	if err != nil {
-		return NoticesClearLine{Text: err.Error(), Label: "Clear notifications", Bad: true}
+		return NoticesClearLine{Text: err.Error(), Label: "Delete notifications", Bad: true}
 	}
 	n, total, err := s.store.CountNotices(ctx, c)
 	switch {
 	case err != nil:
-		return NoticesClearLine{Text: "The count could not be read. Change a value to try again.", Label: "Clear notifications", Bad: true}
+		return NoticesClearLine{Text: "The count could not be read. Change a value to try again.", Label: "Delete notifications", Bad: true}
 	case n == 0:
-		return NoticesClearLine{Text: "No notification matches.", Label: "Clear notifications"}
+		return NoticesClearLine{Text: "No notification matches.", Label: "Delete notifications"}
 	}
-	text := thousands(n) + " of " + noticesWord(total) + " will be cleared. "
+	text := thousands(n) + " of " + noticesWord(total) + " will be deleted. "
 	switch total - n {
 	case 0:
 		text += "None stay."
@@ -217,7 +298,7 @@ func (s *server) noticesClearLine(ctx context.Context, get func(string) string) 
 	default:
 		text += thousands(total-n) + " stay."
 	}
-	return NoticesClearLine{N: n, Text: text, Label: "Clear " + noticesWord(n)}
+	return NoticesClearLine{N: n, Text: text, Label: "Delete " + noticesWord(n)}
 }
 
 // handleNoticesClearSheet is GET /ui/notices/clear: the dialog, with the default choice counted.
@@ -267,7 +348,7 @@ func (s *server) handleNoticesClear(w http.ResponseWriter, r *http.Request) {
 	c, err := parseNoticeClear(r.PostForm.Get, time.Now())
 	if err == nil {
 		if c.Count, _ = strconv.Atoi(r.PostForm.Get("expect")); c.Count <= 0 {
-			err = reject("There is nothing to clear.")
+			err = reject("There is nothing to delete.")
 		}
 	}
 	if err != nil {

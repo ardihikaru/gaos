@@ -165,6 +165,10 @@ func drive(t *testing.T, s *MemStore) {
 	if _, err := s.ClearNotices(ctx, NoticeClear{Upto: high, Count: n}, "ops@example.com"); err != nil {
 		t.Fatalf("ClearNotices: %v", err)
 	}
+	// D-175: which deleted it, so the stream needs another one.
+	if _, err := s.RaiseNotice(ctx, "p-1", NoticeIn{Kind: "review:high", Text: "a second finding"}); err != nil {
+		t.Fatalf("RaiseNotice: %v", err)
+	}
 	s.PlanPullRequestCards(ctx, "p-1", PREvent{Type: prTypeStaging, Org: "loop", Repo: "laundry-api", Commit: "0123456789abcdef"})
 
 	// D-091: a defect, its verdict and the auto-fix configuration.

@@ -214,7 +214,7 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 	v.CanClear = v.Total > 0 && !ss.ReadOnly
 	v.Emptied = v.Total == 0 && highest > 0
 	if c, ok, err := s.store.LastNoticeClear(r.Context()); err == nil && ok {
-		v.LastCleared = "Last cleared " + pageTime(c.At) + " by " + c.By + ": " + noticesWord(c.Count) + "."
+		v.LastCleared = "Last clean-up " + pageTime(c.At) + " by " + c.By + ": " + noticesWord(c.Count) + " deleted."
 	}
 	if s.nt != nil {
 		for _, d := range s.nt.guard.Dropped(time.Now()) {

@@ -576,7 +576,7 @@
     line.firstChild.nodeValue = text; // the sentence; the hidden field "expect" follows it
     line.className = "is-bad";
     line.dataset.n = "0";
-    line.dataset.label = "Clear notifications";
+    line.dataset.label = "Delete notifications";
     ncCounted();
   }
   // Only the chosen row's controls are Tab stops: Tab on the way to the buttons must not change the choice.

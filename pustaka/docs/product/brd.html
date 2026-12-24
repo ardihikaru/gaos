@@ -1230,7 +1230,7 @@ effective_ceiling = min(cap × budgetThrottlePct/100,  paced_ceiling  <span clas
       <tr><td>BR-01</td><td>State lives in the graph. The orchestrator holds no authoritative state; anything cached in memory must be reconstructible.</td></tr>
       <tr><td>BR-02</td><td>Every change emits an event. An event that was never written is a state change that never happened. During a database outage an accepted change waits in memory until it is written, and the page says so (<a href="decision-log.html#d-145">D-145</a>).</td></tr>
       <tr><td>BR-03</td><td>Events reference the business <code>id</code>, never the physical RID — otherwise a restore into different buckets breaks the history.</td></tr>
-      <tr><td>BR-04</td><td>The event stream is append-only and never updated. It is the only type whose retention policy differs from everything else.</td></tr>
+      <tr><td>BR-04</td><td>The event stream is append-only and never updated. It is the only type whose retention policy differs from everything else. One exception: a person&rsquo;s clean-up of the Notifications page deletes the notices it names, and the clean-up itself stays as an event (<a href="decision-log.html#d-175">D-175</a>).</td></tr>
       <tr><td>BR-05</td><td>The event catalog is closed. A new event type is a schema change to the fold, not a free addition.</td></tr>
       <tr><td>BR-06</td><td>Every mutation returns either the new state or a rejection reason, never a bare 200.</td></tr>
     </tbody>
