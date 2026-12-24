@@ -6103,7 +6103,10 @@
   <code>big-pull-request</code> and the third <code>huge-pull-request</code>. The first two have a reviewer card and
   <code>ai-initial-review</code>; the third has neither, and the Pull requests page says <em>huge, not reviewed</em>. Push a commit that
   makes the third small: at the next poll, at most 5 minutes later, the label is gone and its reviewer card is planned. Close all
-  three and delete their branches. It fails if a huge one is reviewed by itself or a split one is not.</p>
+  three and delete their branches. It fails if a huge one is reviewed by itself or a split one is not. The repository must be
+  inside this instance&rsquo;s <a href="../integrations/brain-town-consumer.html">Brain Town scope</a> and have its AI review on; outside
+  the scope no opened event arrives, and only <em>Review now</em> measures a pull request. Run on 2026-12-25 on v0.126.1: the labels, the
+  skip of a huge one, Review now and the label change after a split passed; the review after a split was not seen live.</p>
   <h3 id="manual-analytics">Analytics: the browser check (TC-1460)</h3>
   <p><strong>TC-1460, positive</strong> (manual, at release): open Analytics from the top bar: the bars grow once. Switch Day, Week, Month and Year and choose a repository: every number changes together, the bars do not grow again, focus and scroll stay, and Back leaves the page. Hover, tap and, on the time chart, the arrow keys show the tooltip; Esc closes it. As an auto-fix admin &ldquo;By developer&rdquo; shows names; as another account it says who may see it. Repeat in both themes at 1440, 900 and 390 px: only the heatmap scrolls sideways. With reduced motion nothing grows.</p>
 <h2 id="not-implemented">Test scenarios — not yet implemented</h2>
