@@ -455,8 +455,8 @@ type Result struct {
 	// not an error (D-102): "unassigned:<roles>" or "own-fix". Never persisted.
 	Skipped string
 
-	// NoticeDeletes are the notices a clean-up deletes (D-175), in the transaction of its event.
-	NoticeDeletes []SeqRange
+	// NoticeDeletes are the seqs of the notices a clean-up deletes (D-175), in the transaction of its event.
+	NoticeDeletes []int
 
 	// inject asks ArcadeStore to write Master's subgraph first (Inject).
 	inject bool

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,9 +104,6 @@ func (s *MemStore) LastNoticeClear(ctx context.Context) (NoticeCleared, bool, er
 	return NoticeCleared{At: e.At, By: e.Payload.Actor, Count: e.Payload.Cleared.Count}, true, nil
 }
 
-// SeqRange names deleted notices by their seqs, both ends included.
-type SeqRange struct{ From, To int }
-
 // noticeIsRecord says whether a cleared notice stays stored, off the page. Some changes
 // have no other event (BR-02): who set the AI switch, an AI profile or a policy proposal.
 // And a snapshot may hold the log lines an old notice carried, so a replay needs it (BR-21).
@@ -118,30 +116,25 @@ func noticeIsRecord(e Event) bool {
 }
 
 // purgeNoticesLocked takes every cleared notice that is no record out of the stream and
-// answers their seqs and number. No range spans a notice that stays. The stream becomes a
-// new slice and the indexes, which hold positions, are built again. Caller holds s.mu.
-func (s *MemStore) purgeNoticesLocked() (gone []SeqRange, n int) {
+// answers their seqs. The stream becomes a new slice and the indexes, which hold positions,
+// are built again. Caller holds s.mu.
+func (s *MemStore) purgeNoticesLocked() (gone []int) {
 	idx, live := s.noticeIdxLocked(), s.noticeLiveLocked()
 	drop := map[int]bool{}
-	open := false
 	for _, i := range idx {
 		if len(live) > 0 && live[0] == i {
-			live, open = live[1:], false
+			live = live[1:]
 			continue
 		}
 		e := s.events[i]
 		if noticeIsRecord(e) {
-			open = false
 			continue
 		}
 		drop[i] = true
-		if !open {
-			gone, open = append(gone, SeqRange{From: e.Seq}), true
-		}
-		gone[len(gone)-1].To = e.Seq
+		gone = append(gone, e.Seq)
 	}
 	if len(drop) == 0 {
-		return nil, 0
+		return nil
 	}
 	keep := make([]Event, 0, len(s.events)-len(drop))
 	for i, e := range s.events {
@@ -153,7 +146,7 @@ func (s *MemStore) purgeNoticesLocked() (gone []SeqRange, n int) {
 	s.timingMu.Lock()
 	s.timingIdx = nil
 	s.timingMu.Unlock()
-	return gone, len(drop)
+	return gone
 }
 
 // ClearNotices deletes the notices c names, for every account. When c.Count is
@@ -167,8 +160,7 @@ func (s *MemStore) ClearNotices(ctx context.Context, c NoticeClear, actor string
 	}
 	ev := s.emit(NoticesCleared, noticeSubject, "Notifications cleared: "+strconv.Itoa(c.Count), KindInfo,
 		EventPayload{Actor: actorAlias(actor), Cleared: &c})
-	gone, _ := s.purgeNoticesLocked()
-	return Result{NewEvents: []Event{ev}, NoticeDeletes: gone, Toast: "Deleted " + noticesWord(c.Count) + "."}, nil
+	return Result{NewEvents: []Event{ev}, NoticeDeletes: s.purgeNoticesLocked(), Toast: "Deleted " + noticesWord(c.Count) + "."}, nil
 }
 
 func (s *ArcadeStore) CountNotices(ctx context.Context, c NoticeClear) (int, int, error) {
@@ -190,8 +182,9 @@ func (s *ArcadeStore) purgeCleared(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.proj.mu.Lock()
-	gone, n := s.proj.purgeNoticesLocked()
+	gone := s.proj.purgeNoticesLocked()
 	s.proj.mu.Unlock()
+	n := len(gone)
 	if n == 0 {
 		return
 	}
@@ -201,12 +194,19 @@ func (s *ArcadeStore) purgeCleared(ctx context.Context) {
 		log.Printf("%d cleared notification(s) are still in the database, the next start tries again: %v", n, err)
 		return
 	}
-	log.Printf("deleted %d cleared notification(s), events %d to %d", n, gone[0].From, gone[len(gone)-1].To)
+	log.Printf("deleted %d cleared notification(s), events %d to %d", n, gone[0], gone[n-1])
 }
 
-func (s *ArcadeStore) deleteNotices(ctx context.Context, tx *ArcadeTx, r SeqRange) error {
-	return tx.Command(ctx, `DELETE FROM Event WHERE tenantId = :t AND type = 'NoticeRaised' AND seq >= :a AND seq <= :b`,
-		map[string]any{"t": s.tenant, "a": r.From, "b": r.To}, nil)
+// deleteNotices names every seq. A range (seq >= :a) fails on ArcadeDB 26.7.2 in a transaction
+// that has already changed the index on seq: "Long cannot be cast to Integer" (v0.133.0).
+func (s *ArcadeStore) deleteNotices(ctx context.Context, tx *ArcadeTx, seqs []int) error {
+	for part := range slices.Chunk(seqs, 500) {
+		if err := tx.Command(ctx, `DELETE FROM Event WHERE tenantId = :t AND type = 'NoticeRaised' AND seq IN :s`,
+			map[string]any{"t": s.tenant, "s": part}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (readOnly) ClearNotices(context.Context, NoticeClear, string) (Result, error) {

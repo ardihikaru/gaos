@@ -416,8 +416,31 @@ func caseNoticesRoundTrip(t *testing.T, s Store) {
 	if left, _ := re.Notices(ctx, 10); len(left) != 0 || stored("type = 'NoticeRaised'") != 0 || stored("type = 'NoticesCleared'") != 2 {
 		t.Errorf("after a restart %d notices are listed, %d stored, with %d clears; want none, none and 2", len(left), stored("type = 'NoticeRaised'"), stored("type = 'NoticesCleared'"))
 	}
-	if _, h, _, _ := re.NoticesAfter(ctx, 0); h != ns[0].Seq {
-		t.Errorf("after a restart the highest seq is %d, want %d", h, ns[0].Seq)
+	// Many at once, with other events among them: a range of seqs failed here (v0.133.1).
+	last := 0
+	for i := 0; i < 60; i++ {
+		if _, err := re.RaiseNotice(ctx, pid, NoticeIn{Kind: "unit:failure", Text: "many " + itoa(i)}); err != nil {
+			t.Fatal(err)
+		}
+		if i%7 == 0 {
+			if _, err := re.RecordNotification(ctx, pid, "group", "review:high", "accepted"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		last = re.proj.seq
+	}
+	if _, err := re.ClearNotices(ctx, NoticeClear{Upto: last, Count: 60}, "ops@example.test"); err != nil {
+		t.Errorf("a clear of 60 notices: %v", err)
+	}
+	if n, sent := stored("type = 'NoticeRaised'"), stored("type = 'ContactNotified'"); n != 0 || sent != 9 {
+		t.Errorf("after a clear of 60 the database holds %d notices and %d other events of the loop, want 0 and 9", n, sent)
+	}
+	re, err = NewArcadeStoreFor(ctx, as.arc, 1, as.tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, h, _, _ := re.NoticesAfter(ctx, 0); h <= ns[0].Seq {
+		t.Errorf("after a restart the highest seq is %d, want the last notice's, above %d", h, ns[0].Seq)
 	}
 }
 
