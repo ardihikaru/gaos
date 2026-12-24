@@ -32,7 +32,7 @@ D-122.
 | QA tool | no | its own instance and port |
 | WhatsApp gateway | yes | its own pinned group and `GAOS_WA_PRODUCTS` |
 | Back office | no | its own `GAOS_BO_LABEL`, users file and session key |
-| Edge vhost, certificate, tunnel port | no | per instance (`deploy/STACKS.md`) |
+| Edge vhost, certificate, tunnel port | no | per instance (`deploy/STACKS.md`); `GAOS_EDGE_IP` names the one front server it trusts (D-176) |
 | `deploy/stacks/prod.*` secrets, `deploy/local/instances/*.env` | no | per VM, never copied between instances |
 
 ## Before you add an instance, or a product to one

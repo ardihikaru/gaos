@@ -92,9 +92,10 @@ if [ "$ENVIRON" = dev ]; then
 else
   COMPOSE=deploy/stacks/compose.prod.yaml
   PORT=18301
-  # A second prod instance on another VM (D-085) overrides eleven variables. Pass ALL of them or
+  # A second prod instance on another VM (D-085) overrides twelve variables. Pass ALL of them or
   # the stack comes up broken (a missing one is a failed port bind or an ArcadeDB crash loop):
-  #   GAOS_TUNNEL_IP     its WireGuard bind address
+  #   GAOS_TUNNEL_IP     its bind address
+  #   GAOS_EDGE_IP       the address its front server connects from; Traefik trusts that one alone (D-176)
   #   GAOS_HOST          the host the route check expects
   #   GAOS_ARCADE_URL    its ArcadeDB
   #   GAOS_ARCADE_DB     its database (the user in prod.dashboard.env owns only that one)
@@ -405,6 +406,25 @@ if [ "$ENVIRON" = prod ] && [ "$ACTION" = deploy ]; then
   esac
 fi
 
+# EDGE GUARD (D-176): check-stacks.sh cuts this block out and runs it.
+# Traefik and the dashboard both read the setting; a deploy of another service leaves them alone.
+case "$ENVIRON/$ACTION/${SERVICE:-all}" in prod/deploy/all|prod/deploy/traefik|prod/deploy/dashboard)
+  if [ "$TUNNEL" != 10.10.0.2 ] && [ -z "${GAOS_EDGE_IP:-}" ]; then
+    bad "GAOS_EDGE_IP is empty and this instance is not behind the default front server -- refusing to $ACTION"
+    echo "  Every visitor would be logged as that server. Set it to the address the front server"
+    echo "  connects from: the first field of the traefik log for a request through the public name."
+    exit 1
+  fi
+  EDGE_OCTET='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  if ! printf '%s' "${GAOS_EDGE_IP:-10.10.0.1}" | grep -Eqx "$EDGE_OCTET(\.$EDGE_OCTET){3}"; then
+    bad "GAOS_EDGE_IP is not one IPv4 address -- refusing to $ACTION"
+    exit 1
+  fi
+  ok "Traefik trusts one front server (${GAOS_EDGE_IP:-10.10.0.1})"
+  ;;
+esac
+# END EDGE GUARD
+
 # Only on the working-tree path. A detached worktree at a ref is clean by
 # construction, so this check has nothing left to say once --tag was used.
 if [ "$ENVIRON" = prod ] && [ -z "$INSIDE" ]; then
@@ -612,9 +632,17 @@ fi
 if [ "$FULL_VERIFY" -eq 1 ]; then
   echo
   echo "== X-Forwarded-For trust list =="
-  probe "curl -sS -H 'Host: $HOST' -H 'X-Forwarded-For: 203.0.113.9' http://$TUNNEL:$PORT/api/healthz > /dev/null"
+  # From the front server, the only peer Traefik believes: over ssh where this script can reach
+  # it, else through the public name. The mark finds this request among others.
+  MARK="xff-$$-$(date +%s)"
+  if [ "$PROBE_VIA" = clino ]; then
+    probe "curl -sS -H 'Host: $HOST' -H 'X-Forwarded-For: 203.0.113.9' 'http://$TUNNEL:$PORT/api/healthz?probe=$MARK' > /dev/null"
+  else
+    curl -sS --max-time 15 -H 'X-Forwarded-For: 203.0.113.9' "https://$HOST/api/healthz?probe=$MARK" > /dev/null
+  fi
   sleep 1
-  LOGLINE="$(dc logs --tail 5 traefik 2>&1 | grep '/api/healthz' | tail -1)"
+  # Without --no-log-prefix every line starts with the container's name, never with the address.
+  LOGLINE="$(dc logs --no-log-prefix --tail 200 traefik 2>&1 | grep -F "probe=$MARK" | tail -1)"
   case "$LOGLINE" in
     "203.0.113.9"*) vok "ClientHost is 203.0.113.9: $LOGLINE" ;;
     *) vbad "ClientHost not 203.0.113.9: $LOGLINE" ;;

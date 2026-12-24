@@ -228,23 +228,14 @@ nginx -t &amp;&amp; systemctl reload nginx</pre>
   first abuse incident.</p>
 
   <div class="codeblock">
-    <div class="bar"><span class="lang">deploy/stacks/traefik.yml</span><button class="copy">copy</button></div>
-    <pre>entryPoints:
-  web:
-    address: <span class="s">":80"</span>
-    forwardedHeaders:
-      trustedIPs:
-        - <span class="s">"10.10.0.0/24"</span>     <span class="c"># the tunnel — the edge is 10.10.0.1</span>
-        - <span class="s">"172.30.10.1/32"</span>   <span class="c"># gaos-prod-int gateway</span>
-        - <span class="s">"172.30.11.1/32"</span>   <span class="c"># gaos-dev-int  gateway</span></pre>
+    <div class="bar"><span class="lang">deploy/stacks/compose.prod.yaml</span><button class="copy">copy</button></div>
+    <pre>- --entryPoints.web.forwardedHeaders.trustedIPs=${GAOS_EDGE_IP:-10.10.0.1}/32</pre>
   </div>
 
-  <p>The two <code>/32</code> entries exist because this daemon runs with
-  <code>EnableUserlandProxy: true</code>. Ingress to a published port is normally DNAT'd with the
-  source address preserved, in which case Traefik sees <code>10.10.0.1</code> and the first line is
-  the one that matters — but where <code>docker-proxy</code> relays instead, the connection is
-  re-opened from the bridge gateway and Traefik sees <code>172.30.10.1</code>. Each stack pins its
-  own subnet precisely so that gateway address is stable enough to name here.</p>
+  <p>One address and never the tunnel (<a href="../product/decision-log.html#d-106">D-106</a>): any other peer
+  could name a caller's address. An instance with its own front server sets <code>GAOS_EDGE_IP</code> to the
+  address that server connects from, and a deploy without it is refused
+  (<a href="../product/decision-log.html#d-176">D-176</a>).</p>
 
   <div class="adm tip">
     <p class="adm-title">Verify it, do not assume it</p>
@@ -256,7 +247,7 @@ nginx -t &amp;&amp; systemctl reload nginx</pre>
   -H 'X-Forwarded-For: 203.0.113.9' http://10.10.0.2:18301/api/healthz &gt; /dev/null"</span>
 
 docker compose -f deploy/stacks/compose.prod.yaml logs --tail 1 traefik
-<span class="c"># first field (ClientHost) must read 203.0.113.9 — not 10.10.0.1, not 172.30.10.1</span></pre>
+<span class="c"># first field (ClientHost) must read 203.0.113.9 — not the front server's</span></pre>
     </div>
   </div>
 

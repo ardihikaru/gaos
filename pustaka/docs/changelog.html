@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-133-0">v0.133.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>Visitors keep their own address on every instance.</strong> An instance with its own front server logged all visitors as that server. Set <code>GAOS_EDGE_IP</code> to the address it connects from; a deploy of an instance on its own VM is refused without it (<a href="product/decision-log.html#d-176">D-176</a>).</li>
+        <li><span class="chg fix">Fixed</span> <strong><code>--full-verify</code> no longer reports a right address as wrong.</strong> It read the container&rsquo;s name in front of the log line as the address.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-132-0">v0.132.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>Clean up&hellip; deletes notifications for good.</strong> They are deleted from the database and leave the product&rsquo;s Timeline; notifications cleared earlier are deleted at the first start of this version. Changes of the AI switch, AI profiles and policy proposals only leave the page, because nothing else records who made them (<a href="product/decision-log.html#d-175">D-175</a>).</li>

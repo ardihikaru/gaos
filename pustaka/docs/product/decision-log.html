@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-four entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-five entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-176">
+        <td>D-176</td><td>2026-12-25</td>
+        <td><strong>Each instance names its own front server, and trusts that one alone.</strong>
+        Context: Traefik believes a visitor&rsquo;s address only from the one server it trusts, and that address was fixed to the first instance&rsquo;s. The second instance has another front server, so every visitor was logged as that server, the Traffic page called them all direct, and the failure lock of the Basic routes was one for everybody. Decision: (1) <code>GAOS_EDGE_IP</code> names the one address, default <code>10.10.0.1</code>; Traefik&rsquo;s static settings in prod are flags, because it fills no variable into its file. (2) A deploy is refused when an instance on its own VM lacks the setting, or when it is not exactly one IPv4 address. (3) <code>--full-verify</code> sends its request through the front server and finds it in the log by a mark. The front server must set <code>X-Real-IP</code> itself, as <code>deploy/edge/instance.conf.example</code> does: check it once with a forged header when the setting changes. Amends <a href="#d-106">D-106</a>, whose rule (one address, never the tunnel) stays.
+        Evidence: <code>deploy/stacks/compose.prod.yaml</code>, <code>deploy/rebuild-restart.sh</code>, <code>dashboard/traffic.go</code>.</td>
+        <td><a href="qa-test-plan.html#sh-front-server">TC-1526, TC-1527</a>; TC-044, TC-045 amended</td>
       </tr>
       <tr id="d-175">
         <td>D-175</td><td>2026-12-25</td>

@@ -1,4 +1,5 @@
-# Traefik static config for the TUNNELLED stacks (gaos-prod and gaos-dev).
+# Traefik static config for the tunnelled DEV stack. Prod has the same settings as flags in
+# compose.prod.yaml, because its trusted address differs per instance (D-176).
 #
 # NO TLS HERE, AND NO ACME -- that is not an omission. Certificates live on the
 # public edge VM (clino), issued by certbot over HTTP-01, and nginx there
@@ -7,9 +8,8 @@
 # unmanaged certificate story competing with the real one. There is exactly one,
 # and it is not ours. See deploy/STACKS.md and deploy/edge/README.md.
 #
-# Shared by both stacks on purpose: the only thing that legitimately differs
-# between dev and prod is in the compose file, so a difference that shows up
-# here would be a mistake.
+# Keep the two alike: besides the trusted address nothing here differs between
+# dev and prod.
 
 api:
   dashboard: false
