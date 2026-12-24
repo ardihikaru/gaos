@@ -71,6 +71,7 @@ func TestBoMenuGroupsGlobal(t *testing.T) {
 		`href="archive" hx-get="ui/bo/archive"`, `href="integrations" hx-get="ui/bo/integrations"`,
 		`href="traffic" hx-get="ui/bo/traffic"`, `href="autofix" hx-get="ui/bo/autofix"`,
 		`href="prs" hx-get="ui/bo/prs"`, `href="contacts" hx-get="ui/bo/contacts"`,
+		`href="analytics" hx-get="ui/bo/analytics"`,
 		`href="proposals" hx-get="ui/bo/proposals"`,
 	} {
 		if n := strings.Count(body, lit); n != 1 {
