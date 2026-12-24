@@ -70,7 +70,7 @@ In the same commit:
 - TC-1295's row and scenario in `pustaka/docs/product/qa-test-plan.html`. No case and no Go test is added, so those counts stay.
 - D-161 in `pustaka/docs/product/decision-log.html`: "The reviewer's own example fix obeys the catalog, KISS and SOLID: the smallest change, in the same layer, with no invented function. Catalog text that ends in `...` is cut, and the reviewer does not claim what is missing." Known limit: a prompt lowers the chance, it does not exclude it. It adds to the contract of D-148. The count of decisions goes from 159 to 160 there, in `pustaka/docs/assets/toc/product.js`, `deploy/check-workspace.sh` and `.claude/rules/qa-test-plan.md`.
 - The same two sentences at the coding-policy section of `pustaka/docs/integrations/pr-agents.html`.
-- `pustaka/docs/changelog.html`, `product.semver` in `pustaka/docs/assets/toc.js`, and the version and decision figures in `README.md`.
+- `pustaka/docs/changelog.html`, `product.semver` in `pustaka/docs/assets/toc.js`, and the version in `README.md`.
 
 ## 5. Alternatives
 
