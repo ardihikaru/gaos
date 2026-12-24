@@ -1,9 +1,10 @@
 package main
 
-// The "Perjalanan tugas" stepper on the read-only page of a policy card, and the JSON the page polls
-// (docs/designs/policy-timeline-and-deploy.md section 5). Only a source:policy task card has one; every
-// other kind renders exactly as before. The data is times, repository labels and PR numbers: no verifier
-// name and no note, because the link is a bearer credential.
+// The stepper on the read-only page, and the JSON the page polls. Two kinds of item have one: a
+// source:policy task card ("Perjalanan tugas", docs/designs/policy-timeline-and-deploy.md section 5)
+// and an inbox item ("Perjalanan pertanyaan", docs/designs/inbox-item-timeline.md, D-178). Every other
+// kind renders without it. The link is a bearer credential, so a step is a phrase from a closed set
+// with its time: no name, no note, no answer and no delivery error.
 
 import (
 	"context"
@@ -38,6 +39,47 @@ type roTimeline struct {
 	Status   string   `json:"status"`
 	Column   string   `json:"column"`
 	Elapsed  string   `json:"elapsed,omitempty"`
+	// Outcome is how the journey stands: run (not finished), done, fail, or stop (a cancelled card).
+	Outcome string `json:"outcome"`
+	// Heading is the stepper's title. It never changes, so the poll does not carry it.
+	Heading string `json:"-"`
+	// Since is what Elapsed is counted from.
+	Since string `json:"since,omitempty"`
+	// Reload is why a reader would load the page again once the journey ended while they watched:
+	// the poll moves the stepper, not the rest of the page. Empty when the rest never changes.
+	Reload string `json:"-"`
+}
+
+// The outcomes of a journey, and the word the page shows for each.
+const (
+	roRun  = "run"
+	roDone = "done"
+	roFail = "fail"
+	roStop = "stop"
+)
+
+// OutcomeWord is the chip's word.
+func (t roTimeline) OutcomeWord() string {
+	switch t.Outcome {
+	case roDone:
+		return "Selesai"
+	case roFail:
+		return "Gagal"
+	case roStop:
+		return "Dibatalkan"
+	}
+	return "Berjalan"
+}
+
+// TitleMark goes before the page's title, so a finished journey shows on the browser tab.
+func (t roTimeline) TitleMark() string {
+	switch t.Outcome {
+	case roDone:
+		return "✓ "
+	case roFail:
+		return "✕ "
+	}
+	return ""
 }
 
 // roTime is a step's time; "—" when it is not known.
@@ -102,7 +144,16 @@ func expectedAhead(steps []TimelineStep) []string {
 
 // buildROTimeline lays the steps out for the page; status is the card's status now.
 func buildROTimeline(steps []TimelineStep, status string) roTimeline {
-	tl := roTimeline{Status: status, Column: columnName(status), Terminal: finished(status)}
+	tl := roTimeline{Status: status, Column: columnName(status), Terminal: finished(status),
+		Outcome: roRun, Heading: "Perjalanan tugas", Since: "masuk backlog"}
+	switch {
+	case status == StatusDone:
+		tl.Outcome = roDone
+	case status == StatusFailed:
+		tl.Outcome = roFail
+	case tl.Terminal:
+		tl.Outcome = roStop
+	}
 	var prev int64
 	for i, st := range steps {
 		rs := roStep{Index: i, Label: st.Label, Kind: st.Kind, State: "done", Column: st.Column, Time: roTime(st.At), Detail: st.Detail}
@@ -142,8 +193,92 @@ func buildROTimeline(steps []TimelineStep, status string) roTimeline {
 	return tl
 }
 
-// roPolicyTimeline answers the stepper for a policy task card, or (nil, nil) when the item is not one.
-func (s *server) roPolicyTimeline(ctx context.Context, p roTokenPayload) (*roTimeline, error) {
+// buildInboxTimeline is the journey of an inbox item: asked, answered or expired, and, for an item
+// whose answer GAOS pushes, delivered. It is finished when the answer was delivered or given up on;
+// an item another client asked is finished once it is no longer open, because that client polls.
+func buildInboxTimeline(x ExternalItem) roTimeline {
+	tl := roTimeline{Status: x.Status, Outcome: roRun, Heading: "Perjalanan pertanyaan", Since: "pertanyaan masuk",
+		Reload: "untuk melihat rincian terbaru"}
+	var prev, last int64
+	add := func(kind, label, state string, at int64, detail string) {
+		rs := roStep{Index: len(tl.Steps), Label: label, Kind: kind, State: state, Detail: detail}
+		if state == "done" || state == "failed" {
+			rs.Time = roTime(at)
+			if at > 0 && prev > 0 {
+				rs.Delta = roDelta(at - prev)
+			}
+			if at > 0 {
+				prev, last = at, at
+			}
+			tl.Done++
+		}
+		tl.Steps = append(tl.Steps, rs)
+	}
+	add("asked", "Pertanyaan masuk", "done", x.AskedAt, "")
+	open := x.Status == ExtOpen
+	switch x.Status {
+	case ExtAnswered:
+		add("answered", "Dijawab", "done", x.AnsweredAt, "")
+	case ExtExpired:
+		add("expired", "Kedaluwarsa tanpa jawaban", "failed", x.AnsweredAt, "")
+	default:
+		open = true
+		detail := ""
+		if x.Deadline > 0 {
+			detail = "batas " + pageTime(x.Deadline)
+		}
+		add("waiting", "Menunggu jawaban", "active", 0, detail)
+	}
+	pushed := effectiveAsker(x.QuestionPayload) == ClientQATools
+	n := x.Delivery.Attempts
+	switch {
+	case !pushed:
+		tl.Terminal = !open
+	case open:
+		add("expected", "Terkirim ke "+ExternalSource, "expected", 0, "")
+	case x.Delivery.State == DeliveryDelivered:
+		add("delivered", "Terkirim ke "+ExternalSource, "done", x.Delivery.LastAt, "")
+		tl.Terminal = true
+	case x.Delivery.State == DeliveryGaveUp:
+		add("gave-up", "Gagal dikirim ke "+ExternalSource, "failed", x.Delivery.LastAt, fmt.Sprintf("%d percobaan", n))
+		tl.Terminal = true
+	default:
+		detail := ""
+		if n > 0 {
+			detail = fmt.Sprintf("%d dari %d percobaan gagal", n, inboxMaxAttempts)
+		}
+		add("sending", "Menunggu terkirim ke "+ExternalSource, "active", 0, detail)
+	}
+	tl.Total = len(tl.Steps)
+	tl.Percent = tl.Done * 100 / tl.Total
+	if tl.Terminal {
+		tl.Outcome = roDone
+		if x.Status == ExtExpired || (pushed && x.Delivery.State == DeliveryGaveUp) {
+			tl.Outcome = roFail
+		}
+		if tl.Outcome == roDone {
+			tl.Percent = 100
+		} else if tl.Percent > 95 {
+			tl.Percent = 95 // a journey that ended badly never looks complete
+		}
+		if x.AskedAt > 0 && last >= x.AskedAt {
+			tl.Elapsed = roSpan(last - x.AskedAt)
+		}
+	}
+	return tl
+}
+
+// roTimelineFor answers the stepper of a policy task card or an inbox item, or (nil, nil) when the
+// item has none.
+func (s *server) roTimelineFor(ctx context.Context, p roTokenPayload) (*roTimeline, error) {
+	if p.Kind == "inbox" {
+		x, err := s.store.ExternalGet(ctx, p.ProductID, p.TargetID)
+		if err != nil {
+			return nil, err
+		}
+		tl := buildInboxTimeline(x)
+		return &tl, nil
+	}
 	if p.Kind != "task" {
 		return nil, nil
 	}
@@ -183,7 +318,11 @@ func (s *server) handleReadOnlyTimeline(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "read-only link not found", http.StatusNotFound)
 		return
 	}
-	tl, err := s.roPolicyTimeline(r.Context(), payload)
+	tl, err := s.roTimelineFor(r.Context(), payload)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		http.Error(w, "the timeline is unavailable, try again", http.StatusServiceUnavailable) // the page retries
+		return
+	}
 	if err != nil || tl == nil {
 		http.Error(w, "no timeline for this item", http.StatusNotFound)
 		return
@@ -196,14 +335,24 @@ func init() {
 	template.Must(roPageTmpl.New("tl").Parse(roTimelineHTML))
 }
 
-const roTimelineHTML = `<section class="tl" id="roTl" aria-labelledby="roTlH" data-terminal="{{if .Terminal}}1{{else}}0{{end}}">
+const roTimelineHTML = `<section class="tl" id="roTl" aria-labelledby="roTlH" data-terminal="{{if .Terminal}}1{{else}}0{{end}}" data-state="{{if eq .Outcome "fail"}}failed{{end}}">
 <style>
   .tl { --ok: #6FB27A; --bad: #E0675C; margin: 18px 0 4px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
   [data-theme="light"] .tl { --ok: #2F7D43; --bad: #B3372D; }
   .tl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
   .tl-head h2 { font-size: 15px; margin: 0; color: var(--ink); }
   .tl-count { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .tl-live { margin-left: auto; font-size: 11px; color: var(--ink-3); min-height: 1em; }
+  .tl-state { font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--brass); color: var(--brass); transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
+  .tl-state[data-s="done"] { background: var(--ok); border-color: var(--ok); color: var(--panel); }
+  .tl-state[data-s="fail"] { background: var(--bad); border-color: var(--bad); color: var(--panel); }
+  .tl-state[data-s="stop"] { background: var(--ink-2); border-color: var(--ink-2); color: var(--panel); }
+  .tl[data-stale] .tl-state { opacity: .5; }
+  .tl[data-stale] .tl-step[data-state="active"] .tl-dot::after { animation: none; opacity: 0; }
+  .tl-reload { margin: 12px 0 0; }
+  .tl-reload a { color: var(--brass); font-weight: 600; }
+  .tl-reload a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; border-radius: 2px; }
+  .tl-live { margin-left: auto; font-size: 11px; color: var(--ink-2); min-height: 1em; }
+  @media (max-width: 520px) { .tl-live { margin-left: 0; flex: 1 0 100%; } .tl-live:empty { flex: 0 0 0; min-height: 0; } }
   .tl-bar { height: 4px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line-soft); overflow: hidden; margin-bottom: 14px; }
   .tl-bar > span { display: block; height: 100%; background: var(--ok); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform 300ms var(--ease-out); }
   .tl[data-state="failed"] .tl-bar > span { background: var(--bad); }
@@ -236,49 +385,57 @@ const roTimelineHTML = `<section class="tl" id="roTl" aria-labelledby="roTlH" da
   @media (prefers-reduced-motion: reduce) {
     .tl-first .tl-step, .tl-fresh { animation: none; }
     .tl-step[data-state="active"] .tl-dot::after { animation: none; opacity: .5; }
-    .tl-bar > span, .tl-label { transition: none; }
+    .tl-bar > span, .tl-label, .tl-state { transition: none; }
   }
 </style>
-<div class="tl-head"><h2 id="roTlH">Perjalanan tugas</h2><span class="tl-count" id="roTlCount" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="Kemajuan tugas">Langkah {{.Done}} dari {{.Total}}</span><span class="tl-live" id="roTlLive" aria-live="polite"></span></div>
+<div class="tl-head"><h2 id="roTlH">{{.Heading}}</h2><span class="tl-state" id="roTlState" data-s="{{.Outcome}}">{{.OutcomeWord}}</span><span class="tl-count" id="roTlCount" role="progressbar" aria-valuemin="0" aria-valuemax="{{.Total}}" aria-valuenow="{{.Done}}" aria-label="Kemajuan">Langkah {{.Done}} dari {{.Total}}</span><span class="tl-live" id="roTlLive" aria-live="polite"></span></div>
 <div class="tl-bar" aria-hidden="true"><span id="roTlBar" style="--p:{{.Percent}}%"></span></div>
-<ol class="tl-list tl-first" id="roTlList" aria-label="Langkah tugas">
-{{range .Steps}}<li class="tl-step" data-state="{{.State}}" data-label="{{.Label}}" style="--i:{{.Index}}"><span class="tl-dot" aria-hidden="true"></span><div class="tl-body"><div class="tl-row"><span class="tl-label">{{.Label}}</span><span class="tl-chip">{{.Column}}</span></div><div class="tl-meta">{{if .Time}}<time>{{.Time}}</time>{{end}}{{if .Delta}} · <span class="tl-delta">{{.Delta}}</span>{{end}}{{if .Detail}} · {{.Detail}}{{end}}</div></div></li>
+<ol class="tl-list tl-first" id="roTlList" aria-label="Langkah">
+{{range .Steps}}<li class="tl-step" data-state="{{.State}}" data-label="{{.Label}}" data-detail="{{.Detail}}" style="--i:{{.Index}}"><span class="tl-dot" aria-hidden="true"></span><div class="tl-body"><div class="tl-row"><span class="tl-label">{{.Label}}</span><span class="tl-chip">{{.Column}}</span></div><div class="tl-meta">{{if .Time}}<time>{{.Time}}</time>{{end}}{{if .Delta}} · <span class="tl-delta">{{.Delta}}</span>{{end}}{{if .Detail}}{{if or .Time .Delta}} · {{end}}{{.Detail}}{{end}}</div></div></li>
 {{end}}</ol>
-{{if .Elapsed}}<p class="tl-meta" id="roTlElapsed" style="margin:12px 0 0">Total waktu: {{.Elapsed}} sejak masuk backlog</p>{{end}}
+{{if .Elapsed}}<p class="tl-meta" id="roTlElapsed" style="margin:12px 0 0">Total waktu: {{.Elapsed}} sejak {{.Since}}</p>{{end}}
+{{if and .Reload (not .Terminal)}}<p class="tl-meta tl-reload" id="roTlReload" hidden><a href="">Muat ulang halaman</a> {{.Reload}}</p>{{end}}
 <script>
 (function(){
   var root = document.getElementById("roTl"), list = document.getElementById("roTlList");
   if (!root || !list || !window.fetch) return;
   var live = document.getElementById("roTlLive"), count = document.getElementById("roTlCount");
-  var bar = document.getElementById("roTlBar"), stat = document.getElementById("roStatus");
-  var url = location.pathname.replace(/\/+$/, "") + "/timeline", wait = 4000, timer = null, sig = "";
-  function sigOf(d) { return d.steps.map(function(s){ return s.label + "|" + s.state + "|" + s.time + "|" + s.delta; }).join("~"); }
-  sig = sigOf({steps: [].map.call(list.children, function(li){
-    var m = li.querySelector(".tl-meta"), d = li.querySelector(".tl-delta"), t = li.querySelector("time");
-    return {label: li.getAttribute("data-label"), state: li.getAttribute("data-state"), time: t ? t.textContent : "", delta: d ? d.textContent : ""};
-  })});
-  function mk(s) {
+  var bar = document.getElementById("roTlBar"), stat = document.getElementById("roStatus"), chip = document.getElementById("roTlState");
+  var url = location.pathname.replace(/\/+$/, "") + "/timeline";
+  // A visible tab polls fast, and slowly once nothing has changed for a while. A hidden tab polls slowly,
+  // and more slowly still once it has been hidden for long; the browser may delay a hidden tab further.
+  var FAST = 4000, SLOW = 30000, IDLE = 300000, QUIET = 600000, HIDDEN_MAX = 1800000;
+  var WORDS = {run: "Berjalan", done: "Selesai", fail: "Gagal", stop: "Dibatalkan"};
+  var SAID = {done: "Selesai", fail: "Selesai dengan kegagalan", stop: "Dibatalkan"}, MARK = {done: "\u2713 ", fail: "\u2715 "};
+  var timer = null, gen = 0, errWait = 0, changedAt = Date.now(), hiddenAt = Date.now();
+  var over = root.getAttribute("data-terminal") === "1";
+  function sigOf(d) { return d.steps.map(function(s){ return s.label + "|" + s.state + "|" + s.time + "|" + s.delta + "|" + (s.detail || ""); }).join("~") + "#" + d.outcome + "#" + d.status; }
+  var sig = sigOf({steps: [].map.call(list.children, function(li){
+    var d = li.querySelector(".tl-delta"), t = li.querySelector("time");
+    return {label: li.getAttribute("data-label"), state: li.getAttribute("data-state"), time: t ? t.textContent : "", delta: d ? d.textContent : "", detail: li.getAttribute("data-detail") || ""};
+  }), outcome: chip ? chip.getAttribute("data-s") : "", status: stat ? stat.textContent : ""});
+  function mk() {
     var li = document.createElement("li"); li.className = "tl-step tl-fresh";
     li.innerHTML = '<span class="tl-dot" aria-hidden="true"></span><div class="tl-body"><div class="tl-row"><span class="tl-label"></span><span class="tl-chip"></span></div><div class="tl-meta"></div></div>';
     return li;
   }
   function fill(li, s) {
-    li.setAttribute("data-state", s.state); li.setAttribute("data-label", s.label);
-    var lab = li.querySelector(".tl-label"), chip = li.querySelector(".tl-chip"), meta = li.querySelector(".tl-meta");
+    li.setAttribute("data-state", s.state); li.setAttribute("data-label", s.label); li.setAttribute("data-detail", s.detail || "");
+    var lab = li.querySelector(".tl-label"), chipEl = li.querySelector(".tl-chip"), meta = li.querySelector(".tl-meta");
     if (lab.textContent !== s.label) lab.textContent = s.label;
-    chip.textContent = s.column || "";
+    chipEl.textContent = s.column || "";
     meta.textContent = "";
     if (s.time) { var t = document.createElement("time"); t.textContent = s.time; meta.appendChild(t); }
     if (s.delta) { meta.appendChild(document.createTextNode(" · ")); var d = document.createElement("span"); d.className = "tl-delta"; d.textContent = s.delta; meta.appendChild(d); }
-    if (s.detail) meta.appendChild(document.createTextNode(" · " + s.detail));
+    if (s.detail) meta.appendChild(document.createTextNode((s.time || s.delta ? " · " : "") + s.detail));
   }
   function render(d) {
     list.classList.remove("tl-first");
     var have = [].slice.call(list.children);
     d.steps.forEach(function(s, i) {
       var li = have[i];
-      if (!li) { li = mk(s); list.appendChild(li); }
-      else if (li.getAttribute("data-label") !== s.label) { // an expected placeholder became a real step: cross-fade the text only
+      if (!li) { li = mk(); list.appendChild(li); }
+      else if (li.getAttribute("data-label") !== s.label) { // a placeholder became a real step: cross-fade the text only
         li.classList.add("tl-swap");
         setTimeout(function() { fill(li, s); li.classList.remove("tl-swap"); }, 150);
         return;
@@ -289,32 +446,52 @@ const roTimelineHTML = `<section class="tl" id="roTl" aria-labelledby="roTlH" da
     count.textContent = "Langkah " + d.done + " dari " + d.total;
     count.setAttribute("aria-valuenow", d.done); count.setAttribute("aria-valuemax", d.total);
     bar.style.setProperty("--p", d.percent + "%");
-    root.setAttribute("data-state", d.status === "FAILED" ? "failed" : "");
+    root.setAttribute("data-state", d.outcome === "fail" ? "failed" : "");
+    if (chip) { chip.setAttribute("data-s", d.outcome); chip.textContent = WORDS[d.outcome] || WORDS.run; }
     if (stat && stat.textContent !== d.status) stat.textContent = d.status;
     var el = document.getElementById("roTlElapsed");
-    if (d.elapsed) { if (!el) { el = document.createElement("p"); el.id = "roTlElapsed"; el.className = "tl-meta"; el.style.margin = "12px 0 0"; root.appendChild(el); } el.textContent = "Total waktu: " + d.elapsed + " sejak masuk backlog"; }
+    if (d.elapsed) { if (!el) { el = document.createElement("p"); el.id = "roTlElapsed"; el.className = "tl-meta"; el.style.margin = "12px 0 0"; root.insertBefore(el, document.getElementById("roTlReload") || list.nextSibling); } el.textContent = "Total waktu: " + d.elapsed + " sejak " + (d.since || ""); }
   }
-  function stop() { if (timer) clearTimeout(timer); timer = null; }
+  function finish(d) { // once: the tab and a screen reader learn that it ended
+    over = true; root.setAttribute("data-terminal", "1");
+    if (MARK[d.outcome] && document.title.indexOf(MARK[d.outcome]) !== 0) document.title = MARK[d.outcome] + document.title;
+    live.textContent = SAID[d.outcome] || "";
+    var re = document.getElementById("roTlReload"); if (re) re.hidden = false;
+  }
+  function next() {
+    if (timer) clearTimeout(timer); timer = null;
+    if (over) return;
+    var now = Date.now();
+    var wait = document.hidden ? (now - hiddenAt > HIDDEN_MAX ? IDLE : SLOW) : (now - changedAt > QUIET ? SLOW : FAST);
+    timer = setTimeout(tick, Math.max(errWait, wait));
+  }
   function tick() {
-    stop();
-    if (document.hidden) return;
+    if (timer) clearTimeout(timer); timer = null;
+    if (over) return;
+    var g = ++gen; // an answer to an older request is dropped, so there is only ever one loop
     fetch(url, {cache: "no-store", credentials: "omit", headers: {Accept: "application/json"}}).then(function(r) {
+      if (g !== gen) throw "old";
       if (r.status === 410) { live.textContent = "Tautan kedaluwarsa"; throw "stop"; }
-      if (!r.ok) { if (r.status === 404) throw "stop"; throw new Error("http"); }
+      if (r.status === 404) { live.textContent = "Tautan tidak lagi tersedia"; throw "stop"; }
+      if (!r.ok) throw new Error("http");
       return r.json();
     }).then(function(d) {
-      wait = 4000; live.textContent = "";
-      var s = sigOf(d); if (s !== sig) { sig = s; render(d); }
-      root.setAttribute("data-terminal", d.terminal ? "1" : "0");
-      if (!d.terminal) timer = setTimeout(tick, wait);
+      if (g !== gen) return;
+      errWait = 0; live.textContent = "";
+      var s = sigOf(d); if (s !== sig) { sig = s; changedAt = Date.now(); render(d); }
+      if (d.terminal) finish(d); else next();
     }).catch(function(e) {
-      if (e === "stop") return;
-      live.textContent = "Tidak terhubung · mencoba lagi"; wait = Math.min(wait * 2, 30000);
-      timer = setTimeout(tick, wait);
+      if (e === "old" || g !== gen) return;
+      if (e === "stop") { over = true; root.setAttribute("data-stale", "1"); return; } // the page no longer watches: it must not look as if it does
+      live.textContent = "Tidak terhubung · mencoba lagi"; errWait = Math.min(Math.max(errWait, FAST) * 2, SLOW);
+      next();
     });
   }
-  document.addEventListener("visibilitychange", function() { if (!document.hidden && root.getAttribute("data-terminal") !== "1") tick(); else stop(); });
-  if (root.getAttribute("data-terminal") !== "1") timer = setTimeout(tick, wait);
+  document.addEventListener("visibilitychange", function() {
+    if (over) return;
+    if (document.hidden) { hiddenAt = Date.now(); next(); } else tick();
+  });
+  next();
 })();
 </script>
 </section>`

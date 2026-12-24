@@ -398,8 +398,8 @@ func TestReadOnlyTimelineRoute(t *testing.T) {
 	if r := w.roGet(t, "GET", "/ro/"+w.roToken(t, "task", w.taskID, time.Now().Add(-time.Hour))+"/timeline"); r.Code != 410 {
 		t.Errorf("an expired token answered %d, want 410", r.Code)
 	}
-	if r := w.roGet(t, "GET", "/ro/"+w.roToken(t, "inbox", "x", time.Now().Add(time.Hour))+"/timeline"); r.Code != 404 {
-		t.Errorf("a non-task token answered %d, want 404", r.Code)
+	if r := w.roGet(t, "GET", "/ro/"+w.roToken(t, "defect", w.taskID, time.Now().Add(time.Hour))+"/timeline"); r.Code != 404 {
+		t.Errorf("a defect token answered %d, want 404", r.Code)
 	}
 	// a task card that is not a policy card has no timeline and its page has no stepper
 	w.st.mu.Lock()
@@ -432,6 +432,31 @@ func TestReadOnlyStepperLayout(t *testing.T) {
 	f := buildROTimeline(failed, StatusFailed)
 	if !f.Terminal || f.Steps[1].State != "failed" || f.Steps[1].Delta != "+4 dtk" || len(f.Steps) != 2 || f.Percent == 100 {
 		t.Errorf("failed card: %+v", f)
+	}
+	// the outcome: running, done, failed, and cancelled, which is neither done nor failed
+	for status, want := range map[string]string{StatusPending: roRun, StatusDone: roDone, StatusFailed: roFail, StatusCanceled: roStop} {
+		if o := buildROTimeline(one, status); o.Outcome != want || o.Heading != "Perjalanan tugas" || o.Since != "masuk backlog" {
+			t.Errorf("a %s card has outcome %q, heading %q, since %q; want %q", status, o.Outcome, o.Heading, o.Since, want)
+		}
+	}
+	var fb strings.Builder
+	if err := roPageTmpl.Execute(&fb, roViewData{Kind: "task", Title: "t", Timeline: &f}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<section class="tl" id="roTl" aria-labelledby="roTlH" data-terminal="1" data-state="failed">`, `data-s="fail">Gagal</span>`, "<title>✕ GAOS Read-Only"} {
+		if !strings.Contains(fb.String(), want) {
+			t.Errorf("a failed card's first paint lacks %q", want)
+		}
+	}
+	c := buildROTimeline(one, StatusCanceled)
+	var cb strings.Builder
+	if err := roPageTmpl.Execute(&cb, roViewData{Kind: "task", Title: "t", Timeline: &c}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`data-terminal="1" data-state="">`, `data-s="stop">Dibatalkan</span>`, "<title>GAOS Read-Only"} {
+		if !strings.Contains(cb.String(), want) {
+			t.Errorf("a cancelled card's first paint lacks %q", want)
+		}
 	}
 	if got := roDelta(125); got != "+2 mnt" {
 		t.Errorf("roDelta(125) = %q", got)

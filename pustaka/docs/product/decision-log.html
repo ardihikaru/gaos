@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-six entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-seven entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-178">
+        <td>D-178</td><td>2026-12-25</td>
+        <td><strong>The read-only page of an inbox item shows its journey, and a finished journey shows on the browser tab.</strong>
+        Context: the read-only page of an inbox item showed a title, the word <code>open</code> and the question; whoever held the link could not tell when it was answered or whether the answer had reached the QA tool, and asked for the stepper a policy card has (<a href="#d-138">D-138</a>), so that the finish is easy to notice (the operator, 2026-12-25). Decision: (1) point 5 of D-138 extends to an inbox item: a &ldquo;Perjalanan pertanyaan&rdquo; stepper of two or three steps from a closed set of phrases (asked; answered or expired; delivered to the QA tool), read from the item and never stored, with no name, answer, note or delivery error; (2) an item whose answer GAOS pushes is finished when the answer was delivered or given up on, and an item another client asked is finished when it is no longer open; (3) both kinds of stepper show the outcome as a word (running, done, failed, cancelled), mark the tab&rsquo;s title when it is done or failed, and a cancelled card is not shown as failed; (4) the page keeps polling in a hidden tab, every 30 seconds for 30 minutes and then every 5 minutes, because the tab&rsquo;s title is the only signal that reaches a reader who is elsewhere; a visible tab slows to 30 seconds after 10 quiet minutes. Accepted: the link cannot be revoked and its holder now also sees the times, the deadline and the count of failed deliveries; a rate limit for <code>/app/ro/</code> at the edge and redacting that path in the proxy&rsquo;s log are not built here.
+        Evidence: <code>docs/designs/inbox-item-timeline.md</code> and its two review rounds; <code>dashboard/readonly_timeline.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-inbox-timeline">TC-1528 to TC-1530</a>; TC-1178 and TC-1179 amended</td>
       </tr>
       <tr id="d-177">
         <td>D-177</td><td>2026-12-25</td>

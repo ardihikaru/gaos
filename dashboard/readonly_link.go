@@ -185,7 +185,7 @@ type roViewData struct {
 	Meta      [][2]string
 	Body      string
 	ExpiresAt string
-	// Timeline is the "Perjalanan tugas" stepper of a policy task card; nil for every other item.
+	// Timeline is the stepper of a policy task card or an inbox item; nil for every other item.
 	Timeline *roTimeline
 }
 
@@ -196,7 +196,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark light">
-<title>GAOS Read-Only · {{.Title}}</title>
+<title>{{with .Timeline}}{{.TitleMark}}{{end}}GAOS Read-Only · {{.Title}}</title>
 <script>
 (function(){
   try{
@@ -294,7 +294,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
   </dl>
   {{with .Timeline}}{{template "tl" .}}{{end}}
   {{if .Body}}<pre>{{.Body}}</pre>{{end}}
-  <p class="foot">Read-only snapshot link. Expires {{.ExpiresAt}}. No write actions are available on this page.</p>
+  <p class="foot">{{if .Timeline}}Read-only link{{else}}Read-only snapshot link{{end}}. Expires {{.ExpiresAt}}. No write actions are available on this page.</p>
 </main>
 <script>
 (function(){
@@ -408,6 +408,8 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 			parts = append(parts, item.Context)
 		}
 		v.Body = strings.Join(parts, "\n\n")
+		tl := buildInboxTimeline(item)
+		v.Timeline = &tl
 		return v, nil
 
 	case "task":
