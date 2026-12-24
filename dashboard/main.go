@@ -70,6 +70,7 @@ type server struct {
 	repositoryIssues *repositoryIssueWriter
 	repositoryPRs    *repositoryPRs // D-155; nil when repository tasks are off
 	policyNumbers    *policyNumbers // D-157; nil knows no policy repository
+	tally            *tallyPasser   // D-163; nil in tests that do not set it
 	// staging is the Jenkins callback's credentials (staging.go); never nil.
 	staging *stagingAuth
 	// unitResults is the unit-results route's credentials (D-106, unitresults.go):
@@ -750,6 +751,11 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		// D-112 §4.6, §4.8: the boot sweeps of the review post and of a revision's
 		// closing writes run after every hook above is wired.
 		go rv.resumeReviews(ctx)
+		srv.tally = newTallyPasser(store, log.Printf) // D-163: the reviews from before the row, and what a save missed
+		if fg != nil {
+			srv.tally.rd = fg // never a typed nil
+		}
+		go srv.tally.loop(ctx)
 		go func() { // D-120 §2.4: at boot, then every 5 minutes, so a refused re-review is retried
 			fx.resumeRevisions(ctx)
 			tk := time.NewTicker(5 * time.Minute)
