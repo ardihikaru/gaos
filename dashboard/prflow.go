@@ -247,7 +247,12 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// never reviewed: it gets a review at merge, comments only (D-116). Its job is not
 	// a reviewer job, so the moot-cancel below leaves it alone.
 	reviewOff := reviewOffFor(*m, ev.Org, ev.Repo) // D-165; a person's request goes through
-	dropReview := reviewOff && !ev.Asked
+	if s.isFixPRLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber) {
+		ev.Size = prSize{} // it has no row to hold a size, and limits of its own
+	}
+	// D-168: a huge pull request follows the same rules as a repository that is off.
+	noAuto := reviewOff || ev.Size.huge()
+	dropReview := noAuto && !ev.Asked
 	if ev.Type == prTypeMerged && ev.QA == QANo && !ev.NoReview && !dropReview && s.taskByDedupKeyLocked(ev.Key(prJobReviewer)) == nil &&
 		!s.hasReviewRowLocked(productID, ev.Org+"/"+ev.Repo, ev.PRNumber) {
 		specs = append(specs, prCardSpec{Job: prJobReviewerMerged, Role: "pr-reviewer", Labels: []string{LabelPRReviewAuto},
@@ -367,7 +372,11 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 		skipped = joinSkipped(skipped, skippedUnitCreator)
 	}
 	if reviewDropped {
-		skipped = joinSkipped(skipped, skippedRepoReview)
+		why := skippedRepoReview
+		if ev.Size.huge() {
+			why = skippedHuge
+		}
+		skipped = joinSkipped(skipped, why)
 	}
 	if len(fresh) == 0 && len(events) == 0 {
 		if reviewDropped { // nothing is left to wait for room, and the oldest waiting one goes first
@@ -378,12 +387,12 @@ func (s *MemStore) planPullRequestCardsLocked(productID string, ev PREvent) (pla
 	// D-120 §2.0: the cap refuses an opened pull request or a staging run, never a merge's cards;
 	// an opened one also waits behind the pull requests already waiting for room (no overtaking).
 	capped := len(fresh) > 0 && ev.Type != prTypeMerged && s.openPRCardsLocked(productID) >= prMaxOpen()
-	if len(fresh) > 0 && ev.Type == prTypeOpened && !capped && !(reviewOff && ev.Asked) {
+	if len(fresh) > 0 && ev.Type == prTypeOpened && !capped && !(noAuto && ev.Asked) {
 		capped = s.waitingAheadLocked(productID, ev)
 	}
 	if capped {
 		// D-165: its turn could not tell a person's request from an ordinary event, so it does not wait.
-		if reviewOff && ev.Asked {
+		if noAuto && ev.Asked {
 			return nil, existing, Result{}, fmt.Errorf("%w: cap", ErrPRSkipped)
 		}
 		// D-120: an opened pull request the cap refuses is remembered on its row, not dropped;
@@ -684,6 +693,14 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 					ev.NoReview = true
 				}
 			}
+			// D-168: only a review at merge needs the size of a merged pull request.
+			if err == nil && ev.QA == QANo && !ev.NoReview && !noReview {
+				if ev.Size, err = f.measure(ctx, ev.Org, ev.Repo, ev.PRNumber, got); err != nil {
+					f.logf("prflow: size read %s; retrying", ghErrorClass(err))
+					return flowRetry
+				}
+				noReview = ev.Size.huge()
+			}
 			// A watched repository's merge plants the watch of its unit check (D-105 §4.2).
 			// Planting is idempotent, so a transient failure replays the event.
 			if m.UnitChecks.Enabled && unitFixTarget(m, ev.Org+"/"+ev.Repo) {
@@ -719,6 +736,14 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 				f.logf("prflow: skip association")
 				return flowDone
 			}
+			// D-168: the size first, whoever reviews it.
+			if !ev.Draft {
+				if ev.Size, err = f.measure(ctx, ev.Org, ev.Repo, ev.PRNumber, pr); err != nil {
+					f.logf("prflow: size read %s; retrying", ghErrorClass(err))
+					return flowRetry
+				}
+				noReview = noReview || (ev.Size.huge() && !ev.Asked)
+			}
 			// D-135: the reviewer role follows the changed files; read here, outside the store lock.
 			if !noReview {
 				if out, stop := f.classifyReviewerRole(ctx, m, &ev); stop {
@@ -732,8 +757,14 @@ func (f *prFlow) handle(ctx context.Context, ev PREvent) flowOutcome {
 		}
 		// D-133: a dropped review card does not drop the pull request's own record; the merge
 		// write-back needs the task code its template names.
-		if err == nil && len(planned) == 0 && (strings.Contains(res.Skipped, skipAIOff) || strings.Contains(res.Skipped, skippedRepoReview)) {
+		if err == nil && len(planned) == 0 && (strings.Contains(res.Skipped, skipAIOff) || strings.Contains(res.Skipped, skippedRepoReview) || strings.Contains(res.Skipped, skippedHuge)) {
 			f.recordTemplate(ctx, m.ID, ev, pr.Body)
+		}
+		if ev.Size.Of != "" && ev.Type == prTypeOpened {
+			if ev.Size.Class != prNormal {
+				f.logf("prflow: %s is %s: %d line(s), %d file(s)", aiPRRef(ev.Org+"/"+ev.Repo, ev.PRNumber), ev.Size.Class, ev.Size.Lines, ev.Size.Files)
+			}
+			f.labelSize(ctx, m.ID, ev.Org, ev.Repo, ev.PRNumber, prAILabels(pr))
 		}
 		switch {
 		case errors.Is(err, ErrPRSkipped):

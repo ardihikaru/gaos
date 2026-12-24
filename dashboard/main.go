@@ -685,6 +685,7 @@ func serve(addr string, dev bool, seed uint64, root string) error {
 		srv.fixPoll = poller
 		poller.own = srv.repositoryPRs
 		poller.labels, poller.reReview = flow.labels, flow.reReview // D-158
+		poller.resize = flow.resize                                 // D-168
 		if arc, ok := store.(*ArcadeStore); ok && srv.repositoryPRs != nil {
 			rv.keep = arc.keepVerdict
 			srv.repositoryPRs.start = srv.startOwnReview

@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-125-0">v0.125.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg add">Added</span> <strong>Big and huge pull requests are labelled.</strong> Over 400 lines or 15 files is <code>big-pull-request</code>, over 1,000 lines or 30 files is <code>huge-pull-request</code>. Lockfiles, generated and vendored code and pure renames do not count (<a href="product/decision-log.html#d-168">D-168</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>A huge pull request gets no AI review by itself.</strong> Split it and GAOS reviews it, or an auto-fix admin presses Review now.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-124-0">v0.124.0 <time datetime="2026-12-24">2026-12-24</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg add">Added</span> <strong>AI review on or off, per repository.</strong> In a product&rsquo;s <em>Repositories</em> block an auto-fix admin switches it off for one repository: its new pull requests get no AI review, and everything else goes on. Review now and the re-review labels still work (<a href="product/decision-log.html#d-165">D-165</a>).</li>

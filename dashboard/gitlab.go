@@ -614,7 +614,8 @@ func (c *glClient) pullState(ctx context.Context, owner, repo string, n int) (gh
 		return ghPRState{}, err
 	}
 	return ghPRState{Draft: pr.Draft, Merged: pr.Merged, State: pr.State, Title: pr.Title,
-		Author: pr.User.Login, Head: pr.Head.Ref, Base: pr.Base.Ref, Body: pr.Body, HeadSHA: pr.Head.SHA}, nil
+		Author: pr.User.Login, Head: pr.Head.Ref, Base: pr.Base.Ref, Body: pr.Body, HeadSHA: pr.Head.SHA,
+		ChangedFiles: pr.ChangedFiles}, nil
 }
 
 // pullFiles is the merge request's diffs: more than 300 files is errTooManyFiles.

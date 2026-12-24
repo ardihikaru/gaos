@@ -61,6 +61,9 @@ type ghPR struct {
 	// ChangedFiles is GitHub's count of the files the pull request changes: a
 	// review fix compares it with the listing, so a truncated list is refused.
 	ChangedFiles int `json:"changed_files"`
+	// Additions and Deletions are the totals, for a size whose listing cannot be read (D-168).
+	Additions int `json:"additions"`
+	Deletions int `json:"deletions"`
 	// Mergeable is nil while GitHub works it out; UpdatedAt and MergedBy as GitHub gives them (D-156).
 	Mergeable      *bool  `json:"mergeable"`
 	MergeableState string `json:"mergeable_state"`

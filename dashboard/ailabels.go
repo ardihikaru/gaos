@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The labels that mark AI work on GitHub (D-158, docs/designs/re-review-labels.md). The list is closed: no
+// The labels that mark AI work (D-158, docs/designs/re-review-labels.md) and size (D-168) on GitHub. The list is closed: no
 // other label name of a pull request is stored, logged or shown.
 
 const (
@@ -22,6 +22,8 @@ const (
 	LabelReReview2          = "#2-re-review"
 	LabelAIUnitTestWorker   = "ai-unit-test-worker"
 	LabelAIAutomationWorker = "ai-automation-worker"
+	LabelBigPR              = "big-pull-request"
+	LabelHugePR             = "huge-pull-request"
 )
 
 // aiLabel is one label: what it is called and looks like on GitHub, and what the legend says of it.
@@ -37,6 +39,8 @@ var aiLabels = []aiLabel{
 	{Name: LabelAIInitialReview, Group: "AI review round", Color: "1d76db", Text: "GAOS planned the first AI review"},
 	{Name: LabelReReview1, Group: "AI review round", Color: "fbca04", Text: "Asks for the 2nd AI review, after a fix", Developer: true},
 	{Name: LabelReReview2, Group: "AI review round", Color: "d93f0b", Text: "Asks for the 3rd and last AI review, after a fix", Developer: true},
+	{Name: LabelBigPR, Group: "Pull request size", Color: "fef2c0", Text: "Over 400 changed lines or 15 files: say why in the description"},
+	{Name: LabelHugePR, Group: "Pull request size", Color: "b60205", Text: "Over 1000 changed lines or 30 files: split it. Not reviewed by AI"},
 }
 
 // reReviewLabels ask for the review after round k: the first for round 2, the second for round 3.
@@ -144,6 +148,7 @@ const (
 
 type aiLabelPoster interface {
 	addAILabels(ctx context.Context, owner, repo string, n int, names []string) error
+	removeSizeLabel(ctx context.Context, owner, repo string, n int, name string) error
 }
 
 // aiLabeler writes labels as a side effect that may fail: a failure is logged once per repository and class,
@@ -164,21 +169,31 @@ func newAILabeler(st Store, gh aiLabelPoster, logf func(string, ...any)) *aiLabe
 }
 
 func (l *aiLabeler) add(ctx context.Context, productID, owner, repo string, n int, names ...string) {
-	if l == nil || l.gh == nil || len(names) == 0 || forgeOf(owner, repo) != forgeGitHub {
+	if len(names) == 0 || !l.write(ctx, owner, repo, func(ctx context.Context) error { return l.gh.addAILabels(ctx, owner, repo, n, names) }) {
 		return
+	}
+	if _, err := l.st.NoteAddedLabels(ctx, productID, pullRequestKey(productID, owner+"/"+repo, n), names); err != nil && !errors.Is(err, ErrNotFound) {
+		l.logf("labels: %s#%d could not be recorded: %s", strings.ToLower(owner+"/"+repo), n, errClass(err))
+	}
+}
+
+// write makes one write to a repository's labels and reports whether it was made.
+func (l *aiLabeler) write(ctx context.Context, owner, repo string, do func(context.Context) error) bool {
+	if l == nil || l.gh == nil || forgeOf(owner, repo) != forgeGitHub {
+		return false
 	}
 	entry := strings.ToLower(owner + "/" + repo)
 	l.mu.Lock()
 	wait := l.now().Before(l.paused[entry])
 	l.mu.Unlock()
 	if wait {
-		return
+		return false
 	}
 	wctx, cancel := context.WithTimeout(ctx, aiLabelTimeout)
-	err := l.gh.addAILabels(wctx, owner, repo, n, names)
+	err := do(wctx)
 	cancel()
 	if errors.Is(err, errNoForge) {
-		return
+		return false
 	}
 	if err != nil {
 		class := ghErrorClass(err)
@@ -188,13 +203,11 @@ func (l *aiLabeler) add(ctx context.Context, productID, owner, repo string, n in
 		l.told[entry+" "+class] = true
 		l.mu.Unlock()
 		if first {
-			l.logf("labels: %s: a label could not be added: %s; reviews go on", entry, class)
+			l.logf("labels: %s: a label could not be written: %s; reviews go on", entry, class)
 		}
-		return
+		return false
 	}
-	if _, err := l.st.NoteAddedLabels(ctx, productID, pullRequestKey(productID, owner+"/"+repo, n), names); err != nil && !errors.Is(err, ErrNotFound) {
-		l.logf("labels: %s#%d could not be recorded: %s", entry, n, errClass(err))
-	}
+	return true
 }
 
 // repair adds what a pull request of this row should have and never had.

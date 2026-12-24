@@ -139,6 +139,17 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.label(l.(string))
 		}
 		out([]any{})
+	case strings.HasPrefix(call, "DELETE issues/42/labels/"):
+		name, had := strings.TrimPrefix(path, "issues/42/labels/"), len(h.pr.Labels)
+		h.pr.Labels = slices.DeleteFunc(h.pr.Labels, func(l struct {
+			Name string `json:"name"`
+		}) bool {
+			return l.Name == name
+		})
+		if len(h.pr.Labels) == had {
+			w.WriteHeader(404)
+		}
+		out([]any{})
 	case call == "POST labels":
 		h.labels[str("name")] = map[string]string{"color": str("color"), "text": str("description")}
 		out(map[string]any{})
@@ -197,7 +208,7 @@ func (e *askEnv) start(t *testing.T) {
 	e.flow.landed = e.rv.landed
 	e.poll = newFixPRPoller(e.st, e.gh)
 	e.poll.logf, e.poll.now = logf, func() time.Time { return e.now }
-	e.poll.labels, e.poll.reReview = e.flow.labels, e.flow.reReview
+	e.poll.labels, e.poll.reReview, e.poll.resize = e.flow.labels, e.flow.reReview, e.flow.resize
 }
 
 func (e *askEnv) event(typ, label string) {
@@ -285,7 +296,7 @@ func again(t *testing.T, reply, login string) *askEnv {
 
 // TC-1399 (D-158): one closed list, the same in the script, and a sentence for every label a page explains.
 func TestTheAILabelList(t *testing.T) {
-	want := "ai-assisted ai-unit-test-worker ai-automation-worker ai-initial-review #1-re-review #2-re-review"
+	want := "ai-assisted ai-unit-test-worker ai-automation-worker ai-initial-review #1-re-review #2-re-review big-pull-request huge-pull-request"
 	var names []string
 	for _, l := range aiLabels {
 		names = append(names, l.Name)
@@ -321,7 +332,7 @@ func TestAILabelsAreCreatedWhenMissing(t *testing.T) {
 	if err := e.gh.addAILabels(t.Context(), "loop", "laundry-api", 42, []string{LabelAIInitialReview}); err != nil {
 		t.Fatal(err)
 	}
-	if len(e.labels) != 6 || e.labels[LabelReReview1]["color"] != "fbca04" || e.labels[LabelReReview1]["text"] == "" {
+	if len(e.labels) != 8 || e.labels[LabelReReview1]["color"] != "fbca04" || e.labels[LabelReReview1]["text"] == "" {
 		t.Fatalf("the repository's labels are %v", e.labels)
 	}
 	if e.labels[LabelAIAssisted]["color"] != "abcdef" {
@@ -376,7 +387,7 @@ func TestTheFirstReviewIsLabelled(t *testing.T) {
 	}
 	said := 0
 	for _, l := range e.logs {
-		if strings.Contains(l, "a label could not be added") {
+		if strings.Contains(l, "a label could not be written") {
 			said++
 		}
 	}
@@ -503,14 +514,14 @@ func TestTheLabelScriptCreatesOnlyWhatIsMissing(t *testing.T) {
 		return string(b), err
 	}
 	out, err := run("acme/api")
-	if _, made := os.Stat(log); err != nil || made == nil || strings.Count(out, "would create") != 4 || !strings.Contains(out, "Nothing was changed") {
+	if _, made := os.Stat(log); err != nil || made == nil || strings.Count(out, "would create") != 6 || !strings.Contains(out, "Nothing was changed") {
 		t.Fatalf("without --apply (%v): %s", err, out)
 	}
 	if out, err = run("acme/api", "--apply"); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	b, _ := os.ReadFile(log)
-	if got := strings.TrimSpace(string(b)); got != "ai-unit-test-worker acme/api\nai-automation-worker acme/api\nai-initial-review acme/api\n#2-re-review acme/api" {
+	if got := strings.TrimSpace(string(b)); got != "ai-unit-test-worker acme/api\nai-automation-worker acme/api\nai-initial-review acme/api\n#2-re-review acme/api\nbig-pull-request acme/api\nhuge-pull-request acme/api" {
 		t.Errorf("it created:\n%s", got)
 	}
 	if out, err = run("acme/closed", "acme/api", "--apply"); err == nil || !strings.Contains(out, "created       acme/api") {

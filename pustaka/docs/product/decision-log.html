@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and sixty-four entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and sixty-five entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2261,6 +2261,13 @@
         <td><strong>A merge in an automation repository plans no unit-test card.</strong>
         Context: after v0.81.0 the live product&rsquo;s card cap showed 18 of 20, and 13 were READY unit-test cards of merges in its automation repository, which holds the QA specs: no agent runs them and they mean nothing there, yet each took a slot. Decision: a merge in a repository listed in <code>automationRepos</code> with no automation directory plans no unit-test card (Result.Skipped <code>automation-repo</code>); a monorepo with an automation directory (<a href="#d-116">D-116</a>) and every application repository keep it. The operator canceled the 13 existing cards by hand. Amends <a href="#d-105">D-105</a> (the unit card was kept for an automation repository) and <a href="brd.html#rules-gateway">BR-74</a>.</td>
         <td><a href="qa-test-plan.html#go-automation-repo-unit">TC-1033</a>; TC-856 amended</td>
+      </tr>
+      <tr id="d-168">
+        <td>D-168</td><td>2026-12-25</td>
+        <td><strong>GAOS labels a big and a huge pull request, and does not review a huge one by itself.</strong>
+        Context: the operator&rsquo;s size policy asks that a pull request of more than 1,000 lines or 30 files is split; GAOS reviewed every size, and a very large diff reaches the reviewer only in part. Decision: (1) every pull request GAOS plans for is measured from its file list, without vendored and generated code, lockfiles and pure renames, and with every migration; a list that cannot be had is replaced by the pull request&rsquo;s own totals; (2) <code>big-pull-request</code> and <code>huge-pull-request</code> follow the measured size at every poll, whatever a person does to them, and these two are the only labels GAOS removes; (3) a huge one gets no reviewer card at open or at merge, and gets it once it is split; (4) Review now is the policy&rsquo;s exemption, and re-review labels, the revision loop and the tasks API are unchanged; (5) pull requests from before the release are left alone. Consequence: making a pull request huge avoids the AI review; the label and the chip <em>huge, not reviewed</em> show it. Amends <a href="brd.html#rules-gateway">BR-61, BR-72, BR-74 and BR-83</a> and adds BR-84. D-166 and D-167 are reserved for a change in flight.
+        Evidence: <code>dashboard/prsize.go</code>, <code>docs/designs/pr-size-labels.md</code>.</td>
+        <td><a href="qa-test-plan.html#go-pr-size">TC-1475 &hellip; TC-1484</a>; TC-1399 and TC-1470 amended</td>
       </tr>
       <tr id="d-165">
         <td>D-165</td><td>2026-12-24</td>

@@ -565,8 +565,9 @@ func (f *prFlow) whyNoReview(ctx context.Context, productID string, row PullRequ
 	owner, repo, _ := ghOwnerRepo(row.Repo)
 	rows, _ := f.st.PullRequests(ctx, productID)
 	m, merr := f.st.Master(ctx, productID)
-	off := merr == nil && reviewOffFor(m, owner, repo)
-	if now, ok := reviewRow(rows, owner, repo, row.Number); ok && now.CapSkippedAt > 0 && !off {
+	now, ok := reviewRow(rows, owner, repo, row.Number)
+	off := merr == nil && (reviewOffFor(m, owner, repo) || (ok && now.SizeClass == prHuge)) // D-165, D-168
+	if ok && now.CapSkippedAt > 0 && !off {
 		return reviewToast{"The card cap is full. The review is planned when there is room.", "waits for room"}, nil
 	}
 	if merr == nil {

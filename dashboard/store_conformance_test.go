@@ -246,6 +246,10 @@ func caseRequestedReview(t *testing.T, s Store) {
 	if _, err := s.AdvancePullRequest(ctx, pid, key, PRFields{State: PRStateOpen, CheckedAt: 1, Labels: []string{LabelReReview1}, LabelsRead: true}); err != nil {
 		t.Fatal(err)
 	}
+	size := prSize{prBig, 500, 3, "abc develop"}
+	if _, err := s.SetPRSize(ctx, pid, key, size); err != nil {
+		t.Fatal(err)
+	}
 	id, _, err := s.PlanRequestedReview(ctx, pid, owner, repo, 58, 2, false)
 	if err != nil || id == "" || id != card(2).ID {
 		t.Fatalf("round 2 was planned as %q (%v)", id, err)
@@ -261,6 +265,9 @@ func caseRequestedReview(t *testing.T, s Store) {
 		for _, r := range rows {
 			if r.Key == key && (strings.Join(r.Labels, ",") != LabelReReview1 || strings.Join(r.LabelsSeen, ",") != LabelAIInitialReview+","+LabelReReview1) {
 				t.Errorf("%s: the labels are %v, seen %v", when, r.Labels, r.LabelsSeen)
+			}
+			if r.Key == key && r.measured() != size {
+				t.Errorf("%s: the size is %+v, want %+v", when, r.measured(), size)
 			}
 		}
 		if c := card(1); c.Status != StatusDone || c.BlockReason != reasonChangesRequested+"; "+reasonReReviewed || card(2).ID != id {
