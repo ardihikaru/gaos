@@ -794,10 +794,8 @@ func (s *ArcadeStore) writeResult(ctx context.Context, r Result) error {
 			return err
 		}
 	}
-	for _, g := range r.NoticeDeletes {
-		if err := s.deleteNotices(ctx, tx, g); err != nil {
-			return err
-		}
+	if err := s.deleteNotices(ctx, tx, r.NoticeDeletes); err != nil {
+		return err
 	}
 	for _, d := range desks {
 		if err := s.writeDesk(ctx, tx, d); err != nil {

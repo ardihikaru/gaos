@@ -1,6 +1,6 @@
 # Clearing notifications deletes them from the database
 
-Status: **Approved** on 2026-12-25, revision 2, after five reviews (`reviews/notifications-hard-delete-triage-1.md`). The operator ordered the hard delete and asked for the work to go on without a further permission · Target: v0.132.0
+Status: **Approved** on 2026-12-25, revision 3 (the statement of §4; revision 2 was reviewed), after five reviews (`reviews/notifications-hard-delete-triage-1.md`). The operator ordered the hard delete and asked for the work to go on without a further permission · Target: v0.132.0
 Numbers claimed: D-175, TC-1524 and TC-1525.
 Paths are under `dashboard/` unless they say otherwise; lines are `main` at 1b85c7d.
 Security lens: applies (a back-office action that destroys stored records).
@@ -46,11 +46,13 @@ The dialog, its three choices, the count and its check, and who may use it stay.
 
 **Read marks.** The highest notice seq is kept as a running maximum over the notices and the `Upto` of **every** clear (`noticeTop`, `timing.go`), and a new clear is capped by it. So a second clear that reaches less far does not move it back.
 
-**Database.** `Result.NoticeDeletes` holds seq ranges; none spans a notice that stays. `writeResult` runs, in the transaction of the `NoticesCleared` event:
+**Database.** `Result.NoticeDeletes` holds the seqs. `writeResult` runs, in the transaction of the `NoticesCleared` event:
 
 ```sql
-DELETE FROM Event WHERE tenantId = :t AND type = 'NoticeRaised' AND seq >= :a AND seq <= :b
+DELETE FROM Event WHERE tenantId = :t AND type = 'NoticeRaised' AND seq IN :s
 ```
+
+Revision 3 (v0.133.1): v0.133.0 sent ranges, and ArcadeDB 26.7.2 refuses a range on `seq` in a transaction that has already changed that index ("Long cannot be cast to Integer"). Nothing was deleted and nothing was lost; the next start deletes them.
 
 **Outage.** The clean-up is `mutateDurable`: while a write waits it is refused and changes nothing. When its own write is the first to meet the outage, the person gets the error sentence, the page is already clean, and the write waits as any other. If the process stops before it is stored, the notices are back.
 
