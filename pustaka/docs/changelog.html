@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-138-0">v0.138.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg change">Changed</span> <strong>A password in a pull request no longer blocks its AI review.</strong> GAOS hides the value from the AI. When the pull request adds one, the review names the file and line and the product&rsquo;s recipient is told. A known key or token still blocks (<a href="product/decision-log.html#d-183">D-183</a>).</li>
+        <li><span class="chg fix">Fixed</span> A password on a line that a pull request adds was sent to the AI. Encrypted and PGP private keys were not recognised.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-137-3">v0.137.3 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>Link addresses stay out of the proxy logs.</strong> The address of a read-only or answer link is a credential. The proxy inside the stack no longer writes it to its access log, and the edge limits requests to those links and logs them without the token (<a href="product/decision-log.html#d-182">D-182</a>).</li>

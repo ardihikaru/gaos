@@ -357,7 +357,7 @@ type detector struct {
 // the whole point of L-4 and it is meant to be lopsided.
 var detectors = []detector{
 	{"private-key-block", ClassSecrets, regexp.MustCompile(
-		`-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----`)},
+		`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)},
 	{"jwt", ClassSecrets, regexp.MustCompile(
 		`\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b`)},
 	// The assignment form. \S{6,} after the separator is what keeps a BRD line
@@ -630,13 +630,17 @@ func citationsFor(cites []Citation, survivors []PacketPart) []Citation {
 // (${X:-value}) or anything beside the name is a value, and stays a finding.
 var envReferenceRe = regexp.MustCompile(`[:=][ \t]*(?:\$\{[A-Z_][A-Z0-9_]{0,63}\}|"\$\{[A-Z_][A-Z0-9_]{0,63}\}"|'\$\{[A-Z_][A-Z0-9_]{0,63}\}')[ \t]*\r?$`)
 
-// envReference reports whether the line an env-assignment match is on assigns nothing but a variable's name.
+// envReference reports whether the line an env-assignment match is on assigns nothing but a variable's name, or
+// a value GAOS hid.
 func envReference(body string, loc []int) bool {
 	line := body[loc[0]:]
 	if i := strings.IndexByte(line, '\n'); i >= 0 {
 		line = line[:i]
 	}
 	at := envReferenceRe.FindStringIndex(line)
+	if at == nil {
+		at = hiddenRe.FindStringIndex(line) // GAOS hid the value (D-183)
+	}
 	return at != nil && strings.IndexAny(line, ":=") == at[0]
 }
 

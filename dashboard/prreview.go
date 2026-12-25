@@ -469,8 +469,11 @@ func screenBody(body string) bool {
 		return true
 	}
 	for _, d := range detectors {
-		if d.re.MatchString(body) {
-			return true
+		for _, loc := range d.re.FindAllStringIndex(body, -1) {
+			// A review may show the right way to write it: PASSWORD: ${DB_PASSWORD}.
+			if d.name != "env-assignment" || !envReference(body, loc) {
+				return true
+			}
 		}
 	}
 	return false
@@ -495,7 +498,11 @@ type prContext struct {
 	KnownGaps  string
 	// Lines are the new-side lines the diff shows, by path: where an inline comment may go (D-148).
 	Lines map[string]map[int]bool
-	// Whole says that Diff is the whole change; Moved that the pull request changed, or could not be read
+	// Hidden counts the values GAOS hid in Title, Body and Diff; HiddenAdded are the places, path:line, of those on
+	// an added line (D-183).
+	Hidden      int
+	HiddenAdded []string
+	// Whole says that Diff is the whole change, with nothing hidden on an added line; Moved that the pull request changed, or could not be read
 	// again, while its files were read (D-156).
 	Whole, Moved bool
 	// Earlier is the packet part of a requested re-review: the points of the reviews before it (D-158). Points
@@ -540,8 +547,8 @@ func (c *prContextCache) get(key string) (prContext, bool) {
 }
 
 // prPacketParts is the context part a pr-reviewer card's packet carries. The
-// text is fenced as data, and the packet goes through the egress pass like any
-// other, so a secret in the diff refuses the dispatch.
+// text is fenced as data. Values that look like a password were hidden when it was read (D-183), and the packet
+// goes through the egress pass like any other: a known key or token in it refuses the dispatch.
 func prPacketParts(cache *prContextCache, t TaskRecord) []PacketPart {
 	if t.DedupKey == "" || !isPRReviewerRole(t.Role) || cache == nil {
 		return nil
@@ -554,6 +561,9 @@ func prPacketParts(cache *prContextCache, t TaskRecord) []PacketPart {
 		body += "The pull request could not be loaded (GAOS restarted after planning it). Reply with severity: none and say the diff was unavailable.\n"
 	}
 	parts := []PacketPart{{Path: ".gaos/packet/context/pull-request.md", Kind: KindContext, Body: body}}
+	if ok && v.Hidden > 0 {
+		parts = append(parts, PacketPart{Path: hiddenPartPath, Kind: KindContext, Body: hiddenPart(v.Hidden)})
+	}
 	if ok && v.CodingPolicyMD != "" {
 		parts = append(parts, PacketPart{Path: codingPolicyPacketPath, Kind: KindContext, Body: v.CodingPolicyMD})
 	}
@@ -977,6 +987,12 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 	if agent {
 		tail += p.verdictLine(ctx, t, owner+"/"+repo, n, reply, raw, rv.Severity, sortedUp)
 	}
+	var hidden []string
+	if p.cache != nil {
+		pc, _ := p.cache.get(t.DedupKey)
+		hidden = pc.HiddenAdded
+	}
+	tail += hiddenLine(prReviewLang(), hidden)
 	found := haveFresh && p.alreadyPosted(ctx, owner, repo, n, t.ID)
 	// D-158: which review this is, what happens next, and what a requested re-review does to the block before it.
 	var blocks blockPlan
@@ -1042,6 +1058,9 @@ func (p *prReviewer) afterRun(ctx context.Context, t TaskRecord, reply string) {
 			end(StatusFailed, "github-"+class)
 			return
 		}
+	}
+	if len(hidden) > 0 && !found {
+		p.say(ctx, t, KindReviewNeedsManual, "The pull request adds a value that looks like a password: "+hiddenPlaces(hidden, ""))
 	}
 	p.saveTally(ctx, t, owner+"/"+repo, n, rv, facts, fresh.User.Login)
 	if asked > 0 {

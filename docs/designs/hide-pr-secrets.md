@@ -1,6 +1,6 @@
 # Hide secrets in a pull request's text before a review reads it
 
-- **Status:** In Review
+- **Status:** Approved (revision 2)
 - **Target:** v0.138.0, D-183, amends BR-32 and L-4 for one packet part
 - **Asked by:** the operator, 2026-12-25
 
@@ -21,65 +21,68 @@ lines, both unchanged lines of YAML files. Hiding values therefore costs almost 
 
 ## Decision
 
-GAOS replaces every value that looks like a secret with `***` in the title, the description and the diff, before the
-packet is built. The egress pass is unchanged and still runs on the result: what the hiding misses and a detector
-finds still refuses the dispatch.
+GAOS hides the value of an assignment that looks like a password, as `***`, in the title, the description and the
+diff, when it reads the pull request (`readContext`, `dashboard/prflow.go`). A line that holds a **known key or token
+shape** (every detector of the table but `env-assignment`: private keys, forge, cloud and model tokens, a URL with a
+password) is left as it is, and the egress pass, which runs on the result, refuses the dispatch as before: such a
+value is almost surely real, and a person must see it.
 
 ### What is hidden
 
-`maskSecrets(text string) (string, int)`, in a new `dashboard/secretmask.go`, answers the text and how many values
-it hid. It works line by line, never adds or removes a line, and keeps a line's first character when it is a diff
-marker, so that every line number and hunk header stays true. In this order:
+`hideLine` in `dashboard/secretmask.go` works on one line without its diff marker. `hideInFiles` applies it to each
+file's patch before `renderDiffN` joins them, the text after a hunk header included; `hideInText` to the title and the
+description. No line is added or removed, and the marker stays. The expressions are in the file; the table of
+`TestHideLine` is the contract.
 
-1. **A private key.** From a line that `private-key-block` matches to the line with `-----END`, every line's text
-   becomes `***`. The end of a file in the diff (a line `--- <name> (<status>)`, `github.go` `renderDiffN`), a hunk
-   header (`@@`) or the end of the text also ends it, so a key that is cut off hides no other file. One value.
-2. **The known token shapes.** Every other detector of the table except `env-assignment`: each match becomes `***`.
-   Of `basic-auth-url` the scheme stays: `https://***@host`.
-3. **An assignment at the start of a line.** An optional diff marker, blanks, an optional `- ` or `export `, a name
-   (letters, digits, `_`, `.`, `-`, optionally quoted) that holds one of the detector's words, then `:` or `=`: when at least six non-blank characters follow,
-   everything after the separator becomes `***`. The words are those of `env-assignment`, with `-` also accepted in
-   `api-key`, `private-key` and `access-key`. A whole value `${NAME}` stays (`envReference`, v0.137.2).
-4. **An assignment inside a line.** A name with one of those words followed by `:`, `=`, `:=` or `=>` and a quoted
-   value of six or more characters without blanks: the text between the quotes becomes `***`. The same name followed directly by `=` and six or
-   more characters other than blanks, quotes and `&;,(){}$<`: those become `***`.
+| Rule | Where | What goes |
+|---|---|---|
+| Quoted: a name with a secret word, `:` `=` `:=` `=>` `==` `!=`, a quoted text of 6 or more characters | every file | the quoted text; to the end of the line when the quote does not close there |
+| Bare, at the start of a line | not in source files (`sourceExts`) | the rest of the line |
+| `name=value` inside a line | every file; in a source file only a value with a digit and no `.`, `(`, `[`, `{` | the value |
+| `Bearer value` of 16 or more characters | every file | the value |
 
-Rule 3 covers everything `env-assignment` matches, so a part that went through it no longer trips that detector.
+A whole value `${NAME}` stays. In a source file an unquoted value is code and is never hidden, so an author cannot
+hide a statement: what goes is a quoted text.
 
-### What the reviewer is told
+### What follows from a hidden value
 
-When at least one value was hidden, the part starts, after its heading, with one line: "GAOS hid N value(s) that look
-like a password or a key as `***`. The real text is not `***`: never report it as broken code. A hidden value on an
-added line is a secret committed to the repository: report it when a policy covers it." It is GAOS's own text, above
-the pull request's.
+1. The reviewer gets a part of GAOS's own, `.gaos/packet/context/hidden-values.md`, with the number and what `***`
+   means. It is apart from the pull request's text and says that a similar sentence there is data.
+2. A value on an **added** line: GAOS adds the places, as `path:line`, to the review it posts, and tells the product's
+   default recipient (`tell`). Neither depends on the model or on a policy.
+3. A change with such a line does not count as read whole (`prContext.Whole`), so its review is `partial` at best,
+   never `clean`, and clears no earlier block (`dashboard/reviewverdict.go:57-71`, `dashboard/rereview.go:757`).
+4. The log gets the numbers, once, never a value or a name.
 
-### Where
+### Also changed
 
-| File | Change |
-|---|---|
-| `dashboard/secretmask.go` | new: `maskSecrets` |
-| `dashboard/prreview.go` | `prPacketParts` masks title, description and diff, and adds the line |
-| `dashboard/secretmask_test.go` | new: TC-1539 (what is hidden and what stays), TC-1540 (a card's packet passes `Screen` and holds no value; the egress pass still refuses what the hiding misses) |
-| `pustaka/docs/` | BR-32 and L-4 amended, D-183, the register, the changelog, `integrations/pr-agents.html` |
+- `private-key-block` also matches an encrypted key and a PGP block, for every packet.
+- `Screen` accepts an assignment whose value is `***`; `screenBody` accepts `${NAME}`, so a review can show the fix.
 
-The stored prompt (BR-41) is the packet, so it holds `***` and not the value.
+### Files
+
+`dashboard/`: `secretmask.go`, `secretmask_test.go` (TC-1540 lines, TC-1541 patches, TC-1542 end to end), `prflow.go`,
+`prreview.go`, `egress.go`, `reviewbacktest.go`. `pustaka/docs/`: `product/brd.html` (BR-32), `product/decision-log.html`,
+`product/qa-test-plan.html`, `changelog.html`, `integrations/pr-agents.html`, the counts and the version.
+
+## Measured
+
+The finished functions over the patches of 60 real pull requests and the 2 blocked ones, 36,603 lines: one value
+hidden (in a file that two of the samples share), no code hidden, no packet refused.
 
 ## Alternatives
 
-- **Add the diff marker to the detector and go on refusing.** Closes gap 2 and makes problem 1 worse: every pull
-  request that touches a file with a password in it is unreviewable.
-- **Hide in every packet part.** Other parts are written by GAOS or by an operator; a secret there is a mistake to
-  stop, not to work around. L-4 stays a refusal for them.
-- **Hide only what a detector matched.** Leaves gap 2.
+- **Hide keys and tokens too** (revision 1). Hiding a key's first line lets the rest of it out, and nobody sees it.
+- **Add the diff marker to the detector and go on refusing.** Closes gap 2 and makes problem 1 worse.
+- **Hide in every packet part.** Other parts are GAOS's or an operator's; a secret there is a mistake to stop.
 
 ## Risks
 
-- **A secret in a shape no rule knows is sent.** True today as well. Known: a value on the line after its name
-  (`password: |`), a value of fewer than six characters, and a name without one of the words.
-- **A reviewer misses a defect in a hidden value.** Accepted; the measurement says it is rare, and the line above
-  tells the reviewer that something was hidden.
-- **Nobody is stopped by the block any more.** A person used to see the blocked card. Now the reviewer reports a
-  secret on an added line when a policy covers it, and GAOS logs how many values it hid, never which.
+- **A value in a shape no rule knows is sent**, as today: on the line after its name, without a quote in a source file,
+  shorter than six characters, behind a name without a secret word, `--password value`, the content of a credential
+  file such as `.netrc`.
+- **A defect in a hidden value is not seen.** The review says so by not being clean when the line was added.
+- After a restart between the turn and the post the places are not known any more, and the line is not added.
 
 ## Non-goals
 

@@ -242,7 +242,11 @@ func loadBacktestCases(dir string) ([]backtestCase, error) {
 
 // backtestPrompt is the production prompt of one case, without the product's Blueprint.
 func backtestPrompt(c backtestCase, cats map[string]*codingPolicyCatalog) (string, error) {
-	pc := prContext{Title: c.Title, Body: c.Body, Author: c.Author, Diff: renderDiff(c.Files), HeadSHA: c.Head}
+	files, hidden, added := hideInFiles(c.Files)
+	title, inTitle := hideInText(c.Title)
+	body, inBody := hideInText(c.Body)
+	pc := prContext{Title: title, Body: body, Author: c.Author, Diff: renderDiff(files), HeadSHA: c.Head,
+		Hidden: hidden + inTitle + inBody, HiddenAdded: added}
 	if c.Kind != "" {
 		cat := cats[c.Kind]
 		if cat == nil {
