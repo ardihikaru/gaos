@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-137-3">v0.137.3 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>Link addresses stay out of the proxy logs.</strong> The address of a read-only or answer link is a credential. The proxy inside the stack no longer writes it to its access log, and the edge limits requests to those links and logs them without the token (<a href="product/decision-log.html#d-182">D-182</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-137-2">v0.137.2 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> A pull request whose files only name a password&rsquo;s variable, such as <code>PASSWORD: ${DB_PASSWORD}</code>, was blocked as if it held the password. A real value, or a default beside the name, still blocks it.</li>

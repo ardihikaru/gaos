@@ -459,6 +459,16 @@ has deploy/traefik/dynamic.yml "/docs$"      "the /docs trailing-slash redirect 
 has deploy/traefik/dynamic.yml "priority: 1" "the landing catch-all has the lowest priority"
 
 echo
+echo "== the proxy keeps link tokens out of its access log =="
+# /app/ro/<token> is opened without a login; a log line with its path holds the token (D-182).
+if awk '/^    app-ro:/{f=1;next} f&&/^    [a-z]/{f=0} f' deploy/traefik/dynamic.yml | grep -q 'PathPrefix(`/app/ro/`)' \
+   && awk '/^    app-ro:/{f=1;next} f&&/^    [a-z]/{f=0} f' deploy/traefik/dynamic.yml | grep -q 'accessLogs: false'; then
+  ok "the /app/ro/ router writes no access-log line"
+else
+  bad "the /app/ro/ router writes no access-log line"
+fi
+
+echo
 echo "== the landing page's two languages cover the same keys =="
 # English is the text in landing-page/index.html; Indonesian is one line per
 # key in landing-page/js/i18n.js. A key the page uses and the dictionary lacks

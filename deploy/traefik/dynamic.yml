@@ -40,6 +40,21 @@ http:
     # /docs/... -> pustaka. Same shape, same reason: its pages link assets
     # depth-relative, so at `/docs` the base URL is `/` and `assets/site.css`
     # resolves to a landing-page 404.
+    # The read-only and answer links (D-182). The token in /app/ro/<token> is a
+    # credential, and this proxy writes each request's path to its access log,
+    # so these requests go through a router that writes no access-log line. It
+    # is otherwise the `app` router; /app/ro/ always has its slash, so the
+    # trailing-slash redirect is not needed. The edge does the same for its
+    # own logs (deploy/edge/gaos.conf).
+    app-ro:
+      rule: "PathPrefix(`/app/ro/`)"
+      entryPoints: [web]
+      priority: 40
+      middlewares: [app-strip]
+      service: dashboard
+      observability:
+        accessLogs: false
+
     docs:
       rule: "PathPrefix(`/docs`)"
       entryPoints: [web]
