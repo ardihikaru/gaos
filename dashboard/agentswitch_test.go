@@ -134,6 +134,7 @@ func TestAProductSavedBeforeTheSwitchesIsResetOnce(t *testing.T) {
 	unitAgentOn(t, first, "p-1")
 	af := fixAF()
 	af.BaseBranch = "develop"
+	af.TargetRepos = append(af.TargetRepos, "loop/laundry-api") // D-169: a merge there plans the card
 	if _, err := first.SetAutoFix(ctx, "p-1", af, "ops", fineToken()); err != nil {
 		t.Fatal(err)
 	}
