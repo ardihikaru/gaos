@@ -99,6 +99,31 @@ func TestACredentialInTheSliceRefusesTheDispatch(t *testing.T) {
 	}
 }
 
+// TC-1538: a compose file that only names a variable blocked the review of its pull request.
+func TestAReferenceToAVariableIsNotASecret(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		sends bool
+	}{
+		{"      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}\n      OTHER: x\n", true},
+		{"API_TOKEN=\"${API_TOKEN}\"\r\n", true},
+		{"DB_PASSWORD: '${DB_PASSWORD}'", true},
+		{"DB_PASSWORD: ${DB_PASSWORD:-hunter2hunter2}\n", false},
+		{"DB_PASSWORD: ${DB_PASSWORD}hunter2\n", false},
+		{"DB_PASSWORD: hunter2${DB_PASSWORD}\n", false},
+		{"DB_PASSWORD: ${DB_PASSWORD} # hunter2hunter2\n", false},
+		{"DB_PASSWORD: hunter2=${DB_PASSWORD}\n", false},
+		{"DB_PASSWORD: \"${DB_PASSWORD}\n", false},
+		{"DB_PASSWORD: ${hunter2hunter2}\n", false},
+		{"DB_PASSWORD: ${DB_PASSWORD}\nAPI_TOKEN: hunter2hunter2\n", false},
+	} {
+		_, v, err := Screen(openPolicy(), Target{Provider: "anthropic"}, packetOf(repoPart("src/compose.yml", tc.body)))
+		if (err == nil) != tc.sends {
+			t.Errorf("%q: sent %t, want %t (%s)", tc.body, err == nil, tc.sends, v.Rule)
+		}
+	}
+}
+
 // TestARefusalNeverCarriesTheSecretItFound guards the single most dangerous
 // thing this file could do.
 func TestARefusalNeverCarriesTheSecretItFound(t *testing.T) {

@@ -626,6 +626,20 @@ func citationsFor(cites []Citation, survivors []PacketPart) []Citation {
 	return out
 }
 
+// envReferenceRe is an assignment whose whole value names a variable: PASSWORD: ${DB_PASSWORD}. A default
+// (${X:-value}) or anything beside the name is a value, and stays a finding.
+var envReferenceRe = regexp.MustCompile(`[:=][ \t]*(?:\$\{[A-Z_][A-Z0-9_]{0,63}\}|"\$\{[A-Z_][A-Z0-9_]{0,63}\}"|'\$\{[A-Z_][A-Z0-9_]{0,63}\}')[ \t]*\r?$`)
+
+// envReference reports whether the line an env-assignment match is on assigns nothing but a variable's name.
+func envReference(body string, loc []int) bool {
+	line := body[loc[0]:]
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	at := envReferenceRe.FindStringIndex(line)
+	return at != nil && strings.IndexAny(line, ":=") == at[0]
+}
+
 // reportFindings runs the armed detectors and returns hits in a stable order.
 //
 // Stable because two runs over the same packet must produce byte-identical
@@ -641,6 +655,9 @@ func reportFindings(pol EgressPolicy, parts []PacketPart) []Finding {
 				continue
 			}
 			for _, loc := range d.re.FindAllStringIndex(part.Body, -1) {
+				if d.name == "env-assignment" && envReference(part.Body, loc) {
+					continue
+				}
 				key := fmt.Sprintf("%s\x00%d", part.Path, loc[0])
 				if seen[key] {
 					continue
