@@ -50,7 +50,7 @@ http:
       rule: "PathPrefix(`/app/ro/`)"
       entryPoints: [web]
       priority: 40
-      middlewares: [app-strip]
+      middlewares: [app-ro-limit, app-strip]
       service: dashboard
       observability:
         accessLogs: false
@@ -70,6 +70,21 @@ http:
       service: landing
 
   middlewares:
+    # One client's requests to the read-only and answer links (D-182): 5 a second
+    # with a burst of 30, answered 429 beyond it. The same numbers as the edge's
+    # zone gaos_ro, here as well because an instance's own front server may not
+    # carry it. The client is the last address of X-Forwarded-For: the one the
+    # trusted front server wrote, or the peer itself when the peer is not trusted
+    # (the entry point then replaces the header). A page polls every 4 seconds.
+    app-ro-limit:
+      rateLimit:
+        average: 5
+        period: 1s
+        burst: 30
+        sourceCriterion:
+          ipStrategy:
+            depth: 1
+
     api-strip:
       stripPrefix:
         prefixes: ["/api"]

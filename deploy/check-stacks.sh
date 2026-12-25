@@ -467,6 +467,13 @@ if awk '/^    app-ro:/{f=1;next} f&&/^    [a-z]/{f=0} f' deploy/traefik/dynamic.
 else
   bad "the /app/ro/ router writes no access-log line"
 fi
+# The same router limits one client, whether or not the instance's front server does (D-182).
+if awk '/^    app-ro:/{f=1;next} f&&/^    [a-z]/{f=0} f' deploy/traefik/dynamic.yml | grep -q 'middlewares: \[app-ro-limit, app-strip\]' \
+   && awk '/^    app-ro-limit:/{f=1;next} f&&/^    [a-z]/{f=0} f' deploy/traefik/dynamic.yml | tr -s ' \n' ' ' | grep -q 'rateLimit: average: 5 period: 1s burst: 30 sourceCriterion: ipStrategy: depth: 1'; then
+  ok "the /app/ro/ router limits one client to 5 a second, burst 30"
+else
+  bad "the /app/ro/ router limits one client to 5 a second, burst 30"
+fi
 
 echo
 echo "== the landing page's two languages cover the same keys =="
