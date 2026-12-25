@@ -241,6 +241,7 @@
       <tr><td>The operator, in GAOS</td><td><code>gaos</code></td><td><code>back-office</code></td><td>the deployment's label</td><td><code>operator</code> (the account is kept in GAOS)</td></tr>
       <tr><td>The QA tool</td><td><code>qa-tool</code></td><td><code>qa-tools</code></td><td><code>GAOS_QA_ORIGIN</code></td><td>the <code>actor.username</code> it sent</td></tr>
       <tr><td>A client from the clients file</td><td>its kind</td><td>its name</td><td>its origin</td><td>the <code>actor.username</code> it sent</td></tr>
+      <tr><td>Someone with an <a href="#inbox-answer-link">answer link</a></td><td><code>link</code></td><td>the client that asked for the link</td><td>empty</td><td>the name they typed, not verified</td></tr>
     </tbody>
   </table>
   <p>The origin is the client's registered host, not the address a call came from. The actor is a handle the client
@@ -289,7 +290,7 @@
     <thead><tr><th>Status</th><th>Body</th><th>When</th></tr></thead>
     <tbody>
       <tr><td>200</td><td>the GET body, with <code>source</code></td><td>this call answered it &mdash; or it repeats this client's first answer exactly (same choice, text and username), and nothing is written</td></tr>
-      <tr><td>409</td><td><code>already_answered</code>, a <code>reason</code> naming the first answer, and the GET body</td><td>somebody answered first: the operator, or this client with a different answer</td></tr>
+      <tr><td>409</td><td><code>already_answered</code>, a <code>reason</code> naming the first answer, and the GET body</td><td>somebody answered first: the operator, someone with an answer link, or this client with a different answer</td></tr>
       <tr><td>410</td><td><code>expired</code> and the GET body</td><td>the item passed its deadline</td></tr>
       <tr><td>404</td><td><code>not-found</code></td><td>no such item, a product outside the token's scope, or an item another client asked</td></tr>
       <tr><td>422</td><td><code>bad-choice</code> or <code>bad-text</code></td><td>a choice that was not offered, 4 without words, or text over 4000 characters</td></tr>
@@ -303,9 +304,45 @@
     <p>Record an answer as given only on <code>200</code>. On <code>409</code> or <code>410</code>, adopt the item in
     the body &mdash; that is the decision of record. GAOS still sends every decision on the QA tool's own items to
     <code>POST /api/v1/gaos/inbox-answer</code>, including the QA tool's own answers, and it may arrive before the
-    <code>200</code>; it carries the same decision and no source, so take <code>source</code> from the <code>200</code>
-    or from GET. A decision is the operator's only when <code>source.kind</code> is <code>gaos</code>. Any other client
+    <code>200</code>; it carries the same decision and, since v0.137.0, the same <code>source</code> object as GET. Read
+    <code>source.kind</code> before acting: a decision is the operator's only when it is <code>gaos</code>, and
+    <code>link</code> is a person GAOS did not verify. Any other client
     is not pushed to: it polls GET.</p>
+  </div>
+
+  <h3 id="inbox-answer-link">POST /products/{id}/readonly-links</h3>
+  <p>The qa token asks for a link to one item of its product: a page anyone holding the link can read without an
+  account. Body: <code>{"kind","targetId","ttlHours"?,"answer"?}</code>. <code>kind</code> is <code>inbox</code>,
+  <code>task</code> or <code>defect</code>; <code>ttlHours</code> is at most 720 (30 days), 168 (7 days) when left out. The answer is
+  <code>{"url","expiresAt"}</code>.</p>
+  <p>With <code>"answer": true</code> (v0.137.0, <a href="../product/decision-log.html#d-180">D-180</a>) the link
+  can also answer the item, once: the answer is <code>{"url","expiresAt","answer":true}</code> and the
+  <code>url</code> ends in <code>#jawab=&lt;key&gt;</code>. Hand out the whole <code>url</code>; without the part
+  after <code>#</code> it is an ordinary read-only link. The page then shows a form with the item's options, a note
+  and the answerer's name. The first answer wins, from wherever it came, and the link stops answering when the item
+  is answered or expires. The answer is recorded with <code>source.kind</code> <code>link</code>. Replacing the
+  client's API token ends every answer link it was given.</p>
+  <div class="codeblock">
+    <div class="bar"><span class="lang">bash</span><button class="copy">copy</button></div>
+    <pre>curl -sS -X POST -H @header-file -H "Content-Type: application/json" \
+  https://gaos.example.org/api/v1/products/&lt;PRODUCT_ID&gt;/readonly-links \
+  -d '{"kind":"inbox","targetId":"run-42:case-7","ttlHours":168,"answer":true}'</pre>
+  </div>
+  <table class="tbl">
+    <thead><tr><th>Status</th><th>Body</th><th>When, with <code>answer</code></th></tr></thead>
+    <tbody>
+      <tr><td>200</td><td><code>url</code>, <code>expiresAt</code>, <code>answer</code></td><td>the item is open and this client asked it</td></tr>
+      <tr><td>404</td><td><code>not-found</code></td><td>no such inbox item, or an item another client asked</td></tr>
+      <tr><td>409</td><td><code>not-open</code></td><td>the item is already answered or expired; ask without <code>answer</code> for a read-only link</td></tr>
+      <tr><td>422</td><td><code>answer-not-allowed</code></td><td>the kind is not <code>inbox</code></td></tr>
+      <tr><td>403</td><td><code>answer-not-allowed</code></td><td>the admin token: it is not a client</td></tr>
+      <tr><td>400</td><td><code>bad-json</code></td><td>a GAOS older than v0.137.0 does not know the field; ask again without it</td></tr>
+    </tbody>
+  </table>
+  <div class="adm warn">
+    <p class="adm-title">Whoever holds the link can answer</p>
+    <p>An answer link is a credential. Send it only to people who may decide the question. The name on the answer
+    is what the person typed; GAOS does not check it.</p>
   </div>
 
   <h3 id="inbox-registry">Adding a client</h3>

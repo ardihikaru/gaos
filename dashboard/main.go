@@ -134,6 +134,8 @@ type server struct {
 	tracker *trackerLink
 	// confirmLimit bounds the merge confirmation page's requests per source (D-132 §5.7).
 	confirmLimit confirmLimiter
+	// answerLimit bounds the answer link's POST per source (D-180).
+	answerLimit confirmLimiter
 
 	// inbox delivers the operator's answers to the QA tool's questions
 	// (inbox_worker.go); nil in tests that do not exercise it.
@@ -857,6 +859,7 @@ func (s *server) routes() http.Handler {
 	handle("POST /m/act", s.handleConfirmAct)
 	handle("GET /ro/{token}", s.handleReadOnlyView)
 	handle("GET /ro/{token}/timeline", s.handleReadOnlyTimeline)
+	handle("POST /ro/{token}/answer", s.handleReadOnlyAnswer)
 	handle("GET /p/{ref}", s.handleProductPage)
 	handle("GET /p/{ref}/{section}", s.handleProductPage)
 	handle("GET /healthz", s.handleHealth)

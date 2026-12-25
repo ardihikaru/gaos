@@ -570,6 +570,8 @@ var publicPatterns = map[string]bool{
 	// Read-only tokenized item view; the handler verifies the HMAC-SHA256 token itself.
 	"GET /ro/{token}":          true,
 	"GET /ro/{token}/timeline": true,
+	// D-180: the answer link's one write. Its credential is the answer key in the body.
+	"POST /ro/{token}/answer": true,
 }
 
 type routeClass int

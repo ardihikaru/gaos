@@ -49,7 +49,7 @@ chat-bot      bot       -                 /run/secrets/api-client-chat-bot     p
     <thead><tr><th>Field</th><th>Rule</th></tr></thead>
     <tbody>
       <tr><td><code>name</code></td><td>2 to 32 of <code>a-z 0-9 -</code>, starting with a letter; unique. Reserved: <code>qa-tools</code>, <code>back-office</code>, <code>admin</code>, <code>gaos</code>, <code>qa-tool</code>, <code>operator</code>. Items belong to the name, so a name is never reused for someone else.</td></tr>
-      <tr><td><code>kind</code></td><td>the same alphabet; <code>gaos</code> and <code>qa-tool</code> are reserved. It is what an answer's <code>source.kind</code> says.</td></tr>
+      <tr><td><code>kind</code></td><td>the same alphabet; <code>gaos</code>, <code>qa-tool</code> and <code>link</code> are reserved. It is what an answer's <code>source.kind</code> says.</td></tr>
       <tr><td><code>origin</code></td><td>the client's registered host name (optionally <code>:port</code>), or <code>-</code>. Recorded on every answer it gives; it may not be the QA tool's origin or the deployment's back-office label.</td></tr>
       <tr><td><code>token file</code></td><td>a regular file, mode 600, holding one <code>gaos_</code> token of 32 or more letters and digits. A file group or others can read is refused.</td></tr>
       <tr><td><code>products</code></td><td>comma-separated GAOS product ids, or <code>-</code>. A client holding <code>inbox</code> may not list a product the QA token reaches.</td></tr>

@@ -355,7 +355,7 @@ func (s *server) apiInboxAnswer(w http.ResponseWriter, r *http.Request) {
 			apiJSON(w, http.StatusGone, apiStateWith(x, "expired", "That question expired before it was answered."))
 			return
 		}
-		if a := x.AnsweredBy; a != nil && a.Client == cl.Name && a.Actor == user && x.Choice == body.Choice && x.Text == text {
+		if a := x.AnsweredBy; a != nil && a.Kind == cl.Kind && a.Client == cl.Name && a.Actor == user && x.Choice == body.Choice && x.Text == text {
 			apiJSON(w, http.StatusOK, inboxState(x)) // the same answer again: nothing is written
 			return
 		}
