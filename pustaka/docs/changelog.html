@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-137-2">v0.137.2 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> A pull request whose files only name a password&rsquo;s variable, such as <code>PASSWORD: ${DB_PASSWORD}</code>, was blocked as if it held the password. A real value, or a default beside the name, still blocks it.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-137-1">v0.137.1 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
       <ul>
         <li><span class="chg fix">Fixed</span> <strong>An AI review was told the goal of something else.</strong> The instructions of a pull request&rsquo;s review could name another pull request as the goal, and carry the notes of another pull request&rsquo;s review. A card now reads only its own (<a href="product/decision-log.html#d-181">D-181</a>).</li>

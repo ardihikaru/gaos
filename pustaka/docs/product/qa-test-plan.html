@@ -16,7 +16,7 @@
   <h1>QA test plan</h1>
   <p class="lede">Answers <a href="open-questions.html#oq-13">OQ-13</a> — who runs the acceptance
   tests and how often — and enumerates every test scenario that follows from it:
-  one thousand five hundred and twenty-eight cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
+  one thousand five hundred and twenty-nine cases, positive and negative, across the four deploy automations, the product seed script, the browser acceptance script and the
   two Go test packages that actually run today — forty-five of them retired (forty-four with the CLI execution
   layer in v0.29.0, one by D-118) and struck rather than deleted — all thirty-six of the gateway's forward
   specifications now running, plus
@@ -77,7 +77,7 @@
   <a href="decision-log.html#d-025">D-025</a>.</p>
 
   <h2 id="register">The register</h2>
-  <p>All one thousand five hundred and twenty-eight cases in one filterable table. Filter by automation, kind, or any
+  <p>All one thousand five hundred and twenty-nine cases in one filterable table. Filter by automation, kind, or any
   word in a scenario — <code>go test</code> narrows it to the unit tests,
   <code>check-stacks</code> to the deploy pre-flight.</p>
   <div class="filterbox">
@@ -1613,6 +1613,7 @@
       <tr data-tags="dashboard go test read-only inbox answer link token key fragment one time d-180 positive negative implemented"><td>TC-1535</td><td>dashboard (go test)</td><td>Positive and negative</td><td>A link holder answers once under a typed name: the answer is recorded as given by link, shown on the journey and in the poll, pushed to the asker with its source, the same answer again writes nothing and a different one is refused (<code>TestAnswerLinkAnswersOnce</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test read-only inbox answer link token key fragment one time d-180 positive negative implemented"><td>TC-1536</td><td>dashboard (go test)</td><td>Negative</td><td>The answer route refuses a foreign or null origin, a missing, wrong or revoked key, a bad or expired token, a wrong body, a refused name, choice or note, a secret, a replaying store, a closed item and the 31st request of a minute, and writes nothing (<code>TestAnswerLinkRefusals</code>)</td><td>Implemented</td></tr>
       <tr data-tags="dashboard go test pull request card objective goal handoff another pull request d-181 positive negative implemented"><td>TC-1537</td><td>dashboard (go test)</td><td>Positive and negative</td><td>A pull request&rsquo;s card carries neither a workflow&rsquo;s goal nor another card&rsquo;s handoff, reads its own earlier handoff, and gives none to a planned task (<code>TestAPullRequestCardReadsOnlyItsOwnGoalAndHandoff</code>)</td><td>Implemented</td></tr>
+      <tr data-tags="dashboard go test egress detector env assignment variable reference compose false alarm positive negative implemented"><td>TC-1538</td><td>dashboard (go test)</td><td>Positive and negative</td><td>An assignment whose whole value is a variable&rsquo;s name is sent; a default, or any text beside the name, still refuses the dispatch (<code>TestAReferenceToAVariableIsNotASecret</code>)</td><td>Implemented</td></tr>
       <tr data-tags="go test unit dashboard ai profile save test button stale model gateway offline positive negative implemented"><td>TC-1222</td><td>dashboard (go test)</td><td>Negative</td><td>Saving an AI profile whose chain names a model the gateway&rsquo;s <code>/v1/providers</code> does not list is refused 422 naming the model and the offered list; a listed model saves; an unreachable gateway does not block a save; the Test button flags a stored step whose model is no longer offered.</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino own vm instance tunnel local d-085 positive implemented"><td>TC-1223</td><td>check-stacks.sh</td><td>Positive</td><td>The post-deploy probes of <code>rebuild-restart.sh</code> run where the stack is: on this machine when <code>GAOS_TUNNEL_IP</code> is set (an instance on its own VM, which has no <code>clino</code>), over <code>ssh clino</code> otherwise, and <code>GAOS_PROBE_VIA</code> overrides either</td><td>Implemented</td></tr>
       <tr data-tags="check-stacks rebuild-restart probe post-deploy verification ssh clino one place unknown value refused negative implemented"><td>TC-1224</td><td>check-stacks.sh</td><td>Negative</td><td>An unknown <code>GAOS_PROBE_VIA</code> is refused by name, and <code>rebuild-restart.sh</code> names <code>ssh &hellip; clino</code> in exactly one command (<code>probe()</code>), so a probe added later cannot skip the choice and report a healthy deploy as failed on an instance&rsquo;s own VM</td><td>Implemented</td></tr>
@@ -6143,6 +6144,9 @@
   <p><strong>TC-1482, positive</strong> (<code>TestTheSweepAndTheDeskSurviveARestart</code>): <code>the created product has the HAS_WORKFLOW edges %+v, err %v; want 1</code>; <code>the desk of a created product came back as %+v, want an idle one with a workflow id</code>; <code>the test did not remove the old product's desk: %+v</code>; <code>the desk the start seated came back as %+v, want one with a workflow id of its own</code>; <code>a restart moved the desks from %v to %v</code>.</p>
   <p><strong>TC-1483, positive</strong> (<code>TestACreatedProductHasADeskAndGetsCards</code>): <code>the new product's desk is %+v, want an idle one with a workflow id</code>; <code>the desks are %v, want the new one last after %v</code>; <code>the graph took Product at %d and Workflow at %d, want both, Product first</code>; <code>tab %s of the new product answered %d</code>; <code>the context of the new desk answered %d</code>.</p>
   <p><strong>TC-1484, positive</strong> (<code>TestAPolicyCardShowsThePolicyRepository</code>): <code>GAOS_POLICY_REPOS=%q: the policy card shows %+v, want %q, %s, source %q</code>.</p>
+
+  <h3 id="go-env-reference">A variable&rsquo;s name is not a secret (TC-1538)</h3>
+  <p><strong>TC-1538, positive and negative</strong> (<code>TestAReferenceToAVariableIsNotASecret</code>, <code>egress_test.go</code>): <code>%q: sent %t, want %t (%s)</code>.</p>
 
   <h3 id="go-own-goal">A pull request&rsquo;s card reads only its own goal and handoff (TC-1537)</h3>
   <p><strong>TC-1537, positive and negative</strong> (<code>TestAPullRequestCardReadsOnlyItsOwnGoalAndHandoff</code>, <code>workflow_goal_test.go</code>, <a href="decision-log.html#d-181">D-181</a>): <code>a pull request's card carries the goal of the product's latest workflow</code>; <code>a pull request's card does not name its own pull request</code>; <code>a first attempt carries the handoff of another card</code>; <code>a second attempt must read its own first handoff and no other pull request's</code>; <code>a planned task must read the workflow's last handoff and never a pull request card's</code>.</p>
