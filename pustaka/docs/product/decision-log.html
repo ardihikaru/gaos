@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-nine entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and eighty entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2268,6 +2268,13 @@
         Context: GAOS refused a review of more than 16,000 bytes, so on large pull requests a finished, paid review reached nobody, and a second run was refused the same way (the operator, 2026-12-25). Decision: (1) GAOS posts the most serious findings that fit and says how many it left out; nothing left out is more serious than what is posted, and the review keeps its severity. (2) The whole review is still read first: a secret or an attempt to instruct the reviewer holds it, a finding no policy covers becomes a proposal, and a finding without its policy evidence refuses it. (3) A later re-review is asked about the posted findings only. (4) A review of more than 64,000 bytes, one without numbered findings, and one whose most serious finding does not fit alone are refused as before.
         Evidence: <code>dashboard/reviewfit.go</code>.</td>
         <td><a href="qa-test-plan.html#go-review-length">TC-1531, TC-1532</a></td>
+      </tr>
+      <tr id="d-181">
+        <td>D-181</td><td>2026-12-25</td>
+        <td><strong>A card no workflow planned is told its own goal and reads its own handoffs only.</strong>
+        Context: the prompt of every pull request&rsquo;s review named another pull request as its objective, because the objective was the goal of the product&rsquo;s latest workflow; it also carried the last handoff on the product, which was often the review of another pull request. The reviewers noticed it and reviewed the right one, but nothing made sure of that. Decision: a card with a key of its own (a pull request, a defect, the API, a repository task) gets no workflow goal; it reads the handoffs of its own earlier attempts and of no other card; and no other card, a workflow&rsquo;s tasks included, reads its handoff. A workflow&rsquo;s tasks keep their own goal and their chain of handoffs.
+        Evidence: <code>dashboard/store_mem.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-own-goal">TC-1537</a></td>
       </tr>
       <tr id="d-180">
         <td>D-180</td><td>2026-12-25</td>

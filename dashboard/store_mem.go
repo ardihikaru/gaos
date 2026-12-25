@@ -1400,6 +1400,10 @@ func (s *MemStore) recordHandoff(a ArtifactRecord) {
 	s.artifacts[a.ID] = a
 }
 
+// ownCard reports a card that no workflow planned: a pull request's, a defect's, the API's or a repository
+// task. Each has a key of its own; a planned task has none.
+func ownCard(t *TaskRecord) bool { return t.DedupKey != "" }
+
 // latestHandoffFor finds the document the previous attempt on this desk left.
 //
 // Scoped to the desk rather than the task on purpose. A workflow's desk moves
@@ -1411,23 +1415,29 @@ func (s *MemStore) recordHandoff(a ArtifactRecord) {
 //
 // Attempts at or after `attempt` are excluded so a packet frozen twice for the
 // same attempt does not cite itself. Assumes the lock is held.
+//
+// The chain is a workflow's. A card no workflow planned stands beside it (D-181): it reads its own
+// earlier attempts only, and no other card reads its handoff. Found live: a bundle's model error reached
+// a smoke task, and one pull request's review the review of another.
 func (s *MemStore) latestHandoffFor(deskID, taskID string, attempt int) (ArtifactRecord, bool) {
-	return s.latestHandoffIn(deskID, taskID, attempt, false)
-}
-
-// latestHandoffIn is latestHandoffFor, optionally limited to the task's own earlier attempts. A
-// repository task is its own thing on a product's desk: the handoff or failure of another card
-// is not its lesson (found live, 2026-12-18: a bundle's model error reached a smoke task).
-func (s *MemStore) latestHandoffIn(deskID, taskID string, attempt int, ownOnly bool) (ArtifactRecord, bool) {
 	var (
 		best  ArtifactRecord
 		found bool
 	)
+	beside := map[string]bool{} // the cards no workflow planned
+	for i := range s.tasks {
+		if ownCard(&s.tasks[i]) {
+			beside[s.tasks[i].ID] = true
+		}
+	}
 	for _, a := range s.artifacts {
 		// Handoffs only. The prompt and the reply are artifacts too (BR-41),
 		// and the newest artifact of an attempt is its reply -- citing that
 		// as the lesson hands the next agent a transcript, not a handoff.
-		if a.DeskID != deskID || a.Kind != ArtifactHandoff || (ownOnly && a.TaskID != taskID) {
+		if a.DeskID != deskID || a.Kind != ArtifactHandoff {
+			continue
+		}
+		if a.TaskID != taskID && (beside[taskID] || beside[a.TaskID]) {
 			continue
 		}
 		if a.TaskID == taskID && a.Attempt >= attempt {
@@ -1492,15 +1502,12 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 	// on the product overwrites it, so reading it told a task of either
 	// workflow the other one's objective.
 	goal := d.Goal
-	repoTask := false
 	if t := s.taskByIDLocked(taskID); t != nil {
-		// A repository task has no objective but its own description: the desk's goal belongs
-		// to the product's workflows and would contradict it (found live, 2026-12-18).
-		if repoTask = strings.HasPrefix(t.DedupKey, repositoryTaskPrefix); repoTask {
+		// A card no workflow planned has no objective but its own title and description: the goal of
+		// the product's latest workflow told every pull request's reviewer to review another one (D-181).
+		if ownCard(t) {
 			goal = ""
-		}
-		// The workflow is not the card's own either: it joined the one the desk had last.
-		if g := s.workflowGoals[t.WorkflowID]; !repoTask && strings.TrimSpace(g) != "" {
+		} else if g := s.workflowGoals[t.WorkflowID]; strings.TrimSpace(g) != "" {
 			goal = g
 		}
 		kind = taskKind(t.Kind)
@@ -1602,7 +1609,7 @@ func (s *MemStore) freezePacketFor(d Desk, taskID string, attempt int) Packet {
 			}
 		}
 
-		if a, ok := s.latestHandoffIn(d.ID, taskID, attempt, repoTask); ok {
+		if a, ok := s.latestHandoffFor(d.ID, taskID, attempt); ok {
 			path, body := ".gaos/packet/context/handoff-previous.md", a.Body
 			if sig := s.failureOfRunLocked(a.RunID); sig != "" {
 				path = ".gaos/packet/context/failure-previous.md"

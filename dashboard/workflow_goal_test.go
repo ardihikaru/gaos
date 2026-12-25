@@ -149,3 +149,51 @@ func TestASecondWorkflowKeepsItsGoalAcrossARestart(t *testing.T) {
 		}
 	}
 }
+
+// TC-1537: every pull request's reviewer was told to review the pull request a workflow had been created for, and
+// read the handoff of another pull request's review (D-181).
+func TestAPullRequestCardReadsOnlyItsOwnGoalAndHandoff(t *testing.T) {
+	s := NewMemStore(7)
+	first, second := twoWorkflows(t, s, "p-1", goalFirst, "Review laundry-api#5")
+	for _, n := range []int{71, 72} {
+		if _, _, _, err := s.PlanPullRequestCards(context.Background(), "p-1", prEvent(prTypeOpened, "laundry-api", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	card := s.taskByDedupKeyLocked(prEvent(prTypeOpened, "laundry-api", 71).Key(prJobReviewer)).ID
+	other := s.taskByDedupKeyLocked(prEvent(prTypeOpened, "laundry-api", 72).Key(prJobReviewer)).ID
+	hand := func(task string, at int64) {
+		id := task + "-a1-handoff"
+		s.artifacts[id] = ArtifactRecord{ID: id, Kind: ArtifactHandoff, TaskID: task, DeskID: "p-1", RunID: task + "-a1", Attempt: 1, Body: "handoff of " + task, CreatedAt: at}
+	}
+	hand(first, 1)
+	hand(card, 2)
+	hand(other, 3)
+	d := s.desks[s.deskIdxByID("p-1")]
+	text := func(task string, attempt int) string {
+		var b strings.Builder
+		for _, p := range s.freezePacketFor(d, task, attempt).Parts {
+			b.WriteString(p.Body + "\n")
+		}
+		return b.String()
+	}
+
+	one := text(card, 1)
+	if strings.Contains(one, "## Objective") || strings.Contains(one, "laundry-api#5") {
+		t.Error("a pull request's card carries the goal of the product's latest workflow")
+	}
+	if !strings.Contains(one, "Review laundry-api#71") {
+		t.Error("a pull request's card does not name its own pull request")
+	}
+	if strings.Contains(one, "handoff of ") {
+		t.Error("a first attempt carries the handoff of another card")
+	}
+	if again := text(card, 2); !strings.Contains(again, "handoff of "+card) || strings.Contains(again, "handoff of "+other) {
+		t.Error("a second attempt must read its own first handoff and no other pull request's")
+	}
+	if got := text(second, 1); !strings.Contains(got, "handoff of "+first) || strings.Contains(got, "handoff of "+other) {
+		t.Error("a planned task must read the workflow's last handoff and never a pull request card's")
+	}
+}
