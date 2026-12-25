@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and eighty entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and eighty-one entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2276,10 +2276,17 @@
         Evidence: <code>dashboard/store_mem.go</code>.</td>
         <td><a href="qa-test-plan.html#go-own-goal">TC-1537</a></td>
       </tr>
+      <tr id="d-182">
+        <td>D-182</td><td>2026-12-25</td>
+        <td><strong>The edge limits the read-only and answer links and keeps their tokens out of its logs.</strong>
+        Context: <a href="#d-178">D-178</a> and <a href="#d-180">D-180</a> left two things to the front server: nothing bounded one client&rsquo;s requests to <code>/app/ro/</code> before they reached GAOS, and the access log held every link&rsquo;s token (the operator, 2026-12-25: build it now). Decision: (1) the edge allows one client 5 requests a second with a burst of 30 on that path and answers 429 beyond it. (2) Its access log writes the path as <code>/app/ro/-</code>. (3) Its error log keeps only critical lines for that path, because an error line quotes the request. An instance behind its own front server needs the same there. Accepted: a failed request on that path is seen at the edge by its status only; log files written before the change keep their lines until they rotate out.
+        Evidence: <code>deploy/edge/gaos.conf</code>, <code>deploy/edge/README.md</code>.</td>
+        <td>The three-line check in <code>deploy/edge/README.md</code>, run by hand on the edge after a reload</td>
+      </tr>
       <tr id="d-180">
         <td>D-180</td><td>2026-12-25</td>
         <td><strong>An inbox item can be answered from a link, without a login, by whoever the asking client gave the link to.</strong>
-        Context: the read-only page of an inbox item showed its journey waiting for an answer, and the developer reading it usually knew the answer but had no GAOS account (the operator, 2026-12-25). Decision: (1) the asking client may ask for an answer link when it asks for the read-only link of an open item it asked; the admin token and every other kind of link are refused, and links already handed out stay read-only (the operator&rsquo;s ruling). (2) The right to answer is a second secret in the link&rsquo;s fragment; it never enters a path or a log, the page takes it out of the address, and replacing the client&rsquo;s API token ends its answer links. (3) The answer is a POST made by the page&rsquo;s script, so opening or previewing the link answers nothing. It works once because an item is answered once; nothing is stored per link. (4) The answerer types a name; the answer is recorded with source kind <code>link</code>, and every place that shows the name says it is not verified. The push to the QA tool now carries the source. (5) The journey&rsquo;s answered step shows the option, the note and the channel, amending <a href="#d-178">D-178</a>; a back-office account is still never shown. Accepted: whoever holds the full link can answer that one item under any name; one link cannot be revoked by itself; the name and the note are visible to everyone who holds a link to the item. Escalated and not built, as in D-178: an edge rate limit and access-log redaction for <code>/app/ro/</code>.
+        Context: the read-only page of an inbox item showed its journey waiting for an answer, and the developer reading it usually knew the answer but had no GAOS account (the operator, 2026-12-25). Decision: (1) the asking client may ask for an answer link when it asks for the read-only link of an open item it asked; the admin token and every other kind of link are refused, and links already handed out stay read-only (the operator&rsquo;s ruling). (2) The right to answer is a second secret in the link&rsquo;s fragment; it never enters a path or a log, the page takes it out of the address, and replacing the client&rsquo;s API token ends its answer links. (3) The answer is a POST made by the page&rsquo;s script, so opening or previewing the link answers nothing. It works once because an item is answered once; nothing is stored per link. (4) The answerer types a name; the answer is recorded with source kind <code>link</code>, and every place that shows the name says it is not verified. The push to the QA tool now carries the source. (5) The journey&rsquo;s answered step shows the option, the note and the channel, amending <a href="#d-178">D-178</a>; a back-office account is still never shown. Accepted: whoever holds the full link can answer that one item under any name; one link cannot be revoked by itself; the name and the note are visible to everyone who holds a link to the item. The edge rate limit and the log redaction for <code>/app/ro/</code> that D-178 escalated are <a href="#d-182">D-182</a>.
         Evidence: <code>docs/designs/inbox-answer-link.md</code>, <code>dashboard/readonly_answer.go</code>.</td>
         <td><a href="qa-test-plan.html#go-answer-link">TC-1533 &hellip; TC-1536</a></td>
       </tr>
