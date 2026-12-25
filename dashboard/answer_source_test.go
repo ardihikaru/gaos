@@ -257,6 +257,7 @@ func TestAPIClientRegistry(t *testing.T) {
 		"hikaru-none hikaru-none - " + none + " -",
 		"gaos k1 a.example " + other + " " + cliP,          // reserved name
 		"cli-kind qa-tool a.example " + other + " " + cliP, // reserved kind
+		"cli-link link a.example " + other + " " + cliP,    // reserved kind (D-180)
 		"hikaru-app k2 b.example " + dup + " " + cliP,      // duplicate name
 		"bad-origin k3 bad_host! " + other + " " + cliP,    // bad origin
 		"same-origin k4 QA.Example " + other + " " + cliP,  // the QA tool's origin
@@ -276,8 +277,8 @@ func TestAPIClientRegistry(t *testing.T) {
 	if strings.Join(names, ",") != "qa-tools,hikaru-app,hikaru-two,hikaru-none" {
 		t.Fatalf("the loaded clients are %v; want qa-tools and the three good lines, every bad line skipped", names)
 	}
-	if len(logged) != 10 {
-		t.Errorf("%d skips were logged; want one per bad line, 10", len(logged))
+	if len(logged) != 11 {
+		t.Errorf("%d skips were logged; want one per bad line, 11", len(logged))
 	}
 
 	// What a registry client may not reach.
@@ -431,6 +432,11 @@ func TestAnswerSourcePhrase(t *testing.T) {
 		{&AnswerSource{Kind: "hikaru-app", Client: "hikaru-app", Origin: "app.example", Actor: "rina"},
 			"via hikaru-app (app.example) by rina", "That question was already answered via hikaru-app (app.example) by rina.",
 			"answered via hikaru-app (app.example) by rina", "via hikaru-app (app.example) by rina"},
+		{&AnswerSource{Kind: "link", Client: "qa-tools", Actor: "Budi S"},
+			"through an answer link by Budi S (name not verified)", "That question was already answered through an answer link by Budi S (name not verified).",
+			"answered through an answer link by Budi S (name not verified)", "through an answer link by Budi S (name not verified)"},
+		{&AnswerSource{Kind: "link", Client: "qa-tools"}, "through an answer link", "That question was already answered through an answer link.",
+			"answered through an answer link", "through an answer link"},
 		{&AnswerSource{Kind: "qa-tool", Client: "qa-tools"}, "via QA tool", "That question was already answered via QA tool.",
 			"answered via QA tool", "via QA tool"},
 		{&AnswerSource{Kind: "gaos", Client: "back-office", Origin: "gaos"}, "in GAOS (gaos)", "That question was already answered in GAOS (gaos).",
@@ -451,6 +457,13 @@ func TestAnswerSourcePhrase(t *testing.T) {
 	}
 	if got := textSuffix(nil); got != "" {
 		t.Errorf("textSuffix(nil) = %q; an answer without a source gains no suffix", got)
+	}
+	link := AnswerSource{Kind: "link", Client: "qa-tools", Actor: "ardi"}
+	if got, own := eventActor(&link), eventActor(&AnswerSource{Kind: "qa-tool", Client: "qa-tools", Actor: "ardi"}); got != "qa-tools/link/ardi" || got == own {
+		t.Errorf("a link answer's actor is %q, the client's own is %q; they must differ", got, own)
+	}
+	if a := apiSourceOf(&link); a == nil || *a != (apiSource{Kind: "link", Client: "qa-tools", Actor: "ardi"}) {
+		t.Errorf("apiSourceOf hands a machine %+v for a link answer", a)
 	}
 	if a := apiSourceOf(&AnswerSource{Kind: "gaos", Client: "back-office", Origin: "x", Actor: "agent@gaos.local"}); a.Actor != "operator" {
 		t.Errorf("apiSourceOf hands a machine %q; want operator", a.Actor)

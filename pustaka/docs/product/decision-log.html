@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and seventy-eight entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and seventy-nine entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2268,6 +2268,13 @@
         Context: GAOS refused a review of more than 16,000 bytes, so on large pull requests a finished, paid review reached nobody, and a second run was refused the same way (the operator, 2026-12-25). Decision: (1) GAOS posts the most serious findings that fit and says how many it left out; nothing left out is more serious than what is posted, and the review keeps its severity. (2) The whole review is still read first: a secret or an attempt to instruct the reviewer holds it, a finding no policy covers becomes a proposal, and a finding without its policy evidence refuses it. (3) A later re-review is asked about the posted findings only. (4) A review of more than 64,000 bytes, one without numbered findings, and one whose most serious finding does not fit alone are refused as before.
         Evidence: <code>dashboard/reviewfit.go</code>.</td>
         <td><a href="qa-test-plan.html#go-review-length">TC-1531, TC-1532</a></td>
+      </tr>
+      <tr id="d-180">
+        <td>D-180</td><td>2026-12-25</td>
+        <td><strong>An inbox item can be answered from a link, without a login, by whoever the asking client gave the link to.</strong>
+        Context: the read-only page of an inbox item showed its journey waiting for an answer, and the developer reading it usually knew the answer but had no GAOS account (the operator, 2026-12-25). Decision: (1) the asking client may ask for an answer link when it asks for the read-only link of an open item it asked; the admin token and every other kind of link are refused, and links already handed out stay read-only (the operator&rsquo;s ruling). (2) The right to answer is a second secret in the link&rsquo;s fragment; it never enters a path or a log, the page takes it out of the address, and replacing the client&rsquo;s API token ends its answer links. (3) The answer is a POST made by the page&rsquo;s script, so opening or previewing the link answers nothing. It works once because an item is answered once; nothing is stored per link. (4) The answerer types a name; the answer is recorded with source kind <code>link</code>, and every place that shows the name says it is not verified. The push to the QA tool now carries the source. (5) The journey&rsquo;s answered step shows the option, the note and the channel, amending <a href="#d-178">D-178</a>; a back-office account is still never shown. Accepted: whoever holds the full link can answer that one item under any name; one link cannot be revoked by itself; the name and the note are visible to everyone who holds a link to the item. Escalated and not built, as in D-178: an edge rate limit and access-log redaction for <code>/app/ro/</code>.
+        Evidence: <code>docs/designs/inbox-answer-link.md</code>, <code>dashboard/readonly_answer.go</code>.</td>
+        <td><a href="qa-test-plan.html#go-answer-link">TC-1533 &hellip; TC-1536</a></td>
       </tr>
       <tr id="d-178">
         <td>D-178</td><td>2026-12-25</td>

@@ -36,6 +36,14 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-137-0">v0.137.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
+      <ul>
+        <li><span class="chg new">Added</span> <strong>Answer an inbox question from a link, without a login.</strong> The QA tool can ask for a link that also answers the question, once, while it is still waiting. The answerer types a name; GAOS records that the answer came by link and that the name is not verified (<a href="product/decision-log.html#d-180">D-180</a>).</li>
+        <li><span class="chg change">Changed</span> <strong>The journey shows the answer.</strong> The answered step on the read-only page now shows the chosen option, the note and how it was answered, and updates without a reload. The push to the QA tool carries the source of the answer.</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-136-0">v0.136.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A long AI review is posted.</strong> A review of more than 16,000 characters used to fail after the AI had finished. GAOS now posts its most serious findings and says how many it left out (<a href="product/decision-log.html#d-179">D-179</a>).</li>

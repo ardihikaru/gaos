@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// Words no step and no poll answer may carry: the link is a bearer credential.
+// Words of an item. The option and the answer's text are on the answered step since D-180; the
+// others (itMarks) no step and no poll answer may carry: the link is a bearer credential.
 const (
 	itMarkActor    = "MARK-ANSWERER-zq1"
 	itMarkOption   = "MARK-OPTION-zq2"
@@ -22,7 +23,7 @@ const (
 	itMarkSource   = "MARK-SOURCE-zq7"
 )
 
-var itMarks = []string{itMarkActor, itMarkOption, itMarkText, itMarkQuestion, itMarkContext, itMarkError, itMarkSource}
+var itMarks = []string{itMarkActor, itMarkQuestion, itMarkContext, itMarkError, itMarkSource}
 
 // itItem is an inbox item as ExternalGet would answer it.
 func itItem(status, delivery string, attempts int, by string) ExternalItem {
@@ -41,7 +42,8 @@ func itItem(status, delivery string, attempts int, by string) ExternalItem {
 }
 
 // TestInboxTimelineSteps: the rows, the count, the percent and the outcome of an inbox item in each of
-// its states, and that no row carries the answer, the answerer or the delivery error (TC-1528).
+// its states; the answered row carries the chosen option, the channel and the note, the name only of
+// someone who answered by link, and no row carries a back-office account or the delivery error (TC-1528).
 func TestInboxTimelineSteps(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -60,7 +62,7 @@ func TestInboxTimelineSteps(t *testing.T) {
 		{"delivered", itItem(ExtAnswered, DeliveryDelivered, 1, ""), "asked answered delivered", 3, 100, true, roDone, "", "2 mnt"},
 		{"expired and delivered", itItem(ExtExpired, DeliveryDelivered, 1, ""), "asked expired delivered", 3, 95, true, roFail, "", "2 mnt"},
 		{"gave up", itItem(ExtAnswered, DeliveryGaveUp, 5, ""), "asked answered gave-up", 3, 95, true, roFail, "5 percobaan", "2 mnt"},
-		{"another client's, answered", itItem(ExtAnswered, DeliveryPending, 0, "portal"), "asked answered", 2, 100, true, roDone, "", "1 mnt"},
+		{"another client's, answered", itItem(ExtAnswered, DeliveryPending, 0, "portal"), "asked answered", 2, 100, true, roDone, itMarkOption + " · di GAOS", "1 mnt"},
 		{"another client's, open", itItem(ExtOpen, DeliveryPending, 0, "portal"), "asked waiting", 1, 50, false, roRun, "batas " + pageTime(9000), ""},
 	} {
 		tl := buildInboxTimeline(tc.x)
@@ -95,6 +97,34 @@ func TestInboxTimelineSteps(t *testing.T) {
 	done := buildInboxTimeline(itItem(ExtAnswered, DeliveryDelivered, 1, ""))
 	if done.Steps[1].Delta != "+1 mnt" || done.Steps[2].Delta != "+1 mnt" || done.Steps[0].Delta != "" {
 		t.Errorf("each row after the first shows the wait since the one before: %+v", done.Steps)
+	}
+	// the answered row: what was answered, through what, and the note
+	for _, c := range []struct {
+		by     *AnswerSource
+		choice int
+		detail string
+	}{
+		{&AnswerSource{Kind: "gaos", Client: "back-office", Origin: "gaos.example", Actor: itMarkActor}, 1, itMarkOption + " · di GAOS"},
+		{&AnswerSource{Kind: "link", Client: "qa-tools", Actor: "Budi"}, 2, "No · lewat tautan jawaban oleh Budi (nama tidak diverifikasi)"},
+		{&AnswerSource{Kind: "link", Client: "qa-tools"}, 2, "No · lewat tautan jawaban"},
+		{&AnswerSource{Kind: "qa-tool", Client: "qa-tools", Origin: "qa.example", Actor: itMarkActor}, ChoiceOther, "Jawaban sendiri · lewat QA tool"},
+		{&AnswerSource{Kind: "portal", Client: "portal", Actor: itMarkActor}, 1, itMarkOption + " · lewat klien lain"},
+		{nil, 1, itMarkOption},
+		{&AnswerSource{}, 0, ""},
+	} {
+		x := itItem(ExtAnswered, DeliveryPending, 0, "")
+		x.AnsweredBy, x.Choice = c.by, c.choice
+		st := buildInboxTimeline(x).Steps[1]
+		if st.Kind != "answered" || st.Detail != c.detail || st.Note != itMarkText || strings.Contains(st.Detail, itMarkActor) || strings.Contains(st.Detail, "example") {
+			t.Errorf("answered by %+v choice %d: detail %q note %q; want %q", c.by, c.choice, st.Detail, st.Note, c.detail)
+		}
+	}
+	for _, x := range []ExternalItem{itItem(ExtOpen, DeliveryPending, 0, ""), itItem(ExtExpired, DeliveryDelivered, 1, "")} {
+		for _, st := range buildInboxTimeline(x).Steps {
+			if st.Note != "" {
+				t.Errorf("a %s item has a note on step %q", x.Status, st.Kind)
+			}
+		}
 	}
 	bare := itItem(ExtOpen, DeliveryPending, 0, "")
 	bare.AskedAt, bare.Deadline = 0, 0
@@ -179,13 +209,16 @@ func TestReadOnlyInboxPageShowsTheStepper(t *testing.T) {
 	rec := w.get("GET", "/ro/"+tok)
 	body := rec.Body.String()
 	for _, want := range []string{`<h2 id="roTlH">Perjalanan pertanyaan</h2>`, `<li class="tl-step" data-state="active"`, `<li class="tl-step" data-state="expected"`,
-		"Langkah 1 dari 3", `data-s="run">Berjalan</span>`, "<title>GAOS Read-Only", `data-terminal="0" data-state="">`, "Menunggu jawaban", `data-detail="batas `, "Read-only link. Expires", `id="roTlReload" hidden><a href="">Muat ulang halaman</a> untuk melihat rincian terbaru</p>`} {
+		"Langkah 1 dari 3", `data-s="run">Berjalan</span>`, "<title>GAOS Read-Only", `data-terminal="0" data-state="">`, "Menunggu jawaban", `data-detail="batas `, `<span id="roFootLead">Read-only link</span>. Expires`, `data-note=""`} {
 		if rec.Code != 200 || !strings.Contains(body, want) {
 			t.Errorf("the page of an open item (%d) lacks %q", rec.Code, want)
 		}
 	}
 	if rec.Header().Get("Set-Cookie") != "" || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("the page must set no cookie and be no-store")
+	}
+	if strings.Contains(body, "roTlReload") || strings.Contains(body, "Muat ulang halaman") || strings.Contains(body, `class="tl-note"`) {
+		t.Errorf("the page of an open item has a reload line or a note")
 	}
 	if strings.Contains(body, "<b>job</b>") || strings.Contains(body, "ZgotmplZ") || strings.Contains(body, " ·  · ") || strings.Contains(body, `<div class="tl-meta"> · `) {
 		t.Errorf("the page does not escape the title, or filtered a value, or starts a row with a separator")
@@ -194,7 +227,8 @@ func TestReadOnlyInboxPageShowsTheStepper(t *testing.T) {
 	w.answer(t, "it-1")
 	w.deliver(t, "it-1", 1, DeliveryDelivered)
 	body = w.get("GET", "/ro/"+tok).Body.String()
-	for _, want := range []string{`data-terminal="1" data-state="">`, "--p:100%", `data-s="done">Selesai</span>`, "<title>✓ GAOS Read-Only", "Total waktu: ", "sejak pertanyaan masuk", "Dijawab", "Terkirim ke QA tool"} {
+	for _, want := range []string{`data-terminal="1" data-state="">`, "--p:100%", `data-s="done">Selesai</span>`, "<title>✓ GAOS Read-Only", "Total waktu: ", "sejak pertanyaan masuk", "Dijawab", "Terkirim ke QA tool",
+		`data-detail="` + itMarkOption + ` · di GAOS" data-note="` + itMarkText + `"`, `<p class="tl-note">` + itMarkText + `</p>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page of a finished item lacks %q", want)
 		}
@@ -202,10 +236,13 @@ func TestReadOnlyInboxPageShowsTheStepper(t *testing.T) {
 	if strings.Contains(body, `<li class="tl-step" data-state="expected"`) || strings.Contains(body, `<li class="tl-step" data-state="active"`) || strings.Contains(body, `id="roTlReload"`) {
 		t.Errorf("a finished item still shows a step to come")
 	}
-	for _, m := range []string{itMarkActor, itMarkError} {
+	for _, m := range []string{itMarkActor, itMarkError, "<dt>Answer</dt>", "<dt>Note</dt>", ">Answer<", ">Note<"} {
 		if strings.Contains(body, m) {
 			t.Errorf("the page carries %q", m)
 		}
+	}
+	if strings.Count(body, itMarkText) != 2 { // the step's attribute and its note block, nowhere else
+		t.Errorf("the answer's text is on the page %d times; want 2, both on the answered step", strings.Count(body, itMarkText))
 	}
 
 	w.expire("it-late")
@@ -227,14 +264,15 @@ func TestReadOnlyInboxPageShowsTheStepper(t *testing.T) {
 	w.st.mu.Lock()
 	w.st.tasks = append(w.st.tasks, TaskRecord{ID: "t-plain", DeskID: "p-1", Status: StatusDone, Title: "biasa"})
 	w.st.mu.Unlock()
-	if r := w.get("GET", "/ro/"+w.token(t, "task", "t-plain", far)); r.Code != 200 || strings.Contains(r.Body.String(), `id="roTl"`) || !strings.Contains(r.Body.String(), "<title>GAOS Read-Only") || !strings.Contains(r.Body.String(), "Read-only snapshot link. Expires") {
+	if r := w.get("GET", "/ro/"+w.token(t, "task", "t-plain", far)); r.Code != 200 || strings.Contains(r.Body.String(), `id="roTl"`) || !strings.Contains(r.Body.String(), "<title>GAOS Read-Only") || !strings.Contains(r.Body.String(), `<span id="roFootLead">Read-only snapshot link</span>. Expires`) {
 		t.Errorf("a plain card answered %d with a stepper or a tab mark", r.Code)
 	}
 }
 
 // TestReadOnlyInboxTimelinePoll: the poll answers for an inbox item, follows it to its end, redraws on
-// a failed attempt, is GET only, refuses a bad, an expired and a defect link, and carries nothing of
-// the question or its answer; the page's script polls a hidden tab for a bounded time (TC-1530).
+// a failed attempt, is GET only, refuses a bad, an expired and a defect link, carries the answer on its
+// answered step and nothing of the question, the answerer or the delivery error; the page's script
+// polls a hidden tab for a bounded time and closes the answer form when the item closes (TC-1530).
 func TestReadOnlyInboxTimelinePoll(t *testing.T) {
 	w := newITWorld(t, "it-1")
 	far := time.Now().Add(time.Hour)
@@ -260,7 +298,8 @@ func TestReadOnlyInboxTimelinePoll(t *testing.T) {
 		t.Errorf("open: %+v", tl)
 	}
 	w.answer(t, "it-1")
-	if tl := poll("answered"); tl.Outcome != roRun || tl.Terminal || tl.Done != 2 || tl.Status != ExtAnswered || tl.Steps[2].Detail != "" {
+	if tl := poll("answered"); tl.Outcome != roRun || tl.Terminal || tl.Done != 2 || tl.Status != ExtAnswered || tl.Steps[2].Detail != "" ||
+		tl.Steps[1].Detail != itMarkOption+" · di GAOS" || tl.Steps[1].Note != itMarkText || tl.Steps[0].Note != "" {
 		t.Errorf("answered: %+v", tl)
 	}
 	w.deliver(t, "it-1", 1, "retry")
@@ -291,7 +330,8 @@ func TestReadOnlyInboxTimelinePoll(t *testing.T) {
 	}
 
 	page := w.get("GET", "/ro/"+tok).Body.String()
-	for _, want := range []string{"IDLE = 300000, QUIET = 600000, HIDDEN_MAX = 1800000", "now - hiddenAt > HIDDEN_MAX ? IDLE : SLOW", `live.textContent = "Tautan tidak lagi tersedia"`, `root.setAttribute("data-stale", "1")`, `li.getAttribute("data-detail")`, `"#" + d.outcome + "#" + d.status`, "var g = ++gen;", "if (document.hidden) { hiddenAt = Date.now(); next(); } else tick();"} {
+	for _, want := range []string{"IDLE = 300000, QUIET = 600000, HIDDEN_MAX = 1800000", "now - hiddenAt > HIDDEN_MAX ? IDLE : SLOW", `live.textContent = "Tautan tidak lagi tersedia"`, `root.setAttribute("data-stale", "1")`, `li.getAttribute("data-detail")`, `"#" + d.outcome + "#" + d.status`, "var g = ++gen;", `+ "|" + (s.note || "")`, `note: li.getAttribute("data-note") || ""`, `note.textContent = s.note`,
+		`if (d.status && d.status !== "open" && window.roAnswerClose) window.roAnswerClose(d.status);`, `if (window.roAnswerClose) window.roAnswerClose("gone"); return; }`, "if (document.hidden) { hiddenAt = Date.now(); next(); } else tick();"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page's script lacks %q", want)
 		}

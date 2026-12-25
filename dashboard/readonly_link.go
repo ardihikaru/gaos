@@ -5,8 +5,10 @@ package main
 // A QA-scoped bearer client mints a time-bounded, item-scoped link via
 // POST /v1/products/{id}/readonly-links. Anyone with that link can view ONLY
 // that single defect, inbox item, or board card at GET /ro/{token} (publicly
-// /app/ro/{token}) without signing into the back office. The route is GET-only,
-// sets no session cookie, and enforces domain-separated HMAC-SHA256 signing.
+// /app/ro/{token}) without signing into the back office. The page and its poll
+// are GET-only, set no session cookie, and enforce domain-separated HMAC-SHA256
+// signing. The token can only read. The one write, POST /ro/{token}/answer,
+// needs a second secret that is never part of a path (readonly_answer.go, D-180).
 
 import (
 	"context"
@@ -16,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -40,11 +43,14 @@ type apiReadOnlyLinkBody struct {
 	Kind     string `json:"kind"`
 	TargetID string `json:"targetId"`
 	TTLHours int    `json:"ttlHours"`
+	// Answer asks for an answer link (D-180): the same address plus the answer key in its fragment.
+	Answer bool `json:"answer"`
 }
 
 type apiReadOnlyLinkOut struct {
 	URL       string `json:"url"`
 	ExpiresAt int64  `json:"expiresAt"`
+	Answer    bool   `json:"answer,omitempty"`
 }
 
 // readonlyKey derives a domain-separated HMAC-SHA256 key from the server's
@@ -149,6 +155,31 @@ func (s *server) apiReadOnlyLinkCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusUnprocessableEntity, "invalid-target", "targetId is required (max 160 chars)")
 		return
 	}
+	if body.Answer {
+		// Only the client that asked an open inbox item gets its answer link; the admin token has
+		// no client and never answers (D-083).
+		if cl == nil {
+			apiErr(w, http.StatusForbidden, "answer-not-allowed", "the admin token cannot issue an answer link")
+			return
+		}
+		if body.Kind != "inbox" {
+			apiErr(w, http.StatusUnprocessableEntity, "answer-not-allowed", "only an inbox item can have an answer link")
+			return
+		}
+		if !apiInboxID.MatchString(body.TargetID) {
+			apiErr(w, http.StatusNotFound, "not-found", "no such inbox item")
+			return
+		}
+		x, err := s.store.ExternalGet(r.Context(), pid, body.TargetID)
+		if err != nil || effectiveAsker(x.QuestionPayload) != cl.Name {
+			apiErr(w, http.StatusNotFound, "not-found", "no such inbox item")
+			return
+		}
+		if x.Status != ExtOpen {
+			apiErr(w, http.StatusConflict, "not-open", "that question is already answered or expired")
+			return
+		}
+	}
 	ttl := body.TTLHours
 	if ttl <= 0 {
 		ttl = roDefaultTTL
@@ -170,10 +201,17 @@ func (s *server) apiReadOnlyLinkCreate(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusInternalServerError, "sign-failed", "could not sign token")
 		return
 	}
-	apiJSON(w, http.StatusOK, apiReadOnlyLinkOut{
-		URL:       s.roPublicBase() + "/ro/" + tok,
-		ExpiresAt: exp,
-	})
+	out := apiReadOnlyLinkOut{URL: s.roPublicBase() + "/ro/" + tok, ExpiresAt: exp}
+	if body.Answer {
+		ak, ok := s.answerKey(tok, cl)
+		if !ok {
+			apiErr(w, http.StatusServiceUnavailable, "signing-unavailable", "signing key is not configured")
+			return
+		}
+		out.URL, out.Answer = out.URL+"#"+answerFragment+"="+ak, true
+		log.Printf("api: answer link issued %q/%q by %s expires %d", pid, body.TargetID, cl.Name, exp)
+	}
+	apiJSON(w, http.StatusOK, out)
 }
 
 type roViewData struct {
@@ -187,9 +225,13 @@ type roViewData struct {
 	ExpiresAt string
 	// Timeline is the stepper of a policy task card or an inbox item; nil for every other item.
 	Timeline *roTimeline
+	// Answer is the hidden answer form of an open inbox item (D-180); nil for everything else.
+	Answer *roAnswerForm
+	// Nonce is this response's script nonce; the page's policy allows no other script.
+	Nonce string
 }
 
-var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
+var roPageTmpl = template.Must(template.New("ro").Funcs(template.FuncMap{"inc": func(i int) int { return i + 1 }}).Parse(`<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -197,7 +239,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark light">
 <title>{{with .Timeline}}{{.TitleMark}}{{end}}GAOS Read-Only · {{.Title}}</title>
-<script>
+<script nonce="{{.Nonce}}">
 (function(){
   try{
     var m = document.cookie.match(/(?:^|;\s*)gaos_theme=(dark|light)/);
@@ -276,7 +318,7 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
 <body>
 <main class="wrap">
   <div class="top">
-    <span class="badge ro">GAOS · Read-only</span>
+    <span class="badge ro" id="roBadge">GAOS · Read-only</span>
     <span class="badge">{{.Kind}}</span>
     {{if .Status}}<span class="badge" id="roStatus">{{.Status}}</span>{{end}}
     <button type="button" class="theme-btn" id="roThemeBtn" aria-label="Switch to light theme" title="Switch theme (T)">
@@ -294,9 +336,10 @@ var roPageTmpl = template.Must(template.New("ro").Parse(`<!doctype html>
   </dl>
   {{with .Timeline}}{{template "tl" .}}{{end}}
   {{if .Body}}<pre>{{.Body}}</pre>{{end}}
-  <p class="foot">{{if .Timeline}}Read-only link{{else}}Read-only snapshot link{{end}}. Expires {{.ExpiresAt}}. No write actions are available on this page.</p>
+  {{with .Answer}}{{template "ans" .}}{{end}}
+  <p class="foot"><span id="roFootLead">{{if .Timeline}}Read-only link{{else}}Read-only snapshot link{{end}}</span>. Expires {{.ExpiresAt}}.<span id="roFootTail"> No write actions are available on this page.</span></p>
 </main>
-<script>
+<script nonce="{{.Nonce}}">
 (function(){
   var btn = document.getElementById("roThemeBtn");
   function apply(t, persist) {
@@ -394,12 +437,7 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 		if item.Source != "" {
 			v.Meta = append(v.Meta, [2]string{"Source", item.Source})
 		}
-		if lbl := item.OptionLabel(); lbl != "" {
-			v.Meta = append(v.Meta, [2]string{"Answer", lbl})
-		}
-		if item.Text != "" {
-			v.Meta = append(v.Meta, [2]string{"Note", item.Text})
-		}
+		// The answer is on the journey's answered step, which the poll keeps current (D-180).
 		parts := []string{}
 		if item.Question != "" {
 			parts = append(parts, item.Question)
@@ -410,6 +448,9 @@ func (s *server) loadROItem(ctx context.Context, p roTokenPayload) (roViewData, 
 		v.Body = strings.Join(parts, "\n\n")
 		tl := buildInboxTimeline(item)
 		v.Timeline = &tl
+		if item.Status == ExtOpen {
+			v.Answer = &roAnswerForm{Options: item.Options}
+		}
 		return v, nil
 
 	case "task":
@@ -472,6 +513,16 @@ func (s *server) handleReadOnlyView(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "linked item not found", http.StatusNotFound)
 		return
 	}
+	// The page shows text that others wrote and, with an answer link, handles a secret: only its own
+	// scripts run, and they may call this origin only.
+	data.Nonce = roNonce()
+	if data.Timeline != nil {
+		data.Timeline.Nonce = data.Nonce
+	}
+	if data.Answer != nil {
+		data.Answer.Nonce = data.Nonce
+	}
+	w.Header().Set("Content-Security-Policy", roPageCSP(data.Nonce))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = roPageTmpl.Execute(w, data)
 }

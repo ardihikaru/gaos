@@ -22,6 +22,9 @@ import (
 const (
 	SourceKindGAOS   = "gaos"
 	SourceKindQATool = "qa-tool"
+	// SourceKindLink is an answer given from an answer link (D-180): a person with no account,
+	// under a name they typed. Client is the client that asked for the link.
+	SourceKindLink = "link"
 
 	ClientBackOffice = "back-office"
 	ClientQATools    = "qa-tools"
@@ -55,6 +58,13 @@ func (a *AnswerSource) Phrase() string {
 		return ""
 	}
 	var b strings.Builder
+	if a.Kind == SourceKindLink {
+		b.WriteString("through an answer link")
+		if a.Actor != "" {
+			b.WriteString(" by " + a.Actor + " (name not verified)")
+		}
+		return b.String()
+	}
 	switch {
 	case a.Client == ClientBackOffice || a.Kind == SourceKindGAOS:
 		b.WriteString("in GAOS")
@@ -112,6 +122,9 @@ func eventActor(a *AnswerSource) string {
 	}
 	if a.Kind == SourceKindGAOS {
 		return a.Actor
+	}
+	if a.Kind == SourceKindLink {
+		return a.Client + "/link/" + a.Actor // never the same as a handle the client itself reported
 	}
 	return a.Client + "/" + a.Actor
 }
@@ -177,7 +190,7 @@ var clientNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 var (
 	reservedClientNames = map[string]bool{ClientQATools: true, ClientBackOffice: true, "admin": true,
 		"gaos": true, "qa-tool": true, "operator": true}
-	reservedClientKinds = map[string]bool{SourceKindGAOS: true, SourceKindQATool: true}
+	reservedClientKinds = map[string]bool{SourceKindGAOS: true, SourceKindQATool: true, SourceKindLink: true}
 )
 
 // parseClients reads the clients file (GAOS_API_CLIENTS_FILE): one client per

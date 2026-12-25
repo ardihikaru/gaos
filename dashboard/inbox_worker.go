@@ -44,6 +44,9 @@ type inboxAnswerHook struct {
 	OptionLabel string `json:"optionLabel"`
 	Text        string `json:"text"`
 	AnsweredAt  int64  `json:"answeredAt"` // unix seconds; the deadline when expired
+	// Source is who answered, through what, as the machine API reports it (D-180): a receiver can
+	// tell an answer by link from the operator's without a second call. Absent when expired.
+	Source *apiSource `json:"source,omitempty"`
 }
 
 type inboxWorker struct {
@@ -160,7 +163,8 @@ func (w *inboxWorker) RunOnce(ctx context.Context, now int64) int {
 // send makes one POST. Any 2xx is delivery.
 func (w *inboxWorker) send(ctx context.Context, x ExternalItem) error {
 	body := inboxAnswerHook{ExternalID: x.ExternalID, ProductID: x.ProductID, Status: x.Status,
-		Choice: x.Choice, OptionLabel: x.OptionLabel(), Text: x.Text, AnsweredAt: x.AnsweredAt}
+		Choice: x.Choice, OptionLabel: x.OptionLabel(), Text: x.Text, AnsweredAt: x.AnsweredAt,
+		Source: apiSourceOf(x.AnsweredBy)}
 	code, _, err := w.out.do(ctx, http.MethodPost, inboxHookPath, nil, body)
 	if err != nil {
 		return err
