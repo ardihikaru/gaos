@@ -261,6 +261,47 @@ A certificate lineage issued under another name keeps working: point the
 
 ---
 
+## The read-only and answer links at the edge (D-182)
+
+`/app/ro/<token>` is opened without a login, and the token in its path is a
+credential to read one item. `gaos.conf` therefore does three things for that
+path, and an instance file made from `instance.conf.example` does the same:
+
+- **A limit per client**: zone `gaos_ro`, 5 requests a second with a burst of 30,
+  answered with 429. An open page polls every 4 seconds, so about twenty people
+  behind one address fit. GAOS's own limit on the answer route (30 a minute per
+  source) stays behind it.
+- **The access log holds no token**: the server blocks log with the format
+  `gaos_combined`, whose address comes from `$gaos_log_uri`: `/app/ro/-`, with
+  the rest of the path and no query.
+- **The error log is turned down** to `crit` inside `location ^~ /app/ro/`,
+  because nginx quotes the request line in every error line.
+
+Check after a reload, with a made-up token:
+
+```bash
+seq 1 60 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' \
+  https://gaos.mfardiansyah.id/app/ro/v1.PROBE.sig | sort | uniq -c   # 404s, then 429s
+ssh clino "sudo tail -n 3000 /var/log/nginx/access.log | grep -c PROBE"   # 0
+ssh clino "sudo tail -n 300  /var/log/nginx/error.log  | grep -c PROBE"   # 0
+```
+
+Log files written before this was installed still hold the addresses of links
+opened then; they leave with the log rotation, or sooner if the operator removes
+them.
+
+### An edge of its own
+
+An instance behind another front server (one that names it in `GAOS_EDGE_IP`,
+D-176) does not load `gaos.conf`. Its nginx needs the same three things, with
+names of its own: the `$gaos_client_key`, `$gaos_ro_key` and `$gaos_log_uri`
+maps, the `gaos_ro` zone and the `gaos_combined` log format from the top of
+`gaos.conf`, then the `access_log` line and the `location ^~ /app/ro/` block in
+its `:443` server, and the `access_log` line in its `:80` server. Declare the
+log format above the first `server` block: nginx refuses an `access_log` whose
+format comes later in the file. A front server that is not nginx needs the
+equivalent: a per-client limit on `/app/ro/`, and no token in any log.
+
 ## Rolling back
 
 ```bash
