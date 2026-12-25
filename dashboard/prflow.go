@@ -1015,8 +1015,8 @@ func statusPath(from, to string) []string {
 }
 
 // fetchContext reads the pull request's diff and keeps it for the reviewer.
-// The title is untrusted and is kept as it is; the egress pass screens the
-// packet it ends up in.
+// The title is untrusted. Values that look like a password are hidden (D-183), and the egress pass screens the
+// packet it all ends up in.
 func (f *prFlow) fetchContext(ctx context.Context, ev PREvent, pr ghPR, role string) {
 	f.fetchContextKey(ctx, ev.Key(prJobReviewer), ev.Org, ev.Repo, ev.PRNumber, pr, role)
 }
@@ -1037,10 +1037,17 @@ func (f *prFlow) readContext(ctx context.Context, key, owner, repo string, n int
 		f.logf("prflow: the diff could not be read: %s", ghErrorClass(err))
 		return prContext{}, false
 	}
+	files, hidden, added := hideInFiles(files) // D-183
+	title, inTitle := hideInText(pr.Title)
+	body, inBody := hideInText(pr.Body)
 	diff, rendered := renderDiffN(files)
 	pc := prContext{
-		Title: pr.Title, Body: pr.Body, Author: pr.User.Login, Diff: diff, HeadSHA: pr.Head.SHA,
-		Lines: diffLines(files), Whole: diffWhole(files, rendered, pr.ChangedFiles),
+		Title: title, Body: body, Author: pr.User.Login, Diff: diff, HeadSHA: pr.Head.SHA,
+		Hidden: hidden + inTitle + inBody, HiddenAdded: added,
+		Lines: diffLines(files), Whole: diffWhole(files, rendered, pr.ChangedFiles) && len(added) == 0,
+	}
+	if pc.Hidden > 0 {
+		f.logf("prflow: %s: %d value(s) that look like a password hidden from the reviewer, %d on added lines", key, pc.Hidden, len(added))
 	}
 	// The files name no commit: only a pull request that is the same afterwards says which one they show.
 	now, err := f.gh.pullRequest(ctx, owner, repo, n)
