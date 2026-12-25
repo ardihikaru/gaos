@@ -287,8 +287,9 @@ ssh clino "sudo tail -n 300  /var/log/nginx/error.log  | grep -c PROBE"   # 0
 ```
 
 The proxy inside each stack logs requests too. Its router `app-ro`
-(`deploy/traefik/dynamic.yml`) writes no access-log line for this path, and
-`deploy/check-stacks.sh` asserts it (TC-1539).
+(`deploy/traefik/dynamic.yml`) writes no access-log line for this path and
+applies the same limit per client, so an instance whose front server has no
+limit still gets one. `deploy/check-stacks.sh` asserts both (TC-1539).
 
 Log files written before this was installed still hold the addresses of links
 opened then; they leave with the log rotation, or sooner if the operator removes

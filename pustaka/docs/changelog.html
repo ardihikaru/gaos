@@ -36,6 +36,13 @@
   <div class="clog">
 
     <section class="rel rv">
+      <h3 id="v0-138-1">v0.138.1 <time datetime="2026-12-25">2026-12-25</time> <span class="bump patch">patch</span></h3>
+      <ul>
+        <li><span class="chg fix">Fixed</span> <strong>Link pages are rate limited on every instance.</strong> The proxy inside the stack now allows one client 5 requests a second on read-only and answer links, with a burst of 30. Before, only an instance behind the shared edge had this limit (<a href="product/decision-log.html#d-182">D-182</a>).</li>
+      </ul>
+    </section>
+
+    <section class="rel rv">
       <h3 id="v0-138-0">v0.138.0 <time datetime="2026-12-25">2026-12-25</time> <span class="bump minor">minor</span></h3>
       <ul>
         <li><span class="chg change">Changed</span> <strong>A password in a pull request no longer blocks its AI review.</strong> GAOS hides the value from the AI. When the pull request adds one, the review names the file and line and the product&rsquo;s recipient is told. A known key or token still blocks (<a href="product/decision-log.html#d-183">D-183</a>).</li>
