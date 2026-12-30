@@ -15,7 +15,7 @@
   <p class="eyebrow">Product</p>
   <h1>Decision log</h1>
   <p class="lede">Every business and design decision GAOS has actually made, with the evidence that
-  proves it was made. One hundred and eighty-two entries, each traceable to an artifact section, a committed file, a
+  proves it was made. One hundred and eighty-three entries, each traceable to an artifact section, a committed file, a
   product-owner ruling, a measurement, or git history — and a destination for every question the open
   register resolves.</p>
 
@@ -2282,6 +2282,13 @@
         Context: a password on an unchanged line of a diff blocked the review for good, and one on an added line was sent, because the detector looked at the start of the line and a diff puts a <code>+</code> there (the operator, 2026-12-25). Decision: (1) the value of an assignment that looks like a password becomes <code>***</code> in the title, the description and the diff; in source files only a quoted text does, so no code can be hidden. (2) A known key or token, a private key included, still refuses the dispatch for a person. (3) When an added line had such a value, GAOS itself names the place in the review and tells the product&rsquo;s default recipient, and the review never counts as clean. (4) The egress pass still runs on the result, and every other packet part is refused as before. Amends <a href="brd.html#rules-commercial">BR-32</a>.
         Evidence: <code>dashboard/secretmask.go</code>, <code>docs/designs/hide-pr-secrets.md</code>.</td>
         <td><a href="qa-test-plan.html#go-hide-secrets">TC-1540 to TC-1542</a></td>
+      </tr>
+      <tr id="d-184">
+        <td>D-184</td><td>2026-12-30</td>
+        <td><strong>Review now is open to every account that may write.</strong>
+        Context: only an auto-fix admin could start a review by hand, so anyone else had to ask one (the operator, 2026-12-30). Decision: (1) every signed-in account that is not read-only may use Review now: on the Pull requests page, on a notice, on a board card and by link or reference. (2) Nothing else changes hands: the other admin controls, and <em>Review now</em> on a repository task card, stay with auto-fix admins. (3) The board gates and the limit of 10 starts a minute for the instance stay. Accepted: any writing account can spend a paid AI run, and can reopen a canceled review card (<a href="#d-174">D-174</a>). Amends <a href="#d-143">D-143</a> and <a href="#d-171">D-171</a>.
+        Evidence: <code>docs/designs/review-now-any-account.md</code>, <code>dashboard/reviewnow.go</code>.</td>
+        <td><a href="qa-test-plan.html#register">TC-1243, TC-1286, TC-1508, TC-1509</a></td>
       </tr>
       <tr id="d-182">
         <td>D-182</td><td>2026-12-25</td>

@@ -247,7 +247,8 @@ func (s *server) buildPRs(r *http.Request, bo *BOView) {
 }
 
 func (s *server) prPage(r *http.Request, q url.Values, now time.Time, admin bool) *PRPage {
-	ctx, desk := r.Context(), s.newReviewDesk(r, admin)
+	// admin gates the other controls of this page; Review now has its own rule (D-184).
+	ctx, desk := r.Context(), s.newReviewDesk(r)
 	p := &PRPage{Lookup: desk.lookup()}
 	products, _ := s.store.Products(ctx)
 	known := map[string]string{}

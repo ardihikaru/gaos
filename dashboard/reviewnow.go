@@ -11,7 +11,8 @@ import (
 	"time"
 )
 
-// Review now (D-143, docs/designs/manual-pr-review.md §2): an auto-fix admin starts, by hand, the review
+// Review now (D-143, docs/designs/manual-pr-review.md §2): a signed-in account that may write (D-184,
+// no longer only an auto-fix admin) starts, by hand, the review
 // of an open pull request that has no reviewer card, for example one that arrived while the AI manager
 // was off. It plans through the same flow as a delivery and starts through the board's own dispatch, so
 // no gate is skipped.
@@ -20,7 +21,8 @@ const (
 	reviewNowPerMinute = 10
 	reviewNowDeadline  = 90 * time.Second
 
-	reviewNotAdmin = "Only an auto-fix admin can start a review."
+	// reviewReadOnly is why a read-only account sees the button disabled (D-184).
+	reviewReadOnly = "This account is read-only; it cannot start a review."
 	reviewAIOff    = "AI manager is off."
 )
 
@@ -48,22 +50,35 @@ type ReviewAction struct {
 
 // reviewDesk answers which action a pull request offers, reading each product's rows and cards once.
 type reviewDesk struct {
-	s           *server
-	ctx         context.Context
-	masters     []Master
-	replay      bool
-	admin, aiOn bool
-	rows        map[string][]PullRequest
-	outcomes    map[string]map[string]reviewOutcome // product -> prRefKey
+	s       *server
+	ctx     context.Context
+	masters []Master
+	replay  bool
+	// may says the viewer may start a review (D-184); aiOn is the AI manager switch.
+	may, aiOn bool
+	rows      map[string][]PullRequest
+	outcomes  map[string]map[string]reviewOutcome // product -> prRefKey
 }
 
-func (s *server) newReviewDesk(r *http.Request, admin bool) *reviewDesk {
+// mayStartReview reports whether the request's session may start a review by hand: any signed-in
+// account that is not read-only (D-184).
+func mayStartReview(r *http.Request) bool {
+	// The session carries the signed-in address and its read-only mark.
+	ss, ok := sessionOf(r)
+	// No session, no address or a read-only account starts nothing.
+	return ok && ss.Email != "" && !ss.ReadOnly
+}
+
+// newReviewDesk is the desk of one request, for the viewer who sent it.
+func (s *server) newReviewDesk(r *http.Request) *reviewDesk {
+	// A replay view writes nothing, so it offers no start.
 	_, replay := s.mut(r).(readOnly)
-	return s.newReviewDeskAt(r.Context(), admin, replay)
+	// The viewer's right is read from the session, not passed in.
+	return s.newReviewDeskAt(r.Context(), mayStartReview(r), replay)
 }
 
-func (s *server) newReviewDeskAt(ctx context.Context, admin, replay bool) *reviewDesk {
-	d := &reviewDesk{s: s, ctx: ctx, admin: admin, replay: replay,
+func (s *server) newReviewDeskAt(ctx context.Context, may, replay bool) *reviewDesk {
+	d := &reviewDesk{s: s, ctx: ctx, may: may, replay: replay,
 		rows: map[string][]PullRequest{}, outcomes: map[string]map[string]reviewOutcome{}}
 	d.masters, _ = s.store.Masters(d.ctx)
 	if sw, err := s.store.AISwitch(d.ctx); err == nil {
@@ -139,8 +154,9 @@ func (d *reviewDesk) action(productID string, row PullRequest, view, id string) 
 		return nil
 	}
 	switch {
-	case !d.admin:
-		a.Off = reviewNotAdmin
+	// A read-only account sees why it cannot start one.
+	case !d.may:
+		a.Off = reviewReadOnly
 	case !d.aiOn:
 		a.Off, a.AIOff = reviewAIOff, true
 	}
@@ -173,8 +189,10 @@ func (s *server) reviewStarter(w http.ResponseWriter, r *http.Request) (string, 
 		writeBoardJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to the back office"})
 		return "", false
 	}
-	if !autoFixAdmin(ss.Email) {
-		s.retargetFail(w, r, http.StatusForbidden, "Only accounts on the auto-fix admin list can start a review.")
+	// D-184: any writing account may start a review; the gate refuses a read-only POST already, and this
+	// keeps the rule true if the route is ever exempted there.
+	if ss.ReadOnly {
+		s.retargetFail(w, r, http.StatusForbidden, reviewReadOnly)
 		return "", false
 	}
 	if _, replay := s.mut(r).(readOnly); replay {
@@ -197,7 +215,7 @@ func (s *server) handleReviewNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, view := r.PathValue("id"), r.PostFormValue("view")
-	d := s.newReviewDesk(r, true)
+	d := s.newReviewDesk(r)
 	owner, repo, n, refOK := parsePRRef(r.PostFormValue("ref"))
 	row, found := PullRequest{}, false
 	if refOK {
@@ -348,7 +366,7 @@ func (s *server) handleReviewByRef(w http.ResponseWriter, r *http.Request) {
 		s.retargetFail(w, r, http.StatusBadRequest, reviewRefBad)
 		return
 	}
-	d := s.newReviewDesk(r, true)
+	d := s.newReviewDesk(r)
 	id := firstLister(d.masters, owner, repo)
 	if id == "" {
 		s.retargetFail(w, r, http.StatusNotFound, "No product in GAOS follows this repository.")
@@ -389,7 +407,8 @@ type PRLookup struct {
 
 func (d *reviewDesk) lookup() *PRLookup {
 	switch {
-	case !d.admin || d.replay:
+	// The form is hidden from a viewer who may not start, and in a replay.
+	case !d.may || d.replay:
 		return nil
 	case !d.aiOn:
 		return &PRLookup{Off: reviewAIOff, AIOff: true}

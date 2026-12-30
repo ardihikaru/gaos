@@ -111,7 +111,7 @@ func TestACardOffersTheInitialReview(t *testing.T) {
 	})
 }
 
-// TC-1508: only an auto-fix admin on the live board sees the button, on the board, the table and in the
+// TC-1508: every writing account on the live board sees the button (D-184), on the board, the table and in the
 // client board's document.
 func TestTheInitialReviewButtonIsForAdmins(t *testing.T) {
 	e, _, _ := newBoardReviewEnv(t)
@@ -132,7 +132,7 @@ func TestTheInitialReviewButtonIsForAdmins(t *testing.T) {
 	}
 	see(true, "an admin")
 	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
-	see(false, "another account")
+	see(true, "an account that is not an admin")
 	autoFixAdminsFile(t, 0o600, testEmail)
 	do(t, e.srv, "POST", "/replay/floor?t=1", nil, boCookies()...)
 	r, _ := http.NewRequest("GET", "/", nil)
@@ -148,10 +148,7 @@ func TestTheInitialReviewButtonIsForAdmins(t *testing.T) {
 func TestTheBoardStartsTheInitialReview(t *testing.T) {
 	e, _, l := newBoardReviewEnv(t)
 	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
-	if code, _, _ := e.post(t, "board"); code != 403 || len(e.cards(t)) != 0 {
-		t.Errorf("an account that is not an admin got %d and %d card(s), want 403 and none", code, len(e.cards(t)))
-	}
-	autoFixAdminsFile(t, 0o600, testEmail)
+	// D-184: the whole start below runs as an account that is off the admin list.
 	code, body, _ := e.post(t, "board")
 	if code != 200 || !strings.Contains(plainText(body), "Review of loop/laundry-api#42 started.") || !strings.Contains(body, `id="boardCount"`) {
 		t.Fatalf("answered %d without the toast or the board: %s", code, plainText(body))
