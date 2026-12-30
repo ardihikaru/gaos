@@ -173,10 +173,23 @@ func TestADroppedReviewOffersReviewNow(t *testing.T) {
 	switchAI(t, e.st, true)
 
 	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
-	if b := e.page(t, bell); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewNotAdmin) {
-		t.Error("an account that is not an admin must see a disabled button and the reason")
+	// D-184: an account off the admin list is offered the start like any other.
+	if b := e.page(t, bell); !strings.Contains(b, reviewForm) {
+		t.Error("an account that is not an admin must be offered the button")
 	}
 	autoFixAdminsFile(t, 0o600, testEmail)
+
+	// D-184: a read-only account sees the button disabled, with the reason.
+	writer := e.srv.auth
+	// The same address, now marked read-only in the users file.
+	accounts := parseUsers(strings.NewReader(testEmail+":"+testHashLine()+":read-only"), func(f string, args ...any) { t.Errorf(f, args...) })
+	e.srv.auth = newAuthority(accounts, testKey, testLabel)
+	// The read-only mark is part of the cookie's signature, so this account needs its own cookie.
+	if b := do(t, e.srv, "GET", bell, nil, e.srv.auth.cookie(testEmail)).Body.String(); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewReadOnly) {
+		t.Error("a read-only account must see a disabled button and the reason")
+	}
+	// The rest of the test runs as the writing account again.
+	e.srv.auth = writer
 
 	e.row(t, func(r *PullRequest) { r.CapSkippedAt = 5 })
 	if b := e.page(t, bell); strings.Contains(b, reviewForm) || !strings.Contains(b, "Waiting for room") {
@@ -207,8 +220,7 @@ func TestReviewNowRefusesWithoutReadingTheForge(t *testing.T) {
 		code int
 		want string
 	}{
-		"not an admin": {func(t *testing.T, e *reviewEnv) { autoFixAdminsFile(t, 0o600, "someone-else@example.test") }, 403, "Only accounts on the auto-fix admin list"},
-		"no row":       {func(t *testing.T, e *reviewEnv) { e.row(t, func(r *PullRequest) { r.Kind = PRKindQA }) }, 404, "No such pull request."},
+		"no row": {func(t *testing.T, e *reviewEnv) { e.row(t, func(r *PullRequest) { r.Kind = PRKindQA }) }, 404, "No such pull request."},
 		"unlinked": {func(t *testing.T, e *reviewEnv) {
 			e.st.mu.Lock()
 			e.st.masterPtr("p-1").Repos = nil
@@ -465,8 +477,9 @@ func TestReviewNowIsOfferedByCardState(t *testing.T) {
 				}
 				switchAI(t, e.st, true)
 				autoFixAdminsFile(t, 0o600, "someone-else@example.test")
-				if b := e.page(t, openReviewRow); strings.Contains(b, reviewForm) || !strings.Contains(b, reviewNotAdmin) {
-					t.Error("an account that is not an admin must see a disabled button and the reason")
+				// D-184: the list and the drawer offer it off the admin list too.
+				if b := e.page(t, openReviewRow); strings.Count(b, reviewForm) != 2 {
+					t.Error("an account that is not an admin must be offered the button")
 				}
 				return
 			}
@@ -689,7 +702,6 @@ func TestReviewByReference(t *testing.T) {
 	}{
 		"not a link":     {"laundry", nil, 400, "Paste a pull request link", false},
 		"unknown repo":   {"acme/unknown#1", nil, 404, "No product in GAOS follows this repository.", false},
-		"not an admin":   {"loop/laundry-api#42", func(*reviewEnv, *reviewForge) { autoFixAdminsFile(t, 0o600, "someone-else@example.test") }, 403, "Only accounts on the auto-fix admin list", false},
 		"switch off":     {"loop/laundry-api#42", func(e *reviewEnv, _ *reviewForge) { switchAI(t, e.st, false) }, 409, "AI manager is off.", false},
 		"renamed":        {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Base.Repo.FullName = "loop/new-name" }, 409, "This repository is now called loop/new-name", true},
 		"a draft":        {"loop/laundry-api#42", func(_ *reviewEnv, g *reviewForge) { g.pr.Draft = true }, 422, "it is a draft", true},
@@ -718,8 +730,9 @@ func TestReviewByReference(t *testing.T) {
 		t.Error("with the switch off the form must be disabled and say why")
 	}
 	autoFixAdminsFile(t, 0o600, "someone-else@example.test")
-	if strings.Contains(e.page(t, "/ui/bo/prs"), form) {
-		t.Error("an account that is not an auto-fix admin sees the form")
+	// D-184: the form by reference is offered off the admin list too.
+	if !strings.Contains(e.page(t, "/ui/bo/prs"), form) {
+		t.Error("an account that is not an auto-fix admin must see the form")
 	}
 	if rec := do(t, e.srv, "POST", "/prs/review", url.Values{"ref": {"loop/laundry-api#42"}}); rec.Code != 401 {
 		t.Errorf("signed out: %d, want 401", rec.Code)

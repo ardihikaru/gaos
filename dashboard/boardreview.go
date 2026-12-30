@@ -32,7 +32,8 @@ func (s *MemStore) decorateCardsReviewLocked(cards []BoardCard, byID map[string]
 // offerReviews sets ReviewRef on the cards of a page. Nothing else does, so an answer that skips it offers
 // no button. The desk copies the product's cards: it is built only when it is needed.
 func (s *server) offerReviews(r *http.Request, productID string, p *BoardPage) {
-	if !requestAdmin(r) {
+	// D-184: every account that may write is offered the button.
+	if !mayStartReview(r) {
 		return
 	}
 	var d *reviewDesk
@@ -43,7 +44,7 @@ func (s *server) offerReviews(r *http.Request, productID string, p *BoardPage) {
 				continue
 			}
 			if d == nil {
-				d = s.newReviewDesk(r, true)
+				d = s.newReviewDesk(r)
 			}
 			if a := d.action(productID, *row, "board", ""); a == nil || !a.Button || a.Off != "" {
 				continue

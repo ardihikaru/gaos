@@ -222,7 +222,8 @@ func (s *server) buildNotices(r *http.Request, bo *BOView, name func(string) str
 		}
 	}
 	now := time.Now()
-	desk, offered := s.newReviewDesk(r, prViewerIsAdmin(r)), map[string]bool{}
+	// The desk reads the viewer's right to start a review from the session (D-184).
+	desk, offered := s.newReviewDesk(r), map[string]bool{}
 	for _, n := range ns {
 		row := NoticeRow{Seq: n.Seq, Product: name(n.ProductID), Kind: n.Kind, Tone: noticeTone(n.Kind), Text: n.Text, Ago: noticeAgo(n.At, now)}
 		if n.At > 0 {
